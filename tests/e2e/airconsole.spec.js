@@ -794,6 +794,12 @@ test.describe('AirConsole Integration', () => {
       for (let i = 0; i < 14; i++) plus.click();
     });
     await s.ctrlPage.waitForTimeout(300);
+    // Where the phone's ranking sits once the results are in, before the
+    // player's scores land (the observer runs right after the results render).
+    await s.ctrlFrame.evaluate(() => {
+      new MutationObserver(() => { window.__rankingTop = resultsList.getBoundingClientRect().top; })
+        .observe(resultsList, { childList: true });
+    });
     await s.ctrlFrame.locator('#start-btn').click();
     await s.screenFrame.waitForSelector('#results-screen:not(.hidden)', { timeout: 60000 });
     // Laid out for the boards from the first paint, so nothing moves when they land.
@@ -830,6 +836,12 @@ test.describe('AirConsole Integration', () => {
     await expect(mine.locator('.my-highscore')).toHaveCount(1);
     await expect(mine.locator('.my-highscore')).toContainText('195');
     await expect(mine.locator('.my-highscore__rank')).toHaveText('#2');
+    // Their space was held from the start, so the ranking hasn't moved.
+    const shift = await s.ctrlFrame.evaluate(() => {
+      myHighscores.getAnimations().forEach((a) => a.finish());
+      return resultsList.getBoundingClientRect().top - window.__rankingTop;
+    });
+    expect(shift).toBe(0);
 
     await s.ctrlFrame.locator('#play-again-btn').click();
     await s.screenFrame.waitForFunction(() => roomState !== 'results', null, { timeout: 15000 });

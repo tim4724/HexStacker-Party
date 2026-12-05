@@ -1145,16 +1145,20 @@ body.paperballoon .leave-btn__close { display: block; }
   box-shadow: inset 0 0 0 2px var(--player-color);
 }
 
-/* The player's own highscores, one row per board in their colour, take the
-   brand lockup's place once they arrive (onHighscore, AirConsole only). Both
-   share one grid cell and crossfade, and the block is no taller than the
-   lockup, so the ranking below never moves. The grid applies to every build
-   but changes nothing until #my-highscores shows. The AirConsole phone is
-   portrait-only, so the landscape layout doesn't come into it. */
+/* The player's own highscores, one row per board in their colour, arrive
+   after the results (onHighscore, AirConsole only) into space the brand holds
+   for them from the start (fitHighscoreRoom sets its min-height), so the
+   ranking below never moves. Where the phone has the room (.hs-room) they
+   open beneath the lockup, which glides up from the middle of that space;
+   otherwise they take its place: both share one grid cell and crossfade.
+   The grid applies to every build but changes nothing until #my-highscores
+   shows. The AirConsole phone is portrait-only, so the landscape layout
+   doesn't come into it. */
 #gameover-screen .controller-shell__brand {
   display: grid;
   grid-template-columns: 100%;
   justify-items: center;
+  align-items: center;
 }
 
 #gameover-screen .controller-shell__brand > * {
@@ -1166,8 +1170,31 @@ body.paperballoon .leave-btn__close { display: block; }
   transition: filter 0.3s ease;
 }
 
-#gameover-screen .controller-shell__brand:has(#my-highscores:not(.hidden)) .controller-shell__title {
+#gameover-screen .controller-shell__brand:not(.hs-room):has(#my-highscores:not(.hidden)) .controller-shell__title {
   filter: opacity(0);
+}
+
+#gameover-screen .controller-shell__brand.hs-room {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+#gameover-screen .hs-room #my-highscores {
+  margin-top: 18px;
+  overflow: hidden;
+  animation: myHighscoresOpen 0.5s ease-out;
+}
+
+#gameover-screen .hs-room--compact .brand-lockup__mark {
+  display: none;
+}
+
+/* Grows from nothing, so the lockup above glides up as it opens. */
+@keyframes myHighscoresOpen {
+  from { max-height: 0; margin-top: 0; opacity: 0; }
+  to { max-height: 10rem; margin-top: 18px; opacity: 1; }
 }
 
 #my-highscores {

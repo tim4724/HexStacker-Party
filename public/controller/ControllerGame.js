@@ -687,6 +687,7 @@ function enterResultsScreen(results) {
   closeSettingsOverlay();
   renderGameResults(results);
   showScreen('gameover');
+  fitHighscoreRoom(results);
 }
 
 function enterLobbyScreen() {
@@ -844,10 +845,43 @@ function renderGameResults(results) {
   }
 }
 
-// AirConsole: the player's own entries on the global boards, under the
+// AirConsole: the player's own entries on the global boards, above the
 // round's ranking. data: { all, month }, each { lines, rank, best } or absent
 // (MSG.HIGHSCORE, sent once the display has stored this round's scores).
 function onHighscore(data) {
+  fillMyHighscores(data);
+  myHighscores.classList.remove('hidden');
+}
+
+// The scores land a moment after the results, so their space is held from
+// the start, measured on a stand-in, and the ranking below never moves.
+// Where the whole ranking still fits, they open beneath the lockup
+// (.hs-room); failing that the mark goes (.hs-room--compact), and failing
+// that they take the lockup's place. A late joiner who sat the round out
+// gets none, so nothing is held for them.
+function fitHighscoreRoom(results) {
+  gameoverBrand.classList.remove('hs-room', 'hs-room--compact');
+  gameoverBrand.style.minHeight = '';
+  var mine = results.find(function(r) { return r.playerId === peerIndex; });
+  if (!document.body.classList.contains('airconsole') || !mine || mine.newPlayer) return;
+  fillMyHighscores({ all: { lines: 0, rank: 0, best: true }, month: { lines: 0, rank: 0 } });
+  myHighscores.style.animation = 'none';  // measured open, not at its first frame
+  myHighscores.classList.remove('hidden');
+  gameoverBrand.classList.add('hs-room');
+  if (rankingClipped()) gameoverBrand.classList.add('hs-room--compact');
+  if (rankingClipped()) gameoverBrand.classList.remove('hs-room', 'hs-room--compact');
+  gameoverBrand.style.minHeight = gameoverBrand.getBoundingClientRect().height + 'px';
+  myHighscores.classList.add('hidden');
+  myHighscores.style.animation = '';
+}
+
+// Layout boxes, not scrollHeight: that counts the rows' entrance transform.
+function rankingClipped() {
+  var last = resultsList.lastElementChild;
+  return last.offsetTop + last.offsetHeight > resultsList.offsetTop + resultsList.clientHeight;
+}
+
+function fillMyHighscores(data) {
   myHighscores.innerHTML = '';
   // A new best puts the tag on the heading line (the rows have no room for
   // it) and rings the row that set it.
@@ -883,7 +917,6 @@ function onHighscore(data) {
     myHighscores.appendChild(row);
   });
   myHighscores.style.setProperty('--player-color', playerColor);
-  myHighscores.classList.remove('hidden');
 }
 
 // =====================================================================
