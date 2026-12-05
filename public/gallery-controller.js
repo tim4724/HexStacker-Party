@@ -25,6 +25,7 @@ var CONTROLLER_CARDS = [
   { key: 'name-connecting',  title: 'Connecting…', perColor: true },
   { key: 'lobby-host',                title: 'Lobby (host)',           perColor: true },
   { key: 'lobby-waiting',             title: 'Lobby (waiting)',        perColor: true },
+  { key: 'lobby-waiting',             title: 'Lobby (AirConsole)',     perColor: true, extra: { platform: 'airconsole' } },
   { key: 'lobby-latejoiner',          title: 'Lobby (late joiner)',    perColor: true },
   { key: 'lobby-color-picker-open',   title: 'Lobby (picker open)',    perColor: true },
   { key: 'countdown',        title: 'Countdown',           perColor: true },

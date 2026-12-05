@@ -279,6 +279,9 @@
   AirConsole.prototype.editProfile = function() {
     window.__AC_EDIT_PROFILE = (window.__AC_EDIT_PROFILE || 0) + 1;
   };
+  AirConsole.prototype.openExternalUrl = function(url) {
+    window.__AC_EXTERNAL_URL = url;
+  };
 
   window.AirConsole = AirConsole;
 })();

@@ -368,8 +368,21 @@ test.describe('AirConsole Integration', () => {
     expect(await s.ctrlFrame.evaluate(() =>
       getComputedStyle(document.getElementById('pause-leave-btn')).display)).toBe('none');
     await expect(s.ctrlFrame.locator('#identity-trigger')).toHaveAttribute('aria-label', 'Change name');
-    await s.ctrlFrame.locator('#identity-trigger').click();
-    expect(await s.ctrlFrame.evaluate(() => window.__AC_EDIT_PROFILE)).toBe(1);
+    // The legal links ride the lobby here (no name screen) and leave through
+    // the SDK, not the iframe.
+    await expect(s.ctrlFrame.locator('#lobby-legal-links')).toBeVisible();
+
+    // The SDK calls are only observable on the mock; live they'd open the
+    // real profile editor and a browser tab.
+    if (USE_MOCK) {
+      await s.ctrlFrame.locator('#identity-trigger').click();
+      expect(await s.ctrlFrame.evaluate(() => window.__AC_EDIT_PROFILE)).toBe(1);
+
+      const pageCount = context.pages().length;
+      await s.ctrlFrame.locator('#lobby-legal-links a[data-i18n="privacy"]').click();
+      expect(await s.ctrlFrame.evaluate(() => window.__AC_EXTERNAL_URL)).toBe('https://paperballoon.games/privacy');
+      expect(context.pages()).toHaveLength(pageCount);
+    }
   });
 
   test('two controllers join and host can start game', async ({ page, context }) => {

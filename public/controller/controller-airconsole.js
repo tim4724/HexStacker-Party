@@ -129,6 +129,16 @@ airconsole.onDeviceProfileChange = function(device_id) {
 // SDK frames it as a login, so AirConsole may ask them to sign in first.
 enableShellRename(function () { airconsole.editProfile(); });
 
+// The SDK asks for openExternalUrl in place of window.open: in the AirConsole
+// app it opens the system browser. Bound as onclick, the only way it works
+// on iOS Safari (SDK docs).
+document.querySelectorAll('#lobby-legal-links a').forEach(function (a) {
+  a.onclick = function (e) {
+    e.preventDefault();
+    airconsole.openExternalUrl(a.href);
+  };
+});
+
 injectVersionLabel('settings-version');
 
 function appVersion() {
