@@ -241,6 +241,8 @@ bailToWelcome = function(toastKey /*, keepClientId */) {
   stopPing();
   closeSettingsOverlay();
   if (_acStatusOverlay) {
+    // The bail owns the text now: a later translatePage() mustn't put "Loading..." back.
+    _acStatusOverlay.removeAttribute('data-i18n');
     _acStatusOverlay.textContent = toastKey ? t(toastKey) : '';
     _acStatusOverlay.classList.toggle('hidden', !toastKey);
   }
