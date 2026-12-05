@@ -46,6 +46,9 @@ find "$BUILD_DIR" -type f \( -name '*.js' -o -name '*.js.map' \) -delete
 rm -f "$BUILD_DIR/shared/theme.css" "$BUILD_DIR/shared/results.css" \
       "$BUILD_DIR/shared/device-choice.css" "$BUILD_DIR/shared/legal.css" \
       "$BUILD_DIR/controller/controller.css" "$BUILD_DIR/display/display.css"
+# The browser app offer's icon: AC never shows the offer
+# (generate-airconsole-html.js strips its <img>).
+rm -f "$BUILD_DIR/shared/paperballoon-controller.png"
 
 # Copy the content-hashed bundles this build produced (names from the build
 # manifest). JS: the AC variants; CSS: the same bundles the web serves.

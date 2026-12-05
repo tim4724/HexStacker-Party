@@ -52,6 +52,11 @@ function transform(html, { scriptsMarker, acScriptsMarker }) {
   // overlay itself is CSS-hidden in AC.
   html = html.replace(/^\s*<picture>[\s\S]*?<\/picture>\n/m, '');
 
+  // Strip the app offer's icon: AC skips the name screen the offer sits on, so
+  // the ZIP leaves the PNG out. The rest of the offer stays, since
+  // controller.js binds its button at load.
+  html = html.replace(/^\s*<img [^>]*paperballoon-controller\.png[^>]*>\n/m, '');
+
   // Convert absolute paths to relative in src/href attributes. The zip
   // serves screen.html/controller.html from its root; the web server keeps
   // them working by rewriting /screen.html -> /display/screen.html while the
