@@ -241,6 +241,19 @@ describe('TouchInput gesture sessions', () => {
     assert.deepEqual(actions.map(entry => entry.action), ['soft_drop', 'soft_drop_end']);
   });
 
+  test('a finger resting on the soft-drop line does not toggle it', () => {
+    touchInput._onPointerDown(pointerEvent({ clientX: 0, clientY: 0, timeStamp: 0 }));
+    // Jitter either side of the 96px dead zone, within a still finger's drift.
+    for (let i = 1; i <= 10; i++) {
+      touchInput._onPointerMove(pointerEvent({ clientX: 0, clientY: i % 2 ? 100 : 90, timeStamp: 100 + i * 8 }));
+    }
+    assert.deepEqual(actions.map(entry => entry.action), ['soft_drop']);
+
+    // Back above the line by more than that, it lets go.
+    touchInput._onPointerMove(pointerEvent({ clientX: 0, clientY: 70, timeStamp: 300 }));
+    assert.deepEqual(actions.map(entry => entry.action), ['soft_drop', 'soft_drop_end']);
+  });
+
   test('finger that moved fast then idled past RELEASE_IDLE_MS does not hard drop', () => {
     touchInput._onPointerDown(pointerEvent({ clientX: 0, clientY: 0, timeStamp: 0 }));
     // Fast approach downward...

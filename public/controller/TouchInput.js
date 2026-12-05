@@ -269,13 +269,17 @@ class TouchInput {
     // Soft drop engages once the finger passes the dead zone. Whether the
     // gesture ends as a soft drop or a hard drop is decided at release by
     // the finger's velocity (still moving → hard drop; settled → soft drop).
+    // It ends mid-gesture only once the finger is back above the line by more
+    // than a still finger drifts (TAP_MAX_DISTANCE): a finger resting on the
+    // line would otherwise toggle it, and its haptic, on every move event,
+    // past AirConsole's 25 msg/sec cap.
     if (dyFromStart > this.SOFT_DROP_DEAD_ZONE) {
       if (!this.isSoftDropping && !this.hasMovedHorizontally) {
         this.isSoftDropping = true;
         haptic('softDrop');
         this._startSoftDropInterval();
       }
-    } else if (this.isSoftDropping) {
+    } else if (this.isSoftDropping && dyFromStart < this.SOFT_DROP_DEAD_ZONE - this.TAP_MAX_DISTANCE) {
       this.isSoftDropping = false;
       this._stopSoftDropInterval();
       this.onInput('soft_drop_end');

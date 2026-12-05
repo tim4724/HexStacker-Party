@@ -395,8 +395,8 @@ var FASTLANE_TYPES = { [MSG.INPUT]: true, [MSG.SOFT_DROP]: true, [MSG.SOFT_DROP_
 // token bucket sized to keep any one-second window under the cap and, only once
 // it is empty, queues sends in order, merging same-direction steps into n. Soft drop never
 // waits: holding its ticks widens the wire gap against SOFT_DROP_TIMEOUT_MS.
-// Known gap: a finger rubbing the dead-zone edge re-enters soft drop per
-// pointermove; that needs hysteresis in TouchInput.
+// A finger resting on the dead-zone edge can't toggle it per pointermove:
+// TouchInput ends a soft drop only a still finger's drift above the line.
 var AC_SEND_BURST = 8;
 var AC_SEND_RATE = 15; // tokens per second
 var AC_QUEUE_MAX = 3;
