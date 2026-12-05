@@ -131,8 +131,9 @@ setRoomState = function(newState) {
 // Every round offers each player's lines to two boards: all-time and the
 // current UTC month. AirConsole has no time ranges, so the month rides in
 // level_version. The results screen then shows each board's global top 10
-// beside the standings, rotating between the two. Scores are public, so
-// nothing personal is stored.
+// beside the standings, rotating between the two. Entries are public and
+// carry the AirConsole nickname, so they are personal data: the privacy
+// policy covers them (paperballoon.games/privacy, AirConsole section).
 // =====================================================================
 
 var HS_LEVEL = 'HexStacker Party';  // shown in AirConsole's share image
