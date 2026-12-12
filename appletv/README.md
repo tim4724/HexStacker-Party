@@ -179,12 +179,15 @@ xcrun devicectl device process launch --device <udid> --terminate-existing --con
   acks sent, last applied event seq. `rx` climbing while `ack` stays at 0 means
   packets are arriving and being dropped, which is invisible from the render side.
 
-Baselines measured on an Apple TV 4K (A10X, 1080p50), Release build:
-8-board offline demo holds 50.0 fps / 0 drops at 2.2 ms work; a live relay-backed
-match holds 1.5 ms work but loses 3–5 vsyncs per 2 s, which offline gameplay with
-the identical board rendering does not — so it is the live room/publish path, not
-the renderer. Not yet attributed to a specific call; a Time Profiler trace of a
-live match is the next step.
+Compare the same two-second reports across builds of the eight-board demo.
+Look at the maximum during GO and the results transition, and at p95 as
+the stacks fill. Audio startup runs on a separate queue, so `work` excludes
+that time. Use `dt` and `drops` to check presentation.
+
+An earlier 1080p50 Release run on the A10X held 50.0 fps with zero drops
+and 2.2 ms of work in the offline demo. A live relay-backed match measured
+1.5 ms of work but lost 3–5 vsyncs per two seconds. The offline demo exercises
+neither a live relay nor WebRTC. The cause of those live drops remains open.
 
 ## Remaining validation (needs real hardware)
 
@@ -195,4 +198,4 @@ live match is the next step.
 - [ ] One pass from an actual phone on Wi-Fi. The two above were driven from a
       LAN browser controller, which exercises the same relay, netcode and ICE
       code but not a handset's candidate set or radio latency.
-- [ ] Attribute the live-match frame drops above (offline is clean; live is not).
+- [ ] Repeat the 50 Hz live match with Time Profiler to identify any remaining drops.

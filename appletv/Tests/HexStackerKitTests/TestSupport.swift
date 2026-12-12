@@ -102,7 +102,9 @@ final class FakeOutput: DisplayOutput {
     var renderCount = 0
     var lastSnapshot: GameSnapshot?
     var results: [MatchResult]?
-    var musicStarted = false
+    var musicStarts = 0
+    var musicResumes = 0
+    var musicStarted: Bool { musicStarts > 0 }
     var paused = false
     var displayMuted: Bool?   // last setDisplayMuted value (nil = never called)
     var rejoinQRVisible: Set<Int> = []   // players currently showing a per-board rejoin QR
@@ -138,10 +140,10 @@ final class FakeOutput: DisplayOutput {
     var highscores: [HighscoreEntry]?   // last board handed to the display (nil = never)
     func showHighscores(_ e: [HighscoreEntry]) { highscores = e; calls.append("showHighscores") }
     func playCountdownBeep(go: Bool) {}
-    func startMusic() { musicStarted = true }
+    func startMusic() { musicStarts += 1 }
     func stopMusic() {}
     func pauseMusic() {}
-    func resumeMusic() {}
+    func resumeMusic() { musicResumes += 1 }
 }
 
 /// Records the coordinator's fastlane calls and mimics the real signal

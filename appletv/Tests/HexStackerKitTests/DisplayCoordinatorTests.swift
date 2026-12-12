@@ -993,6 +993,50 @@ import Foundation
         #expect(fo.musicStarted, "music starts when the countdown hits GO")
     }
 
+    @Test func unmutingStartsAMatchThatWasMutedAtGo() {
+        let (coord, _, fo) = makeLobby(players: 1)
+        coord.remoteToggleMute()
+        coord.remoteStartMatch()
+        coord.remoteToggleMute()
+        #expect(!fo.musicStarted, "unmute during 3-2-1 must wait for GO")
+        coord.remoteToggleMute()
+        runCountdown(coord)
+        #expect(!fo.musicStarted)
+        coord.remoteTogglePause()
+        coord.remoteToggleMute()
+        #expect(!fo.musicStarted, "the pause menu stays silent")
+        coord.remoteTogglePause()
+        #expect(fo.musicStarted)
+    }
+
+    @Test func unmutingDuringPlayStartsOnceThenResumes() {
+        let (coord, _, fo) = makeLobby(players: 1)
+        coord.remoteToggleMute()
+        coord.remoteStartMatch()
+        runCountdown(coord)
+        #expect(!fo.musicStarted)
+        coord.remoteToggleMute()
+        #expect(fo.musicStarts == 1)
+        #expect(fo.musicResumes == 0)
+        coord.remoteToggleMute()
+        coord.remoteToggleMute()
+        #expect(fo.musicStarts == 1)
+        #expect(fo.musicResumes == 1)
+    }
+
+    @Test func returningToLobbyFromPauseDoesNotStartMusic() {
+        let (coord, _, fo) = makeLobby(players: 1)
+        coord.remoteToggleMute()
+        coord.remoteStartMatch()
+        runCountdown(coord)
+        coord.remoteTogglePause()
+        coord.remoteToggleMute()
+        coord.remoteReturnToLobby()
+        #expect(coord.state == .lobby)
+        #expect(!fo.musicStarted)
+        #expect(fo.musicResumes == 0)
+    }
+
     // MARK: - Apple TV remote: music mute toggle returns the new state
 
     @Test func remoteToggleMuteToggles() {

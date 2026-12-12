@@ -293,6 +293,7 @@ public final class DisplayCoordinator {
     // Countdown driven by accumulated frame time (deterministic, testable).
     private var countdownElapsed = 0.0
     private var countdownStep = -1   // last emitted step: 0->3,1->2,2->1,3->GO,4->start
+    private var musicStarted = false
     // Countdown beat. Pinned to server/constants.js by tests/protocol-swift-parity.test.js;
     // the sequencing itself is per-shell on purpose (see that test).
     private static let stepMs = 1000.0
@@ -851,6 +852,7 @@ public final class DisplayCoordinator {
     private func discardEngineState() {
         pendingInputs.removeAll(keepingCapacity: true)
         lastSnapshot = nil
+        musicStarted = false
     }
 
     /// Drain the queued inputs for a caller that is about to cross into the engine
@@ -908,9 +910,21 @@ public final class DisplayCoordinator {
     private func setDisplayMuted(_ next: Bool) {
         let res = roomDo("setMuted", [next])
         if next { output?.pauseMusic() }
-        else if state == .playing && !paused { output?.resumeMusic() }
+        else if !paused { playMatchMusic() }
         output?.setDisplayMuted(next)   // keep a visible pause-menu switch live
         publishAs(res.publish)
+    }
+
+    /// A match muted at GO has no scheduled track to resume. Start it on
+    /// the first unmute (or thaw), and preserve position on later resumes.
+    private func playMatchMusic() {
+        guard engine != nil, countdownStep >= 3 else { return }
+        if musicStarted {
+            output?.resumeMusic()
+        } else {
+            musicStarted = true
+            output?.startMusic()
+        }
     }
 
     // MARK: - Countdown + game
@@ -1094,7 +1108,7 @@ public final class DisplayCoordinator {
         case 2: output?.showCountdown(.number(1)); if !quiet { output?.playCountdownBeep(go: false) }
         case 3:
             output?.showCountdown(.go)
-            if !quiet { output?.playCountdownBeep(go: true); output?.startMusic() }
+            if !quiet { output?.playCountdownBeep(go: true); playMatchMusic() }
         default:
             startPlaying()
         }
@@ -1170,7 +1184,9 @@ public final class DisplayCoordinator {
 
     private func returnToLobby() {
         guard state != .lobby else { return }
-        clearPause()   // the LOBBY transition below publishes, so the lift rides it
+        // The old engine is still live here. Clear the pause without restarting
+        // music just before returnToLobbyUI stops it. The transition publishes.
+        clearPause()
         // Remove the players the relay reported gone, then fold in the late joiners
         // who were waiting out the round (web returnToLobby).
         roomDo("pruneDeparted")
@@ -1207,8 +1223,10 @@ public final class DisplayCoordinator {
     ///
     /// Re-primes the frame clock on freeze so the first frame after a resume starts
     /// with delta 0 instead of a catch-up jump.
-    private func applyPauseEffects(_ res: RoomResult, wasPaused: Bool) {
-        guard res.changed == true, paused != wasPaused else { return }
+    private func applyPauseEffects(_ res: RoomResult, wasPaused: Bool, lifecycleClear: Bool = false) {
+        guard res.changed == true else { return }
+        let paused = self.paused
+        guard paused != wasPaused else { return }
         if paused {
             flushInputs() // anything the players got in before the freeze still counts
             engine?.pause()
@@ -1216,7 +1234,7 @@ public final class DisplayCoordinator {
             output?.pauseMusic()
         } else {
             engine?.resume()
-            if !isMuted { output?.resumeMusic() }
+            if !lifecycleClear && !isMuted { playMatchMusic() }
             rewindCountdownStep()
             // Every thaw takes the overlay down, including one the operator raised by
             // hand during an auto-pause: without this a reconnect resumes the match
@@ -1236,7 +1254,7 @@ public final class DisplayCoordinator {
     private func liftPause(_ reason: PauseReason?) -> RoomResult {
         let wasPaused = paused
         let res = roomDo("resume", [reason?.rawValue ?? NSNull()])
-        applyPauseEffects(res, wasPaused: wasPaused)
+        applyPauseEffects(res, wasPaused: wasPaused, lifecycleClear: reason == nil)
         return res
     }
 

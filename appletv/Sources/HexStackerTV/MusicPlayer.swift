@@ -5,13 +5,24 @@ import AVFoundation
 /// square-wave countdown beeps that bypass the music volume.
 final class MusicPlayer {
 
+    // Starting the engine and opening MP3 passes can each span several vsyncs
+    // on an Apple TV. Serialize commands, fades and completions off the scene's
+    // thread so a pause arriving during startup still follows the start.
+    private let queue = DispatchQueue(label: "com.hexstacker.audio", qos: .userInitiated)
+
+    func start() { queue.async { self.startPlayback() } }
+    func stop() { queue.async { self.stopPlayback() } }
+    func pause() { queue.async { self.pausePlayback() } }
+    func resume() { queue.async { self.resumePlayback() } }
+    func playBeep(go: Bool) { queue.async { self.scheduleBeep(go: go) } }
+
     private let engine = AVAudioEngine()
     private let musicPlayer = AVAudioPlayerNode()
     private let musicMixer = AVAudioMixerNode()   // carries the 0.50 master volume
     private let beepPlayer = AVAudioPlayerNode()
 
     private var trackURL: URL?
-    private var trackFormat: AVAudioFormat?
+    private var firstPass: AVAudioFile?
     // Invalidates in-flight loop-pass completions after a stop()/start(): a stale
     // completion from a flushed schedule must not append an extra pass to the
     // fresh queue (the queue would grow by one on every restart).
@@ -22,8 +33,8 @@ final class MusicPlayer {
 
     // Volume-fade timer (mirrors Music.js's linearRampToValueAtTime; invalidation
     // plays the role of its `generation` guard, so overlapping stop/pause/resume
-    // calls cancel cleanly). Main-thread only.
-    private var fadeTimer: Timer?
+    // calls cancel cleanly).
+    private var fadeTimer: DispatchSourceTimer?
 
     private static let masterVolume: Float = 0.50
     // Beeps are mono; the player is connected with this exact format and the
@@ -41,7 +52,7 @@ final class MusicPlayer {
         // the file HEADER is read here — passes are decoded incrementally during
         // playback (see schedulePass), not pre-decoded into a ~40 MB PCM buffer.
         loadTrack()
-        let musicFormat = trackFormat
+        let musicFormat = firstPass?.processingFormat
             ?? AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
 
         // Music chain: player -> musicMixer(0.5) -> main mixer.
@@ -56,16 +67,18 @@ final class MusicPlayer {
         // the engine; without this, audio stays dead until the next match's
         // start(). Restart and resume whatever was audible.
         configChangeObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
-            guard let self else { return }
-            self.startEngineIfNeeded()
-            if self.isPlaying && !self.isPaused { self.musicPlayer.play() }
+            self?.queue.async { [weak self] in
+                guard let self else { return }
+                self.startEngineIfNeeded()
+                if self.isPlaying && !self.isPaused { self.musicPlayer.play() }
+            }
         }
     }
 
     deinit {
-        fadeTimer?.invalidate()
+        fadeTimer?.cancel()
         if let configChangeObserver { NotificationCenter.default.removeObserver(configChangeObserver) }
     }
 
@@ -73,10 +86,10 @@ final class MusicPlayer {
         guard let url = AssetLocator.url(name: "lunar-joyride", ext: "mp3"),
               let file = try? AVAudioFile(forReading: url) else { return }
         trackURL = url
-        trackFormat = file.processingFormat
+        firstPass = file   // reuse the file opened for format discovery
     }
 
-    func start() {
+    private func startPlayback() {
         guard trackURL != nil else { return }
         startEngineIfNeeded()
         cancelFade()
@@ -84,10 +97,10 @@ final class MusicPlayer {
         loopGeneration += 1
         musicPlayer.stop()
         schedulePass(generation: loopGeneration)
-        schedulePass(generation: loopGeneration) // one pass buffered ahead = gapless
         musicPlayer.play()
         isPlaying = true
         isPaused = false
+        schedulePass(generation: loopGeneration) // buffer ahead after starting
     }
 
     /// Queue one full pass of the track; when it is consumed, queue the next. With
@@ -96,10 +109,11 @@ final class MusicPlayer {
     /// read position independent (overlapping schedules of ONE file share its
     /// framePosition and corrupt each other).
     private func schedulePass(generation: Int) {
-        guard let url = trackURL, let file = try? AVAudioFile(forReading: url) else { return }
+        guard let url = trackURL, let file = firstPass ?? (try? AVAudioFile(forReading: url)) else { return }
+        firstPass = nil
         musicPlayer.scheduleFile(file, at: nil) { [weak self] in
             // Fires on the render thread; player scheduling must hop off it.
-            DispatchQueue.main.async {
+            self?.queue.async { [weak self] in
                 guard let self, self.isPlaying, generation == self.loopGeneration else { return }
                 self.schedulePass(generation: generation)
             }
@@ -107,7 +121,7 @@ final class MusicPlayer {
     }
 
     /// Stop the loop: fade out (0.4s, Music.js stop) then halt the player.
-    func stop() {
+    private func stopPlayback() {
         isPlaying = false
         isPaused = false
         fade(to: 0, duration: 0.4) { [weak self] in self?.musicPlayer.stop() }
@@ -115,17 +129,19 @@ final class MusicPlayer {
 
     /// Pause (overlay / host mute): fade out (0.3s, Music.js pause) then pause,
     /// keeping the position.
-    func pause() {
+    private func pausePlayback() {
         isPaused = true
         fade(to: 0, duration: 0.3) { [weak self] in self?.musicPlayer.pause() }
     }
 
     /// Resume from pause: restart playback silent and fade back in over 0.3s
     /// (Music.js resume).
-    func resume() {
+    private func resumePlayback() {
+        // The remote and host phone can both unmute before the next snapshot.
+        // Repeating the fade would briefly silence an already playing track.
+        guard isPlaying, isPaused else { return }
         isPaused = false
         startEngineIfNeeded()
-        guard isPlaying else { return }
         musicMixer.outputVolume = 0
         musicPlayer.play()
         fade(to: Self.masterVolume, duration: 0.3)
@@ -133,7 +149,7 @@ final class MusicPlayer {
 
     /// Countdown beep. Tick: 440Hz square 0.12s; Go: 600->1200Hz sweep 0.3s.
     /// Mute is enforced by the caller (DisplayCoordinator gates the beep).
-    func playBeep(go: Bool) {
+    private func scheduleBeep(go: Bool) {
         startEngineIfNeeded()
         guard let buf = makeBeepBuffer(go: go) else { return }
         beepPlayer.scheduleBuffer(buf, at: nil, options: [.interrupts])
@@ -143,7 +159,7 @@ final class MusicPlayer {
     // MARK: - Internals
 
     private func cancelFade() {
-        fadeTimer?.invalidate()
+        fadeTimer?.cancel()
         fadeTimer = nil
     }
 
@@ -158,17 +174,21 @@ final class MusicPlayer {
             completion?()
             return
         }
-        let startTime = Date()
-        fadeTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            let t = Float(min(Date().timeIntervalSince(startTime) / duration, 1))
+        let startTime = DispatchTime.now()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: 1.0 / 60.0)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            let elapsed = Double(DispatchTime.now().uptimeNanoseconds - startTime.uptimeNanoseconds) / 1e9
+            let t = Float(min(elapsed / duration, 1))
             self.musicMixer.outputVolume = start + (target - start) * t
             if t >= 1 {
-                timer.invalidate()
-                self.fadeTimer = nil
+                self.cancelFade()
                 completion?()
             }
         }
+        fadeTimer = timer
+        timer.resume()
     }
 
     private func startEngineIfNeeded() {
