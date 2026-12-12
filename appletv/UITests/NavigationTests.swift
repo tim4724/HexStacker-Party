@@ -14,8 +14,29 @@ final class NavigationTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
-    func testRemoteDrivesPauseAndFocus() {
+    private func silentApp() -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment["HEXSILENT"] = "1"
+        return app
+    }
+
+    /// The eight-player demo should reach results twice in one launch.
+    func testEightBoardRematch() {
+        let app = silentApp()
+        app.launchEnvironment["HEXDEMO"] = "1"
+        app.launchEnvironment["HEXPLAYERS"] = "8"
+        app.launchEnvironment["HEXROUNDS"] = "2"
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let playAgain = app.buttons["PLAY AGAIN"]
+        XCTAssertTrue(playAgain.waitForExistence(timeout: 45), "First round never reached results")
+        XCTAssertTrue(playAgain.waitForNonExistence(timeout: 10), "Rematch never left results")
+        XCTAssertTrue(playAgain.waitForExistence(timeout: 45), "Rematch never reached results")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    func testRemoteDrivesPauseAndFocus() {
+        let app = silentApp()
         app.launchEnvironment["HEXDEMO"] = "1"
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "app did not launch")
@@ -48,7 +69,7 @@ final class NavigationTests: XCTestCase {
     /// Menu during a game pauses it, with CONTINUE focused, and must NOT background
     /// the app (only the lobby root lets Menu through to the system exit).
     func testMenuPausesDuringGame() {
-        let app = XCUIApplication()
+        let app = silentApp()
         app.launchEnvironment["HEXDEMO"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
@@ -68,7 +89,7 @@ final class NavigationTests: XCTestCase {
     /// HEXLOBBY players are silent, so the match is auto-paused by now: Menu raises
     /// the overlay over that freeze.)
     func testPauseFocusesContinueAfterLobbyStart() {
-        let app = XCUIApplication()
+        let app = silentApp()
         app.launchEnvironment["HEXLOBBY"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
@@ -91,7 +112,7 @@ final class NavigationTests: XCTestCase {
     /// Menu is never pressed at the lobby root: there it exits to the home
     /// screen by design, which would invalidate the rest of the run.
     func testLobbyFocusAndAboutLicensesNavigation() {
-        let app = XCUIApplication()
+        let app = silentApp()
         app.launchEnvironment["HEXLOBBY"] = "1"
         // Pin the app to English so the label assertions below hold on any
         // simulator locale (the local dev simulator runs German).

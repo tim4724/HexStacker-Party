@@ -21,6 +21,7 @@ final class ScreenshotTests: XCTestCase {
 
     func testCaptureEveryDisplayState() {
         let app = XCUIApplication()
+        app.launchEnvironment["HEXSILENT"] = "1"
         app.launchEnvironment["HEXGALLERY"] = "1"
         // Capture in English regardless of the simulator locale, so the gallery
         // columns read the same as the web/Android references.

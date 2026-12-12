@@ -23,7 +23,8 @@ final class DisplayModel: ObservableObject {
     let boardScene = BoardScene(size: UIScreen.main.bounds.size)
     private var relay: RelayClient?
     private var coordinator: DisplayCoordinator?
-    private let music = MusicPlayer()
+    // Silent test launches leave the audio session and saved game settings alone.
+    private let music = ProcessInfo.processInfo.environment["HEXSILENT"] == "1" ? nil : MusicPlayer()
     private let advertiser = RoomAdvertiser()
 
     private(set) var galleryMode = ProcessInfo.processInfo.environment["HEXGALLERY"] != nil
@@ -36,6 +37,7 @@ final class DisplayModel: ObservableObject {
     private(set) var shotMode = ProcessInfo.processInfo.environment["HEXGALLERY"] != nil
         || ProcessInfo.processInfo.environment["HEXSHOT"] != nil
     private var relayStarted = false   // false in the offline harness modes
+    private var demoRoundsRemaining = 0
 
     // Lobby identity (fed by roomReady, joined with the roster by updateLobby).
     private var room: String?
@@ -60,8 +62,10 @@ final class DisplayModel: ObservableObject {
 
     func start() {
         PerfProbe.shared?.logEnvironment(sceneSize: boardScene.size)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        if music != nil {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         // Hold the screensaver off for the whole session, lobby included, not just
         // during a match. A lobby that screensavers over hides the QR and the room
         // code, and it is not merely cosmetic: the screensaver stops the app
@@ -119,6 +123,8 @@ final class DisplayModel: ObservableObject {
         // NOT call start() — the relay's async onCreated would flip the screen
         // back to the lobby mid-demo.
         if ProcessInfo.processInfo.environment["HEXDEMO"] != nil {
+            let rounds = ProcessInfo.processInfo.environment["HEXROUNDS"].flatMap(Int.init) ?? 1
+            demoRoundsRemaining = max(1, rounds) - 1
             makeCoordinator(relayBacked: false)
             startTickPump()
             showScreen(.lobby)
@@ -568,8 +574,18 @@ extension DisplayModel: DisplayOutput {
         // A controller can start a match while About or Licenses is open.
         if screen != .lobby { next.aboutPath = [] }
         withAnimation(Self.fade) { state = next }
-        if relayStarted, screen != .game {
+        if (relayStarted || demoRoundsRemaining > 0), screen != .game {
             boardScene.prepareBoards(for: next.lobby?.players ?? [])
+        }
+        // Repeat through the same Play Again path as the remote. Leave a
+        // settled results window for memory and node-count observations.
+        if screen == .results, demoRoundsRemaining > 0 {
+            demoRoundsRemaining -= 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, self.state.screen == .results else { return }
+                self.coordinator?.tourEnableSelfPlay()
+                self.startMatch()
+            }
         }
         updateFramePacing()
     }
@@ -712,9 +728,9 @@ extension DisplayModel: DisplayOutput {
         state.muted = muted
     }
 
-    func playCountdownBeep(go: Bool) { music.playBeep(go: go) }
-    func startMusic() { music.start() }
-    func stopMusic() { music.stop() }
-    func pauseMusic() { music.pause() }
-    func resumeMusic() { music.resume() }
+    func playCountdownBeep(go: Bool) { music?.playBeep(go: go) }
+    func startMusic() { music?.start() }
+    func stopMusic() { music?.stop() }
+    func pauseMusic() { music?.pause() }
+    func resumeMusic() { music?.resume() }
 }

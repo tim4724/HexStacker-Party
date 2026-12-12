@@ -99,6 +99,8 @@ screenshot gallery that the `TV Gallery` workflow assembles.
 | Variable | Effect |
 | --- | --- |
 | `HEXDEMO=1` | Self-playing game (synthetic input, no relay); `HEXPLAYERS=<n>` sets the board count |
+| `HEXROUNDS=<n>` | With `HEXDEMO=1`, play this many rounds in one launch. Results stay up for three seconds between rounds. Defaults to one. |
+| `HEXSILENT=1` | Skip the audio session, music and countdown beeps for this launch. UI tests set this automatically. |
 | `HEXLOBBY=1` | Lobby with fake players (no relay) |
 | `HEXSNAP=1` | Static fixture render for visual parity (`scripts/parity/`) |
 | `HEXSHOT=<state>` | One display state frozen with fake data; `HEXPLAYERS=<n>` sets the roster |
@@ -199,6 +201,31 @@ Look at the maximum during GO and the results transition, and at p95 as
 the stacks fill. Audio startup runs on a separate queue, so `work` excludes
 that time. Check `presented` and `late` alongside `work` to catch stalls
 outside the update callback.
+
+### Repeating a live controller test
+
+Launch a dedicated test installation with `HEXPERF=1` and no demo flags. Live
+rounds can update the display's local scores. From the repository root, use
+the empty room's full `joinURL` including the fragment from the console.
+
+```bash
+npx playwright install chromium
+HEXJOIN='<joinURL>' HEXPLAYERS=8 HEXCONTINUOUS=1 HEXROUNDS=3 node appletv/scripts/profile-live.js
+```
+
+The script serves this checkout's controller on loopback and opens an isolated
+Chromium context per player. Each joins the real relay and waits for WebRTC
+acknowledgments. Set `HEXRELAYONLY=1` to compare relay input. The optional
+`HEXRECONNECT=1` test closes the last controller's socket during round two (round one
+for a single match) and checks that the same slot reconnects. Use at least
+two players for that test.
+
+With eight players, `HEXCONTINUOUS=1` adds a hard drop every 300 ms in
+round-robin order. The overlapping lock animations keep the scene in motion
+between inputs. Omit it for movement and rotation alone.
+Compare the logged continuous phase separately from simultaneous
+hard drops and screen changes. On the A10X, rebuilding the ghost shape on each
+move caused stalls on both transports. The offline demo alone missed them.
 
 ## Remaining validation (needs real hardware)
 
