@@ -93,7 +93,6 @@ struct ResultsView: View {
         let bandGap = vp.vh(24, 7.8, 88)
         // The lobby's wordmark, at the web h1 clamp(1.6rem, 6vmin, 4.4rem).
         let titleSize = max(25.6, min(vp.vmin * 0.06, 70.4))
-        let titleImage = TitleImageCache.image(mainSize: titleSize)
 
         // Action-button metrics.
         let btnH = vp.actionButtonH
@@ -126,7 +125,7 @@ struct ResultsView: View {
             } else {
                 VStack(spacing: bandGap) {
                     if !dense {
-                        Image(uiImage: titleImage)
+                        Image(uiImage: TitleImageCache.image(mainSize: titleSize))
                             // Cancel TitleTexture's baked glyph headroom (0.3em a
                             // side) so the band gap measures from the lockup's line
                             // boxes, like the web h1.

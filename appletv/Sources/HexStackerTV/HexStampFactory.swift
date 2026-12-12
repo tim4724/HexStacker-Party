@@ -10,7 +10,11 @@ import HexStackerKit
 final class HexStampFactory {
 
     static let shared = HexStampFactory()
-    private var cache: [String: SKTexture] = [:]
+    private struct Key: Hashable {
+        let tier: Theme.StyleTier
+        let red, green, blue, size: Int
+    }
+    private var cache: [Key: SKTexture] = [:]
 
     private static let v = HexGeometry.unitVertices   // 6 (cos,sin) flat-top vertices
 
@@ -44,7 +48,7 @@ final class HexStampFactory {
     /// `size` is the drawn cell HEIGHT (stampHeight). Returns a cached texture.
     func stamp(tier: Theme.StyleTier, color: RGB, size: CGFloat) -> SKTexture {
         let sizeKey = Int((size * 10).rounded())
-        let key = "\(tier)_\(color.r),\(color.g),\(color.b)_\(sizeKey)"
+        let key = Key(tier: tier, red: color.r, green: color.g, blue: color.b, size: sizeKey)
         if let cached = cache[key] { return cached }
 
         let cr = size / CGFloat(3.0.squareRoot())   // circumradius

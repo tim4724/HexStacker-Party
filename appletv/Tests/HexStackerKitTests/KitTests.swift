@@ -9,6 +9,31 @@ import Testing
 // JavaScriptCore context, so its behaviour is pinned by the cross-platform golden
 // (RoomCoreConformanceTests) and its Node twin, not by a second implementation.
 
+@Suite struct LockedGridTests {
+    @Test func lockedGridOnlyUpdatesChangedSprites() {
+        var grid = LockedGrid()
+        var changes: [Cell: Int] = [:]
+        let a = Cell(col: 0, row: 1), b = Cell(col: 1, row: 1)
+        func draw(_ cells: [[Int]], _ version: Int, _ tier: Theme.StyleTier = .normal) {
+            changes.removeAll()
+            grid.update(cells, version: version, tier: tier) { changes[$0] = $1 }
+        }
+
+        draw([[0, 0], [1, 0]], 0)
+        #expect(changes == [a: 1])
+        draw([[0, 0], [1, 2]], 1)
+        #expect(changes == [b: 2], "a lock preserves the existing stack")
+        draw([[0, 0], [1, 2]], 1)
+        #expect(changes.isEmpty)
+        draw([[0, 0], [1, 2]], 1, .pillow)
+        #expect(changes == [a: 1, b: 2], "a new tier changes occupied cells only")
+        draw([[0, 0], [0, 9]], 2, .pillow)
+        #expect(changes == [a: 0, b: 9], "clear and replace with garbage")
+        draw([[0, 0], [0, 0]], 3, .neonFlat)
+        #expect(changes == [b: 0], "a simultaneous tier change still removes cleared cells")
+    }
+}
+
 @Suite struct GeometryTests {
     @Test func boardDimensions() {
         let g = HexGeometry(cellSize: 14)

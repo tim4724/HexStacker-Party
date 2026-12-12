@@ -1015,13 +1015,19 @@ public final class DisplayCoordinator {
         if sweepDue { lastPresenceSweepMs = now }
         switch roomState {
         case .countdown:
-            if sweepDue { pollPresence(now, roomState) }
-            guard state == .countdown else { return }
+            if sweepDue {
+                pollPresence(now, roomState)
+                guard state == .countdown else { return }
+            }
             advanceCountdown(deltaMs: deltaMs)
         case .playing:
-            if sweepDue { pollPresence(now, roomState) }
-            // pollPresence can return to lobby (grace) — re-check before ticking.
-            guard state == .playing, !paused, let engine else { return }
+            // Only a sweep can change the state since the read above. Avoid
+            // a second JavaScriptCore round trip on every other frame.
+            if sweepDue {
+                pollPresence(now, roomState)
+                guard state == .playing else { return }
+            }
+            guard !paused, let engine else { return }
             if demoActive { driveDemoInput() }
             // Pull one engine frame through PartyCore (the native integration
             // surface): it ticks, drains events, value-copies the snapshot and

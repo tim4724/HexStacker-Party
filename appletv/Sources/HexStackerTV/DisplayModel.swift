@@ -258,7 +258,7 @@ final class DisplayModel: ObservableObject {
             let work = DispatchWorkItem { [weak self] in self?.idleThrottled = true }
             idlePacingWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeDuration, execute: work)
-        } else {
+        } else if idleThrottled {
             idleThrottled = false
         }
     }
@@ -559,13 +559,14 @@ extension DisplayModel: DisplayOutput {
         // countdown value in the same call stack, so the scrim and the boards
         // arrive in one transaction (no bare-board frames).
         boardScene.showScreen(screen)
-        withAnimation(Self.fade) {
-            state.screen = screen
-            state.countdown = nil
-            // About/Licenses are lobby-only; a match starting (from a controller
-            // while one is open) must not leave them stranded over the game.
-            if screen != .lobby { state.aboutPath = [] }
-        }
+        // Publish the whole transition once. Every write to a member of
+        // @Published state invalidates the SwiftUI tree, even inside a fade.
+        var next = state
+        next.screen = screen
+        next.countdown = nil
+        // A controller can start a match while About or Licenses is open.
+        if screen != .lobby { next.aboutPath = [] }
+        withAnimation(Self.fade) { state = next }
         updateFramePacing()
     }
 
@@ -579,7 +580,8 @@ extension DisplayModel: DisplayOutput {
         self.joinURL = joinURL
         self.qrText = qrText
         PerfProbe.shared?.logRoom(joinURL)
-        syncAdvertisement()
+        let lobby = buildLobby()
+        syncAdvertisement(playerCount: lobby.players.count)
         // One transaction for the room-confirm reveal: the QR pattern and
         // join line fade in (their opacities key on the new lobby data) and
         // the pending dim lifts. Scoped .animation(value:) modifiers in the
@@ -587,14 +589,13 @@ extension DisplayModel: DisplayOutput {
         // band's in-flight slide (~10px single-frame jump, measured).
         withAnimation(Self.fade) {
             state.qrPending = false
-            state.lobby = buildLobby()
+            state.lobby = lobby
         }
     }
 
     /// The room is gone (see DisplayOutput.roomClosed). Same reset the empty-lobby
     /// background path takes, and for the same reason: a code nobody can join has no
-    /// business on screen, dimmed or otherwise. syncAdvertisement with no room in hand
-    /// withdraws the Paper Balloon record too.
+    /// business on screen, dimmed or otherwise. Withdraw the Paper Balloon record too.
     func roomClosed() {
         room = nil
         joinURL = nil
@@ -603,14 +604,15 @@ extension DisplayModel: DisplayOutput {
             state.lobby = LobbyData()
             state.qrPending = false   // blank card, not a dimmed stale one
         }
-        syncAdvertisement()
+        advertiser.withdraw()
     }
 
     func updateLobby(players: [PlayerRecord], hostPeerIndex: Int?) {
-        // Unguarded (Android parity): results/pause CTAs read the live host
-        // color from this state, so a mid-game host handoff retints them via
-        // plain recomposition — no imperative retint plumbing.
-        state.lobby = buildLobby(players: players, hostPeerIndex: hostPeerIndex)
+        // A KO or mute publishes to phones without changing any lobby pixels.
+        // A mid-game host handoff still retints the pause and results buttons.
+        let lobby = buildLobby(players: players, hostPeerIndex: hostPeerIndex)
+        guard lobby != state.lobby else { return }
+        state.lobby = lobby
         syncAdvertisement(playerCount: players.count)
     }
 
@@ -625,9 +627,8 @@ extension DisplayModel: DisplayOutput {
     /// `playerCount` lets updateLobby reuse the roster it was just handed instead
     /// of a second trip through the room bridge (same reason buildLobby takes one).
     /// Android's mirror needs no such parameter: it keeps the roster in a field.
-    private func syncAdvertisement(playerCount: Int? = nil) {
-        let count = playerCount ?? coordinator?.roster().count ?? 0
-        guard relayStarted, let room, count < EngineConstants.maxPlayers else {
+    private func syncAdvertisement(playerCount: Int) {
+        guard relayStarted, let room, playerCount < EngineConstants.maxPlayers else {
             advertiser.withdraw()
             return
         }
@@ -639,7 +640,7 @@ extension DisplayModel: DisplayOutput {
         // read it back through the room API, which is the one place `connected` and
         // `joinedAt` are available at all — the wire snapshot carries neither.
         let roster = players ?? coordinator?.roster() ?? []
-        let host = hostPeerIndex ?? coordinator?.hostPeerIndex
+        let host = players == nil ? coordinator?.hostPeerIndex : hostPeerIndex
         return LobbyData(
             room: room ?? "",
             joinURL: joinURL ?? "",
@@ -694,6 +695,7 @@ extension DisplayModel: DisplayOutput {
     }
 
     func setPaused(_ paused: Bool) {
+        guard state.paused != paused else { return }
         withAnimation(Self.fade) { state.paused = paused }
         if !paused, state.countdown == .go { armGoDismissal() }
         updateFramePacing()

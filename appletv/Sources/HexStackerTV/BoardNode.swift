@@ -54,12 +54,14 @@ final class BoardNode: SKNode {
         let gridVersion: Int
     }
 
-    private var lastGridVersion = -1
+    private var lockedGrid = LockedGrid()
+    private var lockedSprites: [Cell: SKSpriteNode] = [:]
+    private var pieceSprites: [SKSpriteNode] = []
     private var lastTier: Theme.StyleTier?
     private var lastLevel = -1
     private var lastLines = -1
     private var lastHold: String??
-    private var lastNext: [String] = []
+    private var lastNext: [String]?
     private var lastPending = -1
     private var lastPreview: PreviewKey?
     private var lastNearClearGV = -2
@@ -118,19 +120,33 @@ final class BoardNode: SKNode {
 
     func update(with p: PlayerSnapshot) {
         let tier = Theme.tier(forLevel: p.level)
-        if tier != lastTier {
-            bg.texture = makeBackgroundTexture(tier: tier)
+        // Normal and pillow share the same well and panel artwork.
+        let neon = tier == .neonFlat
+        if lastTier.map({ $0 == .neonFlat }) != neon {
+            bg.texture = makeBackgroundTexture(neon: neon)
             let pad = bgPad
             bg.size = CGSize(width: CGFloat(geo.boardWidth) + pad * 2, height: CGFloat(geo.boardHeight) + pad * 2)
             bg.position = CGPoint(x: -pad, y: -pad)   // keep board-local (0,0) aligned
             // Panels follow the well: neon-black at Lv 11+, tinted card otherwise.
-            for c in chromeSprites { c.node.texture = makeChromeTexture(w: c.w, h: c.h, tier: tier) }
-            lastTier = tier
-            lastGridVersion = -1
+            for c in chromeSprites { c.node.texture = makeChromeTexture(w: c.w, h: c.h, neon: neon) }
         }
-        if p.gridVersion != lastGridVersion {
-            rebuildLocked(p.grid, tier: tier)
-            lastGridVersion = p.gridVersion
+        if tier != lastTier {
+            lastTier = tier
+            // Hold/next may keep their shapes across a level change.
+            lastHold = nil
+            lastNext = nil
+        }
+        lockedGrid.update(p.grid, version: p.gridVersion, tier: tier) { cell, value in
+            if value == 0 {
+                lockedSprites.removeValue(forKey: cell)?.removeFromParent()
+            } else if let sprite = lockedSprites[cell] {
+                sprite.texture = stamp(value, tier)
+            } else {
+                let sprite = SKSpriteNode(texture: stamp(value, tier))
+                sprite.position = localPoint(col: cell.col, row: cell.row)
+                lockedLayer.addChild(sprite)
+                lockedSprites[cell] = sprite
+            }
         }
         rebuildGhost(p)
         rebuildPreview(p)
@@ -399,20 +415,12 @@ final class BoardNode: SKNode {
 
     // MARK: - Board cells
 
-    private func rebuildLocked(_ grid: [[Int]], tier: Theme.StyleTier) {
-        lockedLayer.removeAllChildren()
-        for (row, cols) in grid.enumerated() {
-            for (col, value) in cols.enumerated() where value != 0 {
-                let sprite = SKSpriteNode(texture: stamp(value, tier))
-                sprite.position = localPoint(col: col, row: row)
-                lockedLayer.addChild(sprite)
-            }
-        }
-    }
-
     private func rebuildPiece(_ p: PlayerSnapshot, tier: Theme.StyleTier) {
         guard let piece = p.currentPiece, p.alive else {
-            if !pieceLayer.children.isEmpty { pieceLayer.removeAllChildren() }
+            if lastPiece != nil {
+                pieceLayer.removeAllChildren()
+                pieceSprites.removeAll(keepingCapacity: true)
+            }
             lastPiece = nil
             return
         }
@@ -421,11 +429,23 @@ final class BoardNode: SKNode {
         let key = PieceKey(blocks: piece.blocks, typeId: piece.typeId, tier: tier)
         guard key != lastPiece else { return }
         lastPiece = key
-        pieceLayer.removeAllChildren()
+        // Most moves only change positions. Grow or shrink the sprite list
+        // as blocks enter/leave the visible rows at the top of the well.
+        let texture = stamp(piece.typeId, tier)
+        var visible = 0
         for block in piece.blocks where block.row >= 0 && block.row < geo.visibleRows {
-            let sprite = SKSpriteNode(texture: stamp(piece.typeId, tier))
+            if visible == pieceSprites.count {
+                let sprite = SKSpriteNode(texture: texture)
+                pieceLayer.addChild(sprite)
+                pieceSprites.append(sprite)
+            }
+            let sprite = pieceSprites[visible]
+            if sprite.texture !== texture { sprite.texture = texture }
             sprite.position = localPoint(col: block.col, row: block.row)
-            pieceLayer.addChild(sprite)
+            visible += 1
+        }
+        while pieceSprites.count > visible {
+            pieceSprites.removeLast().removeFromParent()
         }
     }
 
@@ -701,7 +721,8 @@ final class BoardNode: SKNode {
     // MARK: - Panel chrome + labels
 
     private func addChrome(centerX: CGFloat, centerY: CGFloat, w: CGFloat, h: CGFloat) {
-        let sprite = SKSpriteNode(texture: makeChromeTexture(w: w, h: h, tier: .normal))
+        // The first snapshot supplies the tier and bakes the texture.
+        let sprite = SKSpriteNode()
         sprite.size = CGSize(width: w, height: h)
         sprite.position = CGPoint(x: centerX, y: centerY)
         sprite.zPosition = -1
@@ -740,7 +761,7 @@ final class BoardNode: SKNode {
         label.position = CGPoint(x: x, y: flipY(topDown))
     }
 
-    private func makeChromeTexture(w: CGFloat, h: CGFloat, tier: Theme.StyleTier) -> SKTexture {
+    private func makeChromeTexture(w: CGFloat, h: CGFloat, neon: Bool) -> SKTexture {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: w, height: h))
         let image = renderer.image { rctx in
             let ctx = rctx.cgContext
@@ -748,7 +769,7 @@ final class BoardNode: SKNode {
             let radius = cs * 0.2
             let path = UIBezierPath(roundedRect: rect, cornerRadius: radius).cgPath
             ctx.addPath(path); ctx.clip()
-            if case .neonFlat = tier {
+            if neon {
                 // Neon tier: pure black fill to match the black well. The black
                 // fill can't carry identity, so keep the thin player-tinted rim
                 // stroke (mirrors the neon board's bright wall).
@@ -780,7 +801,7 @@ final class BoardNode: SKNode {
     /// clipped at the texture edges (the well content runs to the board bounds).
     private var bgPad: CGFloat { ceil(CGFloat(geo.wallOutset + geo.borderWidth / 2)) + 2 }
 
-    private func makeBackgroundTexture(tier: Theme.StyleTier) -> SKTexture {
+    private func makeBackgroundTexture(neon: Bool) -> SKTexture {
         let w = CGFloat(geo.boardWidth), h = CGFloat(geo.boardHeight)
         let pad = bgPad
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: w + pad * 2, height: h + pad * 2))
@@ -797,7 +818,7 @@ final class BoardNode: SKNode {
             // treatment as the lobby's empty player slots (gradient dropped).
             ctx.saveGState()
             ctx.addPath(outlinePath(outset: 0)); ctx.clip()
-            if case .neonFlat = tier {
+            if neon {
                 ctx.setFillColor(UIColor.black.cgColor)
                 ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
             } else {
