@@ -27,10 +27,8 @@ import HexStackerKit
 #if canImport(LiveKitWebRTC)
 import LiveKitWebRTC
 
-/// WebRTC-backed `InputFastlane`. Single-threaded on the main queue: every WebRTC
-/// delegate callback (which arrives on libwebrtc's signaling thread) hops to main
-/// before touching the netcode or the peer map, matching the coordinator/relay
-/// callback queue.
+/// WebRTC delegate callbacks hop to main before touching the netcode or
+/// peer map. Only the final acknowledgment send runs on a separate queue.
 final class WebRTCFastlane: NSObject, InputFastlane {
 
     /// Construct the fastlane, or nil if WebRTC can't initialize. `sendSignal`
@@ -56,6 +54,7 @@ final class WebRTCFastlane: NSObject, InputFastlane {
     }
 
     private let netcode: FastlaneNetcode
+    private let acknowledgments = DispatchQueue(label: "com.hexstacker.rtc.acks", qos: .userInitiated)
     private let sendSignal: (Int, [String: Any]) -> Void
     private let config: LKRTCConfiguration
     private let factory: LKRTCPeerConnectionFactory
@@ -81,7 +80,12 @@ final class WebRTCFastlane: NSObject, InputFastlane {
         // Bridge the netcode's transport hooks to the live DataChannels.
         netcode.send = { [weak self] peerIdx, data in
             guard let channel = self?.peers[peerIdx]?.channel else { return }
-            channel.sendData(LKRTCDataBuffer(data: data, isBinary: false))
+            // Sending can wait for WebRTC's signaling thread. Keep that wait
+            // off the display thread, and never redirect an old channel's ack
+            // to a new connection occupying the same slot.
+            self?.acknowledgments.async { [weak channel] in
+                channel?.sendData(LKRTCDataBuffer(data: data, isBinary: false))
+            }
         }
         netcode.closeTransport = { [weak self] peerIdx in
             self?.removePeerConn(peerIdx)
@@ -244,7 +248,10 @@ final class WebRTCFastlane: NSObject, InputFastlane {
         }
     }
 
-    fileprivate func onChannelMessage(_ peerIdx: Int, _ buffer: LKRTCDataBuffer) {
+    fileprivate func onChannelMessage(_ peerIdx: Int, _ channel: LKRTCDataChannel, _ buffer: LKRTCDataBuffer) {
+        // A message queued before a reconnect must not advance the replacement
+        // channel's sequence number or acknowledge input on the wrong channel.
+        guard peers[peerIdx]?.channel === channel else { return }
         PerfProbe.shared?.inputArrived()
         netcode.peerReceived(peerIdx, buffer.data)
     }
@@ -292,7 +299,7 @@ private final class PeerObserver: NSObject, LKRTCPeerConnectionDelegate, LKRTCDa
     }
     func dataChannel(_ dataChannel: LKRTCDataChannel, didReceiveMessageWith buffer: LKRTCDataBuffer) {
         let idx = peerIdx
-        DispatchQueue.main.async { [weak self] in self?.owner?.onChannelMessage(idx, buffer) }
+        DispatchQueue.main.async { [weak self] in self?.owner?.onChannelMessage(idx, dataChannel, buffer) }
     }
 
     // Unused delegate requirements (data-channel-only peer; no media, no streams).
