@@ -400,6 +400,12 @@ test.describe('AirConsole Integration', () => {
 
     await s.screenFrame.waitForFunction(() => players.size >= 2, null, { timeout: 10000 });
 
+    // A delayed tap from a controller that no longer owns Start is harmless.
+    expect(await s.screenFrame.evaluate(() => {
+      handleControllerMessage(102, { type: MSG.START_GAME });
+      return roomState;
+    })).toBe('lobby');
+
     // Wait for the host controller to reflect the 2nd join before clicking —
     // otherwise the click can land mid-re-render. The button is gated on both
     // visibility and the updated player count having propagated.
@@ -414,6 +420,10 @@ test.describe('AirConsole Integration', () => {
     await s.screenFrame.waitForFunction(() => {
       return document.getElementById('countdown-overlay').classList.contains('hidden');
     }, null, { timeout: 10000 });
+    expect(await s.screenFrame.evaluate(() => {
+      handleControllerMessage(102, { type: MSG.RETURN_TO_LOBBY });
+      return roomState;
+    })).toBe('playing');
     await c2.close();
   });
 

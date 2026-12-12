@@ -58,3 +58,19 @@ test('the display shares one snapshot between frame commands and rendering', asy
   });
   expect(result).toEqual({ reads: 1, shared: true });
 });
+
+test('only the current host can start the next round', async ({ page }) => {
+  await page.goto('/?test=1');
+  const states = await page.evaluate(() => {
+    window.__TEST__.addPlayers([{ id: 'alice', name: 'Alice' }, { id: 'bob', name: 'Bob' }]);
+    window.__TEST__.injectResults({ results: [
+      { playerId: 'alice', rank: 1, lines: 2, level: 1 },
+      { playerId: 'bob', rank: 2, lines: 0, level: 1 },
+    ] });
+    window.handleControllerMessage('bob', { type: window.MSG.PLAY_AGAIN });
+    const afterGuest = window.roomState;
+    window.handleControllerMessage('alice', { type: window.MSG.PLAY_AGAIN });
+    return [afterGuest, window.roomState];
+  });
+  expect(states).toEqual(['results', 'countdown']);
+});

@@ -32,13 +32,13 @@ function handleControllerMessage(fromId, msg) {
         endSoftDrop(fromId);
         break;
       case MSG.START_GAME:
-        startGame();
+        if (roomCore.isHost(fromId)) startGame();
         break;
       case MSG.PLAY_AGAIN:
-        playAgain();
+        if (roomCore.isHost(fromId)) playAgain();
         break;
       case MSG.RETURN_TO_LOBBY:
-        returnToLobby();
+        if (roomCore.isHost(fromId)) returnToLobby();
         break;
       case MSG.PAUSE_GAME:
         pauseGame();
