@@ -76,6 +76,40 @@ test.describe('Game Lifecycle', () => {
     expect(controllerErrors).toEqual([]);
   });
 
+  test('highscores: the display shows its stored board, the phone its own best', async ({ page, context }) => {
+    // Earlier sessions on this display and phone (one origin, so one storage).
+    // Seeded on every load, which is fine: nothing reloads after the round.
+    await context.addInitScript(() => {
+      localStorage.setItem('stacker_highscores', JSON.stringify([{ name: 'Old', lines: 40 }, { name: 'Pat', lines: 12 }]));
+      localStorage.setItem('stacker_best_lines', '9');
+    });
+    const { roomCode } = await createRoom(page);
+    // The board's #1 waits in the lobby.
+    await expect(page.locator('#lobby-records .lobby-record')).toHaveText(/^Highscore\s*Old\s*40 lines$/);
+    await expect(page.locator('#lobby-records')).toBeVisible();
+
+    const controller = await joinController(context, roomCode, 'Alice');
+    await waitForDisplayPlayers(page, 1);
+    await controller.evaluate(() => {
+      const plus = document.getElementById('level-plus-btn');
+      for (let i = 0; i < 14; i++) plus.click();
+    });
+    await controller.waitForTimeout(200);
+    await controller.click('#start-btn');
+    await waitForDisplayResults(page);
+    await waitForControllerResults(controller);
+
+    // Beside the standings: only the names it holds, the stored #1 on top.
+    await expect(page.locator('#results-screen')).toHaveClass(/has-global/);
+    await expect(page.locator('#global-board-list .global-board-empty')).toHaveCount(0);
+    await expect(page.locator('#global-board-list .result-row').first()).toContainText('Old');
+    const board = await page.evaluate(() => JSON.parse(localStorage.getItem('stacker_highscores')));
+    expect(board[0]).toEqual({ name: 'Old', lines: 40 });
+
+    await expect(controller.locator('#my-highscores')).toBeVisible();
+    await expect(controller.locator('.my-highscore__lines')).toContainText('lines');
+  });
+
   test('the X steps back out of the room to the name screen', async ({ page, context }) => {
     const { roomCode } = await createRoom(page);
     const controller = await joinController(context, roomCode, 'Ben');

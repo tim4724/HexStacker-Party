@@ -172,7 +172,7 @@
   <div id="lobby-screen" class="screen hidden">
     <img class="brand-badge" src="/shared/brand-mark.svg" alt="" width="37" height="35">
     <span id="lobby-version-label"></span>
-    <!-- AirConsole only: each global board's #1 (showLobbyRecords) -->
+    <!-- Each highscore board's #1 (showLobbyRecords) -->
     <p id="lobby-records" class="hidden"></p>
     <h1 class="brand-lockup"><span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span></h1>
     <div id="lobby-body">
@@ -247,11 +247,11 @@
     <h1 class="brand-lockup"><span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span></h1>
     <div id="results-body">
       <section id="round-board">
-        <!-- Shown only beside the global board -->
+        <!-- Shown only beside the highscores -->
         <div class="board-head"><h2 data-i18n="leaderboard_round">This match</h2></div>
         <div id="results-list"></div>
       </section>
-      <!-- AirConsole only: laid out beside the standings by .has-global; the boards fill it in -->
+      <!-- Laid out beside the standings by .has-global: AirConsole's global boards or this display's own -->
       <section id="global-board">
         <div class="board-head">
           <h2 data-i18n="leaderboard_heading">Highscores</h2>

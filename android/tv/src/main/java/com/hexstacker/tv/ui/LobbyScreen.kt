@@ -52,6 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
 import com.hexstacker.core.model.EngineConstants
 import com.hexstacker.core.render.Theme
 import com.hexstacker.tv.R
@@ -92,6 +94,9 @@ fun LobbyScreen(
     // Freezes the join line on the scan hint for a static screenshot (the live
     // crossfade never advances in a captured frame); production leaves it false.
     scanHint: Boolean = false,
+    // This display's highscore #1, the score to beat (web #lobby-records); null
+    // while the board is empty.
+    record: HighscoreRow? = null,
 ) {
     val startFocus = remember { FocusRequester() }
     val generatedQr by rememberLobbyQrBitmap(data.joinUrl) // called unconditionally (Compose rule)
@@ -255,6 +260,19 @@ fun LobbyScreen(
                 TriadMark(Modifier.size(vp.vminDp(40f, 6.4f, 80f)))
             }
 
+            // The highscore #1 in a strip along the top edge, between the badge and
+            // the ⓘ, where screen-wide information sits (web #lobby-records). Out of
+            // the layout, so it moves nothing.
+            if (record != null) {
+                BadgeFadeIn(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = overscanV, start = (vp.wDp * 0.12f).dp, end = (vp.wDp * 0.12f).dp),
+                ) {
+                    LobbyRecord(record, vp)
+                }
+            }
+
             // Top-right ⓘ: the entry to the About screen (Privacy / Imprint QR +
             // Open Source Licenses). Icon-only by design — no TV-only string to
             // invent. When navigation is wired it is focusable (D-pad Up from Start
@@ -267,6 +285,34 @@ fun LobbyScreen(
                     .padding(top = overscanV, end = overscanH),
             )
         }
+    }
+}
+
+/** "HIGHSCORE  Name · 30 lines" (web .lobby-record), on one baseline. */
+@Composable
+private fun LobbyRecord(record: HighscoreRow, vp: Vp) {
+    val size = maxOf(vp.px(12.8f).value, vp.hDp * 0.019f) // max(0.8rem, 1.9vh)
+    val hud = AppType.boardHead.copy(fontSize = size.sp, color = Tokens.textSecondary)
+    val gap = (size * 0.6f).dp
+    Row {
+        Text(
+            text = stringResource(R.string.leaderboard_record).uppercase(),
+            style = hud,
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Text(
+            text = record.name,
+            style = AppType.cardName.copy(fontSize = (size * 1.2f).sp, color = Tokens.textPrimary),
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline().padding(start = gap),
+        )
+        Text(
+            text = "· " + pluralStringResource(R.plurals.n_lines, record.lines, record.lines),
+            style = hud,
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline().padding(start = gap),
+        )
     }
 }
 

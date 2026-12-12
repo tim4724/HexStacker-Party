@@ -146,3 +146,12 @@ test('long-name results swap only the names', () => {
     long.results.map(({ playerName, ...rest }) => rest),
     short.results.map(({ playerName, ...rest }) => rest));
 });
+
+test('the local board is what RoomCore.addHighscores makes of the results', () => {
+  const { RoomCore } = require('../server/RoomCore');
+  for (const n of [1, 4, 8]) {
+    const shown = GalleryFixtures.localBoard(n);
+    const before = shown.filter((e) => e.playerId === null).map((e) => ({ name: e.name, lines: e.lines }));
+    assert.deepEqual(new RoomCore({}).addHighscores(before, GalleryFixtures.results(n).results).entries, shown);
+  }
+});

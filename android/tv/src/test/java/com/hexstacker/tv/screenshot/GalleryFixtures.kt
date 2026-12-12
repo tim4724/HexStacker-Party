@@ -5,14 +5,17 @@ import com.hexstacker.core.render.Theme
 import com.hexstacker.tv.testing.evalAs
 import com.hexstacker.tv.testing.quickJs
 import com.hexstacker.tv.ui.FallingPiece
+import com.hexstacker.tv.ui.HighscoreRow
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -113,6 +116,20 @@ object GalleryFixtures {
                     level = r.getValue("level").jsonPrimitive.int,
                 )
             },
+        )
+    }
+
+    /** The local highscore board beside the results, as RoomCore.addHighscores returns
+     *  it (rank, name, lines; playerId == colorIndex on this round's rows; best on the
+     *  new #1). */
+    fun localBoard(count: Int): List<HighscoreRow> = arr("$GF.localBoard($count, false)").map {
+        val o = it.jsonObject
+        HighscoreRow(
+            rank = o.getValue("rank").jsonPrimitive.int,
+            name = o.getValue("name").jsonPrimitive.content,
+            lines = o.getValue("lines").jsonPrimitive.int,
+            colorIndex = o.getValue("playerId").jsonPrimitive.intOrNull,
+            best = o.getValue("best").jsonPrimitive.boolean,
         )
     }
 

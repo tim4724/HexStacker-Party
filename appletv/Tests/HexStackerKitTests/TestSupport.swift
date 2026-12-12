@@ -135,6 +135,8 @@ final class FakeOutput: DisplayOutput {
     func showCountdown(_ v: CountdownValue) { countdowns.append(v) }
     func renderSnapshot(_ s: GameSnapshot) { renderCount += 1; lastSnapshot = s }
     func showResults(_ r: [MatchResult]) { results = r; calls.append("showResults") }
+    var highscores: [HighscoreEntry]?   // last board handed to the display (nil = never)
+    func showHighscores(_ e: [HighscoreEntry]) { highscores = e; calls.append("showHighscores") }
     func playCountdownBeep(go: Bool) {}
     func startMusic() { musicStarted = true }
     func stopMusic() {}

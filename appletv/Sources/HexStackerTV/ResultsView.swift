@@ -11,12 +11,20 @@ import HexStackerKit
 /// host-tinted (web `applyHostTint`). No anti-misclick gate on the TV (a couch
 /// remote, not a phone): the buttons are live and focusable immediately.
 ///
+/// With highscores (web `#results-screen.has-global`) the lockup gives way to two
+/// equal columns under headings, the round's standings centred against the
+/// display's top 10, and the buttons slim down to one row beneath both.
+///
 /// The whole-screen fade is the parent's job: DisplayChromeView presents this via
 /// `.transition(.opacity)`, so this view only stages its own row + button entrance.
 struct ResultsView: View {
     let results: [MatchResult]
+    /// This display's board after the round; empty = the plain screen.
+    let highscores: [HighscoreEntry]
     let hostColorSlot: Int?
     let vp: Vp
+    /// Frozen capture: no new-best glow (it starts after the gallery's capture).
+    var shotMode = false
     let onPlayAgain: () -> Void
     let onNewGame: () -> Void
 
@@ -113,40 +121,31 @@ struct ResultsView: View {
                 .allowsHitTesting(false)
                 .ignoresSafeArea()
 
-            VStack(spacing: bandGap) {
-                if !dense {
-                    Image(uiImage: titleImage)
-                        // Cancel TitleTexture's baked glyph headroom (0.3em a
-                        // side) so the band gap measures from the lockup's line
-                        // boxes, like the web h1.
-                        .padding(.vertical, -titleSize * 0.3)
-                }
-
-                VStack(spacing: rowGap) {
-                    ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
-                        // Keyed by playerId like the lobby grid: late joiners append
-                        // at runtime, and the id keeps each row's entrance with its
-                        // player rather than restaging the whole list.
-                        ResultRow(res: res, index: i, solo: solo, rowW: rowW, rowH: rowH, vp: vp)
+            if !highscores.isEmpty {
+                boardBands(sorted: sorted, solo: solo)
+            } else {
+                VStack(spacing: bandGap) {
+                    if !dense {
+                        Image(uiImage: titleImage)
+                            // Cancel TitleTexture's baked glyph headroom (0.3em a
+                            // side) so the band gap measures from the lockup's line
+                            // boxes, like the web h1.
+                            .padding(.vertical, -titleSize * 0.3)
                     }
-                }
 
-                HStack(spacing: btnGap) {
-                    // The primary CTA reads the host color (web applyHostTint); the
-                    // winner only tints the background glow, not the button.
-                    ChromeButton(text: trUpper("play_again"), primary: true,
-                                 tint: UITheme.hostTint(hostColorSlot),
-                                 width: btnW, height: btnH, action: onPlayAgain)
-                        .focused($focus, equals: .playAgain)
-                    ChromeButton(text: trUpper("new_game"), primary: false,
-                                 tint: UITheme.hostTint(hostColorSlot),
-                                 width: btnW, height: btnH, action: onNewGame)
-                        .focused($focus, equals: .newGame)
+                    VStack(spacing: rowGap) {
+                        ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
+                            // Keyed by playerId like the lobby grid: late joiners append
+                            // at runtime, and the id keeps each row's entrance with its
+                            // player rather than restaging the whole list.
+                            ResultRow(res: res, index: i, solo: solo, rowW: rowW, rowH: rowH, vp: vp)
+                        }
+                    }
+
+                    buttons(width: btnW, minWidth: nil, height: btnH, hPad: nil, gap: btnGap)
                 }
-                .opacity(reduceMotion || buttonsShown ? 1 : 0)
-                .defaultFocus($focus, .playAgain)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Triad corner badge, placed and faded in exactly as the lobby's.
             let badge = TitleImageCache.mark(width: max(40, min(vp.vmin * 0.064, 80)))
@@ -155,6 +154,7 @@ struct ResultsView: View {
                           y: margin * 0.4 + badge.size.height / 2)
                 .modifier(Entrance(dy: 0, delay: 0.3, duration: 0.6))
         }
+        .defaultFocus($focus, .playAgain)
         .onAppear {
             withAnimation(.easeOut(duration: 0.4)) { buttonsShown = true }
             // Imperative seed alongside .defaultFocus: the buttons insert at
@@ -163,6 +163,198 @@ struct ResultsView: View {
             // even while transparent (LobbyView and ConnectionOverlayView do
             // the same).
             focus = .playAgain
+        }
+    }
+}
+
+extension ResultsView {
+    /// PLAY AGAIN + NEW GAME. The primary CTA reads the host color (web
+    /// applyHostTint); the winner only tints the background glow, not the button.
+    private func buttons(width: CGFloat?, minWidth: CGFloat?, height: CGFloat,
+                         hPad: CGFloat?, gap: CGFloat) -> some View {
+        HStack(spacing: gap) {
+            ChromeButton(text: trUpper("play_again"), primary: true,
+                         tint: UITheme.hostTint(hostColorSlot),
+                         width: width, minWidth: minWidth, height: height, hPad: hPad,
+                         action: onPlayAgain)
+                .focused($focus, equals: .playAgain)
+            ChromeButton(text: trUpper("new_game"), primary: false,
+                         tint: UITheme.hostTint(hostColorSlot),
+                         width: width, minWidth: minWidth, height: height, hPad: hPad,
+                         action: onNewGame)
+                .focused($focus, equals: .newGame)
+        }
+        .opacity(reduceMotion || buttonsShown ? 1 : 0)
+    }
+
+    /// web `#results-screen.has-global`: "This match" and "Highscores" as two
+    /// equal columns (--col-w min(42vw, 75vh)) 3vw apart, the board's rows at a
+    /// tenth of --board-h 72vh, the round's list capped at that height at the
+    /// regular card proportion (--row-cap col/7.9), both centred, then the slim
+    /// button row 4vh below. Only the names the board holds show: no empty
+    /// slots (those are AirConsole's).
+    ///
+    /// Divergence: the corner badge sits inside the TV safe area here (on the
+    /// web it is in the page margin, beside the columns), so the columns narrow
+    /// to keep clear of it, or a full round's heading would run under it.
+    private func boardBands(sorted: [MatchResult], solo: Bool) -> some View {
+        GeometryReader { g in
+            boardBands(sorted: sorted, solo: solo, safeW: g.size.width)
+                .frame(width: g.size.width, height: g.size.height)
+        }
+    }
+
+    private func boardBands(sorted: [MatchResult], solo: Bool, safeW: CGFloat) -> some View {
+        let W = vp.w, H = vp.h
+        let colGap = W * 0.03
+        // The badge's right edge in the safe area (placed as in body), plus its
+        // own corner inset as clearance.
+        let inset = H * 0.05 * 0.4
+        let badgeRight = inset + max(40, min(vp.vmin * 0.064, 80))
+        let colW = min(W * 0.42, H * 0.75, (safeW - colGap) / 2 - badgeRight - inset)
+        let boardH = H * 0.72
+        let n = CGFloat(max(sorted.count, 1))
+        let rowGap = H * (sorted.count > 4 ? 0.011 : 0.019)
+        let rowH = min(H * 0.133, colW / 7.9, (boardH - (n - 1) * rowGap) / n)
+        let boardGap = H * 0.008
+        let boardRowH = (boardH - 9 * boardGap) / 10
+        // Slim buttons: font max(0.75rem, 1.6vh) over ChromeButton's 0.32
+        // font/height, padding 1.5vw, min-width 13vw.
+        let slimH = max(12, H * 0.016) / 0.32
+        let colors = Dictionary(sorted.compactMap { r in r.colorIndex.map { (r.playerId, $0) } },
+                                uniquingKeysWith: { a, _ in a })
+
+        return VStack(spacing: H * 0.04) {
+            HStack(alignment: .center, spacing: colGap) {
+                VStack(spacing: H * 0.016) {
+                    BoardHead(text: trUpper("leaderboard_round"), vp: vp)
+                    VStack(spacing: rowGap) {
+                        ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
+                            ResultRow(res: res, index: i, solo: solo, rowW: colW, rowH: rowH, vp: vp)
+                        }
+                    }
+                }
+                .frame(width: colW)
+                VStack(spacing: H * 0.016) {
+                    BoardHead(text: trUpper("leaderboard_heading"), vp: vp)
+                    VStack(spacing: boardGap) {
+                        ForEach(Array(highscores.enumerated()), id: \.offset) { i, e in
+                            BoardRow(entry: e, colorSlot: e.playerId.flatMap { colors[$0] }, index: i,
+                                     rowW: colW, rowH: boardRowH, vp: vp, glows: !shotMode)
+                        }
+                    }
+                }
+                .frame(width: colW)
+            }
+            buttons(width: nil, minWidth: W * 0.13, height: slimH, hPad: W * 0.015, gap: vp.vw(12.8, 1.5, 24))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A column heading (web `.board-head h2`): HUD 700, max(0.8rem, 2vh), 0.08em
+/// tracking, padded below like the AirConsole board labels' underline.
+private struct BoardHead: View {
+    let text: String
+    let vp: Vp
+
+    var body: some View {
+        let size = max(12.8, vp.h * 0.02)
+        Text(text)
+            .styled(font: AppFont.name, size: size, color: UITheme.textPrimary(), tracking: 0.08)
+            .lineLimit(1)
+            .padding(.bottom, size * 0.2 + 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A board row's metrics (web `.result-row`
+/// inside `#global-board-list`): font max(1rem, 2.5vh, 0.36 row), rank in a
+/// 1.5em column so "10" fits and the names line up.
+private struct BoardMetrics {
+    let font: CGFloat
+    let gap: CGFloat
+    let pad: CGFloat
+    init(rowH: CGFloat, vp: Vp) {
+        font = max(16, vp.h * 0.025, rowH * 0.36)
+        gap = rowH * 0.22
+        pad = rowH * 0.25
+    }
+}
+
+/// One board entry: rank | name [NEW BEST] | n lines. This round's rows take
+/// the player's colour (web: only they set --player-color); a new #1 carries
+/// the pill and glows twice as it lands (web newBestGlow, 1.3s x2 from
+/// delay + 0.6s; skipped under Reduce Motion and in frozen captures).
+private struct BoardRow: View {
+    let entry: HighscoreEntry
+    let colorSlot: Int?
+    let index: Int
+    let rowW: CGFloat
+    let rowH: CGFloat
+    let vp: Vp
+    let glows: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var glow = false
+
+    var body: some View {
+        let m = BoardMetrics(rowH: rowH, vp: vp)
+        let color = colorSlot.map { UITheme.player(slot: $0) }
+        let ring = vp.h * 0.0035
+        HStack(spacing: m.gap) {
+            Text("\(entry.rank)")
+                .styled(font: AppFont.black, size: m.font, color: color ?? UITheme.textSecondary, tracking: -0.02)
+                .monospacedDigit()
+                .frame(minWidth: m.font * 1.5)
+            HStack(alignment: .firstTextBaseline, spacing: m.font * 1.2) {
+                Text(entry.name ?? tr("player"))
+                    .styled(font: AppFont.brandExtraBold, size: m.font,
+                            color: color ?? UITheme.textPrimary(), tracking: 0.04)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if entry.best, let color {
+                    // web .global-board-best: 0.6em HUD pill in the player's colour.
+                    let pill = m.font * 0.6
+                    Text(trUpper("leaderboard_new_best"))
+                        .styled(font: AppFont.name, size: pill, color: UITheme.btnPrimaryText, tracking: 0.06)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, pill * 0.6)
+                        .padding(.top, pill * 0.35)
+                        .padding(.bottom, pill * 0.3)
+                        .background(Capsule().fill(color))
+                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + m.font * 0.3 }
+                }
+                Text(tr("n_lines", entry.lines))
+                    .styled(font: AppFont.name, size: m.font * 0.72, color: UITheme.textSecondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, m.pad)
+        .frame(width: rowW, height: rowH)
+        .background(RoundedRectangle(cornerRadius: 20).fill(UITheme.tonalCard(color ?? UITheme.bgCardSoft)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20 + ring)
+                .inset(by: -ring / 2)
+                .stroke(color ?? .clear, lineWidth: ring)
+                .shadow(color: (color ?? .clear).opacity(0.55), radius: vp.h * 0.013)
+                .opacity(glow ? 1 : 0)
+        )
+        // web resultRowIn with --row-delay i*0.04s: fade + 10pt rise.
+        .modifier(Entrance(dy: 10, delay: 0.04 * Double(index), duration: 0.4))
+        .task {
+            guard entry.best, color != nil, glows, !reduceMotion else { return }
+            try? await Task.sleep(for: .seconds(0.04 * Double(index) + 0.6))
+            for _ in 0..<2 {
+                withAnimation(.easeInOut(duration: 0.585)) { glow = true }
+                try? await Task.sleep(for: .seconds(0.585))
+                withAnimation(.easeInOut(duration: 0.715)) { glow = false }
+                try? await Task.sleep(for: .seconds(0.715))
+            }
         }
     }
 }

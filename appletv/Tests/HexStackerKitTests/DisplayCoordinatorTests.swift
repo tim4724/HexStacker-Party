@@ -1018,6 +1018,56 @@ import Foundation
         }
     }
 
+    // MARK: - Local highscores
+
+    /// A fresh UserDefaults domain holding `board` (raw JSON) under the web's key.
+    private func highscoreStore(_ board: String?) -> UserDefaults {
+        let name = "hexstacker-test-\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: name)!
+        store.removePersistentDomain(forName: name)
+        if let board { store.set(board, forKey: "stacker_highscores") }
+        return store
+    }
+
+    private func makeStoredLobby(_ store: UserDefaults) -> (DisplayCoordinator, FakeTransport, FakeOutput) {
+        let ft = FakeTransport()
+        let fo = FakeOutput()
+        let coord = DisplayCoordinator(transport: ft, engineDirectory: EngineFixture.coreBundleDir,
+                                       output: fo, seedProvider: { 0xBADCAFE }, highscoreStore: store)
+        coord.start()
+        ft.onCreated?("ROOM42", "inst1", "eu")
+        ft.onPeerJoined?(1)
+        ft.onMessage?(1, ["type": "hello", "name": "Pl1"])
+        return (coord, ft, fo)
+    }
+
+    @Test func storedBoardShowsAtStartAndBesideTheResults() throws {
+        let store = highscoreStore(#"[{"name":"Old","lines":40},{"name":"Pat","lines":12}]"#)
+        let (coord, ft, fo) = makeStoredLobby(store)
+        // The lobby's #1, read back through the room core at start.
+        #expect(fo.highscores == [HighscoreEntry(rank: 1, name: "Old", lines: 40),
+                                  HighscoreEntry(rank: 2, name: "Pat", lines: 12)])
+
+        fo.calls.removeAll()
+        coord.remoteStartMatch(); runCountdown(coord)
+        runToResults(coord, ft)
+        #expect(coord.state == .results)
+        // Handed over with the results, ahead of them.
+        let h = fo.calls.lastIndex(of: "showHighscores"), r = fo.calls.lastIndex(of: "showResults")
+        #expect(h != nil && r != nil && h! < r!)
+        #expect(fo.highscores?.first == HighscoreEntry(rank: 1, name: "Old", lines: 40))
+        // And stored back as the board the room core returned.
+        let saved = try #require(store.string(forKey: "stacker_highscores"))
+        let board = try #require(try JSONSerialization.jsonObject(with: Data(saved.utf8)) as? [[String: Any]])
+        #expect(board.first?["name"] as? String == "Old")
+        #expect(board.first?["lines"] as? Int == 40)
+    }
+
+    @Test func corruptStoredBoardReadsAsEmpty() {
+        let (_, _, fo) = makeStoredLobby(highscoreStore("not json"))
+        #expect(fo.highscores == [], "no #1 in the lobby, no board beside the results")
+    }
+
     // MARK: - A controller's play_again restarts the match from results
 
     @Test func playAgainMessageRestartsFromResults() {
@@ -1106,6 +1156,19 @@ import Foundation
         #expect(res?.first?.rank == 1)
         #expect(res?.first?.lines == 30, "canonical ranking from results(4)")
         #expect(fo.lobbyAmbient?.count == 16, "the backdrop over the boards is frozen too")
+    }
+
+    @Test func highscoreShotsShowTheLocalBoardFixture() {
+        let (coord, fo) = makeShotCoordinator()
+        coord.renderShot("results-highscores", playerCount: 4)
+        #expect(fo.screen == .results)
+        #expect(fo.highscores?.count == 6)
+        #expect(fo.highscores?.first == HighscoreEntry(rank: 1, name: "Emma", lines: 30, playerId: 0, best: true),
+                "the round's winner is the new #1 (GalleryFixtures.localBoard)")
+        let (lobby, lfo) = makeShotCoordinator()
+        lobby.renderShot("lobby-highscores", playerCount: 4)
+        #expect(lfo.screen == .lobby)
+        #expect(lfo.highscores?.first?.name == "Emma")
     }
 
     @Test func soloResultsShotHasSingleRow() {

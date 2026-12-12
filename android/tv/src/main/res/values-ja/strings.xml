@@ -18,6 +18,10 @@
 
     <string name="level_n">レベル %1$d</string>
     <string name="new_player">新しいプレイヤー</string>
+    <string name="leaderboard_round">このラウンド</string>
+    <string name="leaderboard_heading">ハイスコア</string>
+    <string name="leaderboard_record">ハイスコア</string>
+    <string name="leaderboard_new_best">自己ベスト更新</string>
     <string name="play_again">もう一度</string>
     <string name="new_game">新しいゲーム</string>
 

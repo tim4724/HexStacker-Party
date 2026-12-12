@@ -47,6 +47,7 @@ graph LR
 - Per-player level selection (1–15) and color picker in lobby
 - Controller settings: audio, haptics, touch sensitivity
 - Localized UI (11 languages)
+- Highscores: each display keeps its own top 10, one row per name, and each phone its player's best
 - AirConsole platform support, with global all-time and monthly highscores
 
 ## Quick Start

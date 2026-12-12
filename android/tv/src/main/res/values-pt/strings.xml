@@ -17,6 +17,10 @@
 
     <string name="level_n">Nível %1$d</string>
     <string name="new_player">Novo jogador</string>
+    <string name="leaderboard_round">Esta partida</string>
+    <string name="leaderboard_heading">Recordes</string>
+    <string name="leaderboard_record">Recorde</string>
+    <string name="leaderboard_new_best">Novo recorde</string>
     <string name="play_again">Jogar novamente</string>
     <string name="new_game">Novo jogo</string>
 

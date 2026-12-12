@@ -2,6 +2,7 @@ package com.hexstacker.core.display
 
 import com.hexstacker.core.model.GameEvent
 import com.hexstacker.core.model.GameSnapshot
+import com.hexstacker.core.room.HighscoreEntry
 import com.hexstacker.core.room.PlayerRecord
 import kotlinx.serialization.Serializable
 
@@ -58,6 +59,10 @@ interface DisplayOutput {
     fun showCountdown(value: CountdownValue)
     fun renderSnapshot(snapshot: GameSnapshot)
     fun showResults(results: List<ResultEntry>)
+
+    /** The local highscore board, best first, for the lobby's #1 and the results.
+     *  Sent at start and after every round, before [showResults]. */
+    fun showHighscores(entries: List<HighscoreEntry>) {}
     fun playCountdownBeep(go: Boolean)
     fun startMusic()
     fun stopMusic()

@@ -84,6 +84,10 @@ public extension DisplayCoordinator {
             showGalleryLobby(players: max(1, min(playerCount, EngineConstants.maxPlayers)), longNames: true)
         case "lobby-empty":
             showGalleryLobby(players: 0)
+        case "lobby-highscores":
+            let n = max(1, min(playerCount, EngineConstants.maxPlayers))
+            showGalleryLobby(players: n)
+            showGalleryHighscores(count: n)
         case "countdown":
             showGalleryCountdown(players: max(1, min(playerCount, EngineConstants.maxPlayers)))
         case "game", "game-lv1":
@@ -114,6 +118,10 @@ public extension DisplayCoordinator {
             showGalleryResults(count: max(1, min(playerCount, EngineConstants.maxPlayers)))
         case "results-solo":
             showGalleryResults(count: 1)
+        case "results-highscores":
+            let n = max(1, min(playerCount, EngineConstants.maxPlayers))
+            showGalleryHighscores(count: n)
+            showGalleryResults(count: n)
         default:
             showGalleryLobby(players: max(1, min(playerCount, EngineConstants.maxPlayers)))
         }
@@ -193,6 +201,14 @@ public extension DisplayCoordinator {
             output?.setLobbyAmbient(ambient)
         }
         output?.showScreen(.results)
+    }
+
+    /// This display's highscore board after the results(count) round (the lobby
+    /// shows its #1, the results the whole board).
+    private func showGalleryHighscores(count: Int) {
+        if let board = try? galleryFixtures()?.galleryLocalBoard(count: count) {
+            output?.showHighscores(board)
+        }
     }
 
     private func emptyBoard(id: Int, level: Int) -> PlayerSnapshot {

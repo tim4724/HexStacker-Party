@@ -22,6 +22,7 @@ import com.hexstacker.tv.ui.LicenseEntry
 import com.hexstacker.tv.ui.LicensesScreen
 import com.hexstacker.tv.ui.assembleLicenseList
 import com.hexstacker.tv.ui.LobbyBackground
+import com.hexstacker.tv.ui.HighscoreRow
 import com.hexstacker.tv.ui.LobbyData
 import com.hexstacker.tv.ui.LobbyPlayer
 import com.hexstacker.tv.ui.LobbyScreen
@@ -100,7 +101,8 @@ class ComposeScreenshotTest {
         name: String,
         model: UiModel,
         board: Bitmap? = null,
-    ) = shoot(name) {
+        settleMs: Long = 1_800L,
+    ) = shoot(name, settleMs) {
         DisplayChrome(
             model = model,
             board = {
@@ -145,7 +147,7 @@ class ComposeScreenshotTest {
 
     // ── Lobby (direct: frozen QR + ambient background for a deterministic shot) ────
 
-    private fun lobbyShot(name: String, count: Int, longNames: Boolean = false) {
+    private fun lobbyShot(name: String, count: Int, longNames: Boolean = false, record: HighscoreRow? = null) {
         val join = GalleryFixtures.join
         val players = if (count == 0) emptyList() else GalleryFixtures.roster(count, longNames).map {
             LobbyPlayer(peerIndex = it.id, name = it.name, colorIndex = it.slot, level = it.level)
@@ -169,6 +171,7 @@ class ComposeScreenshotTest {
                     // Freeze the join line on the scan hint (web hint=1 / tvOS shotMode
                     // parity): the live crossfade never advances in a single captured frame.
                     scanHint = true,
+                    record = record,
                 )
             }
         }
@@ -179,6 +182,7 @@ class ComposeScreenshotTest {
     @Test fun lobby8p() = lobbyShot("lobby_8p", 8)
     @Test fun lobbyLongNames() = lobbyShot("lobby_long_names", 4, longNames = true)
     @Test fun lobbyWaiting() = lobbyShot("lobby_waiting", 0)
+    @Test fun lobbyHighscores() = lobbyShot("lobby_highscores", 4, record = GalleryFixtures.localBoard(4).first())
 
     // ── Licenses (direct: injects a fixture dependency list) ──────────────────────
 
@@ -256,6 +260,24 @@ class ComposeScreenshotTest {
         UiModel(screen = DisplayScreen.RESULTS, results = GalleryFixtures.results(8).cards(), lobby = hostLobby(0)),
         board = boardLayer("8p"),
     )
+
+    // The local board beside the standings. Settled past the new #1's two glow pulses
+    // (0.6s after it lands, 1.3s each), so the shot is the resting screen.
+    private fun highscoresShot(name: String, count: Int, variant: String) = chromeShot(
+        name,
+        UiModel(
+            screen = DisplayScreen.RESULTS,
+            results = GalleryFixtures.results(count).cards(),
+            highscores = GalleryFixtures.localBoard(count),
+            lobby = hostLobby(0),
+        ),
+        board = boardLayer(variant),
+        settleMs = 3_500L,
+    )
+
+    @Test fun resultsHighscores() = highscoresShot("results_highscores", 4, "lv1")
+    @Test fun resultsHighscoresSolo() = highscoresShot("results_highscores_solo", 1, "solo")
+    @Test fun resultsHighscores8p() = highscoresShot("results_highscores_8p", 8, "8p")
 
     // ── Countdown / pause (through DisplayChrome, over the real board layer) ───────
 

@@ -52,6 +52,7 @@ import com.hexstacker.core.model.GameSnapshot
 import com.hexstacker.core.net.RelayClient
 import com.hexstacker.core.net.RelayConfig
 import com.hexstacker.core.net.RelayTransport
+import com.hexstacker.core.room.HighscoreEntry
 import com.hexstacker.core.room.PlayerRecord
 import com.hexstacker.tv.audio.MusicPlayer
 import com.hexstacker.tv.net.WebRtcFastlane
@@ -72,6 +73,7 @@ import com.hexstacker.tv.ui.Tokens
 import com.hexstacker.tv.ui.systemAnimationsRemoved
 import com.hexstacker.tv.ui.rememberLicenseEntries
 import com.hexstacker.tv.ui.PauseOverlay
+import com.hexstacker.tv.ui.HighscoreRow
 import com.hexstacker.tv.ui.ResultCard
 import com.hexstacker.tv.ui.ResultsScreen
 import kotlinx.coroutines.Deferred
@@ -111,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var coordinator: DisplayCoordinator
     private lateinit var ui: TvDisplayOutput
     private lateinit var advertiser: RoomAdvertiser
+    private val prefs by lazy { getSharedPreferences("hexstacker", MODE_PRIVATE) }
 
     // One QuickJS runtime for the whole app: the session-lived room core plus a game
     // re-inited per match (Bridge.create, no bundle re-parse). Started as soon as the
@@ -264,6 +267,9 @@ class MainActivity : ComponentActivity() {
             // Surface boundary errors the coordinator swallows to keep its loop alive
             // (engine/parse failures would otherwise vanish without a trace).
             onError = { label, e -> Log.w("DisplayCoordinator", label, e) },
+            // This display's local highscore board (web localStorage `stacker_highscores`).
+            loadHighscores = { prefs.getString(HIGHSCORES_KEY, null) },
+            saveHighscores = { prefs.edit().putString(HIGHSCORES_KEY, it).apply() },
             dispatcher = gameDispatcher,
         )
 
@@ -578,6 +584,9 @@ data class UiModel(
     val lobby: LobbyData? = null,
     val countdown: UiCountdownValue? = null,
     val results: List<ResultCard> = emptyList(),
+    // This display's local highscore board, best first: its #1 in the lobby strip,
+    // the whole board beside the results once it has a score.
+    val highscores: List<HighscoreRow> = emptyList(),
     val paused: Boolean = false,
     val muted: Boolean = false,
     val connection: RelayTransport.ConnectionState = RelayTransport.ConnectionState.IDLE,
@@ -729,6 +738,21 @@ class TvDisplayOutput(
         }
     }
 
+    override fun showHighscores(entries: List<HighscoreEntry>) {
+        // This round's entries take their player's colour, read off the roster like the
+        // web's players.get(playerId).
+        val rows = entries.map { e ->
+            HighscoreRow(
+                rank = e.rank,
+                name = e.name ?: resources.getString(R.string.player),
+                lines = e.lines,
+                colorIndex = e.playerId?.let { id -> roster.firstOrNull { it.peerIndex == id }?.colorSlot },
+                best = e.best,
+            )
+        }
+        _state.update { it.copy(highscores = rows) }
+    }
+
     // ── Audio: ExoPlayer is single-threaded and belongs to Main ───────────────
 
     override fun playCountdownBeep(go: Boolean) {
@@ -835,6 +859,9 @@ class TvDisplayOutput(
         )
     }
 }
+
+/** The web display's localStorage key, so both name the board the same. */
+private const val HIGHSCORES_KEY = "stacker_highscores"
 
 // Lobby-idle coordinator tick interval (the tick work there is 1s-granularity
 // liveness/grace polling; see the render-clock loop in MainActivity.onCreate).
@@ -1060,11 +1087,13 @@ internal fun DisplayChrome(
                                 onStart = onStart,
                                 qrPending = model.qrPending,
                                 onOpenAbout = onOpenAbout,
+                                record = model.highscores.firstOrNull(),
                             )
                     }
                 }
                 DisplayScreen.RESULTS -> ResultsScreen(
                     results = model.results,
+                    highscores = model.highscores,
                     hostColorIndex = model.lobby?.hostColorIndex,
                     onPlayAgain = onPlayAgain,
                     onNewGame = onNewGame,

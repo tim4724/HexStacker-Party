@@ -10,6 +10,8 @@ import HexStackerKit
 /// one-shot CSS animations).
 struct LobbyView: View {
     let data: LobbyData
+    /// This display's highscore #1, the score to beat; nil before any.
+    let record: HighscoreEntry?
     let qrPending: Bool
     let vp: Vp
     let onStart: () -> Void
@@ -26,8 +28,10 @@ struct LobbyView: View {
     // onAppear) already knows the entry roster.
     @State private var seenPeers: Set<Int>
 
-    init(data: LobbyData, qrPending: Bool, vp: Vp, shotMode: Bool = false, onStart: @escaping () -> Void) {
+    init(data: LobbyData, record: HighscoreEntry? = nil, qrPending: Bool, vp: Vp, shotMode: Bool = false,
+         onStart: @escaping () -> Void) {
         self.data = data
+        self.record = record
         self.qrPending = qrPending
         self.vp = vp
         self.shotMode = shotMode
@@ -76,6 +80,14 @@ struct LobbyView: View {
                 .position(x: margin * 0.4 + badge.size.width / 2,
                           y: margin * 0.4 + badge.size.height / 2)
                 .modifier(Entrance(dy: 0, delay: 0.3, duration: 0.6))
+
+            // web #lobby-records: along the top edge between the badge and the
+            // ⓘ (left/right 12vw), out of the layout so nothing moves.
+            if let record {
+                LobbyRecord(top: record, vp: vp)
+                    .frame(maxWidth: vp.w * 0.76)
+                    .padding(.top, vp.vh(16, 2.5, 24))
+            }
 
             // Top-right ⓘ: pushes the About page. Icon-only, so there is no
             // TV-only string. The full-width .focusSection() is what makes the
@@ -253,6 +265,28 @@ struct Entrance: ViewModifier {
                     withAnimation(.easeOut(duration: duration).delay(delay)) { shown = true }
                 }
         }
+    }
+}
+
+// MARK: - Highscore #1
+
+/// "HIGHSCORE  Name · N lines" (web .lobby-record): HUD label and lines at
+/// max(0.8rem, 1.9vh) with 0.08em tracking, the name in the brand face at 1.2em.
+private struct LobbyRecord: View {
+    let top: HighscoreEntry
+    let vp: Vp
+
+    var body: some View {
+        let size = max(12.8, vp.h * 0.019)
+        HStack(alignment: .firstTextBaseline, spacing: size * 0.6) {
+            Text(trUpper("leaderboard_record"))
+                .styled(font: AppFont.name, size: size, color: UITheme.textSecondary, tracking: 0.08)
+            Text(top.name ?? tr("player"))
+                .styled(font: AppFont.brandExtraBold, size: size * 1.2, color: UITheme.textPrimary(), tracking: 0.04)
+            Text("· " + tr("n_lines", top.lines))
+                .styled(font: AppFont.name, size: size, color: UITheme.textSecondary, tracking: 0.08)
+        }
+        .lineLimit(1)
     }
 }
 

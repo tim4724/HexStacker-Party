@@ -587,7 +587,38 @@ function onGameEnd(msg) {
   garbageIndicatorEffects.clear();
   garbageDefenceEffects.clear();
   renderResults(msg.results);
+  if (highscoresOn()) recordHighscores(msg.results);
   showScreen(SCREEN.RESULTS);
+}
+
+// --- Local highscores ---
+// This display's own top 10, kept in localStorage (AirConsole's boards are
+// global: display-airconsole.js). The ranking is RoomCore.addHighscores, as on
+// the TVs. Off for the harness's scenarios and ad clips, which must neither
+// show nor write a real board.
+var HIGHSCORES_KEY = 'stacker_highscores';
+
+function highscoresOn() {
+  return !window.airconsole && !urlParams.get('scenario') && !(debugCount > 0) && urlParams.get('adclip') !== '1';
+}
+
+// The board lives here for the session; storage is its copy for the next
+// visit, so a storage that fails (sandboxed iframe) costs only that.
+var highscoreBoard = null;
+
+function showStoredHighscores() {
+  try { highscoreBoard = JSON.parse(localStorage.getItem(HIGHSCORES_KEY)); } catch (e) { /* iframe sandbox, corrupt */ }
+  showLobbyRecords({ all: roomCore.addHighscores(highscoreBoard, []).entries });
+}
+
+// Beside the results once the board has a score, on a landscape screen only
+// (portrait has no room for two columns); the lobby line follows.
+function recordHighscores(results) {
+  var out = roomCore.addHighscores(highscoreBoard, results);
+  highscoreBoard = out.board;
+  try { localStorage.setItem(HIGHSCORES_KEY, JSON.stringify(out.board)); } catch (e) { /* iframe sandbox */ }
+  if (out.entries.length && innerWidth > innerHeight) renderGlobalBoard(out.entries);
+  showLobbyRecords({ all: out.entries });
 }
 
 // Pure view toggles. They move the overlay and nothing else, so the display's own

@@ -905,6 +905,51 @@ RoomCore.prototype.enrichResults = function (ranking) {
   return ranking;
 };
 
+// Local highscores (web, tvOS, Android TV; AirConsole keeps global boards on
+// its own servers). The display stores the board, its top HIGHSCORE_SIZE
+// entries as [{ name, lines }] best first, and hands it in with an enriched
+// ranking. A home TV sees the same few people, so each name holds one row,
+// its best round: a round only lands when it beats that name's row, which
+// then moves to the new score under the name as now spelled. Names match
+// ignoring case; a renamed player starts a new row and the old one stays. A
+// round without lines adds nothing; a tie keeps the older entry ahead.
+// Returns the board to store and the rows to show: { rank, name, lines,
+// playerId, best }, playerId set on rows this round set so they take the
+// player's colour, best on a new #1.
+var HIGHSCORE_SIZE = 10;
+
+RoomCore.prototype.addHighscores = function (board, ranking) {
+  // Keyed by name ignoring case. A better round re-inserts its name, so the
+  // insertion order the stable sort below keeps puts the older entry ahead on
+  // a tie. Rows without a name or a positive whole number of lines (a
+  // corrupt store) are dropped.
+  var byName = new Map();
+  function add(e) {
+    if (typeof e.name !== 'string' || !e.name || !Number.isInteger(e.lines) || e.lines <= 0) return;
+    var key = e.name.toLowerCase();
+    var old = byName.get(key);
+    if (old && old.lines >= e.lines) return;
+    byName.delete(key);
+    byName.set(key, e);
+  }
+  if (Array.isArray(board)) {
+    board.forEach(function (e) { if (e) add({ name: e.name, lines: e.lines }); });
+  }
+  (ranking || []).filter(function (r) { return !r.newPlayer; })
+    .sort(function (a, b) { return a.rank - b.rank; })
+    .forEach(function (r) { add({ name: r.playerName, lines: r.lines, playerId: r.playerId }); });
+  var kept = Array.from(byName.values())
+    .sort(function (a, b) { return b.lines - a.lines; })
+    .slice(0, HIGHSCORE_SIZE);
+  return {
+    board: kept.map(function (e) { return { name: e.name, lines: e.lines }; }),
+    entries: kept.map(function (e, k) {
+      var mine = e.playerId !== undefined;
+      return { rank: k + 1, name: e.name, lines: e.lines, playerId: mine ? e.playerId : null, best: mine && k === 0 };
+    }),
+  };
+};
+
 // Reset to a fresh room. Mirrors the room-local half of the display's
 // resetRoomData: roster, participants, liveness, results and the pause.
 // Mute is deliberately untouched (it is a device preference, not room state).

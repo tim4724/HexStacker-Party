@@ -18,6 +18,10 @@
 
     <string name="level_n">레벨 %1$d</string>
     <string name="new_player">새 플레이어</string>
+    <string name="leaderboard_round">이번 판</string>
+    <string name="leaderboard_heading">최고 기록</string>
+    <string name="leaderboard_record">최고 기록</string>
+    <string name="leaderboard_new_best">신기록</string>
     <string name="play_again">다시 하기</string>
     <string name="new_game">새 게임</string>
 

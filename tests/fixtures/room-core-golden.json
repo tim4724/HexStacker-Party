@@ -552,6 +552,165 @@
       ]
     },
     {
+      "m": "addHighscores",
+      "a": [
+        [
+          {
+            "name": "Old",
+            "lines": 25
+          },
+          {
+            "name": "Tie",
+            "lines": 10
+          },
+          null,
+          {
+            "name": 7,
+            "lines": 3
+          },
+          {
+            "name": "Zero",
+            "lines": 0
+          },
+          {
+            "name": "Str",
+            "lines": "40"
+          },
+          {
+            "name": "Frac",
+            "lines": 40.5
+          },
+          {
+            "name": "Bool",
+            "lines": true
+          },
+          {
+            "name": "A",
+            "lines": 9
+          },
+          {
+            "name": "B",
+            "lines": 8
+          },
+          {
+            "name": "C",
+            "lines": 7
+          },
+          {
+            "name": "D",
+            "lines": 6
+          },
+          {
+            "name": "E",
+            "lines": 5
+          },
+          {
+            "name": "F",
+            "lines": 4
+          }
+        ],
+        [
+          {
+            "playerId": 6,
+            "playerName": "Zoe",
+            "rank": 1,
+            "lines": 20
+          },
+          {
+            "playerId": 2,
+            "playerName": "Bo",
+            "rank": 2,
+            "lines": 10
+          },
+          {
+            "playerId": 9,
+            "playerName": "Nil",
+            "rank": 3,
+            "lines": 0
+          },
+          {
+            "playerId": 5,
+            "playerName": "New",
+            "newPlayer": true
+          }
+        ]
+      ]
+    },
+    {
+      "m": "addHighscores",
+      "a": [
+        "not a board",
+        [
+          {
+            "playerId": 6,
+            "playerName": "Zoe",
+            "rank": 1,
+            "lines": 4
+          }
+        ]
+      ]
+    },
+    {
+      "m": "addHighscores",
+      "a": [
+        [
+          {
+            "name": "Ann",
+            "lines": 12
+          },
+          {
+            "name": "ANN",
+            "lines": 15
+          },
+          {
+            "name": "Bo",
+            "lines": 9
+          },
+          {
+            "name": "Cy",
+            "lines": 9
+          },
+          {
+            "name": null,
+            "lines": 4
+          },
+          {
+            "lines": 4
+          },
+          {
+            "name": "__proto__",
+            "lines": 2
+          }
+        ],
+        [
+          {
+            "playerId": 1,
+            "playerName": "ann",
+            "rank": 1,
+            "lines": 14
+          },
+          {
+            "playerId": 2,
+            "playerName": "bo",
+            "rank": 2,
+            "lines": 11
+          },
+          {
+            "playerId": 3,
+            "playerName": "Di",
+            "rank": 3,
+            "lines": 9
+          },
+          {
+            "playerId": 4,
+            "playerName": "__proto__",
+            "rank": 4,
+            "lines": 3
+          }
+        ]
+      ]
+    },
+    {
       "m": "transitionTo",
       "a": [
         "lobby"
@@ -3886,6 +4045,365 @@
         "action": "removed",
         "returnedToLobby": false,
         "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": null,
+        "paused": false,
+        "displayMuted": true,
+        "participants": [
+          6,
+          2,
+          4711
+        ],
+        "players": {
+          "2": {
+            "name": "Bo",
+            "color": 3,
+            "alive": false
+          },
+          "5": {
+            "name": "Late",
+            "color": 2
+          },
+          "6": {
+            "name": "Zoe",
+            "color": 7,
+            "startLevel": 9
+          },
+          "4711": {
+            "name": "Sparse",
+            "color": 1
+          }
+        },
+        "results": [
+          {
+            "playerId": 6,
+            "rank": 1,
+            "lines": 20,
+            "playerName": "Zoe",
+            "colorIndex": 7
+          },
+          {
+            "playerId": 2,
+            "rank": 2,
+            "lines": 10,
+            "playerName": "Bo",
+            "colorIndex": 3
+          },
+          {
+            "playerId": 5,
+            "playerName": "Late",
+            "colorIndex": 2,
+            "newPlayer": true
+          }
+        ]
+      }
+    },
+    {
+      "result": {
+        "board": [
+          {
+            "name": "Old",
+            "lines": 25
+          },
+          {
+            "name": "Zoe",
+            "lines": 20
+          },
+          {
+            "name": "Tie",
+            "lines": 10
+          },
+          {
+            "name": "Bo",
+            "lines": 10
+          },
+          {
+            "name": "A",
+            "lines": 9
+          },
+          {
+            "name": "B",
+            "lines": 8
+          },
+          {
+            "name": "C",
+            "lines": 7
+          },
+          {
+            "name": "D",
+            "lines": 6
+          },
+          {
+            "name": "E",
+            "lines": 5
+          },
+          {
+            "name": "F",
+            "lines": 4
+          }
+        ],
+        "entries": [
+          {
+            "rank": 1,
+            "name": "Old",
+            "lines": 25,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 2,
+            "name": "Zoe",
+            "lines": 20,
+            "playerId": 6,
+            "best": false
+          },
+          {
+            "rank": 3,
+            "name": "Tie",
+            "lines": 10,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 4,
+            "name": "Bo",
+            "lines": 10,
+            "playerId": 2,
+            "best": false
+          },
+          {
+            "rank": 5,
+            "name": "A",
+            "lines": 9,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 6,
+            "name": "B",
+            "lines": 8,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 7,
+            "name": "C",
+            "lines": 7,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 8,
+            "name": "D",
+            "lines": 6,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 9,
+            "name": "E",
+            "lines": 5,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 10,
+            "name": "F",
+            "lines": 4,
+            "playerId": null,
+            "best": false
+          }
+        ]
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": null,
+        "paused": false,
+        "displayMuted": true,
+        "participants": [
+          6,
+          2,
+          4711
+        ],
+        "players": {
+          "2": {
+            "name": "Bo",
+            "color": 3,
+            "alive": false
+          },
+          "5": {
+            "name": "Late",
+            "color": 2
+          },
+          "6": {
+            "name": "Zoe",
+            "color": 7,
+            "startLevel": 9
+          },
+          "4711": {
+            "name": "Sparse",
+            "color": 1
+          }
+        },
+        "results": [
+          {
+            "playerId": 6,
+            "rank": 1,
+            "lines": 20,
+            "playerName": "Zoe",
+            "colorIndex": 7
+          },
+          {
+            "playerId": 2,
+            "rank": 2,
+            "lines": 10,
+            "playerName": "Bo",
+            "colorIndex": 3
+          },
+          {
+            "playerId": 5,
+            "playerName": "Late",
+            "colorIndex": 2,
+            "newPlayer": true
+          }
+        ]
+      }
+    },
+    {
+      "result": {
+        "board": [
+          {
+            "name": "Zoe",
+            "lines": 4
+          }
+        ],
+        "entries": [
+          {
+            "rank": 1,
+            "name": "Zoe",
+            "lines": 4,
+            "playerId": 6,
+            "best": true
+          }
+        ]
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": null,
+        "paused": false,
+        "displayMuted": true,
+        "participants": [
+          6,
+          2,
+          4711
+        ],
+        "players": {
+          "2": {
+            "name": "Bo",
+            "color": 3,
+            "alive": false
+          },
+          "5": {
+            "name": "Late",
+            "color": 2
+          },
+          "6": {
+            "name": "Zoe",
+            "color": 7,
+            "startLevel": 9
+          },
+          "4711": {
+            "name": "Sparse",
+            "color": 1
+          }
+        },
+        "results": [
+          {
+            "playerId": 6,
+            "rank": 1,
+            "lines": 20,
+            "playerName": "Zoe",
+            "colorIndex": 7
+          },
+          {
+            "playerId": 2,
+            "rank": 2,
+            "lines": 10,
+            "playerName": "Bo",
+            "colorIndex": 3
+          },
+          {
+            "playerId": 5,
+            "playerName": "Late",
+            "colorIndex": 2,
+            "newPlayer": true
+          }
+        ]
+      }
+    },
+    {
+      "result": {
+        "board": [
+          {
+            "name": "ANN",
+            "lines": 15
+          },
+          {
+            "name": "bo",
+            "lines": 11
+          },
+          {
+            "name": "Cy",
+            "lines": 9
+          },
+          {
+            "name": "Di",
+            "lines": 9
+          },
+          {
+            "name": "__proto__",
+            "lines": 3
+          }
+        ],
+        "entries": [
+          {
+            "rank": 1,
+            "name": "ANN",
+            "lines": 15,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 2,
+            "name": "bo",
+            "lines": 11,
+            "playerId": 2,
+            "best": false
+          },
+          {
+            "rank": 3,
+            "name": "Cy",
+            "lines": 9,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 4,
+            "name": "Di",
+            "lines": 9,
+            "playerId": 3,
+            "best": false
+          },
+          {
+            "rank": 5,
+            "name": "__proto__",
+            "lines": 3,
+            "playerId": 4,
+            "best": false
+          }
+        ]
       },
       "snapshot": {
         "roomState": "results",

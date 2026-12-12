@@ -18,6 +18,10 @@
 
     <string name="level_n">Уровень %1$d</string>
     <string name="new_player">Новый игрок</string>
+    <string name="leaderboard_round">Этот матч</string>
+    <string name="leaderboard_heading">Рекорды</string>
+    <string name="leaderboard_record">Рекорд</string>
+    <string name="leaderboard_new_best">Новый рекорд</string>
     <string name="play_again">Играть снова</string>
     <string name="new_game">Новая игра</string>
 

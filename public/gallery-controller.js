@@ -39,6 +39,7 @@ var CONTROLLER_CARDS = [
   { key: 'disconnected',     title: 'Disconnected',        perColor: true },
   { key: 'results-winner',   title: 'Results (host)',      perColor: true, replayable: true },
   { key: 'results-winner',   title: 'Results (AirConsole highscores)', perColor: true, extra: { highscores: '1', platform: 'airconsole' } },
+  { key: 'results-winner',   title: 'Results (own best)', perColor: true, extra: { highscores: 'local' } },
   { key: 'results-loser',    title: 'Results (non-host)',  perColor: true }
 ];
 

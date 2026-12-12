@@ -55,7 +55,7 @@ const PLATFORM_ONLY = {
   // through its own QuickJS context in the screenshot tests, and drives the
   // engine only through frameJSON.
   tvOS: ['update', 'galleryRosterJSON', 'galleryJoinJSON', 'gallerySnapshotJSON',
-    'galleryResultsJSON', 'galleryAmbientJSON'],
+    'galleryResultsJSON', 'galleryLocalBoardJSON', 'galleryAmbientJSON'],
   Android: [],
 };
 

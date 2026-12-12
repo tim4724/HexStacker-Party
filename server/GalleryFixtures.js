@@ -329,6 +329,36 @@ function globalBoard(count, longNames, board) {
   return list;
 }
 
+// The local board (web, tvOS, Android TV) beside the results, as
+// RoomCore.addHighscores returns it for a household: Nova and Pixel from
+// earlier evenings, Sofia's earlier 26 (her 24 this round doesn't beat it,
+// so her row stays uncoloured), this round's other players as new rows, the
+// winner (30) the new #1. Seats beyond the round's players drop out, so the
+// board grows with the room: 4 rows solo, 10 with 8 players.
+var LOCAL_BOARD = [
+  { seat: 0, lines: 30 }, { name: 'Nova', lines: 28 }, { seat: 1, lines: 27 },
+  { seat: 2, lines: 26, earlier: true }, { seat: 3, lines: 21 }, { seat: 4, lines: 18 },
+  { seat: 5, lines: 15 }, { seat: 6, lines: 12 }, { name: 'Pixel', lines: 11 }, { seat: 7, lines: 9 }
+];
+
+function localBoard(count, longNames) {
+  var names = longNames ? LONG_NAMES : NAMES;
+  var list = [];
+  for (var i = 0; i < LOCAL_BOARD.length; i++) {
+    var e = LOCAL_BOARD[i];
+    var mine = e.seat !== undefined && !e.earlier;
+    if (mine && e.seat >= count) continue;
+    list.push({
+      rank: list.length + 1,
+      name: e.seat !== undefined ? names[e.seat] : e.name,
+      lines: e.lines,
+      playerId: mine ? e.seat : null,
+      best: mine && e.seat === 0
+    });
+  }
+  return list;
+}
+
 exports.GalleryFixtures = {
   SEED: SEED,
   JOIN: JOIN,
@@ -339,7 +369,8 @@ exports.GalleryFixtures = {
   gameSnapshot: gameSnapshot,
   ambientPieces: ambientPieces,
   results: results,
-  globalBoard: globalBoard
+  globalBoard: globalBoard,
+  localBoard: localBoard
 };
 
 })(typeof module !== 'undefined' ? module.exports : (window.GameEngine = window.GameEngine || {}));

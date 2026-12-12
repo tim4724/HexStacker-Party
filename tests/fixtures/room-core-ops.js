@@ -156,6 +156,28 @@ const OPS = [
   { m: 'setName', a: [6, 'Zoe'] },
   { m: 'setColor', a: [6, 7] },
   { m: 'peerLeft', a: [3] },
+  // Local highscores. The stored board arrives as JSON from each platform's
+  // storage, so a corrupt one must come out clean: the bad entries drop, and the
+  // round's rows (not the sit-out, not the 0-line row) land by lines, a tie
+  // behind the older entry, the 11th entry falling off.
+  { m: 'addHighscores', a: [
+    [{ name: 'Old', lines: 25 }, { name: 'Tie', lines: 10 }, null, { name: 7, lines: 3 }, { name: 'Zero', lines: 0 },
+      { name: 'Str', lines: '40' }, { name: 'Frac', lines: 40.5 }, { name: 'Bool', lines: true },
+      { name: 'A', lines: 9 }, { name: 'B', lines: 8 }, { name: 'C', lines: 7 }, { name: 'D', lines: 6 }, { name: 'E', lines: 5 },
+      { name: 'F', lines: 4 }],
+    [{ playerId: 6, playerName: 'Zoe', rank: 1, lines: 20 }, { playerId: 2, playerName: 'Bo', rank: 2, lines: 10 },
+      { playerId: 9, playerName: 'Nil', rank: 3, lines: 0 }, { playerId: 5, playerName: 'New', newPlayer: true }],
+  ] },
+  { m: 'addHighscores', a: ['not a board', [{ playerId: 6, playerName: 'Zoe', rank: 1, lines: 4 }]] },
+  // One row per name, matched ignoring case: a stored duplicate folds into its
+  // best, a lower round leaves the row alone, a higher one moves it, a tie
+  // keeps the older row ahead, unnamed rows are dropped.
+  { m: 'addHighscores', a: [
+    [{ name: 'Ann', lines: 12 }, { name: 'ANN', lines: 15 }, { name: 'Bo', lines: 9 }, { name: 'Cy', lines: 9 },
+      { name: null, lines: 4 }, { lines: 4 }, { name: '__proto__', lines: 2 }],
+    [{ playerId: 1, playerName: 'ann', rank: 1, lines: 14 }, { playerId: 2, playerName: 'bo', rank: 2, lines: 11 },
+      { playerId: 3, playerName: 'Di', rank: 3, lines: 9 }, { playerId: 4, playerName: '__proto__', rank: 4, lines: 3 }],
+  ] },
 
   // --- back to the lobby, pruning and admitting ---------------------------
   { m: 'transitionTo', a: ['lobby'] },

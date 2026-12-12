@@ -76,6 +76,7 @@ struct DisplayChromeView: View {
                         set: { model.setAboutPath($0) })
                     ) {
                         LobbyView(data: ui.lobby ?? LobbyData(),
+                                  record: ui.highscores.first,
                                   qrPending: ui.qrPending,
                                   vp: vp,
                                   shotMode: model.shotMode,
@@ -92,8 +93,10 @@ struct DisplayChromeView: View {
                     .zIndex(1)
                 case .results:
                     ResultsView(results: ui.results,
+                                highscores: ui.highscores,
                                 hostColorSlot: ui.hostColorSlot,
                                 vp: vp,
+                                shotMode: model.shotMode,
                                 onPlayAgain: { model.startMatch() },
                                 onNewGame: { model.newGame() })
                         .transition(.opacity)

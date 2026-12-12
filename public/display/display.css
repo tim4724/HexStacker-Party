@@ -1050,11 +1050,13 @@ body.airconsole #qr-container,
   display: none;
 }
 
-/* AirConsole: the round's standings and the global top 10 side by side, two
-   equal columns, each under its heading. The round's heading and list are
+/* Highscores: the round's standings and the top 10 (AirConsole's global
+   boards or this display's own) side by side, two equal columns, each
+   under its heading. The round's heading and list are
    centred against the board, which is usually the longer of the two.
-   .has-global lays this out as results open, with the board as ten empty
-   slots that its rows slide into when the scores arrive, so nothing moves.
+   On AirConsole .has-global lays this out as results open, with the board
+   as ten empty slots that its rows slide into when the scores arrive, so
+   nothing moves. A local board has only its rows, centred like the round's.
    The title and the big buttons give their height to the lists: the
    buttons shrink to a slim row. */
 #results-body {
@@ -1078,7 +1080,8 @@ body.airconsole #qr-container,
   gap: 4vh;
 }
 
-#results-screen.has-global #round-board {
+#results-screen.has-global #round-board,
+#results-screen.has-global #global-board {
   justify-content: center;
 }
 
@@ -1107,7 +1110,7 @@ body.airconsole #qr-container,
   font-size: max(0.75rem, 1.6vh);
 }
 
-/* Laid out only beside the AirConsole results. */
+/* Laid out only beside the highscores. */
 #global-board {
   display: none;
   flex-direction: column;
@@ -1197,7 +1200,6 @@ body.airconsole #qr-container,
   --player-color: initial;
   --gap: 0.8vh;
   --row-h: calc((var(--board-h) - 9 * var(--gap)) / 10);
-  height: var(--board-h);
   display: flex;
   flex-direction: column;
   gap: var(--gap);
@@ -1211,6 +1213,10 @@ body.airconsole #qr-container,
   min-width: 1.5em;
 }
 
+body.airconsole #global-board-list {
+  height: var(--board-h);
+}
+
 /* Ranks nobody holds yet: the recessed socket of the lobby's empty slots. */
 #global-board-list .global-board-empty {
   background: rgba(21, 18, 31, 0.55);
@@ -1222,11 +1228,11 @@ body.airconsole #qr-container,
   color: var(--text-faint);
 }
 
-/* AirConsole lobby: each board's #1 in a slim strip along the top edge,
+/* Lobby: each board's #1 in a slim strip along the top edge,
    between the logo badge and the version, where screen-wide information
    sits. It's out of the layout, so it fades in without moving anything. */
 #lobby-records {
-  display: none;
+  display: flex;
   position: absolute;
   top: clamp(1rem, 2.5vh, 1.5rem);
   left: 12vw;
@@ -1243,10 +1249,6 @@ body.airconsole #qr-container,
   letter-spacing: 0.08em;
   color: var(--text-secondary);
   transition: opacity 0.4s ease;
-}
-
-body.airconsole #lobby-records {
-  display: flex;
 }
 
 #lobby-records.hidden {
@@ -1278,8 +1280,9 @@ body.airconsole #lobby-records {
   content: '· ';
 }
 
-/* A new personal best set this round (AirConsole says so when storing it):
-   a tag in the player's colour, and the row glows twice as it lands. */
+/* A best set this round (AirConsole: a new personal best; this display's
+   own board: a new #1): a tag in the player's colour, and the row glows
+   twice as it lands. */
 .global-board-best {
   flex-shrink: 0;
   align-self: center;

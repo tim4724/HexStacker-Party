@@ -6,6 +6,7 @@ import com.hexstacker.core.model.GameSnapshot
 import com.hexstacker.core.net.Msg
 import com.hexstacker.core.net.RelayTransport
 import com.hexstacker.core.net.RoomState
+import com.hexstacker.core.room.HighscoreEntry
 import com.hexstacker.core.room.PlayerRecord
 import com.hexstacker.core.room.RoomSnapshot
 import kotlinx.coroutines.runBlocking
@@ -173,6 +174,92 @@ class DisplayCoordinatorTest {
             assertEquals(RoomState.LOBBY, t.lastState().state)
             assertEquals(null, t.lastState().results, "the stale ranking is dropped")
 
+            coord.stop()
+        } finally {
+            bridge.close()
+        }
+    }
+
+    /**
+     * Local highscores (web recordHighscores): the stored board reaches the lobby at
+     * start, and every round goes through RoomCore.addHighscores, is stored, and is
+     * shown BEFORE the results so the results screen lays out with it. The merge itself
+     * is the room core's, covered by the conformance golden; this pins the plumbing.
+     */
+    @Test
+    fun highscoresAreLoadedMergedStoredAndShownBeforeTheResults() = runBlocking {
+        val bridge = EngineBridge.create(bundle())
+        try {
+            val t = FakeTransport(); val out = FakeOutput()
+            var stored: String? = """[{"name":"Old","lines":40},{"name":"Pat","lines":12}]"""
+            val saves = mutableListOf<String>()
+            val coord = DisplayCoordinator(
+                t, out, provider(bridge), seedProvider = { 0xBADCAFEL },
+                loadHighscores = { stored },
+                saveHighscores = { saves += it; stored = it },
+            )
+            coord.start()
+            t.created("ROOM42", "inst1"); coord.awaitIdle()
+            assertEquals(
+                listOf(HighscoreEntry(1, "Old", 40), HighscoreEntry(2, "Pat", 12)),
+                out.highscores.single(),
+                "the stored board reaches the lobby at start",
+            )
+            assertTrue(saves.isEmpty(), "nothing is written before a round ends")
+
+            toPlaying(coord, t, listOf(1))
+            var guard = 0
+            while (coord.state == RoomState.PLAYING && guard < 4000) {
+                t.deliver(1, input("hard_drop")); coord.awaitIdle(); coord.tick(50.0); guard++
+            }
+            assertEquals(RoomState.RESULTS, coord.state)
+            // Hard drops clear no lines, so the round adds nothing: the board is kept as is.
+            assertEquals(listOf("""[{"name":"Old","lines":40},{"name":"Pat","lines":12}]"""), saves)
+            assertEquals(2, out.highscores.size)
+            assertEquals(listOf("highscores", "results"), out.calls.takeLast(2), "the board is in place before the results")
+            coord.stop()
+        } finally {
+            bridge.close()
+        }
+    }
+
+    @Test
+    fun aCorruptStoredBoardStartsEmpty() = runBlocking {
+        val bridge = EngineBridge.create(bundle())
+        try {
+            val t = FakeTransport(); val out = FakeOutput()
+            val coord = DisplayCoordinator(t, out, provider(bridge), loadHighscores = { "{not json" })
+            coord.start()
+            t.created("ROOM42", "inst1"); coord.awaitIdle()
+            assertEquals(emptyList(), out.highscores.single())
+            coord.stop()
+        } finally {
+            bridge.close()
+        }
+    }
+
+    /** A board that can't be stored costs the board, never the match's results. */
+    @Test
+    fun aFailingHighscoreStoreStillEndsTheMatch() = runBlocking {
+        val bridge = EngineBridge.create(bundle())
+        try {
+            val t = FakeTransport(); val out = FakeOutput()
+            val errors = mutableListOf<String>()
+            val coord = DisplayCoordinator(
+                t, out, provider(bridge), seedProvider = { 0xBADCAFEL },
+                onError = { label, _ -> errors += label },
+                saveHighscores = { error("storage full") },
+            )
+            coord.start()
+            t.created("ROOM42", "inst1"); coord.awaitIdle()
+            toPlaying(coord, t, listOf(1))
+            var guard = 0
+            while (coord.state == RoomState.PLAYING && guard < 4000) {
+                t.deliver(1, input("hard_drop")); coord.awaitIdle(); coord.tick(50.0); guard++
+            }
+            assertEquals(RoomState.RESULTS, coord.state)
+            assertEquals(listOf("highscores"), errors)
+            assertEquals("results", out.calls.last())
             coord.stop()
         } finally {
             bridge.close()
@@ -1301,6 +1388,8 @@ class DisplayCoordinatorTest {
         val setPausedCalls = mutableListOf<Boolean>()
         val disconnects = mutableListOf<Pair<Int, String?>>()
         var lastResults: List<ResultEntry>? = null
+        val highscores = mutableListOf<List<HighscoreEntry>>()
+        val calls = mutableListOf<String>()
         var lastRoom: String? = null
         var roomClosedCount = 0
         var lastLobby: List<PlayerRecord>? = null
@@ -1318,7 +1407,8 @@ class DisplayCoordinatorTest {
         override fun updateLobby(players: List<PlayerRecord>, hostPeerIndex: Int?) { lobbyUpdates++; lastLobby = players }
         override fun showCountdown(value: CountdownValue) { countdowns += value }
         override fun renderSnapshot(snapshot: GameSnapshot) { snapshots += snapshot }
-        override fun showResults(results: List<ResultEntry>) { lastResults = results }
+        override fun showResults(results: List<ResultEntry>) { lastResults = results; calls += "results" }
+        override fun showHighscores(entries: List<HighscoreEntry>) { highscores += listOf(entries); calls += "highscores" }
         override fun playCountdownBeep(go: Boolean) { beeps += go }
         override fun startMusic() { musicStarted = true }
         override fun stopMusic() { musicStopped = true }

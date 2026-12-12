@@ -409,6 +409,8 @@ if (!document.body.classList.contains('airconsole')) {
   if (welcomeVersion) welcomeVersion.textContent = label;
   var lobbyVersion = document.getElementById('lobby-version-label');
   if (lobbyVersion) lobbyVersion.textContent = label;
+  // The local board's #1, the score to beat.
+  if (highscoresOn()) showStoredHighscores();
 }
 
 var bgCanvas = document.getElementById('bg-canvas');

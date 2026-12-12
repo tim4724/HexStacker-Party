@@ -612,13 +612,16 @@ function renderResults(results) {
   }
 }
 
-// --- Global Boards (AirConsole) ---
-// The global top 10 beside the standings, fed by display-airconsole.js.
+// --- Highscore Boards ---
+// The top 10 beside the standings: AirConsole's global boards, fed by
+// display-airconsole.js, or this display's own (recordHighscores), which
+// calls renderGlobalBoard directly: one board, nothing to rotate.
 // boards: { all, month }, each [{ rank, name, lines, playerId, best }] or
 // missing while empty; playerId is set on this round's players so their row
-// takes their colour, best on a new personal best from this round. Shows the
-// first board with scores and rotates once both have them. Called again as
-// boards arrive; stopGlobalBoards ends the rotation.
+// takes their colour, best on a new personal best from this round (a local
+// board: on a new #1). Shows the first board with scores and rotates once
+// both have them. Called again as boards arrive; stopGlobalBoards ends the
+// rotation.
 var GLOBAL_BOARD_ROTATE_MS = 6000;
 var globalBoardShown = null;
 var globalBoardTimer = null;
@@ -688,8 +691,11 @@ function renderGlobalBoard(entries) {
     row.appendChild(info);
     globalBoardList.appendChild(row);
   }
-  // Ranks nobody holds yet (a young month) as empty slots, so it reads as ten.
-  for (var r = entries.length + 1; r <= 10; r++) {
+  // AirConsole's ranks nobody holds yet (a young month) as empty slots, so
+  // it reads as ten. A local board only shows the names it has: a home TV
+  // sees a few people, and nine empty slots would read as a contest.
+  var slots = document.body.classList.contains('airconsole') ? 10 : 0;
+  for (var r = entries.length + 1; r <= slots; r++) {
     var slot = document.createElement('li');
     slot.className = 'result-row global-board-empty';
     slot.style.setProperty('--row-delay', ((r - 1) * 0.04) + 's');
@@ -707,8 +713,8 @@ function renderGlobalBoard(entries) {
   resultsScreen.classList.add('has-global');
 }
 
-// AirConsole lobby: each board's #1 on one line, the score to beat. Same
-// boards object as showGlobalBoards; a board without scores is left out.
+// Lobby: each board's #1 on one line, the score to beat. Same boards object
+// as showGlobalBoards; a board without scores is left out.
 function showLobbyRecords(boards) {
   lobbyRecords.innerHTML = '';
   ['all', 'month'].forEach(function(key) {
@@ -718,7 +724,10 @@ function showLobbyRecords(boards) {
     record.className = 'lobby-record';
     var label = document.createElement('span');
     label.className = 'lobby-record__label';
-    label.textContent = t(key === 'all' ? 'leaderboard_alltime' : 'leaderboard_monthly') + ' #1';
+    // A local board is all-time only, so its one record needs no board name.
+    label.textContent = document.body.classList.contains('airconsole')
+      ? t(key === 'all' ? 'leaderboard_alltime' : 'leaderboard_monthly') + ' #1'
+      : t('leaderboard_record');
     var name = document.createElement('span');
     name.className = 'lobby-record__name';
     name.textContent = top.name || t('player');

@@ -60,6 +60,32 @@ public struct MatchResult: Equatable, Decodable {
     }
 }
 
+/// One row of this display's highscore board, as `RoomCore.addHighscores` hands it
+/// back (the web and Android TV run the same merge): best first, `playerId` set on
+/// the rows the round just added (they take that player's colour), `best` on a new #1.
+public struct HighscoreEntry: Equatable, Decodable {
+    public let rank: Int
+    public let name: String?
+    public let lines: Int
+    public let playerId: Int?
+    public let best: Bool
+
+    public init(rank: Int, name: String?, lines: Int, playerId: Int? = nil, best: Bool = false) {
+        self.rank = rank
+        self.name = name
+        self.lines = lines
+        self.playerId = playerId
+        self.best = best
+    }
+}
+
+/// `RoomCore.addHighscores`' return: the board to store and the rows to show.
+private struct HighscoreUpdate: Decodable {
+    struct Stored: Codable { let name: String?; let lines: Int }
+    let board: [Stored]
+    let entries: [HighscoreEntry]
+}
+
 /// Side-effects the coordinator drives (rendering, audio, screen changes). The
 /// tvOS app provides a concrete implementation (SpriteKit + AVFoundation);
 /// tests provide a fake to assert behavior headlessly.
@@ -79,6 +105,10 @@ public protocol DisplayOutput: AnyObject {
     func renderSnapshot(_ snapshot: GameSnapshot)
     func handleGameEvent(_ event: GameEvent)
     func showResults(_ results: [MatchResult])
+    /// This display's highscore board, best first, empty until a round clears a
+    /// line. The lobby shows its #1; the results show it beside the standings.
+    /// Sent at start and at each match end, ahead of `showResults`.
+    func showHighscores(_ entries: [HighscoreEntry])
     /// Show (joinURL != nil) or clear (nil) a per-board disconnect/rejoin overlay.
     func setDisconnected(playerId: Int, joinURL: String?)
     /// Freeze the lobby's ambient falling-piece background to these fixture pieces
@@ -103,6 +133,7 @@ public extension DisplayOutput {
     func setLobbyAmbient(_ pieces: [AmbientPiece]) {}
     func setPaused(_ paused: Bool) {}
     func setDisplayMuted(_ muted: Bool) {}
+    func showHighscores(_ entries: [HighscoreEntry]) {}
 }
 
 /// What a RoomCore mutator hands back — the fields THIS shell acts on. Every
@@ -160,6 +191,10 @@ public final class DisplayCoordinator {
     weak var output: DisplayOutput?
     let engineDirectory: URL
     private let seedProvider: () -> UInt32
+    /// Where the highscore board persists, under the web's localStorage key. nil
+    /// keeps none between matches (tests, gallery, tour).
+    private let highscoreStore: UserDefaults?
+    static let highscoresKey = "stacker_highscores"
 
     /// The match-scoped engine handle the state machine gates on. Points at the
     /// same object as `runtime` while a match is live; nil'ed at match end.
@@ -270,13 +305,15 @@ public final class DisplayCoordinator {
                 output: DisplayOutput,
                 fastlane: InputFastlane? = nil,
                 seedProvider: @escaping () -> UInt32 = { UInt32.random(in: 0...UInt32.max) },
-                nowProvider: @escaping () -> Double = { Date().timeIntervalSince1970 * 1000 }) {
+                nowProvider: @escaping () -> Double = { Date().timeIntervalSince1970 * 1000 },
+                highscoreStore: UserDefaults? = nil) {
         self.transport = transport
         self.engineDirectory = engineDirectory
         self.output = output
         self.fastlane = fastlane
         self.seedProvider = seedProvider
         self.nowProvider = nowProvider
+        self.highscoreStore = highscoreStore
     }
 
     // MARK: - The room core
@@ -480,6 +517,7 @@ public final class DisplayCoordinator {
         // Build the runtime (and with it the room core) BEFORE the socket opens —
         // see roomCore(). Everything below can be answered by a relay callback.
         roomCore()
+        recordHighscores([])   // the stored board, for the lobby's #1
 
         transport.onCreated = { [weak self] room, instance, region in
             self?.onCreated(room: room, instance: instance)
@@ -1094,9 +1132,11 @@ public final class DisplayCoordinator {
         // who sat this round out, flagged newPlayer so every screen renders them
         // rather than omitting them.
         let enriched = roomValue([MatchResult].self, "enrichResults", [results.map(\.payload)]) ?? []
+        let ranking = enriched.map(\.payload)
         // Stash the ranking BEFORE the transition: the transition publishes, and the
         // RESULTS snapshot is what carries the ranking to controllers.
-        roomDo("setResults", [enriched.map(\.payload)])
+        roomDo("setResults", [ranking])
+        recordHighscores(ranking)
         let res = roomDo("transitionTo", ["results"])
         engine = nil
         discardEngineState()
@@ -1108,6 +1148,18 @@ public final class DisplayCoordinator {
         output?.showResults(enriched)
         output?.showScreen(.results)   // reveal the results layer (hide the frozen game)
         publishAs(res.publish)
+    }
+
+    /// Merge a ranking into the stored highscore board through the room core,
+    /// store the result and show it ([] just reads the board back).
+    private func recordHighscores(_ ranking: [[String: Any]]) {
+        let stored = highscoreStore?.string(forKey: Self.highscoresKey)
+            .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } ?? NSNull()
+        guard let out = roomValue(HighscoreUpdate.self, "addHighscores", [stored, ranking]) else { return }
+        if !ranking.isEmpty, let store = highscoreStore, let data = try? JSONEncoder().encode(out.board) {
+            store.set(String(decoding: data, as: UTF8.self), forKey: Self.highscoresKey)
+        }
+        output?.showHighscores(out.entries)
     }
 
     private func returnToLobby() {

@@ -687,7 +687,41 @@ function enterResultsScreen(results) {
   closeSettingsOverlay();
   renderGameResults(results);
   showScreen('gameover');
-  fitHighscoreRoom(results);
+  // A late joiner who sat the round out gets no highscores. AirConsole sends
+  // the real ones once stored, so a stand-in holds their room; this phone's
+  // own best is known now (off in the test harness, which sets its own).
+  var mine = results.find(function(r) { return r.playerId === peerIndex; });
+  var ac = document.body.classList.contains('airconsole');
+  var hs = null;
+  if (mine && !mine.newPlayer) {
+    if (ac) hs = { all: { lines: 0, rank: 1, best: true }, month: { lines: 0, rank: 1 } };
+    else if (!window.__TEST__) hs = recordMyBest(mine.lines || 0);
+  }
+  fitHighscoreRoom(hs);
+  if (hs && !ac) onHighscore(hs);
+}
+
+// Outside AirConsole this phone keeps its player's best round, across rooms
+// and displays. Returns it for the results, or null before any lines. Held
+// here once read, so a storage that fails (sandboxed iframe) only forgets it
+// between visits.
+var MY_BEST_KEY = 'stacker_best_lines';
+var myBest = null;
+
+function recordMyBest(lines) {
+  if (myBest === null) {
+    myBest = 0;
+    try {
+      var stored = Number(localStorage.getItem(MY_BEST_KEY));
+      if (Number.isInteger(stored) && stored > 0) myBest = stored;
+    } catch (e) { /* iframe sandbox */ }
+  }
+  if (lines > myBest) {
+    myBest = lines;
+    try { localStorage.setItem(MY_BEST_KEY, String(lines)); } catch (e) { /* iframe sandbox */ }
+    return { all: { lines: lines, best: true } };
+  }
+  return myBest > 0 ? { all: { lines: myBest } } : null;
 }
 
 function enterLobbyScreen() {
@@ -845,26 +879,26 @@ function renderGameResults(results) {
   }
 }
 
-// AirConsole: the player's own entries on the global boards, above the
-// round's ranking. data: { all, month }, each { lines, rank, best } or absent
-// (MSG.HIGHSCORE, sent once the display has stored this round's scores).
+// The player's own highscores, above the round's ranking. data: { all, month },
+// each { lines, rank, best } or absent. AirConsole: the global boards (MSG.HIGHSCORE,
+// sent once the display has stored this round's scores). Elsewhere: this phone's
+// best round (recordMyBest), with no rank and no month.
 function onHighscore(data) {
   fillMyHighscores(data);
   myHighscores.classList.remove('hidden');
 }
 
-// The scores land a moment after the results, so their space is held from
-// the start, measured on a stand-in, and the ranking below never moves.
-// Where the whole ranking still fits, they open beneath the lockup
-// (.hs-room); failing that the mark goes (.hs-room--compact), and failing
-// that they take the lockup's place. A late joiner who sat the round out
-// gets none, so nothing is held for them.
-function fitHighscoreRoom(results) {
+// On AirConsole the scores land a moment after the results, so their space
+// is held from the start, measured on what will show (data, or a stand-in),
+// and the ranking below never moves. Where the whole ranking still fits,
+// they open beneath the lockup (.hs-room); failing that the mark goes
+// (.hs-room--compact), and failing that they take the lockup's place.
+// null holds nothing.
+function fitHighscoreRoom(data) {
   gameoverBrand.classList.remove('hs-room', 'hs-room--compact');
   gameoverBrand.style.minHeight = '';
-  var mine = results.find(function(r) { return r.playerId === peerIndex; });
-  if (!document.body.classList.contains('airconsole') || !mine || mine.newPlayer) return;
-  fillMyHighscores({ all: { lines: 0, rank: 0, best: true }, month: { lines: 0, rank: 0 } });
+  if (!data) return;
+  fillMyHighscores(data);
   myHighscores.style.animation = 'none';  // measured open, not at its first frame
   myHighscores.classList.remove('hidden');
   gameoverBrand.classList.add('hs-room');
@@ -910,10 +944,12 @@ function fillMyHighscores(data) {
     lines.className = 'my-highscore__lines';
     lines.textContent = t('n_lines', { count: e.lines });
     row.appendChild(lines);
-    var rank = document.createElement('span');
-    rank.className = 'my-highscore__rank';
-    rank.textContent = '#' + e.rank;
-    row.appendChild(rank);
+    if (e.rank) {
+      var rank = document.createElement('span');
+      rank.className = 'my-highscore__rank';
+      rank.textContent = '#' + e.rank;
+      row.appendChild(rank);
+    }
     myHighscores.appendChild(row);
   });
   myHighscores.style.setProperty('--player-color', playerColor);

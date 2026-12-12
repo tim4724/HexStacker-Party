@@ -37,6 +37,13 @@
       "android": { "file": "lobby_waiting" }
     },
     {
+      "key": "lobby-highscores",
+      "title": "Lobby (highscore #1)",
+      "web": { "scenario": "lobby", "players": 4, "params": { "host": 0, "hint": 1, "highscores": 1 } },
+      "tvos": { "shot": "lobby-highscores", "players": 4 },
+      "android": { "file": "lobby_highscores" }
+    },
+    {
       "key": "countdown",
       "title": "Countdown",
       "web": { "scenario": "countdown", "players": 4 },
@@ -160,6 +167,27 @@
       "web": { "scenario": "results", "players": 8, "params": { "host": 0 } },
       "tvos": { "shot": "results", "players": 8 },
       "android": { "file": "results_8p" }
+    },
+    {
+      "key": "results-highscores",
+      "title": "Results + highscores",
+      "web": { "scenario": "results", "players": 4, "params": { "host": 0, "highscores": 1 } },
+      "tvos": { "shot": "results-highscores", "players": 4 },
+      "android": { "file": "results_highscores" }
+    },
+    {
+      "key": "results-highscores-solo",
+      "title": "Results + highscores (solo)",
+      "web": { "scenario": "results", "players": 1, "params": { "host": 0, "highscores": 1 } },
+      "tvos": { "shot": "results-highscores", "players": 1 },
+      "android": { "file": "results_highscores_solo" }
+    },
+    {
+      "key": "results-highscores-8p",
+      "title": "Results + highscores (8 players)",
+      "web": { "scenario": "results", "players": 8, "params": { "host": 0, "highscores": 1 } },
+      "tvos": { "shot": "results-highscores", "players": 8 },
+      "android": { "file": "results_highscores_8p" }
     },
     {
       "key": "about",

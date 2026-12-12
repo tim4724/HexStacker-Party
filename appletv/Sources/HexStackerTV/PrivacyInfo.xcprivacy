@@ -7,13 +7,24 @@
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- No data is collected: player names/colors live on the controllers, and the
-	     display's mute state is session-only (never persisted). -->
+	<!-- No data is collected: player names/colors live on the controllers, the
+	     display's mute state is session-only, and the highscore board (names and
+	     lines) stays on this device. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- No required-reason APIs are used (no UserDefaults/@AppStorage, no file
-	     timestamp / disk-space / boot-time / active-input APIs). -->
+	<!-- UserDefaults keeps the display's own highscore board, read and written by
+	     this app only (CA92.1). No file timestamp / disk-space / boot-time /
+	     active-input APIs. -->
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

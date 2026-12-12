@@ -313,6 +313,12 @@ public final class EngineBridge {
         try decode(GalleryResults.self, method: "galleryResultsJSON", args: [count])
     }
 
+    /// `localBoard(count, longNames)` — this display's highscore board after the
+    /// `results(count)` round, as `RoomCore.addHighscores` returns it.
+    public func galleryLocalBoard(count: Int, longNames: Bool = false) throws -> [HighscoreEntry] {
+        try decode([HighscoreEntry].self, method: "galleryLocalBoardJSON", args: [count, longNames])
+    }
+
     /// `ambientPieces()` — the frozen lobby-background falling pieces.
     public func galleryAmbient() throws -> [AmbientPiece] {
         try decode([AmbientPiece].self, method: "galleryAmbientJSON")
@@ -528,6 +534,7 @@ public final class EngineBridge {
           return JSON.stringify(GF.gameSnapshot(spec));
         },
         galleryResultsJSON: function (n) { return JSON.stringify(HexCore.GalleryFixtures.results(n)); },
+        galleryLocalBoardJSON: function (n, long) { return JSON.stringify(HexCore.GalleryFixtures.localBoard(n, !!long)); },
         galleryAmbientJSON: function () { return JSON.stringify(HexCore.GalleryFixtures.ambientPieces()); }
       };
     })();

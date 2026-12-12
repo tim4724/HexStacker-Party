@@ -24,6 +24,7 @@ var DISPLAY_CARDS = [
   { key: 'welcome',          title: 'Welcome' },
   { key: 'lobby',            title: 'Lobby (Standard)',   hostVariant: true },
   { key: 'lobby',            title: 'Lobby (Scan hint)',  hostVariant: true, params: { hint: 1 } },
+  { key: 'lobby',            title: 'Lobby (Highscores)', hostVariant: true, params: { highscores: 1 } },
   { key: 'airconsole-lobby', title: 'Lobby (AirConsole)', hostVariant: true },
   { key: 'countdown',        title: 'Countdown', replayable: true },
   { key: 'effects-combo',    title: 'Game (Normal · Lv 1)',  level: 1,  animated: true, replayable: true },
@@ -37,6 +38,7 @@ var DISPLAY_CARDS = [
   { key: 'disconnected',     title: 'Disconnected', hostVariant: true },
   { key: 'disconnected-controller', title: 'Disconnected (one controller)' },
   { key: 'results',          title: 'Results',      hostVariant: true },
+  { key: 'results',          title: 'Results (Highscores)', hostVariant: true, params: { highscores: 1 } },
   { key: 'airconsole-results', title: 'Results (AirConsole)', hostVariant: true }
 ];
 

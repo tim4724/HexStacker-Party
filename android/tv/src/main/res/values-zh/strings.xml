@@ -18,6 +18,10 @@
 
     <string name="level_n">等级 %1$d</string>
     <string name="new_player">新玩家</string>
+    <string name="leaderboard_round">本局</string>
+    <string name="leaderboard_heading">高分榜</string>
+    <string name="leaderboard_record">最高分</string>
+    <string name="leaderboard_new_best">新纪录</string>
     <string name="play_again">再来一局</string>
     <string name="new_game">新游戏</string>
 

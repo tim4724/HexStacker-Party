@@ -9,6 +9,9 @@ struct UiModel: Equatable {
     var lobby: LobbyData? = nil
     var countdown: CountdownValue? = nil
     var results: [MatchResult] = []
+    // This display's highscore board, best first (empty: no scores yet). The
+    // lobby shows its #1; the results show it beside the standings.
+    var highscores: [HighscoreEntry] = []
     var paused = false
     var muted = false
     var connection: RelayClient.ConnectionState = .idle

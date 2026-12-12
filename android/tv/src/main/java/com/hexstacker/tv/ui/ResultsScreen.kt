@@ -1,10 +1,14 @@
 package com.hexstacker.tv.ui
 
+import android.graphics.BlurMaskFilter
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,15 +25,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +70,11 @@ import kotlinx.coroutines.delay
  * Stateless: [results] from the coordinator's `showResults`, [hostColorIndex] the
  * current host's color slot; [onPlayAgain] = `remoteStartMatch()`, [onNewGame] =
  * `remoteReturnToLobby()`.
+ *
+ * Once this display's highscore board has a score ([highscores], web
+ * `#results-screen.has-global`), the standings and the board's top 10 sit side by
+ * side in two equal columns under their headings, the wordmark gives its height to
+ * the lists and the buttons shrink to a slim row.
  */
 @Composable
 fun ResultsScreen(
@@ -62,7 +83,11 @@ fun ResultsScreen(
     onPlayAgain: () -> Unit,
     onNewGame: () -> Unit,
     modifier: Modifier = Modifier,
+    highscores: List<HighscoreRow> = emptyList(),
 ) {
+    val withBoard = highscores.isNotEmpty()
+    // Where the round's column starts, for the corner badge below.
+    var roundTop by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val sorted = remember(results) { results.sortedBy { it.rank ?: 999 } }
     val solo = sorted.size == 1
     val winnerGlow = sorted.firstOrNull()?.colorIndex
@@ -94,20 +119,18 @@ fun ResultsScreen(
         val dense = n > 4
         val gap = vp.hDp * if (dense) 0.011f else 0.019f
         val listH = vp.hDp * if (dense) 0.72f else 0.57f
-        val rowH = minOf(vp.hDp * 0.133f, vp.wDp * 0.113f, (listH - (n - 1) * gap) / n)
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = vp.vwDp(16f, 3f, 32f), vertical = (vp.hDp * 0.044f).dp),
-            verticalArrangement = Arrangement.spacedBy(vp.vhDp(24f, 7.8f, 88f), Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (!dense) Wordmark(mainSize = vp.vminSp(25.6f, 6f, 70.4f)) // #results-screen h1 clamp(1.6rem,6vmin,4.4rem)
-
-            Column(
-                Modifier.width(minOf(vp.wDp * 0.9f, vp.hDp * 1.05f).dp), // min(90vw, 105vh)
-                verticalArrangement = Arrangement.spacedBy(gap.dp),
-            ) {
+        // Beside the board: --col-w min(42vw, 75vh) per column, both lists in the
+        // board's 72vh, and the row capped at the regular card's proportion (col/7.9)
+        // so long names fit as they do there.
+        val colW = minOf(vp.wDp * 0.42f, vp.hDp * 0.75f)
+        val boardH = vp.hDp * 0.72f
+        val rowH = if (withBoard) {
+            minOf(vp.hDp * 0.133f, colW / 7.9f, (boardH - (n - 1) * gap) / n)
+        } else {
+            minOf(vp.hDp * 0.133f, vp.wDp * 0.113f, (listH - (n - 1) * gap) / n)
+        }
+        val standings: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
                 sorted.forEachIndexed { i, res ->
                     // Keyed like LobbyScreen's PlayerGrid: late joiners append to `sorted` at
                     // runtime, and the key keeps each row's entrance Animatable with its player.
@@ -115,6 +138,39 @@ fun ResultsScreen(
                         ResultRow(res = res, index = i, solo = solo, rowH = rowH, vp = vp)
                     }
                 }
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = vp.vwDp(16f, 3f, 32f), vertical = (vp.hDp * 0.044f).dp),
+            verticalArrangement = Arrangement.spacedBy(
+                if (withBoard) (vp.hDp * 0.04f).dp else vp.vhDp(24f, 7.8f, 88f),
+                Alignment.CenterVertically,
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!dense && !withBoard) Wordmark(mainSize = vp.vminSp(25.6f, 6f, 70.4f)) // #results-screen h1 clamp(1.6rem,6vmin,4.4rem)
+
+            if (withBoard) {
+                // #results-body: the round's heading + list centred against the board.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy((vp.wDp * 0.03f).dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        Modifier
+                            .width(colW.dp)
+                            .onGloballyPositioned { roundTop = it.positionInRoot().y },
+                        verticalArrangement = Arrangement.spacedBy((vp.hDp * 0.016f).dp),
+                    ) {
+                        BoardHead(stringResource(R.string.leaderboard_round), vp)
+                        standings()
+                    }
+                    HighscoreBoard(highscores, colW = colW, boardH = boardH, vp = vp)
+                }
+            } else {
+                Box(Modifier.width(minOf(vp.wDp * 0.9f, vp.hDp * 1.05f).dp)) { standings() } // min(90vw, 105vh)
             }
 
             Row(
@@ -127,42 +183,51 @@ fun ResultsScreen(
                 },
                 horizontalArrangement = Arrangement.spacedBy(vp.vwDp(12.8f, 1.5f, 24f)),
             ) {
+                // Beside the board the buttons shrink to a slim row: min-width 13vw,
+                // padding 1.4vh 1.5vw, font max(0.75rem, 1.6vh).
+                val btnFont = if (withBoard) maxOf(vp.px(12f).value, vp.hDp * 0.016f).sp else vp.vhSp(17.6f, 2.4f, 27.2f)
+                val btnPadding = if (withBoard) {
+                    PaddingValues(horizontal = (vp.wDp * 0.015f).dp, vertical = (vp.hDp * 0.014f).dp)
+                } else {
+                    PaddingValues(horizontal = vp.vwDp(24f, 3f, 48f), vertical = vp.vhDp(14.4f, 2f, 27.2f))
+                }
+                val btnMinW = if (withBoard) (vp.wDp * 0.13f).dp else vp.vhDp(260f, 34f, 420f)
                 ChromeButton(
                     text = stringResource(R.string.play_again),
                     primary = true,
                     tint = hostTint(hostColorIndex), // web tints the primary CTA with the host color (applyHostTint)
                     focusRequester = playAgainFocus,
-                    fontSize = vp.vhSp(17.6f, 2.4f, 27.2f),
-                    contentPadding = PaddingValues(
-                        horizontal = vp.vwDp(24f, 3f, 48f),
-                        vertical = vp.vhDp(14.4f, 2f, 27.2f),
-                    ),
-                    minWidth = vp.vhDp(260f, 34f, 420f),
+                    fontSize = btnFont,
+                    contentPadding = btnPadding,
+                    minWidth = btnMinW,
                     onClick = onPlayAgain,
                 )
                 ChromeButton(
                     text = stringResource(R.string.new_game),
                     primary = false,
                     tint = Tokens.accentPrimary,
-                    fontSize = vp.vhSp(17.6f, 2.4f, 27.2f),
-                    contentPadding = PaddingValues(
-                        horizontal = vp.vwDp(24f, 3f, 48f),
-                        vertical = vp.vhDp(14.4f, 2f, 27.2f),
-                    ),
-                    minWidth = vp.vhDp(260f, 34f, 420f),
+                    fontSize = btnFont,
+                    contentPadding = btnPadding,
+                    minWidth = btnMinW,
                     onClick = onNewGame,
                 )
             }
         }
 
-        // Triad corner badge, placed and faded exactly like the lobby's.
+        // Triad corner badge, placed and faded exactly like the lobby's. At the TV
+        // overscan inset it sits further in than the web's, so a full round's heading
+        // beside the board (7+ players) would run under it: then it stays out.
         val overscan = Theme.Size.tvOverscan.toFloat()
-        BadgeFadeIn(
-            Modifier
-                .align(Alignment.TopStart)
-                .padding(top = (vp.hDp * overscan).dp, start = (vp.wDp * overscan).dp),
-        ) {
-            TriadMark(Modifier.size(vp.vminDp(40f, 6.4f, 80f)))
+        val badgeSize = vp.vminDp(40f, 6.4f, 80f)
+        val badgeBottom = with(LocalDensity.current) { ((vp.hDp * overscan).dp + badgeSize).toPx() }
+        if (!withBoard || roundTop >= badgeBottom) {
+            BadgeFadeIn(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = (vp.hDp * overscan).dp, start = (vp.wDp * overscan).dp),
+            ) {
+                TriadMark(Modifier.size(badgeSize))
+            }
         }
     }
 }
@@ -263,6 +328,154 @@ private fun ResultRow(res: ResultCard, index: Int, solo: Boolean, rowH: Float, v
                         .padding(start = if (i == 0) (font * 1.2f).dp else (statsFont * 1.5f).dp),
                 )
             }
+        }
+    }
+}
+
+/** A column heading (web `.board-head h2`): HUD caps, primary text. */
+@Composable
+private fun BoardHead(text: String, vp: Vp) {
+    val size = maxOf(vp.px(12.8f).value, vp.hDp * 0.02f) // max(0.8rem, 2vh)
+    Text(
+        text = text.uppercase(),
+        style = AppType.boardHead.copy(fontSize = size.sp, color = Tokens.textPrimary),
+        maxLines = 1,
+        // The web pads the heading like the board labels' underline.
+        modifier = Modifier.padding(bottom = (size * 0.2f).dp + vp.px(2f)),
+    )
+}
+
+/**
+ * The local highscore board (web `#global-board`): the names it holds, best first,
+ * each row a tenth of [boardH]. No empty slots: those are AirConsole's.
+ */
+@Composable
+private fun HighscoreBoard(entries: List<HighscoreRow>, colW: Float, boardH: Float, vp: Vp) {
+    val gap = vp.hDp * 0.008f
+    val rowH = (boardH - 9 * gap) / 10
+    Column(Modifier.width(colW.dp), verticalArrangement = Arrangement.spacedBy((vp.hDp * 0.016f).dp)) {
+        BoardHead(stringResource(R.string.leaderboard_heading), vp)
+        Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
+            entries.forEachIndexed { i, e -> HighscoreBoardRow(e, index = i, rowH = rowH, vp = vp) }
+        }
+    }
+}
+
+/** CSS ease-in-out, per keyframe segment like the web's newBestGlow. */
+private val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+
+/**
+ * One board row: the results row's tonal card, this round's entries in their
+ * player's colour. A new #1 carries
+ * the "New best" pill and glows twice as it lands (web `.new-best`).
+ */
+@Composable
+private fun HighscoreBoardRow(entry: HighscoreRow, index: Int, rowH: Float, vp: Vp) {
+    val shape = RoundedCornerShape(Tokens.radiusCard)
+    val playerCol = entry.colorIndex?.let { playerColor(it) }
+    val font = maxOf(vp.px(16f).value, vp.hDp * 0.025f, rowH * 0.36f) // max(1rem, 2.5vh, row-h*0.36)
+    val statsFont = font * 0.72f
+    val reduceMotion = LocalReduceMotion.current
+    val enter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    if (!reduceMotion) LaunchedEffect(Unit) {
+        delay(index * 40L)
+        enter.animateTo(1f, tween(400))
+    }
+    // newBestGlow 1.3s, twice, 0.6s after the row lands: a 0.35vh ring and a 2.6vh
+    // glow in the player's colour, peaking 45% in.
+    val glow = remember { Animatable(0f) }
+    val best = entry.best
+    if (best && !reduceMotion) LaunchedEffect(Unit) {
+        delay(index * 40L + 600L)
+        repeat(2) {
+            glow.snapTo(0f)
+            glow.animateTo(1f, tween(1300, easing = LinearEasing))
+        }
+        glow.snapTo(0f)
+    }
+    val glowCol = playerCol ?: Tokens.accentPrimary
+
+    val base = Modifier
+        .fillMaxWidth()
+        .height(rowH.dp)
+        .graphicsLayer {
+            alpha = enter.value
+            translationY = (1f - enter.value) * 7.5.dp.toPx()
+        }
+        .drawBehind {
+            val p = glow.value
+            val k = if (p < 0.45f) EaseInOut.transform(p / 0.45f) else EaseInOut.transform((1f - p) / 0.55f)
+            if (k <= 0f) return@drawBehind
+            val r = Tokens.radiusCard.toPx()
+            val spread = (vp.hDp * 0.0035f).dp.toPx()
+            val blur = (vp.hDp * 0.026f).dp.toPx()
+            drawIntoCanvas { c ->
+                val paint = android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    color = glowCol.copy(alpha = 0.55f * k).toArgb()
+                    maskFilter = BlurMaskFilter(blur * 0.85f, BlurMaskFilter.Blur.NORMAL)
+                }
+                c.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, r, r, paint)
+            }
+            drawRoundRect(
+                color = glowCol.copy(alpha = k),
+                topLeft = Offset(-spread, -spread),
+                size = Size(size.width + 2 * spread, size.height + 2 * spread),
+                cornerRadius = CornerRadius(r + spread),
+            )
+        }
+    val card = base.clip(shape).background(Tokens.tonalCard(playerCol ?: Tokens.bgCardSoft), shape)
+
+    Row(
+        card.padding(horizontal = (rowH * 0.25f).dp),
+        horizontalArrangement = Arrangement.spacedBy((rowH * 0.22f).dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = entry.rank.toString(),
+            style = AppType.resultRank.copy(
+                fontSize = font.sp,
+                color = playerCol ?: Tokens.textSecondary,
+                fontFeatureSettings = "tnum",
+            ),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = (font * 1.5f).dp), // room for "10", so the names line up
+        )
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = entry.name,
+                style = AppType.cardName.copy(
+                    fontSize = font.sp,
+                    color = playerCol ?: Tokens.textPrimary,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
+            if (best) {
+                val tag = font * 0.6f
+                Text(
+                    text = stringResource(R.string.leaderboard_new_best).uppercase(),
+                    style = AppType.bestTag.copy(fontSize = tag.sp, color = Tokens.btnPrimaryText),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .padding(start = (font * 1.2f).dp)
+                        .background(glowCol, RoundedCornerShape(50))
+                        .padding(start = (tag * 0.6f).dp, end = (tag * 0.6f).dp, top = (tag * 0.35f).dp, bottom = (tag * 0.3f).dp),
+                )
+            }
+            Text(
+                text = pluralStringResource(R.plurals.n_lines, entry.lines, entry.lines),
+                style = AppType.resultStats.copy(
+                    fontSize = statsFont.sp,
+                    color = Tokens.textSecondary,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.alignByBaseline().padding(start = (font * 1.2f).dp),
+            )
         }
     }
 }

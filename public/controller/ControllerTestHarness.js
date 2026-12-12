@@ -231,13 +231,17 @@
       applyIdentity({ isHost: true, playerCount: countW });
       var resultsW = buildFakeResults(1, countW);
       enterResultsScreen(resultsW);
-      // AirConsole: the winner's own highscores, this round's lines a new
-      // monthly best. Entering measured the room for them in fallback fonts,
-      // so measure again in the real ones before they land.
-      if (params.get('highscores') === '1') {
+      // The winner's own highscores. AirConsole (highscores=1): this round's
+      // lines a new monthly best. Elsewhere (highscores=local): a new best on
+      // this phone. Entering measured the room for them in fallback fonts, so
+      // measure again in the real ones before they land.
+      var hs = params.get('highscores') === '1'
+        ? { all: { lines: 127, rank: 23, best: false }, month: { lines: resultsW[0].lines, rank: 4, best: true } }
+        : params.get('highscores') === 'local' ? { all: { lines: resultsW[0].lines, best: true } } : null;
+      if (hs) {
         document.fonts.ready.then(function() {
-          fitHighscoreRoom(resultsW);
-          onHighscore({ all: { lines: 127, rank: 23, best: false }, month: { lines: resultsW[0].lines, rank: 4, best: true } });
+          fitHighscoreRoom(hs);
+          onHighscore(hs);
         });
       }
       window.__TEST__.replay = function() { restartAnimation(gameoverButtons); };

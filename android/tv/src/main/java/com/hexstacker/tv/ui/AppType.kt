@@ -81,4 +81,6 @@ object AppType {
     val licenseRow = brand(700, 0.0f) // licenses list row
     val resultRank = hud(900, -0.02f) // result rank ordinal (results.css -0.02em)
     val resultStats = hud(700, 0.0f) // results lines/level line (.result-stats)
+    val boardHead = hud(700, 0.08f) // "HIGHSCORES" / "THIS MATCH" (.board-head), lobby record line
+    val bestTag = hud(700, 0.06f) // "NEW BEST" pill (.global-board-best)
 }

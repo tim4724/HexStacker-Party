@@ -17,6 +17,10 @@
 
     <string name="level_n">Seviye %1$d</string>
     <string name="new_player">Yeni oyuncu</string>
+    <string name="leaderboard_round">Bu maç</string>
+    <string name="leaderboard_heading">Rekorlar</string>
+    <string name="leaderboard_record">Rekor</string>
+    <string name="leaderboard_new_best">Yeni rekor</string>
     <string name="play_again">Tekrar oyna</string>
     <string name="new_game">Yeni oyun</string>
 

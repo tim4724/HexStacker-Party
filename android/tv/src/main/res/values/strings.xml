@@ -33,6 +33,10 @@
     <!-- Results. -->
     <string name="level_n">Level %1$d</string>
     <string name="new_player">New player</string>
+    <string name="leaderboard_round">This match</string>
+    <string name="leaderboard_heading">Highscores</string>
+    <string name="leaderboard_record">Highscore</string>
+    <string name="leaderboard_new_best">New best</string>
     <string name="play_again">Play Again</string>
     <string name="new_game">New Game</string>
     <!-- DisplayUI '–' (en-dash) rank for late joiners (not localized). -->

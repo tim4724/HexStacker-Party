@@ -1145,15 +1145,14 @@ body.paperballoon .leave-btn__close { display: block; }
   box-shadow: inset 0 0 0 2px var(--player-color);
 }
 
-/* The player's own highscores, one row per board in their colour, arrive
-   after the results (onHighscore, AirConsole only) into space the brand holds
-   for them from the start (fitHighscoreRoom sets its min-height), so the
-   ranking below never moves. Where the phone has the room (.hs-room) they
-   open beneath the lockup, which glides up from the middle of that space;
-   otherwise they take its place: both share one grid cell and crossfade.
-   The grid applies to every build but changes nothing until #my-highscores
-   shows. The AirConsole phone is portrait-only, so the landscape layout
-   doesn't come into it. */
+/* The player's own highscores, one row per board in their colour
+   (onHighscore: AirConsole's arrive after the results, this phone's own
+   best with them), into space the brand holds for them from the start
+   (fitHighscoreRoom sets its min-height), so the ranking below never moves.
+   Where the phone has the room (.hs-room) they open beneath the lockup,
+   which glides up from the middle of that space; otherwise they take its
+   place: both share one grid cell and crossfade. The grid changes nothing
+   until #my-highscores shows. */
 #gameover-screen .controller-shell__brand {
   display: grid;
   grid-template-columns: 100%;

@@ -27,6 +27,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -83,6 +85,10 @@ class DisplayCoordinator(
     /** Observability for boundary errors that are swallowed to keep the loop alive
      *  (engine/parse failures). Wire to platform logging in :tv; no-op by default. */
     private val onError: (label: String, error: Throwable) -> Unit = { _, _ -> },
+    /** The local highscore board's stored JSON (the `board` addHighscores returns), or
+     *  null when there is none yet. Persisted by the app; none in tests by default. */
+    private val loadHighscores: () -> String? = { null },
+    private val saveHighscores: (String) -> Unit = {},
     dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) {
     private var brainOrNull: RoomCoreClient? = null
@@ -400,6 +406,8 @@ class DisplayCoordinator(
             for (action in actions) ack(action)
             return
         }
+        // The lobby's #1. Outside the room init: an unreadable board costs the line, not the room.
+        recordHighscores(JsonArray(emptyList()))
         for (action in actions) {
             try {
                 when (action) {
@@ -1083,6 +1091,7 @@ class DisplayCoordinator(
         // publishes, and the RESULTS snapshot is what carries the ranking to controllers.
         val enriched = roomCore.enrichResults(rankingJson(results))
         roomCore.setResults(enriched)
+        recordHighscores(enriched)
         publishAs(roomCore.transitionTo(RoomState.RESULTS).publish)
         output.stopMusic()
         setPauseOverlay(false) // MUST precede showResults (clears the focus menu)
@@ -1367,6 +1376,28 @@ class DisplayCoordinator(
             )
         }
     }
+
+    /** The stored board as JSON; anything unreadable goes in as null, which the room
+     *  core treats as an empty board. */
+    /**
+     * This display's own top 10 (web recordHighscores): the ranking merged in, stored, and
+     * shown beside the results and as the lobby's #1 ([] just reads the board back). A
+     * failure costs the board, never the match: it is reported and the caller goes on.
+     */
+    private suspend fun recordHighscores(ranking: JsonArray) {
+        try {
+            val highscores = roomCore.addHighscores(storedHighscores(), ranking)
+            if (ranking.isNotEmpty()) saveHighscores(highscores.board.toString())
+            output.showHighscores(highscores.entries)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            onError("highscores", e)
+        }
+    }
+
+    private fun storedHighscores(): JsonElement =
+        loadHighscores()?.let { runCatching { EngineJson.json.parseToJsonElement(it) }.getOrNull() } ?: JsonNull
 
     private fun decodeResults(enriched: JsonArray): List<ResultEntry> =
         EngineJson.json.decodeFromJsonElement<List<ResultEntry>>(enriched)

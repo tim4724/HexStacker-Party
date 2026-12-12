@@ -510,6 +510,10 @@ function initScenario(opts) {
       var joinLine = document.getElementById('join-line');
       if (joinLine) joinLine.classList.add('show-hint');
     }
+    // highscores=1: this display's own board has scores, so its #1 shows.
+    if (new URLSearchParams(location.search).get('highscores') === '1') {
+      showLobbyRecords({ all: GameEngine.GalleryFixtures.localBoard(playerCount, longNames) });
+    }
     showScreen(SCREEN.LOBBY);
     _freezeWelcomeBg();
     return;
@@ -954,6 +958,13 @@ function initScenario(opts) {
         });
       });
       showGlobalBoards(boards);
+    } else if (new URLSearchParams(location.search).get('highscores') === '1') {
+      // highscores=1: this display's own board beside the standings.
+      var board = GameEngine.GalleryFixtures.localBoard(playerCount, longNames);
+      board.forEach(function(e) {
+        if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
+      });
+      renderGlobalBoard(board);
     }
     _freezeWelcomeBg();
     return;

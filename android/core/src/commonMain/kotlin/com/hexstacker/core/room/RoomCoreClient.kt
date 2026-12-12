@@ -168,6 +168,11 @@ class RoomCoreClient private constructor(private val bridge: EngineBridge) {
      *  sat the round out (flagged `newPlayer`). Returns the enriched array. */
     suspend fun enrichResults(ranking: JsonArray): JsonArray = decode(call("enrichResults", ranking))
 
+    /** Merge an enriched [ranking] into the local highscore [board] (as stored: any
+     *  JSON, a corrupt one comes back clean). Moves nothing the snapshot carries. */
+    suspend fun addHighscores(board: JsonElement, ranking: JsonArray): Highscores =
+        decode(call("addHighscores", board, ranking))
+
     /** Fresh room: roster, participants, liveness, results and the pause all go. */
     suspend fun reset() {
         unitMutating(call("reset"))
@@ -250,6 +255,10 @@ class RoomCoreClient private constructor(private val bridge: EngineBridge) {
     private fun str(value: String?): JsonElement = if (value == null) JsonNull else JsonPrimitive(value)
 
     // ---- returned decisions (the room core's own result shapes) ----
+
+    /** [board] is what to store; [entries] what to show, best first. */
+    @Serializable
+    data class Highscores(val board: JsonArray, val entries: List<HighscoreEntry>)
 
     @Serializable
     data class PeerJoined(

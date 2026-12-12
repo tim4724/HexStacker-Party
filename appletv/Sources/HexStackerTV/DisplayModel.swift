@@ -168,10 +168,13 @@ final class DisplayModel: ObservableObject {
         #else
         fastlane = nil
         #endif
+        // Only the live display keeps a highscore board; the gallery and tour
+        // would otherwise write fixture rounds into it.
         let coordinator = DisplayCoordinator(transport: relay,
                                              engineDirectory: AssetLocator.engineDirectory,
                                              output: self,
-                                             fastlane: fastlane)
+                                             fastlane: fastlane,
+                                             highscoreStore: relayBacked ? .standard : nil)
         self.coordinator = coordinator
         // Boards read the roster off the published lobby state, not the room: the
         // seats are already snapshot-derived (updateLobby), and a lookup on the
@@ -418,6 +421,7 @@ final class DisplayModel: ObservableObject {
         ("lobby-8p", "lobby", 8),
         ("lobby-long-names", "lobby-long", 4),
         ("lobby-empty", "lobby-empty", 0),
+        ("lobby-highscores", "lobby-highscores", 4),
         ("countdown", "countdown", 4),
         ("game", "game", 4),
         ("game-lv8", "game-lv8", 4),
@@ -436,6 +440,9 @@ final class DisplayModel: ObservableObject {
         ("results", "results", 4),
         ("results-solo", "results-solo", 1),
         ("results-8p", "results", 8),
+        ("results-highscores", "results-highscores", 4),
+        ("results-highscores-solo", "results-highscores", 1),
+        ("results-highscores-8p", "results-highscores", 8),
         ("about", "about", 0),
         ("licenses", "licenses", 0),
     ]
@@ -672,6 +679,10 @@ extension DisplayModel: DisplayOutput {
 
     func showResults(_ results: [MatchResult]) {
         state.results = results
+    }
+
+    func showHighscores(_ entries: [HighscoreEntry]) {
+        state.highscores = entries
     }
 
     func setDisconnected(playerId: Int, joinURL: String?) {

@@ -42,6 +42,17 @@ data class ResultCard(
     val newPlayer: Boolean = false,
 )
 
+/** One row of this display's local highscore board (the coordinator's
+ *  `HighscoreEntry`). [colorIndex] is set on this round's entries, which take the
+ *  player's colour; [best] marks a new #1. */
+data class HighscoreRow(
+    val rank: Int,
+    val name: String,
+    val lines: Int,
+    val colorIndex: Int?,
+    val best: Boolean = false,
+)
+
 /** Countdown value: a number (3/2/1) or the terminal GO. [CountdownOverlay] also
  *  has an `Int` overload (n <= 0 == GO) for the simplest caller. */
 sealed interface CountdownValue {
