@@ -4,12 +4,10 @@
 # AirConsole expects screen.html and controller.html at the root of the ZIP,
 # with all assets referenced via relative paths.
 #
-# All JS ships as ONE content-hashed esbuild bundle per app (the AC variants
-# from scripts/build.js: web load order minus AC-dead modules, plus the AC
-# bootstrap), and the CSS as the same bundles the web serves. One tag per app
-# keeps a load atomic: a flaky fetch on the AC CDN would otherwise half-load the
-# app and cascade into ReferenceErrors. The bundles are already minified and
-# es2017-lowered, so no separate transpile step is needed.
+# Each app ships one content-hashed JS bundle defined in scripts/asset-manifest.js
+# and shares its CSS bundle with the web app. A single script tag prevents
+# partial loads on the AC CDN from cascading into ReferenceErrors. The build
+# already minifies the scripts and targets ES2017.
 
 set -e
 
@@ -40,12 +38,8 @@ cp -r "$PROJECT_DIR/public/controller" "$BUILD_DIR/controller"
 # Drop everything the bundles replace: all source JS, plus the web bundle
 # artifacts and sourcemaps the tree copy picked up.
 find "$BUILD_DIR" -type f \( -name '*.js' -o -name '*.js.map' \) -delete
-# Same for the bundled stylesheets and the web-only legal css. The @font-face
-# sheets (shared/fonts/*.css) stay: they're linked directly and carry relative
-# url() references to their woff2 siblings.
-rm -f "$BUILD_DIR/shared/theme.css" "$BUILD_DIR/shared/results.css" \
-      "$BUILD_DIR/shared/device-choice.css" "$BUILD_DIR/shared/legal.css" \
-      "$BUILD_DIR/controller/controller.css" "$BUILD_DIR/display/display.css"
+# The bundles include all stylesheets, including the font faces.
+find "$BUILD_DIR" -type f -name '*.css' -delete
 # The browser app offer's icon: AC never shows the offer
 # (generate-airconsole-html.js strips its <img>).
 rm -f "$BUILD_DIR/shared/paperballoon-controller.png"

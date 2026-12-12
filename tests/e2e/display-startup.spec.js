@@ -1,6 +1,21 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
+test('each web app loads its font faces from the app stylesheet', async ({ page }) => {
+  for (const path of ['/?test=1', '/GALLERY?scenario=lobby-host']) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
+    // Load both Baloo subsets, including the one outside the preload list.
+    // A broken relative URL rejects load(), and a missing face returns [].
+    const counts = await page.evaluate(async () => {
+      const brand = await document.fonts.load('700 16px "Baloo 2"', 'AĀ');
+      const display = await document.fonts.load('700 16px Orbitron', '1');
+      return [brand.length, display.length];
+    });
+    expect(counts).toEqual([2, 1]);
+  }
+});
+
 test('ordinary pages skip the harness and gallery pages use the same app bundle', async ({ page }) => {
   await page.route(/https:\/\/ws\.hexstacker\.com\//, route => route.fulfill({ json: {} }));
   await page.routeWebSocket(/wss:\/\/ws\.hexstacker\.com/, () => {});

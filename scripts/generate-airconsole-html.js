@@ -8,8 +8,7 @@
  *
  * WHICH scripts load (and their order) is not decided here: the AC script
  * sets are derived in scripts/asset-manifest.js (AC_CONTROLLER_SCRIPTS /
- * AC_DISPLAY_SCRIPTS — web list minus AC-dead modules, plus the AC
- * bootstrap). The AC markers are expanded by server/index.js at serve time
+ * AC_DISPLAY_SCRIPTS). The AC markers are expanded by server/index.js at serve time
  * (dev: individual file tags; SERVE_BUNDLES: the hashed AC bundle) and by
  * finalize-airconsole-html.js at ZIP-build time (relative AC bundle tag).
  * The <!--*_STYLES--> markers pass through untouched for the same treatment.
@@ -46,11 +45,12 @@ function transform(html, { scriptsMarker, acScriptsMarker }) {
   // Strip the controller name-screen legal-links footer (dead DOM in AC).
   html = html.replace(/^\s*<div class="legal-links">[\s\S]*?<\/div>\n/m, '');
 
-  // Strip <picture> inside the device-choice overlay. The /artwork/*
+  // Strip the device-choice picture and its matching preload. The /artwork/*
   // sources aren't bundled into the AC zip; without this the browser
   // would still resolve and fetch them (returning 404) even though the
   // overlay itself is CSS-hidden in AC.
   html = html.replace(/^\s*<picture>[\s\S]*?<\/picture>\n/m, '');
+  html = html.replace(/^\s*<link rel="preload" as="image" [^>]*imagesrcset="\/artwork\/[^>]*>\n/m, '');
 
   // Strip the app offer's icon: AC skips the name screen the offer sits on, so
   // the ZIP leaves the PNG out. The rest of the offer stays, since

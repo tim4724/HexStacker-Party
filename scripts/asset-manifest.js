@@ -23,8 +23,6 @@ const CONTROLLER_SCRIPTS = [
   '/engine/Piece.js',
   '/partyplug/PartyConnection.js',
   '/partyplug/PartyFastlane.js',
-  '/partyplug/AirConsoleAdapter.js',
-  '/partyplug/AirConsoleStorage.js',
   '/shared/protocol.js',
   '/shared/i18n.js',
   '/shared/i18n-fallback.js',
@@ -70,8 +68,6 @@ const DISPLAY_SCRIPTS = [
   '/engine/PartyCore.js',
   '/partyplug/PartyConnection.js',
   '/partyplug/PartyFastlane.js',
-  '/partyplug/AirConsoleAdapter.js',
-  '/partyplug/AirConsoleStorage.js',
   '/partyplug/RoomFlow.js',
   // Out of the /engine/ block on purpose: RoomCore composes RoomFlow and reads
   // window.RoomFlow at module-eval time, so the kit's IIFE has to have run first.
@@ -105,14 +101,19 @@ const DISPLAY_SCRIPTS = [
 const CONTROLLER_HARNESS_SCRIPTS = ['/controller/ControllerTestHarness.js'];
 const DISPLAY_HARNESS_SCRIPTS = ['/engine/GalleryFixtures.js', '/display/DisplayTestHarness.js'];
 
-// AirConsole variants: the same load order minus modules that are dead inside
-// the AC iframe, with the AC bootstrap spliced in just before the app entry
+// AirConsole variants drop unused modules from the web list and insert the
+// AC-only modules and bootstrap just before the app entry
 // (the bootstrap wraps globals like connect/showScreen at load time and must
 // run after everything it wraps, before the entry's init reads them). These
 // lists feed the AC bundles (scripts/build.js) and the expansion of the
 // <!--AC_*_SCRIPTS--> markers that generate-airconsole-html.js leaves in
 // screen.html / controller.html (server: dev tags or the AC bundle;
 // finalize-airconsole-html.js: the relative AC bundle tag for the ZIP).
+const AC_ONLY = [
+  '/partyplug/AirConsoleAdapter.js',
+  '/partyplug/AirConsoleStorage.js',
+];
+
 const AC_DEAD = [
   // The AC bootstrap replaces the global PartyConnection with an
   // AirConsoleAdapter factory before any caller constructs one, and
@@ -153,30 +154,29 @@ function airconsoleVariant(scripts, bootstrap, entry) {
   const out = scripts.filter(function (s) { return AC_DEAD.indexOf(s) === -1; });
   const at = out.indexOf(entry);
   if (at === -1) throw new Error('airconsoleVariant: entry ' + entry + ' missing from script list');
-  out.splice(at, 0, bootstrap);
+  out.splice(at, 0, ...AC_ONLY, bootstrap);
   return out;
 }
 
 const AC_CONTROLLER_SCRIPTS = airconsoleVariant(CONTROLLER_SCRIPTS, '/controller/controller-airconsole.js', '/controller/controller.js');
 const AC_DISPLAY_SCRIPTS = airconsoleVariant(DISPLAY_SCRIPTS, '/display/display-airconsole.js', '/display/display.js');
 
-// Canonical CSS load order per app, bundled the same way as the scripts above.
-// The two @font-face stylesheets (/shared/fonts/*.css) are deliberately NOT
-// here: they carry relative url() references to their woff2 siblings that a
-// concatenated bundle served from /controller/ or /display/ would resolve
-// against the wrong directory. They stay as their own <link>s in the HTML
-// (tiny, effectively immutable). Every file below is url()-free (display.css's
-// lone url() is a self-contained data: SVG), so concatenation is path-safe.
-// Order preserves the cascade: theme -> results -> (device-choice) -> app.
-const CONTROLLER_STYLES = [
+// Cascade order per app. buildStyles uses @import so relative URLs resolve
+// against each source file before esbuild rebases them for the bundle.
+const SHARED_STYLES = [
+  '/shared/fonts/orbitron.css',
+  '/shared/fonts/baloo2.css',
   '/shared/theme.css',
   '/shared/results.css',
+];
+
+const CONTROLLER_STYLES = [
+  ...SHARED_STYLES,
   '/controller/controller.css',
 ];
 
 const DISPLAY_STYLES = [
-  '/shared/theme.css',
-  '/shared/results.css',
+  ...SHARED_STYLES,
   '/shared/device-choice.css',
   '/display/display.css',
 ];

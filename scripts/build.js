@@ -43,11 +43,9 @@ async function buildCore() {
 }
 
 // Web app bundle: concatenate the app's scripts in load order, then run the
-// result through esbuild.transform (whitespace + syntax minify only). Identifier
-// minification is OFF on purpose: the shells are global-scope scripts whose
-// names are reached from OUTSIDE the bundle (inline HTML handlers and cross-file
-// references), and transform (vs build) keeps everything at top-level script
-// scope so those globals survive. Output is content-hashed so it can be cached
+// result through esbuild.transform. Leave format unset and keep classic script
+// scope so identifier minification preserves the top-level names used by the
+// separately loaded harnesses. Output is content-hashed so it can be cached
 // immutably. `appDir` is the public/ directory the bundle is emitted into —
 // same as `name` for the web bundles, the parent app dir for the AC variants
 // ('controller-ac' lives in public/controller/).
@@ -58,9 +56,7 @@ async function buildApp(appDir, name, scripts) {
       + fs.readFileSync(resolveAsset(urlPath), 'utf8') + '\n';
   }
   const result = await esbuild.transform(source, {
-    minifyWhitespace: true,
-    minifySyntax: true,
-    minifyIdentifiers: false,
+    minify: true,
     target: 'es2017',
     // 'eof', not 'none': third-party sources whose licence requires the notice
     // to travel with the code (currently /shared/qrcode-generator.js, MIT) mark
@@ -96,30 +92,37 @@ async function buildApp(appDir, name, scripts) {
   return file;
 }
 
-// Web CSS bundle: concatenate the app's stylesheets in cascade order, minify
-// (esbuild's css loader) and content-hash, as buildApp() does for the JS. No
-// sourcemap: concatenated, minified CSS has little debugging value.
+// Import in cascade order so esbuild resolves url() against each source file.
+// Keep font paths relative to the app directory for both the site and AC ZIP.
+// The fonts already live at those paths, so only write the CSS output.
 async function buildStyles(name, styles) {
-  let source = '';
-  for (const urlPath of styles) {
-    source += '/* ==== ' + urlPath + ' ==== */\n'
-      + fs.readFileSync(resolveAsset(urlPath), 'utf8') + '\n';
-  }
-  const result = await esbuild.transform(source, {
-    loader: 'css',
+  const root = path.join(ROOT, 'public');
+  const dir = path.join(root, name);
+  const result = await esbuild.build({
+    stdin: {
+      contents: styles.map(url => '@import ".' + url + '";').join('\n'),
+      resolveDir: root,
+      loader: 'css',
+    },
+    bundle: true,
+    write: false,
+    outdir: dir,
+    outbase: root,
+    loader: { '.woff2': 'file' },
+    assetNames: '../[dir]/[name]',
     minify: true,
     legalComments: 'none',
   });
-  const hash = crypto.createHash('sha256').update(result.code).digest('hex').slice(0, 10);
+  const css = result.outputFiles.find(file => file.path.endsWith('.css')).contents;
+  const hash = crypto.createHash('sha256').update(css).digest('hex').slice(0, 10);
   const file = name + '.' + hash + '.css';
-  const dir = path.join(ROOT, 'public', name);
   // Sweep stale hashed CSS bundles so local rebuilds don't orphan them. The
   // un-hashed source `<name>.css` lacks the hash segment and is untouched.
   const stale = new RegExp('^' + name + '\\.[0-9a-f]{10}\\.css');
   for (const f of fs.readdirSync(dir)) {
     if (stale.test(f)) fs.rmSync(path.join(dir, f));
   }
-  fs.writeFileSync(path.join(dir, file), result.code);
+  fs.writeFileSync(path.join(dir, file), css);
   return file;
 }
 
