@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>HexStacker Party · AirConsole cover</title>
+<link rel="stylesheet" href="../public/shared/fonts/baloo2.css">
+<link rel="stylesheet" href="../public/shared/theme.css">
+<style>
+  body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(ellipse at 50% 30%, rgba(var(--accent-primary-rgb), .06), transparent 55%), var(--bg-primary);
+  }
+  canvas { position: absolute; inset: 0; }
+  h1 { margin: 0; text-align: center; font-size: 11.7vw; position: relative; bottom: 7vh; }
+  .brand-lockup__mark { width: 36vh; margin-bottom: .5em; }
+  .brand-lockup__sub { font-size: .56em; }
+  .highscores h1 { bottom: 10vh; }
+  .highscores canvas { transform: translateY(-9vw); }
+  .promo { display: none; }
+  .highscores .promo {
+    position: absolute;
+    inset: auto 0 0;
+    height: 15.5vw;
+    display: grid;
+    place-items: center;
+    color: var(--bg-primary);
+    font: 800 9.1vw/1 var(--font-brand);
+    letter-spacing: .06em;
+    isolation: isolate;
+    background: var(--bg-primary);
+  }
+  .highscores .promo::before {
+    content: '';
+    position: absolute;
+    inset: .75vw 0 0;
+    z-index: -1;
+    background: linear-gradient(#ffe677, #ffd759);
+  }
+</style>
+<canvas></canvas>
+<h1 class="brand-lockup">
+  <img class="brand-lockup__mark" src="../public/shared/brand-mark.svg" alt="">
+  <span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span>
+</h1>
+<div class="promo">NEW HIGHSCORES</div>
+<script src="../public/shared/CanvasUtils.js"></script>
+<script src="../public/shared/theme.js"></script>
+<script>
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width = innerWidth;
+  const h = canvas.height = innerHeight;
+
+  const columns = 6;
+  const gridRadius = w / (3 * columns + 1);
+  const rowHeight = gridRadius * Math.sqrt(3);
+  const cellRadius = gridRadius * (1 - 2 * THEME.size.blockGap);
+  const cellHeight = cellRadius * Math.sqrt(3);
+
+  function cell(x, y, id, alpha) {
+    ctx.globalAlpha = alpha;
+    if (id) {
+      _stampHexPillow(ctx, x, y, cellRadius, cellHeight, PIECE_COLORS[id]);
+    } else {
+      hexPathRounded(ctx, x, y, cellRadius, cellRadius * 0.15);
+      ctx.fillStyle = THEME.color.bg.cardSoft;
+      ctx.fill();
+    }
+  }
+
+  if (new URLSearchParams(location.search).has('highscores')) {
+    document.body.classList.add('highscores');
+  }
+
+  // Each string describes one column from the bottom up, using the game's
+  // piece IDs. Mirror the grid around the title, leaving its center clear.
+  const left = ['441', '61', '63', '2', '2'];
+  const right = ['662', '12', '13', '5', '5'];
+  for (const [edge, direction, stack] of [[0, 1, left], [w, -1, right]]) {
+    for (let col = 0; col < columns; col++) {
+      const x = edge + direction * gridRadius * (0.5 + 1.5 * col);
+      for (let row = 0; row <= Math.ceil(h / rowHeight); row++) {
+        const y = h - rowHeight * (row + (col & 1) / 2);
+        const id = stack[col]?.[row];
+        const opacity = id ? 0.92 : 0.55 * (1 - col / columns) * Math.max(0, 1 - row * rowHeight / h);
+        cell(x, y, id, opacity);
+      }
+    }
+  }
+</script>
+</html>

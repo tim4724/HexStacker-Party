@@ -1041,10 +1041,10 @@
   // ============================================================
 
   // ============================================================
-  // Stages — named starting states. The `cover` stage drives the
-  // 1024×1024 cover-art.png; `social` drives the 1280×640
-  // social-preview.png. Headless mode picks one via ?headless=cover|social;
-  // interactive mode boots into `cover` and lets the user switch via the
+  // Stages — named starting states. The original cover and highscores
+  // presets remain editable here. generate-cover.js uses airconsole-cover.html
+  // for the current store artwork. Headless mode uses ?headless=cover|highscores|social.
+  // Interactive mode boots into `cover` and lets the user switch via the
   // Stage selector. Piece coordinates are in canvas pixel space, so
   // canvasW/canvasH are part of the stage definition.
   // ============================================================
@@ -1063,8 +1063,7 @@
       pieces: [],
       selectedPiece: -1,
     },
-    // The cover with a banner for the AirConsole games list while highscores
-    // are new (cover-art-highscores.png). The lockup moves up to clear it.
+    // Original promotional cover. The lockup moves up to clear the banner.
     highscores: {
       canvasW: 1024, canvasH: 1024,
       bgStyle: 'radial', palette: 'classic', cellStyle: 'pillow',
@@ -1662,8 +1661,8 @@
   });
 
   // ============================================================
-  // Headless mode — used by ../generate-cover.js / generate-social.js.
-  // URL: builder.html?headless=cover|social
+  // Headless mode — used by generate-social.js.
+  // URL: builder.html?headless=cover|highscores|social
   //   • Loads STAGES[mode].
   //   • Hides every chrome element (header, sidebars, frame outline).
   //   • Pins the canvas to the stage's native dims with no margin so

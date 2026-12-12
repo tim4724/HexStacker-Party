@@ -1,44 +1,35 @@
 #!/usr/bin/env node
 'use strict';
 
-// Captures artwork/builder.html in headless mode using a square STAGES
-// entry: `cover` (the default) writes artwork/cover-art.png, any other stage
-// artwork/cover-art-<stage>.png (1024×1024). Not served over HTTP, so no
-// public/ copy is made.
-// Usage: node artwork/generate-cover.js [stage]   e.g. highscores
-// Note: builder.html also accepts ?w=N&h=N to override the stage's canvas
-// dims for hi-res or non-canonical captures.
-
+// AirConsole store artwork. Run node artwork/generate-cover.js [highscores].
+// The temporary promotion has its own file so the standard cover stays ready.
 const { chromium } = require('playwright');
-const path = require('path');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
-const COVER_WIDTH = 1024;
-const COVER_HEIGHT = 1024;
-const STAGE = process.argv[2] || 'cover';
-const ARTWORK_DIR = __dirname;
-const BUILDER = path.resolve(ARTWORK_DIR, 'builder.html');
-const ARTWORK_OUT = path.resolve(ARTWORK_DIR, STAGE === 'cover' ? 'cover-art.png' : `cover-art-${STAGE}.png`);
+const stage = process.argv[2] || 'cover';
+if (stage !== 'cover' && stage !== 'highscores') {
+  throw new Error('Expected cover or highscores. Use generate-social.js for social artwork.');
+}
+const url = pathToFileURL(path.join(__dirname, 'airconsole-cover.html'));
+if (stage === 'highscores') url.search = 'highscores';
+const output = path.join(__dirname, stage === 'cover' ? 'cover-art.png' : 'cover-art-highscores.png');
 
 (async () => {
   const browser = await chromium.launch();
-  const context = await browser.newContext({
-    viewport: { width: COVER_WIDTH, height: COVER_HEIGHT },
-    deviceScaleFactor: 2,
-  });
-  const page = await context.newPage();
-  await page.goto(`file://${BUILDER}?headless=${STAGE}`);
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(300);
-  const err = await page.evaluate(() => window.__BUILDER_ERROR__);
-  if (err) {
+  try {
+    const page = await browser.newPage({ viewport: { width: 2048, height: 2048 } });
+    let pageError;
+    page.once('pageerror', error => { pageError = error; });
+    await page.goto(url.href);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await document.querySelector('.brand-lockup__mark').decode();
+    });
+    if (pageError) throw pageError;
+    await page.screenshot({ path: output });
+    console.log('Wrote', output);
+  } finally {
     await browser.close();
-    throw new Error(`builder.html reported: ${err}`);
   }
-  await page.screenshot({ path: ARTWORK_OUT });
-  await browser.close();
-
-  console.log(`Wrote ${ARTWORK_OUT}`);
-})().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+})();
