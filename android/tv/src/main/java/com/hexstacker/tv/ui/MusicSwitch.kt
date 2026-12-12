@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hexstacker.tv.R
@@ -132,7 +133,7 @@ fun MusicSwitch(
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset(x = thumbX)
+                    .offset { IntOffset(thumbX.roundToPx(), 0) }
                     .size(knobD)
                     .clip(CircleShape)
                     .background(Tokens.white),

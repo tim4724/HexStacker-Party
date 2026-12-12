@@ -1,11 +1,14 @@
 package com.hexstacker.tv
 
 import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.hexstacker.tv.ui.PauseOverlay
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,6 +32,45 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
+
+    @Test
+    fun downFromMusicReturnsToContinue() {
+        val instr = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instr)
+        val ctx = instr.targetContext
+        val activity = instr.startActivitySync(
+            Intent(ctx, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        ) as ComponentActivity
+        fun assertFocused(label: String) {
+            val selector = By.focused(true).hasDescendant(By.text(label))
+            assertTrue("Expected focus on $label", device.wait(Until.hasObject(selector), 5000))
+        }
+        try {
+            instr.runOnMainSync {
+                activity.setContent {
+                    PauseOverlay(
+                        hostColorIndex = 0, musicOn = true,
+                        onToggleMusic = {}, onContinue = {}, onNewGame = {},
+                    )
+                }
+            }
+            val resume = ctx.getString(R.string.continue_btn).uppercase()
+            val music = ctx.getString(R.string.settings_game_music)
+            assertTrue("pause menu not visible", device.wait(Until.hasObject(By.text(music)), 15000))
+            // A standalone ComponentActivity can have no initial focus. Navigate
+            // to Music from either row before checking the two directions below.
+            device.pressDPadUp()
+            device.pressDPadUp()
+            assertFocused(music)
+            device.pressDPadDown()
+            assertFocused(resume)
+            device.pressDPadRight()
+            assertFocused(ctx.getString(R.string.new_game).uppercase())
+        } finally {
+            instr.runOnMainSync { activity.finish() }
+            instr.waitForIdleSync()
+        }
+    }
 
     @Test
     fun lobbyFocusAndAboutLicensesNavigation() {

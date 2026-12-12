@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,9 @@ fun PauseOverlay(
                 rowHeight = vp.vhDp(66f, 7f, 108f),
                 onToggle = onToggleMusic,
                 focusedForShot = musicFocusedForShot,
+                // Both buttons are nearly equidistant. Pixel rounding can select
+                // New Game on Down, making a quick Down + Select end the round.
+                modifier = Modifier.focusProperties { down = continueFocus },
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(btnGap)) {
