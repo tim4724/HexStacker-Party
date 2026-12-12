@@ -81,7 +81,7 @@
         colorIndex: isMe ? colorIdx : (slot % PLAYER_COLORS.length),
         rank: i + 1,
         lines: 30 - i * 3,
-        level: 5 - i
+        level: Math.max(1, 5 - i)
       });
     }
     return ranks;
@@ -254,10 +254,7 @@
       // Rotate non-winner ranks (2..countL) across the 8 cards for variety.
       var defaultRank = 2 + (colorIdx % Math.max(1, countL - 1));
       var rank = Math.min(countL, Math.max(2, parseInt(params.get('rank'), 10) || defaultRank));
-      var resultsL = buildFakeResults(rank, countL);
-      lastGameResults = resultsL;
-      renderGameResults(resultsL);
-      showScreen('gameover');
+      enterResultsScreen(buildFakeResults(rank, countL));
       break;
     }
 

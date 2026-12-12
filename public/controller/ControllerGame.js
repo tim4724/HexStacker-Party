@@ -700,6 +700,27 @@ function enterResultsScreen(results) {
   }
   fitHighscoreRoom(hs);
   if (hs && !ac) onHighscore(hs);
+  revealOwnResult();
+}
+
+function revealOwnResult() {
+  // Keep the winner at the top whenever possible. On a short phone scroll
+  // just the ranking, and only far enough to reveal this player's whole row.
+  var row = resultsList.querySelector('.is-me');
+  resultsList.scrollTop = 0;
+  if (!row) return;
+  function reveal() {
+    resultsList.scrollTop = Math.max(0, row.offsetTop + row.offsetHeight + 4 - resultsList.clientHeight);
+  }
+  reveal();
+  // A reconnect can land directly on results in fallback fonts. Recheck
+  // the new line heights unless the player already scrolled or moved on.
+  if (document.fonts && document.fonts.status === 'loading') {
+    var initial = resultsList.scrollTop;
+    document.fonts.ready.then(function () {
+      if (currentScreen === 'gameover' && row.parentNode === resultsList && resultsList.scrollTop === initial) reveal();
+    });
+  }
 }
 
 // Outside AirConsole this phone keeps its player's best round, across rooms
@@ -909,8 +930,10 @@ function fitHighscoreRoom(data) {
 
 // Layout boxes, not scrollHeight: that counts the rows' entrance transform.
 function rankingClipped() {
-  var last = resultsList.lastElementChild;
-  return last.offsetTop + last.offsetHeight > resultsList.offsetTop + resultsList.clientHeight;
+  // In landscape the tallest column can finish before the last player.
+  return Array.prototype.some.call(resultsList.children, function (row) {
+    return row.offsetTop + row.offsetHeight > resultsList.clientHeight;
+  });
 }
 
 function fillMyHighscores(data) {

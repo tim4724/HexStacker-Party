@@ -1117,6 +1117,7 @@ body.paperballoon .leave-btn__close { display: block; }
 }
 
 #results-list {
+  position: relative; /* offset parent for rankingClipped and the player's row */
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1289,6 +1290,7 @@ body.paperballoon .leave-btn__close { display: block; }
      default line boxes are tall — same trim as .brand-lockup). */
   line-height: 1.1;
   white-space: normal;
+  overflow-wrap: anywhere;
   overflow: visible;
   text-overflow: clip;
   width: 100%;
@@ -1832,6 +1834,8 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
    desktop and mobile render it differently; swiping still works. --- */
 #results-list {
   overflow-y: auto;
+  overflow-anchor: none; /* keep the initial scroll position through row entrances */
+  touch-action: pan-y;
   padding: 4px;
   scrollbar-width: none; /* Firefox */
 }
@@ -1871,6 +1875,46 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
 @media (max-height: 700px) {
   .controller-shell__frame--results .brand-lockup__mark {
     display: none;
+  }
+
+  #play-again-btn,
+  #new-game-btn {
+    padding-block: 12px;
+  }
+}
+
+/* Match every single-column layout, including near-square viewports.
+   AirConsole has no back button, so its top bar needs less space. */
+@media not all and (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  body.airconsole .controller-shell__frame--results {
+    padding-top: max(var(--safe-top), 16px);
+  }
+
+  .controller-shell__frame--results:has(.result-row:nth-child(5)) {
+    padding-bottom: 0;
+  }
+
+  .controller-shell__body--results:has(.result-row:nth-child(5)),
+  #gameover-screen:has(.result-row:nth-child(5)) #gameover-actions {
+    margin-top: 16px;
+  }
+
+  #results-list:has(.result-row:nth-child(5)) {
+    gap: 6px;
+  }
+
+  #results-list:has(.result-row:nth-child(5)) .result-row {
+    padding: 7px 14px;
+    gap: 12px;
+    border-radius: 14px;
+  }
+
+  #results-list:has(.result-row:nth-child(5)) .result-name {
+    font-size: 1.25rem;
+  }
+
+  #results-list:has(.result-row:nth-child(5)) .result-stats {
+    font-size: 0.85rem;
   }
 }
 
