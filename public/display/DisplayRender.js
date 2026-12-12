@@ -115,16 +115,13 @@ function renderLoop(timestamp) {
   if (displayGame && roomState === ROOM_STATE.PLAYING && !paused) {
     var deltaMs = prevFrameTime ? Math.min(timestamp - prevFrameTime, MAX_FRAME_DELTA_MS) : 0;
     try {
-      if (deltaMs > 0) {
-        // One frame is one change. A tick that KOs three players at once (a
-        // garbage cascade, a simultaneous top-out) would otherwise publish the
-        // whole room three times before anyone sees the first. No floor: a frame
-        // that moved nothing publishes nothing, which is what keeps this free at
-        // 60 Hz. Mirrors the natives batching dispatchCommands().
-        publishBatch(function () { stepEngine(deltaMs); });
-      }
+      // Batch the effects of one tick into at most one room update, even if
+      // several players are knocked out. The first frame just reads the board.
+      var snapshot = deltaMs > 0
+        ? publishBatch(function () { return stepEngine(deltaMs); })
+        : displayGame.getSnapshot();
       if (!displayGame) return; // game ended during update
-      gameState = displayGame.getSnapshot();
+      gameState = snapshot;
     } catch (err) {
       console.error('Game engine error:', err);
       if (!displayGame) return;  // already cleaned up (e.g. game ended mid-update)

@@ -625,7 +625,7 @@ function publishBatch(floor, fn) {
   if (typeof floor === 'function') { fn = floor; floor = PUBLISH.NONE; }
   _batchHint = floor;
   try {
-    fn();
+    return fn();
   } finally {
     var hint = _batchHint;
     _batchHint = null;

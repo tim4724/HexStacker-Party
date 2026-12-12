@@ -398,15 +398,16 @@ var engineEvents = [];
 // The split is the native one: raw `events` drive the board ANIMATIONS, and the
 // normalized commands drive everything with a consequence outside this screen
 // (controller sends, the KO record, the match-end transition). The snapshot is
-// sampled HERE, once, after update() returns, rather than mid-event inside each
-// handler the way this shell used to do it.
+// sampled once after update() returns and handed back to the renderer.
 function stepEngine(deltaMs) {
   displayGame.update(deltaMs);
-  if (!engineEvents.length) return;
+  var snapshot = displayGame.getSnapshot();
+  if (!engineEvents.length) return snapshot;
   var events = engineEvents.splice(0, engineEvents.length);
-  var commands = window.GameEngine.PartyCore.toCommands(events, displayGame.getSnapshot());
+  var commands = window.GameEngine.PartyCore.toCommands(events, snapshot);
   for (var i = 0; i < events.length; i++) renderEngineEvent(events[i]);
   dispatchCommands(commands);
+  return snapshot;
 }
 
 function renderEngineEvent(event) {
