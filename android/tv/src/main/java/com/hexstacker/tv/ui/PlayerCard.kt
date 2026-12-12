@@ -24,15 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -84,9 +83,7 @@ fun PlayerCard(
         // Reduce Motion holds the hex at its bright value (web: the breathe
         // keyframes are the one animation theme.css gates behind
         // prefers-reduced-motion).
-        val hexAlpha = if (LocalReduceMotion.current) {
-            0.5f
-        } else {
+        val hexAlpha = if (LocalReduceMotion.current) null else {
             val breathe = rememberInfiniteTransition(label = "socketBreathe")
             breathe.animateFloat(
                 initialValue = 0.5f,
@@ -96,7 +93,7 @@ fun PlayerCard(
                     repeatMode = RepeatMode.Reverse,
                 ),
                 label = "socketBreatheAlpha",
-            ).value
+            )
         }
         Box(
             modifier
@@ -109,7 +106,11 @@ fun PlayerCard(
         ) {
             // Faint rounded-hex opening (web .player-card__opening, sized
             // clamp(28px,5.5vmin,56px) wide for 10-foot viewing).
-            SocketOpening(Modifier.size(vp.vminDp(28f, 5.5f, 56f)).alpha(hexAlpha))
+            // Read the animation on the layer so the card stays composed as the hex pulses.
+            SocketOpening(
+                Modifier.size(vp.vminDp(28f, 5.5f, 56f))
+                    .graphicsLayer { alpha = hexAlpha?.value ?: 0.5f },
+            )
         }
         return
     }

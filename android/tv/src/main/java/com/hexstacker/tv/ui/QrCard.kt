@@ -21,9 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -73,7 +73,7 @@ fun QrBlock(
             Image(
                 bitmap = qrBitmap,
                 contentDescription = null, // decorative; the join line is the text equivalent
-                modifier = Modifier.fillMaxSize().alpha(moduleAlpha),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = moduleAlpha },
                 contentScale = ContentScale.Fit,
             )
         }
@@ -121,8 +121,8 @@ fun JoinLine(
         label = "joinLineLoad",
     )
 
-    Box(modifier.alpha(loadAlpha), contentAlignment = Alignment.Center) {
-        Row(Modifier.alpha(urlAlpha), verticalAlignment = Alignment.Bottom) {
+    Box(modifier.graphicsLayer { alpha = loadAlpha }, contentAlignment = Alignment.Center) {
+        Row(Modifier.graphicsLayer { alpha = urlAlpha }, verticalAlignment = Alignment.Bottom) {
             Text(
                 text = joinHost.lowercase(), // .join-url__host text-transform lowercase
                 style = AppType.joinHost.copy(fontSize = lineSize, color = Tokens.textSecondary),
@@ -140,7 +140,7 @@ fun JoinLine(
         Text(
             text = stringResource(R.string.scan_hint),
             style = AppType.joinHost.copy(fontSize = lineSize, color = Tokens.textSecondary),
-            modifier = Modifier.alpha(1f - urlAlpha),
+            modifier = Modifier.graphicsLayer { alpha = 1f - urlAlpha },
             maxLines = 1,
             textAlign = TextAlign.Center,
         )

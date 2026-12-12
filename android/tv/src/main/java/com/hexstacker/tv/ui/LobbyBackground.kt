@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,7 +69,7 @@ fun LobbyBackground(
     val field = remember { FallingPieceField() }
     val stamps = remember { PieceStampCache() }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val tick = remember { mutableStateOf(0L) } // bumped each frame to invalidate the Canvas
+    val tick = remember { mutableLongStateOf(0L) } // bumped each frame to invalidate the Canvas
 
     // Keyed on size + active: the loop cancels and restarts when either changes,
     // so flipping `active` false stops the animation (mirror tvOS lobby gating).
@@ -83,7 +84,7 @@ fun LobbyBackground(
         // screen, so the lobby keeps its scattered piece backdrop as a still,
         // like the frozen gallery fixture (tvOS BoardScene parity).
         if (reduceMotion) {
-            tick.value++ // one invalidation to paint the seeded static field
+            tick.longValue++ // one invalidation to paint the seeded static field
             return@LaunchedEffect
         }
         var last = 0L
@@ -92,7 +93,7 @@ fun LobbyBackground(
             val dt = if (last == 0L) 0f else min((now - last) / 1e9f, 0.05f)
             last = now
             field.advance(dt)
-            tick.value = now
+            tick.longValue = now
         }
     }
 
@@ -105,7 +106,7 @@ fun LobbyBackground(
                 .fillMaxSize()
                 .onSizeChanged { size = it },
         ) {
-            tick.value // read so the draw phase re-runs each frame
+            tick.longValue // read so the draw phase re-runs each frame
             for (p in fixedPieces ?: field.pool) drawFallingPiece(p, stamps)
         }
     }
@@ -122,7 +123,7 @@ internal fun DrawScope.drawGlow(cache: GlowCache) {
     val w = size.width.roundToInt()
     val h = size.height.roundToInt()
     val glow = cache.get(w, h) ?: return
-    drawImage(glow) // baked at surface size, so this is a straight 1:1 blit
+    drawImage(glow.bitmap, topLeft = glow.origin)
 }
 
 /**
@@ -147,11 +148,13 @@ internal fun DrawScope.drawGlow(cache: GlowCache) {
  * at destination resolution to do anything.
  */
 internal class GlowCache(private val color: Color, private val stop: Float) {
-    private var cached: ImageBitmap? = null
+    class Glow(val bitmap: ImageBitmap, val origin: Offset)
+
+    private var cached: Glow? = null
     private var cachedW = 0
     private var cachedH = 0
 
-    fun get(w: Int, h: Int): ImageBitmap? {
+    fun get(w: Int, h: Int): Glow? {
         if (w <= 0 || h <= 0) return null
         cached?.let { if (w == cachedW && h == cachedH) return it }
         cachedW = w
@@ -159,9 +162,7 @@ internal class GlowCache(private val color: Color, private val stop: Float) {
         return render(w, h).also { cached = it }
     }
 
-    private fun render(sw: Int, sh: Int): ImageBitmap {
-        val bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bmp)
+    private fun render(sw: Int, sh: Int): Glow {
         val cx = sw * 0.5f
         val cy = sh * 0.3f
         // Max distance from the (0.5w, 0.3h) center to the four corners.
@@ -169,18 +170,28 @@ internal class GlowCache(private val color: Color, private val stop: Float) {
             maxOf(hypot(cx, cy), hypot(sw - cx, cy)),
             maxOf(hypot(cx, sh - cy), hypot(sw - cx, sh - cy)),
         )
+        val radius = stop * maxCornerDistance
+        // CLAMP is fully transparent beyond the last stop. Keep the 1:1 dither,
+        // but skip allocating, uploading and blending that transparent margin.
+        // Align the origin to the dither tile so its phase stays screen-relative.
+        val left = (cx - radius).toInt().coerceAtLeast(0) and -8
+        val top = (cy - radius).toInt().coerceAtLeast(0) and -8
+        val right = ceil(cx + radius).toInt().coerceAtMost(sw)
+        val bottom = ceil(cy + radius).toInt().coerceAtMost(sh)
+        val bmp = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.isDither = true // the whole point: break the 8-bit steps at 1:1
         paint.shader = RadialGradient(
-            cx, cy, stop * maxCornerDistance,
+            cx - left, cy - top, radius,
             // Transparent BLACK as the end stop, exactly what `Color.Transparent`
             // gave the Compose brush — Skia interpolates gradient stops unpremultiplied,
             // so an end stop of a different hue would tint the falloff.
             color.toArgb(), 0x00000000,
             Shader.TileMode.CLAMP,
         )
-        canvas.drawRect(0f, 0f, sw.toFloat(), sh.toFloat(), paint)
-        return bmp.asImageBitmap()
+        canvas.drawPaint(paint)
+        return Glow(bmp.asImageBitmap(), Offset(left.toFloat(), top.toFloat()))
     }
 }
 
