@@ -89,8 +89,6 @@ var DISPLAY_GONE_BAIL_MS = 30000;
 var displayGoneTimer = null;
 
 // Gesture feedback state
-var lastTouchX = 0, lastTouchY = 0;
-var coordTracker = null;
 var softDropActive = false;
 var glowEl = null;
 
@@ -250,6 +248,10 @@ var SCREEN_ORDER = { name: 0, lobby: 1, game: 1, gameover: 1 };
 
 function showScreen(name) {
   var prev = currentScreen;
+  if (prev === 'game' && name !== 'game' && touchInput) {
+    touchInput.destroy();
+    touchInput = null;
+  }
   currentScreen = name;
   nameScreen.classList.toggle('hidden', name !== 'name');
   lobbyScreen.classList.toggle('hidden', name !== 'lobby');

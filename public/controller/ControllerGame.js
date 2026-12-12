@@ -658,6 +658,7 @@ function enterGameScreen(snap, mine) {
     gameScreen.classList.remove('dead');
     removeKoOverlay();
   } else if (!gameScreen.classList.contains('dead')) {
+    if (touchInput) touchInput.cancel();
     gameScreen.classList.add('dead');
     showKoOverlay();
   }
@@ -750,12 +751,8 @@ function enterLobbyScreen() {
 // =====================================================================
 
 function onPlayerState(data) {
-  if (!touchInput) {
-    gameScreen.classList.remove('countdown');
-    pauseBtn.disabled = false;
-    pauseBtn.classList.remove('hidden');
-    initTouchInput();
-  }
+  // Only a room snapshot can arm input. Late telemetry can outlive a round.
+  if (currentScreen !== 'game') return;
   if (data.lines !== undefined && data.lines > lastLines) {
     ControllerAudio.lineClear(data.lines - lastLines);
   }
@@ -772,6 +769,7 @@ var selfPausing = false;
 var selfPausingTimer = null;
 
 function onGamePaused() {
+  if (touchInput) touchInput.cancel();
   gameScreen.classList.add('paused');
   pauseOverlay.classList.toggle('pause-overlay--self', selfPausing);
   selfPausing = false;
@@ -1019,28 +1017,6 @@ function initTouchInput() {
     touchInput.destroy();
   }
 
-  if (coordTracker) {
-    touchArea.removeEventListener('pointerdown', coordTracker);
-    touchArea.removeEventListener('pointermove', coordTracker);
-    touchArea.removeEventListener('pointerup', coordTracker);
-  }
-
-  coordTracker = function (e) {
-    lastTouchX = e.clientX;
-    lastTouchY = e.clientY;
-    if (e.type === 'pointerdown') {
-      _feedbackRect = feedbackLayer.getBoundingClientRect();
-      showGlow(e.clientX, e.clientY);
-    } else if (e.type === 'pointermove') {
-      showGlow(e.clientX, e.clientY);
-    } else if (e.type === 'pointerup') {
-      hideGlow();
-    }
-  };
-  touchArea.addEventListener('pointerdown', coordTracker, { passive: true });
-  touchArea.addEventListener('pointermove', coordTracker, { passive: true });
-  touchArea.addEventListener('pointerup', coordTracker, { passive: true });
-
   touchInput = new TouchInput(touchArea, function (action, data) {
     // Gesture feedback
     if (action === 'rotate_cw') {
@@ -1076,5 +1052,11 @@ function initTouchInput() {
       if (data && data.n > 1) input.n = data.n;
       sendToDisplay(MSG.INPUT, input);
     }
-  }, null);
+  }, null, function (e) {
+    // Follow only the finger controlling the piece, including when it lifts
+    // outside the pad. A tap consumes the glow in flashGlow before cleanup.
+    if (!e) return hideGlow();
+    if (e.type === 'pointerdown') _feedbackRect = feedbackLayer.getBoundingClientRect();
+    showGlow(e.clientX, e.clientY);
+  });
 }

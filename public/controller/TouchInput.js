@@ -1,10 +1,11 @@
 'use strict';
 
 class TouchInput {
-  constructor(touchElement, onInput, onProgress) {
+  constructor(touchElement, onInput, onProgress, onContact) {
     this.el = touchElement;
     this.onInput = onInput;
     this.onProgress = onProgress || null;
+    this.onContact = onContact || null;
 
     // Time-, rate-, and trackpad-wheel thresholds: fixed, independent of
     // the sensitivity slider.
@@ -51,6 +52,7 @@ class TouchInput {
     this.startTime = 0;
     this.isDragging = false;
     this.isSoftDropping = false;
+    this.hasSoftDropped = false;
     this.hasMovedHorizontally = false;
     this._softDropIntervalId = null;
     this._lastDyFromStart = 0;
@@ -79,6 +81,7 @@ class TouchInput {
     this.el.addEventListener('pointermove', this._onPointerMove);
     this.el.addEventListener('pointerup', this._onPointerUp);
     this.el.addEventListener('pointercancel', this._onPointerCancel);
+    this.el.addEventListener('lostpointercapture', this._onPointerCancel);
 
     // Wheel events for trackpad scroll gestures
     this.el.addEventListener('wheel', this._onWheel, { passive: false });
@@ -114,10 +117,12 @@ class TouchInput {
     this.startTime = 0;
     this.isDragging = false;
     this.isSoftDropping = false;
+    this.hasSoftDropped = false;
     this.hasMovedHorizontally = false;
     this._lastDyFromStart = 0;
     this._samples = [];
     this._stopSoftDropInterval();
+    if (this.onContact) this.onContact(null);
     if (this.onProgress) this.onProgress(null, 0);
   }
 
@@ -210,10 +215,12 @@ class TouchInput {
     this.isDragging = false;
     this.isSoftDropping = false;
     this._samples = [{ x: x, y: y, t: now }];
+    if (this.onContact) this.onContact(e);
   }
 
   _onPointerMove(e) {
     if (e.pointerId !== this.activeId) return;
+    if (this.onContact) this.onContact(e);
 
     const x = e.clientX;
     const y = e.clientY;
@@ -276,6 +283,7 @@ class TouchInput {
     if (dyFromStart > this.SOFT_DROP_DEAD_ZONE) {
       if (!this.isSoftDropping && !this.hasMovedHorizontally) {
         this.isSoftDropping = true;
+        this.hasSoftDropped = true;
         haptic('softDrop');
         this._startSoftDropInterval();
       }
@@ -327,8 +335,10 @@ class TouchInput {
     const totalDy = y - this.startY;
     const totalDist = Math.sqrt(totalDx * totalDx + totalDy * totalDy);
 
-    // Tap: minimal movement + short duration → rotate.
-    const isTap = totalDist < this.TAP_MAX_DISTANCE && duration < this.TAP_MAX_DURATION;
+    // Allow finger jitter, but never rotate on a return to the start after
+    // a move or soft drop, even if the drop ended before lift.
+    const isTap = !this.hasMovedHorizontally && !this.hasSoftDropped
+      && totalDist < this.TAP_MAX_DISTANCE && duration < this.TAP_MAX_DURATION;
 
     // Swipe-vs-hold: a release still moving vertically is a hard drop (down)
     // or hold (up); a settled finger is left as the soft drop it already was.
@@ -356,15 +366,21 @@ class TouchInput {
 
   _onPointerCancel(e) {
     if (e.pointerId !== this.activeId) return;
+    this.cancel();
+  }
 
-    // End soft drop if active, but don't fire any final gesture
-    if (this.isSoftDropping) {
-      this.isSoftDropping = false;
-      this.onInput('soft_drop_end');
-    }
-
-    if (this.onProgress) this.onProgress(null, 0);
+  // An overlay or a hidden page can interrupt a drag without a pointerup.
+  // Stop the keepalive and discard the release gesture, even on a later lift.
+  cancel() {
+    clearTimeout(this._wheelTimer);
+    this._wheelAccumX = this._wheelAccumY = 0;
+    this._wheelVCooldown = false;
+    const id = this.activeId;
+    if (id === null) return;
+    const dropping = this.isSoftDropping;
     this._resetState();
+    if (this.el.hasPointerCapture && this.el.hasPointerCapture(id)) this.el.releasePointerCapture(id);
+    if (dropping) this.onInput('soft_drop_end');
   }
 
   // Wheel handler for trackpad two-finger scroll gestures.
@@ -422,14 +438,14 @@ class TouchInput {
   }
 
   destroy() {
+    this.cancel();
     this.el.removeEventListener('pointerdown', this._onPointerDown);
     this.el.removeEventListener('pointermove', this._onPointerMove);
     this.el.removeEventListener('pointerup', this._onPointerUp);
     this.el.removeEventListener('pointercancel', this._onPointerCancel);
+    this.el.removeEventListener('lostpointercapture', this._onPointerCancel);
     this.el.removeEventListener('wheel', this._onWheel);
     this.el.removeEventListener('contextmenu', this._onContextMenu);
-    this._stopSoftDropInterval();
-    clearTimeout(this._wheelTimer);
   }
 }
 

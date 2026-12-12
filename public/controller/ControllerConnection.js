@@ -245,6 +245,7 @@ function connect() {
   party.onState = onState;
 
   party.onClose = function (attempt, maxAttempts, meta) {
+    if (touchInput) touchInput.cancel();
     stopPing();
     if (gameCancelled) return;
     if (meta && meta.replaced) {
@@ -323,6 +324,7 @@ function stopPing() {
 // noteDisplayAlive. A deliberate display exit is NOT this path: the relay
 // closes our socket with 4001 (onClose meta.roomClosed).
 function onDisplayGone() {
+  if (touchInput) touchInput.cancel();
   // Stop pinging the empty slot: each PING would bounce as a relay error and
   // re-enter here. The display re-stamps everyone's liveness on rejoin, so
   // going quiet is safe.

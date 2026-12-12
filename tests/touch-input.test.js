@@ -45,6 +45,44 @@ describe('TouchInput gesture sessions', () => {
     touchInput.destroy();
   });
 
+  test('a drag back to the starting point is not a tap', () => {
+    touchInput._onPointerDown(pointerEvent());
+    touchInput._onPointerMove(pointerEvent({ clientX: 60, timeStamp: 40 }));
+    touchInput._onPointerMove(pointerEvent({ clientX: 0, timeStamp: 80 }));
+    touchInput._onPointerUp(pointerEvent({ timeStamp: 100 }));
+    assert.deepEqual(actions.map(e => e.action), [INPUT.RIGHT, INPUT.LEFT]);
+  });
+
+  test('a high-sensitivity tap can wobble outside the tap zone without moving a piece', () => {
+    touchInput._applySensitivity(10);
+    touchInput._onPointerDown(pointerEvent());
+    touchInput._onPointerMove(pointerEvent({ clientX: 6, timeStamp: 40 }));
+    touchInput._onPointerUp(pointerEvent({ timeStamp: 80 }));
+    assert.deepEqual(actions.map(e => e.action), [INPUT.ROTATE_CW]);
+  });
+
+  test('dragging back out of a soft drop does not rotate on lift', () => {
+    touchInput._onPointerDown(pointerEvent());
+    touchInput._onPointerMove(pointerEvent({ clientY: 120, timeStamp: 80 }));
+    touchInput._onPointerMove(pointerEvent({ clientY: 0, timeStamp: 150 }));
+    touchInput._onPointerUp(pointerEvent({ timeStamp: 170 }));
+    assert.deepEqual(actions.map(e => e.action), ['soft_drop', 'soft_drop_end']);
+  });
+
+  test('losing capture ends a held drop once and leaves the next tap usable', () => {
+    touchInput._onPointerDown(pointerEvent());
+    touchInput._onPointerMove(pointerEvent({ clientY: 120, timeStamp: 80 }));
+    touchInput._onPointerCancel(pointerEvent({ pointerId: 2 }));
+    assert.equal(touchInput.isSoftDropping, true);
+    touchInput._onPointerCancel(pointerEvent());
+    touchInput.cancel();
+    touchInput._onPointerUp(pointerEvent({ clientY: 120, timeStamp: 90 }));
+    assert.equal(touchInput._softDropIntervalId, null);
+    touchInput._onPointerDown(pointerEvent({ timeStamp: 110 }));
+    touchInput._onPointerUp(pointerEvent({ timeStamp: 150 }));
+    assert.deepEqual(actions.map(e => e.action), ['soft_drop', 'soft_drop_end', INPUT.ROTATE_CW]);
+  });
+
   test('fresh downward flick triggers hard drop', () => {
     touchInput._onPointerDown(pointerEvent({ clientX: 0, clientY: 0, timeStamp: 0 }));
     touchInput._onPointerMove(pointerEvent({ clientX: 10, clientY: 40, timeStamp: 40 }));

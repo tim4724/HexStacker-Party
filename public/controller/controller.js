@@ -787,7 +787,10 @@ bindTap(newGameBtn, function () {
 // =====================================================================
 
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') {
+    if (touchInput) touchInput.cancel();
+    return;
+  }
   if (gameCancelled) return;
   if (currentScreen === 'name' && !playerColor) return;
 
