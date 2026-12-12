@@ -23,11 +23,19 @@ function renderShell(html, subs) {
     .replaceAll('<!--DISPLAY_STYLES-->', subs.displayStyles);
 }
 
-// The tag values for bundle mode: one hashed <script> and <link> per app, named
-// by dist/web-manifest.json. The AirConsole variants sit beside the web bundles
-// in their app's public/ dir and share its stylesheet.
+function scriptTag(src, harnessSources = []) {
+  const harness = harnessSources.length ? ' data-test-harness="' + harnessSources.join(' ') + '"' : '';
+  return '<script src="' + src + '"' + harness + '></script>';
+}
+
+// Each web entry carries its optional harness URL on the main script tag.
+// AirConsole shares the web stylesheets and has its own script bundles.
 function bundleSubs(manifest) {
-  function script(app, dir) { return '<script src="/' + dir + '/' + manifest[app].js + '"></script>'; }
+  function script(app, dir) {
+    const prefix = '/' + dir + '/';
+    const { js, harness } = manifest[app];
+    return scriptTag(prefix + js, harness ? [prefix + harness] : []);
+  }
   function style(app) { return '<link rel="stylesheet" href="/' + app + '/' + manifest[app].css + '">'; }
   return {
     controllerScripts: script('controller', 'controller'),
@@ -39,4 +47,4 @@ function bundleSubs(manifest) {
   };
 }
 
-module.exports = { renderShell: renderShell, bundleSubs: bundleSubs };
+module.exports = { renderShell: renderShell, bundleSubs: bundleSubs, scriptTag: scriptTag };

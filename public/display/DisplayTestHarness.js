@@ -2,8 +2,8 @@
 
 // =====================================================================
 // Display Test Harness — window.__TEST__ API and scenario builders
-// Depends on: DisplayState.js (globals: urlParams, debugCount), DisplayUI.js, DisplayGame.js
-// Loaded before display.js; only active when ?test=1, ?debug=N, or ?adclip=1
+// Depends on: DisplayState.js, DisplayUI.js, DisplayGame.js, display.js (displayTestMode)
+// Loaded on demand before the display starts its background or opens a room.
 // =====================================================================
 
 var _adclipMode = urlParams.get('adclip') === '1';
@@ -26,7 +26,7 @@ if (urlParams.get('seed') !== null) {
   }
 }
 
-if (urlParams.get('test') === '1' || debugCount > 0 || _adclipMode) {
+if (displayTestMode) {
   window.__TEST__ = {
     // Adclip captures keep the render loop's identical-frame skip (prod
     // behavior — a skipped repaint leaves the correct pixels on the canvas,
@@ -34,6 +34,7 @@ if (urlParams.get('test') === '1' || debugCount > 0 || _adclipMode) {
     // sessions bypass the skip instead: their helpers (e.g. _extraGhosts)
     // inject render inputs the scene signature doesn't track.
     adclip: _adclipMode,
+    startScenario: startRequestedScenario,
     addPlayers: function(playerList) {
       for (var i = 0; i < playerList.length; i++) {
         var p = playerList[i];
@@ -972,7 +973,21 @@ function initScenario(opts) {
   // 'playing' is the default — already handled by injectGameState above.
 }
 
-// Backwards-compat shim for any old callers.
-function initDebugMode(count) {
-  initScenario({ scenario: 'playing', players: count });
+// Returns true when a scenario has taken over display startup.
+function startRequestedScenario() {
+  var scenario = urlParams.get('scenario');
+  if (!scenario && debugCount <= 0) return false;
+
+  var host = urlParams.get('host');
+  var players = parseInt(urlParams.get('players'), 10);
+  initScenario({
+    scenario: scenario || 'playing',
+    // Keep an explicit players=0 for recordings that start with an empty lobby.
+    players: debugCount || (isNaN(players) ? 1 : players),
+    level: parseInt(urlParams.get('level'), 10) || 1,
+    host: host === null ? null : parseInt(host, 10),
+    variant: urlParams.get('variant') || null,
+    names: urlParams.get('names') || null
+  });
+  return true;
 }

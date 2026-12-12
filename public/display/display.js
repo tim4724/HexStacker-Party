@@ -4,7 +4,7 @@
 // Display Entry Point — init, event listeners
 // Depends on: DisplayState.js (urlParams, debugCount), DisplayUI.js,
 //             DisplayConnection.js, DisplayGame.js, DisplayInput.js,
-//             DisplayRender.js, DisplayTestHarness.js, DisplayLiveness.js
+//             DisplayRender.js, DisplayLiveness.js
 // Loaded last; wires up event listeners and initializes
 // =====================================================================
 
@@ -397,7 +397,7 @@ reconnectBtn.addEventListener('click', function() {
   party.reconnectNow();
 });
 
-// --- Version + Background ---
+// --- Version ---
 // Read the build version from the <meta name="app-version"> tag baked into
 // the HTML by server/index.js (web flow) or build-airconsole.sh (AC zip).
 // Skipped in AirConsole — display-airconsole.js handles its own label via
@@ -413,8 +413,9 @@ if (!document.body.classList.contains('airconsole')) {
   if (highscoresOn()) showStoredHighscores();
 }
 
-var bgCanvas = document.getElementById('bg-canvas');
-if (bgCanvas && (urlParams.get('test') !== '1' || urlParams.get('bg') === '1')) {
+function initializeDisplayBackground() {
+  var bgCanvas = document.getElementById('bg-canvas');
+  if (!bgCanvas || (urlParams.get('test') === '1' && urlParams.get('bg') !== '1')) return;
   // Read theme colors from CSS at runtime so the canvas edge always matches
   // the body's --bg-primary (which is what shows while the canvas is still
   // loading / mounting).
@@ -485,30 +486,19 @@ if (bgCanvas && (urlParams.get('test') !== '1' || urlParams.get('bg') === '1')) 
   });
 }
 
-// --- Debug or normal init ---
-var _scenarioParam = urlParams.get('scenario');
-if (window.__TEST__ && (debugCount > 0 || _scenarioParam)) {
-  var _hostParam = urlParams.get('host');
-  // Honour players=0 explicitly (adclip lobby starts empty and pops players
-  // in via the clip script). The OR-fallback would coerce 0 to 1.
-  var _playersRaw = urlParams.get('players');
-  var _playersParsed = _playersRaw === null ? NaN : parseInt(_playersRaw, 10);
-  initScenario({
-    scenario: _scenarioParam || 'playing',
-    players: debugCount || (isNaN(_playersParsed) ? 1 : _playersParsed),
-    level: parseInt(urlParams.get('level'), 10) || 1,
-    host: _hostParam === null ? null : parseInt(_hostParam, 10),
-    // Named GalleryFixtures board variant (lv1/lv8/lv12/2p/3p/4p) for the
-    // cross-platform gallery rows; overrides players/level when present.
-    variant: urlParams.get('variant') || null,
-    // names=long swaps the roster to the 16-char LONG_NAMES fixture
-    // (the lobby-long-names gallery row).
-    names: urlParams.get('names') || null
-  });
-} else if (urlParams.get('test') === '1' || urlParams.get('adclip') === '1') {
-  // Test / adclip mode: skip relay connection — driven externally
+var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
+  || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
+
+function initializeDisplay() {
+  initializeDisplayBackground();
+  if (window.__TEST__ && window.__TEST__.startScenario()) return;
   fetchBaseUrl();
+  if (!displayTestMode) connectAndCreateRoom();
+}
+
+// Install the test API and any seeded randomness before startup.
+if (typeof loadTestHarness === 'function' && (displayTestMode || urlParams.has('seed'))) {
+  loadTestHarness(document.currentScript, initializeDisplay);
 } else {
-  fetchBaseUrl();
-  connectAndCreateRoom();
+  initializeDisplay();
 }

@@ -106,10 +106,12 @@ artwork/     # Banner, favicon, icon and cover art generators (Playwright)
 
 Browser script load order lives in `scripts/asset-manifest.js`; the app `index.html`
 files use `<!--CONTROLLER_SCRIPTS-->` / `<!--DISPLAY_SCRIPTS-->` placeholders.
-`scripts/build-site.js` expands them to one hashed bundle per app for `site/`, the
-static files every deployed host serves through Apache with `public/.htaccess`
-(routes, CSP, cache headers). Locally, `server/index.js` expands them per request,
-to the individual files (dev) or the bundles (`SERVE_BUNDLES=1`, e2e).
+`scripts/build-site.js` expands them to one hashed startup bundle per app for
+`site/`, with separate harness bundles loaded on demand for tests, gallery
+scenarios, and recordings. Every deployed host serves `site/` through Apache
+with `public/.htaccess` (routes, CSP, cache headers). Locally, `server/index.js`
+expands the placeholders per request to individual files (dev) or to bundles
+(`SERVE_BUNDLES=1`, e2e).
 
 ## Native TV ports
 

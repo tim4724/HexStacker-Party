@@ -32,8 +32,10 @@ const bundledStyles = new Set([].concat(CONTROLLER_STYLES, DISPLAY_STYLES).map((
 const bundles = new Set();
 for (const [app, files] of Object.entries(manifest)) {
   const dir = app.startsWith('controller') ? 'controller' : 'display';
-  bundles.add(dir + '/' + files.js);
-  bundles.add(dir + '/' + files.js + '.map');
+  for (const script of [files.js, files.harness].filter(Boolean)) {
+    bundles.add(dir + '/' + script);
+    bundles.add(dir + '/' + script + '.map');
+  }
   if (files.css) bundles.add(dir + '/' + files.css);
 }
 

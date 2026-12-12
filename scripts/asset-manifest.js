@@ -5,11 +5,10 @@
 // tags) can never disagree. These lists ARE the order; the app index.html files
 // just carry a <!--CONTROLLER_SCRIPTS--> / <!--DISPLAY_SCRIPTS--> placeholder.
 //
-// The per-app test harness is included here in its load-order position (the
-// display's must precede display.js, which reads window.__TEST__ at init). It is
-// URL-param-gated, so it's inert for real players, and the e2e suite drives the
-// display through that harness against the bundle, so it has to ship in it. The
-// AirConsole generator strips it from the AC entry via its TestHarness.js regex.
+// Test and gallery scripts have their own load order. Each web entry can load
+// its harness on request, so Playwright exercises the same app bundle as users.
+// Keep each app entry last in its list so the dev server attaches the harness
+// URLs to the script that starts the app.
 //
 // Paths are browser URL paths. resolveAsset() maps them to disk:
 //   /engine/*    -> server/*      (UMD engine, also used by node --test)
@@ -57,11 +56,8 @@ const CONTROLLER_SCRIPTS = [
   // AirConsole generator strips it from the AC entry.
   '/controller/controller-paperballoon.js',
   '/controller/AppOffer.js',
+  '/shared/load-test-harness.js',
   '/controller/controller.js',
-  // Gallery/test harness, kept last (as it was a separate tag). Self-gated on
-  // ?scenario= so it's inert for real players; folded in for one atomic bundle.
-  // The AirConsole generator strips it from the AC entry.
-  '/controller/ControllerTestHarness.js',
 ];
 
 const DISPLAY_SCRIPTS = [
@@ -72,7 +68,6 @@ const DISPLAY_SCRIPTS = [
   '/engine/PlayerBoard.js',
   '/engine/Game.js',
   '/engine/PartyCore.js',
-  '/engine/GalleryFixtures.js',
   '/partyplug/PartyConnection.js',
   '/partyplug/PartyFastlane.js',
   '/partyplug/AirConsoleAdapter.js',
@@ -103,12 +98,12 @@ const DISPLAY_SCRIPTS = [
   '/display/DisplayLiveness.js',
   '/display/DisplayInput.js',
   '/display/DisplayRender.js',
-  // Must precede display.js: its bottom-of-file init reads window.__TEST__
-  // (set here under ?test/?scenario/?adclip) synchronously to choose
-  // scenario-vs-relay. Inert for real users; AC generator strips it.
-  '/display/DisplayTestHarness.js',
+  '/shared/load-test-harness.js',
   '/display/display.js',
 ];
+
+const CONTROLLER_HARNESS_SCRIPTS = ['/controller/ControllerTestHarness.js'];
+const DISPLAY_HARNESS_SCRIPTS = ['/engine/GalleryFixtures.js', '/display/DisplayTestHarness.js'];
 
 // AirConsole variants: the same load order minus modules that are dead inside
 // the AC iframe, with the AC bootstrap spliced in just before the app entry
@@ -137,9 +132,7 @@ const AC_DEAD = [
   // An AC display ships in the same ZIP as its controller, so it can never be
   // older than it: there is no version skew for the legacy shim to cover.
   '/controller/ControllerLegacyDisplay.js',
-  // Gallery/Playwright-only harnesses, gated on URL params AC never carries.
-  '/controller/ControllerTestHarness.js',
-  '/display/DisplayTestHarness.js',
+  '/shared/load-test-harness.js',
 ];
 
 // AC_DEAD only ever FILTERS, so a path that matches nothing fails silently: rename
@@ -202,6 +195,8 @@ module.exports = {
   ROOT: ROOT,
   CONTROLLER_SCRIPTS: CONTROLLER_SCRIPTS,
   DISPLAY_SCRIPTS: DISPLAY_SCRIPTS,
+  CONTROLLER_HARNESS_SCRIPTS: CONTROLLER_HARNESS_SCRIPTS,
+  DISPLAY_HARNESS_SCRIPTS: DISPLAY_HARNESS_SCRIPTS,
   AC_CONTROLLER_SCRIPTS: AC_CONTROLLER_SCRIPTS,
   AC_DISPLAY_SCRIPTS: AC_DISPLAY_SCRIPTS,
   CONTROLLER_STYLES: CONTROLLER_STYLES,

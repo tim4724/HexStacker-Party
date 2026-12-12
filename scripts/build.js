@@ -3,8 +3,8 @@
 
 // Build step (esbuild). Emits the portable native core (dist/partycore.js), one
 // content-hashed JS bundle per app (controller/display, plus their AirConsole
-// variants), one hashed CSS bundle per app, and dist/web-manifest.json naming
-// them all.
+// variants), optional web harness bundles, one hashed CSS bundle per app, and
+// dist/web-manifest.json naming them all.
 //
 // Run directly (`npm run build`) to write artifacts to disk. The build options
 // are also required() by tests so the runtime gate bundles with the exact same
@@ -14,7 +14,10 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const esbuild = require('esbuild');
-const { ROOT, CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES, resolveAsset } = require('./asset-manifest.js');
+const {
+  ROOT, CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS,
+  CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES, resolveAsset,
+} = require('./asset-manifest.js');
 
 // Portable native core: server/core-entry.js -> dist/partycore.js as an iife
 // exposing globalThis.HexCore. platform:'neutral' so esbuild assumes neither
@@ -131,21 +134,20 @@ async function main() {
   // sweep and rewrite the git-ignored public/ hashed web bundles.
   if (process.argv.includes('--core')) return;
 
-  // Independent (different output files, no shared state), so build the JS and
-  // CSS bundles for both apps, plus the AirConsole JS variants, concurrently.
-  // The AC variants share the web CSS bundles (same style lists), so only the
-  // JS differs.
-  const [controller, display, controllerAc, displayAc, controllerCss, displayCss] = await Promise.all([
+  // The AirConsole variants share the web stylesheets.
+  const [controller, display, controllerAc, displayAc, controllerHarness, displayHarness, controllerCss, displayCss] = await Promise.all([
     buildApp('controller', 'controller', CONTROLLER_SCRIPTS),
     buildApp('display', 'display', DISPLAY_SCRIPTS),
     buildApp('controller', 'controller-ac', AC_CONTROLLER_SCRIPTS),
     buildApp('display', 'display-ac', AC_DISPLAY_SCRIPTS),
+    buildApp('controller', 'controller-harness', CONTROLLER_HARNESS_SCRIPTS),
+    buildApp('display', 'display-harness', DISPLAY_HARNESS_SCRIPTS),
     buildStyles('controller', CONTROLLER_STYLES),
     buildStyles('display', DISPLAY_STYLES),
   ]);
   const manifest = {
-    controller: { js: controller, css: controllerCss },
-    display: { js: display, css: displayCss },
+    controller: { js: controller, css: controllerCss, harness: controllerHarness },
+    display: { js: display, css: displayCss, harness: displayHarness },
     'controller-ac': { js: controllerAc },
     'display-ac': { js: displayAc },
   };

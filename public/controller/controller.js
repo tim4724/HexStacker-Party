@@ -872,4 +872,6 @@ var joinUrlHint = location.origin + '/' + roomCode;
 var lobbyJoinUrl = document.getElementById('lobby-join-url');
 if (lobbyJoinUrl) lobbyJoinUrl.textContent = joinUrlHint;
 
+if (isScenario && typeof loadTestHarness === 'function') loadTestHarness(document.currentScript);
+
 } // end if (roomCode)

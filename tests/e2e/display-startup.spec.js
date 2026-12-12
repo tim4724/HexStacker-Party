@@ -1,0 +1,30 @@
+// @ts-check
+const { test, expect } = require('@playwright/test');
+
+test('ordinary pages skip the harness and gallery pages use the same app bundle', async ({ page }) => {
+  await page.route(/https:\/\/ws\.hexstacker\.com\//, route => route.fulfill({ json: {} }));
+  await page.routeWebSocket(/wss:\/\/ws\.hexstacker\.com/, () => {});
+
+  const requested = new Set();
+  page.on('request', request => requested.add(new URL(request.url()).pathname));
+
+  for (const [path, scenario] of [
+    ['/', 'lobby'],
+    ['/GALLERY', 'lobby-host'],
+  ]) {
+    requested.clear();
+    await page.goto(path);
+    const entry = page.locator('script[data-test-harness]');
+    const bundle = await entry.getAttribute('src');
+    const harness = await entry.getAttribute('data-test-harness');
+    expect(harness).toMatch(/-harness\.[0-9a-f]{10}\.js$/);
+    expect(requested.has(bundle)).toBe(true);
+    expect(requested.has(harness)).toBe(false);
+
+    requested.clear();
+    await page.goto(`${path}?scenario=${scenario}`);
+    await expect(page.locator('#lobby-screen:not(.hidden)')).toBeVisible();
+    expect(requested.has(bundle)).toBe(true);
+    expect(requested.has(harness)).toBe(true);
+  }
+});

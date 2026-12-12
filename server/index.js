@@ -23,11 +23,16 @@ const APP_VERSION = require('../package.json').version;
 // bundle per app, the concatenated artifact users get, where strict-mode
 // flattening and cross-file hoisting live; it needs `npm run build` first.
 // Otherwise the individual files in their canonical order, for instant edits.
-const { CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES } = require('../scripts/asset-manifest.js');
-const { renderShell, bundleSubs } = require('../scripts/render-shell.js');
+const {
+  CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS,
+  CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES,
+} = require('../scripts/asset-manifest.js');
+const { renderShell, bundleSubs, scriptTag } = require('../scripts/render-shell.js');
 
-function scriptTags(scripts) {
-  return scripts.map(function (s) { return '<script src="' + s + '"></script>'; }).join('\n  ');
+function scriptTags(scripts, harnessSources) {
+  return scripts.map(function (src, index) {
+    return scriptTag(src, index === scripts.length - 1 ? harnessSources : undefined);
+  }).join('\n  ');
 }
 function styleTags(styles) {
   return styles.map(function (s) { return '<link rel="stylesheet" href="' + s + '">'; }).join('\n  ');
@@ -36,8 +41,8 @@ function styleTags(styles) {
 const TAGS = process.env.SERVE_BUNDLES === '1'
   ? bundleSubs(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dist', 'web-manifest.json'), 'utf8')))
   : {
-    controllerScripts: scriptTags(CONTROLLER_SCRIPTS),
-    displayScripts: scriptTags(DISPLAY_SCRIPTS),
+    controllerScripts: scriptTags(CONTROLLER_SCRIPTS, CONTROLLER_HARNESS_SCRIPTS),
+    displayScripts: scriptTags(DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS),
     acControllerScripts: scriptTags(AC_CONTROLLER_SCRIPTS),
     acDisplayScripts: scriptTags(AC_DISPLAY_SCRIPTS),
     controllerStyles: styleTags(CONTROLLER_STYLES),
@@ -53,7 +58,7 @@ function renderPage(html) {
 // RoomCore.js joined DISPLAY_SCRIPTS it was missing here, and dev mode (individual
 // tags) 404'd it while the bundle (which inlines the file) stayed fine.
 const ENGINE_FILES = new Set(
-  [].concat(CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS)
+  [].concat(CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS)
     .filter((p) => p.startsWith('/engine/'))
     .map((p) => p.slice('/engine/'.length))
 );

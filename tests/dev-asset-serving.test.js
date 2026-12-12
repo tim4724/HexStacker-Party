@@ -13,12 +13,14 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS,
+  CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS,
   CONTROLLER_STYLES, DISPLAY_STYLES,
 } = require('../scripts/asset-manifest.js');
 const { server } = require('../server/index.js');
 
 const ASSETS = [...new Set([].concat(
   CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS,
+  CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS,
   CONTROLLER_STYLES, DISPLAY_STYLES
 ))];
 
