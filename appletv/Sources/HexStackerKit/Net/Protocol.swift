@@ -68,6 +68,12 @@ public enum Protocol {
     }
 }
 
+/// Already encoded by RoomCore. Keep construction internal so callers cannot
+/// splice arbitrary text into a relay envelope.
+public struct RoomSnapshotJSON {
+    public let json: String
+}
+
 /// Transport abstraction the coordinator drives. `RelayClient` is the live
 /// implementation; tests inject a fake to exercise the game loop headlessly.
 public protocol RelayTransport: AnyObject {
@@ -82,6 +88,9 @@ public protocol RelayTransport: AnyObject {
     /// JSON-serializable and <= 16 KiB serialized.
     func setState(_ data: [String: Any])
 
+    /// Publish the same retained snapshot directly from RoomCore's encoded JSON.
+    func setState(_ snapshot: RoomSnapshotJSON)
+
     /// Forget the current room and open a fresh one (the socket's next handshake
     /// sends `create`, not `join`). Used to recover when the relay reports the
     /// room is gone/full on a reconnect (web resetToWelcome).
@@ -93,6 +102,15 @@ public protocol RelayTransport: AnyObject {
     var onPeerLeft: ((_ index: Int) -> Void)? { get set }
     var onMessage: ((_ from: Int, _ data: [String: Any]) -> Void)? { get set }
     var onRelayError: ((_ message: String) -> Void)? { get set }
+}
+
+public extension RelayTransport {
+    /// Dictionary-based transports can keep consuming the decoded object.
+    func setState(_ snapshot: RoomSnapshotJSON) {
+        guard let data = try? JSONSerialization.jsonObject(with: Data(snapshot.json.utf8))
+                as? [String: Any] else { return }
+        setState(data)
+    }
 }
 
 /// Application message type strings (the `data.type` field), from `MSG`.

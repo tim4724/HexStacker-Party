@@ -86,6 +86,19 @@ import Foundation
                 $0["to"] == nil && (($0["data"] as? [String: Any])?["type"] as? String) == "game_start"
             }
         }, "broadcast omits the recipient")
+
+        // The coordinator hands the relay pre-encoded RoomCore snapshots.
+        // Names must survive escaping and data must arrive as a nested object.
+        let name = "Zoë \"🚀\" \\"
+        let snapshot: [String: Any] = ["players": ["1": ["name": name, "alive": true]],
+                                       "host": 1, "results": NSNull()]
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: snapshot), as: UTF8.self)
+        let transport: RelayTransport = client
+        transport.setState(RoomSnapshotJSON(json: json))
+        #expect(waitUntil { !server.receivedEnvelopes(type: "set_state").isEmpty })
+        let frame = server.receivedEnvelopes(type: "set_state").first
+        let payload = try #require(frame?["data"] as? NSDictionary)
+        #expect(payload.isEqual(to: snapshot))
     }
 
     @Test func reconnectsWithJoinAfterDrop() throws {

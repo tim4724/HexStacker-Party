@@ -1565,13 +1565,8 @@ public final class DisplayCoordinator {
     private func publishRoomSnapshot() {
         snapshotPending = false
         lastSnapshotAt = nowProvider()
-        guard let bridge = roomCore(),
-              let json = try? bridge.roomSnapshotJSON(),
-              let data = json.data(using: .utf8),
-              let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
-        // Built by RoomCore, byte-identically on the web and Android TV, which is
-        // the whole point of the module.
-        transport.setState(dict)
+        guard let bridge = roomCore(), let json = try? bridge.roomSnapshotJSON() else { return }
+        transport.setState(RoomSnapshotJSON(json: json))
     }
 
     /// Throttled, leading + trailing: a call after a quiet period publishes

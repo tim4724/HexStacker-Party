@@ -291,6 +291,16 @@ public final class RelayClient: NSObject, RelayTransport {
         q.async { self.sendEnvelope(["type": "set_state", "data": data]) }
     }
 
+    /// RoomCore's JSON.stringify already escaped all fields, including names.
+    /// Keep ordering with the other sends without decoding on the render thread
+    /// and then encoding the same object again on the relay queue.
+    public func setState(_ snapshot: RoomSnapshotJSON) {
+        q.async {
+            let text = #"{"type":"set_state","data":\#(snapshot.json)}"#
+            self.sendText(text)
+        }
+    }
+
     // MARK: - Connection lifecycle
 
     // `reconnecting` forces the .reconnecting state even with the attempt counter
@@ -544,10 +554,14 @@ public final class RelayClient: NSObject, RelayTransport {
     }
 
     private func sendEnvelope(_ dict: [String: Any]) {
-        guard let task,
+        guard task != nil,
               let data = try? JSONSerialization.data(withJSONObject: dict),
               let text = String(data: data, encoding: .utf8) else { return }
-        task.send(.string(text)) { _ in /* failures surface via the receive loop */ }
+        sendText(text)
+    }
+
+    private func sendText(_ text: String) {
+        task?.send(.string(text)) { _ in /* failures surface via the receive loop */ }
     }
 
     // MARK: - Heartbeat
