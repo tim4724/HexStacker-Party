@@ -1,25 +1,12 @@
 'use strict';
 
-var _SQRT3 = Math.sqrt(3);
+// CanvasUtils supplies _SQRT3 and createHexStamp for both apps.
 
 // Falling ghost-piece background animation for the welcome screen.
 // Renders translucent hex piece silhouettes on a canvas behind the DOM overlay.
 //
 // Piece data is derived from PieceModule at runtime so it stays in sync
 // automatically when pieces change.
-
-// Inline flat-top hex path for use when CanvasUtils.js is not loaded (controller).
-function _wbHexPath(ctx, cx, cy, size) {
-  if (typeof hexPath === 'function') { hexPath(ctx, cx, cy, size); return; }
-  ctx.beginPath();
-  for (var i = 0; i < 6; i++) {
-    var a = Math.PI / 3 * i;
-    var x = cx + size * Math.cos(a);
-    var y = cy + size * Math.sin(a);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-}
 
 class WelcomeBackground {
   // Populated once from PieceModule via _syncFromEngine()
@@ -142,7 +129,8 @@ class WelcomeBackground {
     // events during dismiss, so without this guard the falling pieces
     // flicker as JOIN transitions name → lobby. Also skips the gradient
     // re-bake, which is the same image when dims and dpr are unchanged.
-    if (this._prevW === w && this._prevH === h && this._prevDpr === dpr) return;
+    const dprChanged = this._prevDpr !== dpr;
+    if (this._prevW === w && this._prevH === h && !dprChanged) return;
     this.w = w;
     this.h = h;
     this.canvas.width = Math.round(w * dpr);
@@ -156,6 +144,7 @@ class WelcomeBackground {
     for (const p of this.pool) {
       p.x = (p.x / oldW) * w;
       p.y = (p.y / oldH) * h;
+      if (dprChanged) p.stamp = null;
     }
     this._prevW = w;
     this._prevH = h;
@@ -368,7 +357,7 @@ class WelcomeBackground {
       Math.hypot(cxPx, ph - cyPx),
       Math.hypot(pw - cxPx, ph - cyPx),
     );
-    const stopEndPx = g.stopEnd * corner;
+    const stopEndPx = g.alpha ? g.stopEnd * corner : 0;
     const invStopEnd = stopEndPx > 0 ? 1 / stopEndPx : 0;
     const bayer = WelcomeBackground.BAYER8;
     const peak = g.alpha;
@@ -376,36 +365,48 @@ class WelcomeBackground {
     const bR = g.bg[0],   bG = g.bg[1],   bB = g.bg[2];
     const dR = tR - bR, dG = tG - bG, dB = tB - bB;
 
-    let idx = 0;
-    for (let py = 0; py < ph; py++) {
-      const dy = py - cyPx;
-      const dy2 = dy * dy;
-      // Pre-select per-channel rows so R/G/B are decorrelated on both axes
-      // (not just columns) — prevents residual hue banding.
+    // Offset the Bayer pattern for each channel on both axes to prevent
+    // hue banding. Truncation with `| 0` can yield -1 or 256 at the edges.
+    // ImageData.data and the flat rows both use Uint8ClampedArray to clamp them.
+    function paintSpan(dest, offset, py, left, right, dy2, flat) {
+      let idx = offset + left * 4;
       const rrow = bayer[py & 7];
       const grow = bayer[(py + 3) & 7];
       const brrow = bayer[(py + 5) & 7];
-      for (let px = 0; px < pw; px++) {
+      for (let px = left; px < right; px++) {
         const dx = px - cxPx;
-        const d = Math.sqrt(dx * dx + dy2);
-        let t = 0;
-        if (d < stopEndPx) {
-          const u = 1 - d * invStopEnd;
-          t = u * u * (3 - 2 * u);           // smoothstep
-        }
+        const u = flat ? 0 : 1 - Math.sqrt(dx * dx + dy2) * invStopEnd;
+        const t = u * u * (3 - 2 * u);
         const a = peak * t;
-        // ±1 LSB Bayer dither, offset per channel on both axes.
         const dR8 = (rrow[px & 7] - 31.5) / 32;
         const dG8 = (grow[(px + 3) & 7] - 31.5) / 32;
         const dB8 = (brrow[(px + 5) & 7] - 31.5) / 32;
-        // `| 0` truncates but doesn't clamp; values can land in [-1, 256]
-        // at edges. Safe because `data` is Uint8ClampedArray (auto-clamps).
-        data[idx]     = (bR + dR * a + dR8 + 0.5) | 0;
-        data[idx + 1] = (bG + dG * a + dG8 + 0.5) | 0;
-        data[idx + 2] = (bB + dB * a + dB8 + 0.5) | 0;
-        data[idx + 3] = 255;
+        dest[idx]     = (bR + dR * a + dR8 + 0.5) | 0;
+        dest[idx + 1] = (bG + dG * a + dG8 + 0.5) | 0;
+        dest[idx + 2] = (bB + dB * a + dB8 + 0.5) | 0;
+        dest[idx + 3] = 255;
         idx += 4;
       }
+    }
+
+    // Outside the glow only the 8x8 dither varies. Copy a repeating row
+    // there and limit the per-pixel smoothstep to the circle's interior.
+    const flatRows = [];
+    for (let py = 0; py < 8; py++) {
+      const row = new Uint8ClampedArray(pw * 4);
+      paintSpan(row, 0, py, 0, pw, 0, true);
+      flatRows.push(row);
+    }
+    for (let py = 0; py < ph; py++) {
+      const offset = py * pw * 4;
+      data.set(flatRows[py & 7], offset);
+      const dy = py - cyPx;
+      if (Math.abs(dy) >= stopEndPx) continue;
+      const dy2 = dy * dy;
+      const halfWidth = Math.sqrt(stopEndPx * stopEndPx - dy2);
+      const left = Math.max(0, Math.ceil(cxPx - halfWidth));
+      const right = Math.min(pw, Math.ceil(cxPx + halfWidth));
+      paintSpan(data, offset, py, left, right, dy2, false);
     }
     bmpCtx.putImageData(img, 0, 0);
   }
@@ -451,12 +452,19 @@ class WelcomeBackground {
       }
 
       const box = this._pieceBox(p);
+      // Keep simulating offscreen pieces, but erase their last visible
+      // pixels just once and skip drawing until they enter the canvas.
+      if (!box) {
+        if (p.box) dirty.push(p.box);
+        p.box = null;
+        continue;
+      }
       dirty.push(p.box ? [Math.min(box[0], p.box[0]), Math.min(box[1], p.box[1]),
         Math.max(box[2], p.box[2]), Math.max(box[3], p.box[3])] : box);
       p.box = box;
     }
 
-    this._paint(this._fullRedraw ? null : dirty);
+    if (this._fullRedraw || dirty.length) this._paint(this._fullRedraw ? null : dirty);
     this._fullRedraw = false;
   };
 
@@ -498,27 +506,30 @@ class WelcomeBackground {
     ctx.setTransform(this._prevDpr, 0, 0, this._prevDpr, 0, 0);
     for (let i = 0; i < this.pool.length; i++) {
       const p = this.pool[i];
-      if (!p.box) continue; // recycled this frame: first drawn next frame
+      if (!p.box) continue; // offscreen or just recycled
       ctx.globalAlpha = p.opacity;
       this._drawPiece(ctx, p);
     }
     ctx.restore();
   }
 
-  // Device-pixel bounds of everything _drawPiece paints for `p`, padded by a
-  // pixel for antialiasing and snapped outward so a clip on it never splits a
-  // pixel. The cell offsets and half-extents are fixed per piece, so they're
-  // computed once.
+  // Random sizes rarely repeat. Keep the stamp with its piece so recycling
+  // drops it instead of filling the board cache with old background sizes.
+  _pieceStamp(p) {
+    if (!p.stamp) {
+      p.stamp = createHexStamp(STYLE_TIERS.PILLOW, p.color, _SQRT3 * (p.blockSize * 0.94), this._prevDpr);
+    }
+    return p.stamp;
+  }
+
+  // Return device-pixel bounds or null for a fully offscreen piece. Pad by
+  // one CSS pixel for antialiasing and snap outward to whole device pixels.
+  // Cell offsets and half-extents are fixed for the lifetime of the piece.
   _pieceBox(p) {
     if (!p.ext) {
       const size = p.blockSize;
-      const sCell = size * 0.94;
-      let hw = sCell, hh = sCell;
-      if (typeof getHexStamp === 'function') {
-        const stamp = getHexStamp(STYLE_TIERS.PILLOW, p.color, _SQRT3 * sCell);
-        hw = stamp.cssW / 2;
-        hh = stamp.cssH / 2;
-      }
+      const stamp = this._pieceStamp(p);
+      const hw = stamp.cssW / 2, hh = stamp.cssH / 2;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (let i = 0; i < p.cells.length; i++) {
         const q = p.cells[i][0], r = p.cells[i][1];
@@ -530,44 +541,21 @@ class WelcomeBackground {
       p.ext = [x0 - 1, y0 - 1, x1 + 1, y1 + 1];
     }
     const dpr = this._prevDpr;
-    return [
-      Math.floor((p.x + p.ext[0]) * dpr), Math.floor((p.y + p.ext[1]) * dpr),
-      Math.ceil((p.x + p.ext[2]) * dpr), Math.ceil((p.y + p.ext[3]) * dpr),
-    ];
+    const left = (p.x + p.ext[0]) * dpr, top = (p.y + p.ext[1]) * dpr;
+    const right = (p.x + p.ext[2]) * dpr, bottom = (p.y + p.ext[3]) * dpr;
+    if (right <= 0 || bottom <= 0 || left >= this.canvas.width || top >= this.canvas.height) return null;
+    return [Math.floor(left), Math.floor(top), Math.ceil(right), Math.ceil(bottom)];
   }
 
   _drawPiece(ctx, p) {
     const size = p.blockSize;
-    const sCell = size * 0.94;
     const cells = p.cells;
-    const hasStamps = typeof getHexStamp === 'function';
-    if (hasStamps) {
-      const stamp = getHexStamp(STYLE_TIERS.PILLOW, p.color, _SQRT3 * sCell);
-      for (let i = 0; i < cells.length; i++) {
-        const q = cells[i][0], r = cells[i][1];
-        const cx = p.x + size * 1.5 * q;
-        const cy = p.y + size * _SQRT3 * (r + q / 2);
-        ctx.drawImage(stamp, cx - stamp.cssW / 2, cy - stamp.cssH / 2, stamp.cssW, stamp.cssH);
-      }
-    } else {
-      for (let i = 0; i < cells.length; i++) {
-        const q = cells[i][0], r = cells[i][1];
-        const cx = p.x + size * 1.5 * q;
-        const cy = p.y + size * _SQRT3 * (r + q / 2);
-        // Base fill
-        _wbHexPath(ctx, cx, cy, sCell);
-        ctx.fillStyle = p.color;
-        ctx.fill();
-        // Darken bottom half via clip
-        _wbHexPath(ctx, cx, cy, sCell);
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = 'rgba(0,0,0,0.15)';
-        ctx.fillRect(cx - sCell, cy, sCell * 2, sCell);
-        ctx.fillStyle = 'rgba(255,255,255,0.25)';
-        ctx.fillRect(cx - sCell * 0.5, cy - sCell * 0.88, sCell, sCell * 0.12);
-        ctx.restore();
-      }
+    const stamp = this._pieceStamp(p);
+    for (let i = 0; i < cells.length; i++) {
+      const q = cells[i][0], r = cells[i][1];
+      const cx = p.x + size * 1.5 * q;
+      const cy = p.y + size * _SQRT3 * (r + q / 2);
+      ctx.drawImage(stamp, cx - stamp.cssW / 2, cy - stamp.cssH / 2, stamp.cssW, stamp.cssH);
     }
   }
 }

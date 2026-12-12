@@ -1,6 +1,32 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
+test('countdown ticks and same-size resize events reuse the initial layout', async ({ page }) => {
+  await page.goto('/?test=1');
+  const layouts = await page.evaluate(() => {
+    window.__TEST__.addPlayers([{ id: 'alice', name: 'Alice' }]);
+    let count = 0;
+    const layout = window.calculateLayout;
+    window.calculateLayout = () => { count++; layout(); };
+    for (const tick of [3, 2, 1, 'GO']) window.onCountdownDisplay(tick);
+    window.dispatchEvent(new Event('resize')); // unchanged dimensions
+    return count;
+  });
+  expect(layouts).toBe(1);
+});
+
+test('the hidden background catches up on resize when the lobby returns', async ({ page }) => {
+  await page.goto('/?test=1&bg=1');
+  await page.evaluate(() => window.__TEST__.injectCountdownGo());
+  await page.waitForFunction(() => !window.welcomeBg.running);
+  const width = await page.evaluate(() => window.welcomeBg.gradientBitmap.width);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForFunction(() => window.cachedW === 1440);
+  expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(width);
+  await page.evaluate(() => window.showScreen(window.SCREEN.LOBBY));
+  expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(1440);
+});
+
 test('the display shares one snapshot between frame commands and rendering', async ({ page }) => {
   await page.goto('/?test=1');
   const result = await page.evaluate(() => {

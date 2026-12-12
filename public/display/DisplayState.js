@@ -240,6 +240,7 @@ var rafId = null;
 // Cached window dimensions (updated on resize, avoids forced layout in render loop)
 var cachedW = window.innerWidth;
 var cachedH = window.innerHeight;
+var cachedDpr = null;
 
 // Wake Lock — prevents screen sleep during active games
 var wakeLock = null;
@@ -376,9 +377,6 @@ function showScreen(name) {
   // Match start from the lobby fades boards + countdown in as one unit
   // (.screen-enter replays on unhide). Re-entry from RESULTS keeps the
   // already-visible boards still and lets the countdown fade in alone.
-  // Edge-triggered, not toggled: GAME → GAME calls (every countdown tick)
-  // must not touch the class, or the countdown's suppressed animation
-  // property would flip back on and replay mid-countdown.
   if (name === SCREEN.GAME && prev === SCREEN.LOBBY) {
     gameScreen.classList.add('screen-enter');
   } else if (name === SCREEN.GAME && prev === SCREEN.RESULTS) {
@@ -453,6 +451,7 @@ function showScreen(name) {
       // Results sit over the frozen boards: lift the drift above the game
       // screen (display.css .over-game) so it backs the standings there.
       bgCanvasEl.classList.toggle('over-game', name === SCREEN.RESULTS);
+      welcomeBg.resize(window.innerWidth, window.innerHeight);
       welcomeBg.start();
     } else if (prev === SCREEN.RESULTS) {
       // PLAY AGAIN: the lifted drift fades out with the results layer.
@@ -482,11 +481,15 @@ function initCanvas() {
   resizeCanvas();
 }
 
+// Return true only when the backing store changed and needs repainting.
 function resizeCanvas() {
-  if (!canvas) return;
-  cachedW = window.innerWidth;
-  cachedH = window.innerHeight;
+  if (!canvas) return false;
+  var w = window.innerWidth, h = window.innerHeight;
   var dpr = window.devicePixelRatio || 1;
+  if (cachedW === w && cachedH === h && cachedDpr === dpr) return false;
+  cachedW = w;
+  cachedH = h;
+  cachedDpr = dpr;
   canvas.width = cachedW * dpr;
   canvas.height = cachedH * dpr;
   canvas.style.width = cachedW + 'px';
@@ -494,9 +497,7 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Assigning canvas.width above cleared the canvas: force a repaint even if
   // the scene signature is unchanged (e.g. a resize during RESULTS, where
-  // calculateLayout below doesn't run).
+  // the resize handler skips calculateLayout).
   invalidateRenderSig();
-  if (currentScreen === SCREEN.GAME) {
-    calculateLayout();
-  }
+  return true;
 }

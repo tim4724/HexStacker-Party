@@ -65,6 +65,55 @@ function compareRepaints() {
 }
 
 test.describe('Welcome background', () => {
+  test('recycling background pieces does not grow the board stamp cache', async ({ page }) => {
+    await page.goto('/?test=1&bg=1');
+    const sizes = await page.evaluate(() => {
+      const bg = window.welcomeBg;
+      bg.stop();
+      window.clearStampCache();
+      for (let i = 0; i < 50; i++) {
+        const piece = bg._recycleShape();
+        piece.y = 100;
+        bg._pieceBox(piece);
+        bg._drawPiece(bg.ctx, piece);
+      }
+      const background = window._stampCache.size;
+      window.getHexStamp(window.getStyleTier(6), '#ff4444', 24);
+      return [background, window._stampCache.size];
+    });
+    expect(sizes).toEqual([0, 1]);
+  });
+
+  test('offscreen pieces leave no trails and do no further painting until visible', async ({ page }) => {
+    await page.goto('/?test=1&bg=1');
+    await page.waitForFunction(() => window.welcomeBg?.gradientBitmap);
+    const frames = await page.evaluate(() => {
+      const bg = window.welcomeBg;
+      bg.stop();
+      const p = bg.pool[0];
+      bg.pool = [p];
+      p.x = bg.w / 2;
+      const raf = window.requestAnimationFrame;
+      window.requestAnimationFrame = () => 0;
+      let paints = 0, draws = 0;
+      const paint = bg._paint.bind(bg);
+      const draw = bg._drawPiece.bind(bg);
+      bg._paint = (...args) => { paints++; paint(...args); };
+      bg._drawPiece = (...args) => { draws++; draw(...args); };
+      try {
+        bg._loop(0);
+        return [100, -500, -500, 100].map((y, i) => {
+          p.y = y;
+          bg._loop((i + 1) * 16);
+          return [paints, draws];
+        });
+      } finally {
+        window.requestAnimationFrame = raf;
+      }
+    });
+    expect(frames).toEqual([[1, 1], [2, 1], [2, 1], [3, 2]]);
+  });
+
   test('display: partial repaint over the dithered gradient matches a full repaint', async ({ page }) => {
     await page.goto('/?test=1&bg=1');
     await page.waitForFunction(() => typeof welcomeBg !== 'undefined' && welcomeBg && welcomeBg.gradientBitmap);

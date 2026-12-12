@@ -170,21 +170,27 @@ function getHexStamp(tier, color, size) {
   var key = 'hx_' + tier + '_' + color + '_' + sizeKey + '_' + _stampDpr;
   var stamp = _stampCache.get(key);
   if (stamp) return stamp;
+  stamp = createHexStamp(tier, color, size, _stampDpr);
+  _stampCache.set(key, stamp);
+  return stamp;
+}
+
+function createHexStamp(tier, color, size, dpr) {
   var cr = size / _SQRT3;  // circumradius for hex path
   // Pad enough for the widest stroke any tier draws (NEON_FLAT bw = size*0.08,
   // half-stroke bleeds outside the path). +1 extra for sub-pixel safety.
   var pad = Math.max(2, Math.ceil(size * 0.04) + 1);
   var w = Math.ceil(2 * cr) + pad * 2;
   var h = Math.ceil(size) + pad * 2;
-  var pw = Math.ceil(w * _stampDpr);
-  var ph = Math.ceil(h * _stampDpr);
+  var pw = Math.ceil(w * dpr);
+  var ph = Math.ceil(h * dpr);
   var oc;
   if (typeof OffscreenCanvas !== 'undefined') oc = new OffscreenCanvas(pw, ph);
   else { oc = document.createElement('canvas'); oc.width = pw; oc.height = ph; }
   oc.cssW = w;
   oc.cssH = h;
   var c = oc.getContext('2d');
-  c.setTransform(_stampDpr, 0, 0, _stampDpr, 0, 0);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
   var cx = cr + pad, cy = h / 2;
 
   if (tier === STYLE_TIERS.PILLOW) {
@@ -195,7 +201,6 @@ function getHexStamp(tier, color, size) {
     _stampHexNormal(c, cx, cy, cr, size, color);
   }
 
-  _stampCache.set(key, oc);
   return oc;
 }
 

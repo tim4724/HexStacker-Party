@@ -464,8 +464,10 @@ function onCountdownDisplay(value) {
   var enteringCountdown = currentScreen !== SCREEN.GAME;
   if (enteringCountdown) {
     history.pushState({ screen: 'game' }, '');
+    // Only the overlay changes on later ticks. Keep the board tiles and
+    // layout computed on entry (resize and rejoin handle their own changes).
+    showScreen(SCREEN.GAME);
   }
-  showScreen(SCREEN.GAME);
   // Only force-hide on the first tick into countdown, and only if the user
   // isn't actively interacting — otherwise we'd fight showCursor() every
   // second and the mute/pause buttons become unclickable.

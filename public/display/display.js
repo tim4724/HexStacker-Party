@@ -66,8 +66,9 @@ showCursor();
 // =====================================================================
 
 window.addEventListener('resize', function() {
-  resizeCanvas();
-  if (welcomeBg) welcomeBg.resize(window.innerWidth, window.innerHeight);
+  if (resizeCanvas() && currentScreen === SCREEN.GAME) calculateLayout();
+  // The hidden background catches up once when showScreen restarts it.
+  if (welcomeBg && welcomeBg.running) welcomeBg.resize(window.innerWidth, window.innerHeight);
   if (currentScreen === SCREEN.LOBBY) updatePlayerList();
 });
 
