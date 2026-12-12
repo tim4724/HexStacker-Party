@@ -122,7 +122,7 @@ and executed in JavaScriptCore (tvOS) / QuickJS (Android). Controllers stay web 
 so nothing changes for players.
 
 ```bash
-npm run build:core                                        # Android's :tv preBuild needs dist/partycore.js
+npm run build:native                                      # Builds the engine and Android JVM conformance driver
 (cd android && ./gradlew :core:jvmTest :tv:assembleDebug)
 (cd appletv && swift test)                                # rebuilds the bundle itself; see appletv/README.md
 ```
