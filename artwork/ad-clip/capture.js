@@ -48,13 +48,12 @@ const BASE_URL = `http://localhost:${PORT}`;
 const TRAILER = process.env.AD_TRAILER === '1';
 const OUTPUT_RAW = path.resolve(__dirname, 'output', 'raw', TRAILER ? 'trailer' : '');
 
-// AD_PROD=1 — shorthand that bumps the per-knob defaults to "ship a master"
+// AD_PROD=1 — shorthand that bumps the per-knob defaults to shipping
 // settings. Each individual env var still wins if explicitly set, so e.g.
 // AD_PROD=1 AD_JPEG_QUALITY=92 keeps the supersampling but compresses harder.
-// Stitch reads the same flag for OUT_SCALE + CRF.
 //
 // AD_MAX=1 — superset of AD_PROD: true 4K capture (3840×2160 frames),
-// JPEG=100, CRF=10, TIME_SCALE=0.25, OUT_SCALE=1 (deliver native 4K).
+// JPEG=100, TIME_SCALE=0.25.
 const MAX = process.env.AD_MAX === '1';
 const PROD = process.env.AD_PROD === '1' || MAX;
 
@@ -146,14 +145,14 @@ async function main() {
   // The trailer adds its own touch animation to clean controller pads.
   // Keep these frames separate from captures with in-game feedback baked in.
   const clips = TRAILER
-    ? [{ name: 'duel', durationMs: 7600 }, ...getCaptureClips(variants).filter(c => c.name.endsWith('4p'))]
+    ? [{ name: 'duel', durationMs: 7600 }, ...getCaptureClips(variants)]
     : getCaptureClips(variants);
   console.log(TRAILER ? 'Trailer — synchronized phone shots' : describeVariants(variants));
   if (variants.length > 1) {
     console.log(`Capturing ${clips.length} unique clips shared by ${variants.length} variants.`);
   }
-  if (MAX) console.log('AD_MAX=1: SCALE=2 (true 3840×2160 frames), JPEG=100, OUT_SCALE=1, CRF=6, TIME_SCALE=0.25');
-  else if (PROD) console.log('AD_PROD=1: SCALE=2 (true 3840×2160 frames), JPEG=96, OUT_SCALE=1, CRF=14, TIME_SCALE=0.5');
+  if (MAX) console.log('AD_MAX=1: SCALE=2 (true 3840×2160 frames), JPEG=100, TIME_SCALE=0.25');
+  else if (PROD) console.log('AD_PROD=1: SCALE=2 (true 3840×2160 frames), JPEG=96, TIME_SCALE=0.5');
   if (TIME_SCALE !== 1) console.log(`Time scale: ${TIME_SCALE}× (game runs at this speed during capture)`);
 
   let chromium;
@@ -168,9 +167,8 @@ async function main() {
   }
 
   // Idempotent capture: skip clips that already have a meta.json matching
-  // the current clip + capture settings. Lets variants share gameplay
-  // captures (full and clean both use normal4p/pillow4p/neon4p/chaos8p) while
-  // still recapturing when quality knobs like AD_PROD/AD_MAX change.
+  // the current clip + capture settings, while still recapturing when
+  // quality knobs like AD_PROD/AD_MAX change.
   // Set AD_FORCE_RECAPTURE=1 to force a fresh capture of every clip.
   fs.mkdirSync(OUTPUT_RAW, { recursive: true });
   const force = process.env.AD_FORCE_RECAPTURE === '1';
@@ -183,7 +181,7 @@ async function main() {
       if (!force && fs.existsSync(metaPath)) {
         try {
           const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-          const hasInputs = !TRAILER || (meta.gestures?.length &&
+          const hasInputs = !TRAILER || clip.name === 'logo' || (meta.gestures?.length &&
             (clip.name !== 'duel' || fs.existsSync(path.join(dir, 'tiles.png'))));
           if (hasInputs && isReusableCapture(meta, aspect, clip)) {
             reused.push(`${clip.name}-${aspect.name}`);

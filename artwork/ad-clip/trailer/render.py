@@ -1,7 +1,6 @@
 """Render the AirConsole and YouTube / Google Play trailers together."""
 import json
 import math
-import os
 from functools import lru_cache
 from pathlib import Path
 import shutil
@@ -19,7 +18,6 @@ RAW = OUTPUT / 'raw/trailer'
 DUEL = RAW / 'clip-duel-16x9'
 # Start beat, clip name and first source frame for each eight-beat shot.
 SHOTS = [(16, 'normal4p', 150), (24, 'pillow4p', 96), (32, 'neon4p', 54)]
-MASTER = OUTPUT / 'final-clean-16x9.mp4'
 MUSIC = ROOT / 'artwork/music/lunar-joyride-restored.flac'
 WELCOME = ROOT / 'public/artwork/trailer.mp4'
 EXPORTS = HERE.parent / 'exports'
@@ -85,7 +83,7 @@ def handset(color):
                      (28, (9,8,15)), (39, (59,52,68)), (42, INK[::-1])]:
         draw.rounded_rectangle((pad, pad, 719-pad, 1399-pad), 119-pad, fill=rgb)
 
-    # Keep fixed hardware above every page, including the camera feed.
+    # Keep fixed hardware above every page.
     draw.rounded_rectangle((290, 58, 430, 91), 17, fill=(8,7,13))
     draw.ellipse((399,65,417,83), fill=(37,38,53))
     draw.ellipse((403,67,409,73), fill=(92,101,128))
@@ -260,19 +258,13 @@ def caption(frame, label, amount, shade):
     over(frame, label, 960, 902+32*(1-amount), amount)
 
 
-def footage(start, count):
-    # Seek the 4K master at each cut. Skip the baked-in dissolves.
-    cmd = ['ffmpeg', '-v', 'error', '-ss', str(start), '-i', str(MASTER),
-           '-frames:v', str(count), '-vf', 'scale=1920:1080:flags=lanczos:in_color_matrix=bt709',
-           '-pix_fmt', 'bgr24', '-f', 'rawvideo', '-']
-    with sp.Popen(cmd, stdout=sp.PIPE) as proc:
-        for _ in range(count):
-            data = proc.stdout.read(W*H*3)
-            if len(data) != W*H*3:
-                raise RuntimeError(f'Short master at {start}s')
-            yield np.frombuffer(data, np.uint8).reshape((H, W, 3))
-        if proc.wait():
-            raise RuntimeError('Master decode failed')
+def footage(name, first, count):
+    folder = RAW/f'clip-{name}-16x9'
+    for n in range(first, first+count):
+        frame = cv.imread(str(folder/f'frame-{n:04}.jpg'), cv.IMREAD_REDUCED_COLOR_2)
+        if frame is None:
+            raise ValueError(f'Missing {folder.name} frame {n}. Run npm run ad:trailer.')
+        yield frame
 
 
 def hexagon(frame, x, y, radius, color):
@@ -321,28 +313,6 @@ def end_cards(logo, link, tiles, t):
     return frame, youtube
 
 
-def scanner(lobby, i, t):
-    """Frame the TV's code in the phone camera."""
-    q = ease((t-.18-.27*i)/.78)
-    # The QR card is 598px across, centered on (729, 691) in the 2x lobby.
-    scale = (300+108*q)/598
-    dx = (1-q)*(1-2*i)*103
-    matrix = np.float32([[scale, 0, 320+dx-729*scale],
-                         [0, scale, 630+75*(1-q)-691*scale]])
-    feed = cv.warpAffine(lobby, matrix, (640,1280), borderValue=INK)
-    pad = np.full_like(feed, INK)
-    pad[197:1063] = feed[197:1063]
-    for mx in (-1, 1):
-        for my in (-1, 1):
-            d = round(239+35*(1-q))
-            x, y = 320+mx*d, 630+my*d
-            pts = np.int32([[x-60*mx, y], [x, y], [x, y-60*my]])
-            cv.polylines(pad, [pts], False, GOLD, 10, cv.LINE_AA)
-    cv.circle(pad, (320,1167), 65, (240,240,240), 7, cv.LINE_AA)
-    cv.circle(pad, (320,1167), 53, (240,240,240), -1, cv.LINE_AA)
-    return pad
-
-
 def joined(i, t):
     page = np.full((1280,640,3), INK, np.uint8)
     p = pop((t-JOIN_TIMES[i]+.07)/.30)
@@ -370,7 +340,7 @@ def duel_frame(room, shells, gestures, n, shade, captions, zoom=0):
     return frame
 
 
-def qr_intro(room, shells, shade, control, gestures, *, camera=False):
+def qr_intro(room, shells, shade, control, gestures):
     lobby = cv.imread(str(RAW/'lobby.png'))
     drops = sorted((RAW/'joins').glob('frame-*.png'), key=lambda p: int(p.stem.split('-')[1]))
     if len(drops) < 70:
@@ -382,13 +352,7 @@ def qr_intro(room, shells, shade, control, gestures, *, camera=False):
         frame = living_room(room, tv, 0)
         caption(frame, label, ease(t/.19)*(1-ease((t-2.51)/.2)), shade)
         for i, shell in enumerate(shells):
-            screen = joined(i, t)
-            if camera:
-                blend = ease((t-JOIN_TIMES[i])/.14)
-                if blend < 1:
-                    screen = cv.addWeighted(scanner(lobby,i,t), 1-blend, screen, blend, 0)
-            enter = None if camera else JOIN_TIMES[i]-.37
-            phone(frame, shell, screen, i, t, None, 0, enter=enter)
+            phone(frame, shell, joined(i, t), i, t, None, 0, enter=JOIN_TIMES[i]-.37)
         yield frame
 
     # Fade in the same controller caption before rejoining the normal cut.
@@ -421,7 +385,7 @@ def sequence(gestures):
     shade = (np.clip((np.arange(725,H)-725)/142, 0, 1)*.86).astype('float32')[:,None,None]
     play = title('Play on your TV', 90, (235,244,255))
     control = title('Control it with your phone', 77, (235,244,255))
-    alternate = qr_intro(room, shells, shade, control, gestures, camera=os.getenv("AD_CAMERA") == "1")
+    alternate = qr_intro(room, shells, shade, control, gestures)
     group = title('Up to 8 players', 96, (235,244,255))
     link = title('hexstacker.com', 64, CORAL)
     # Music has four beats per bar. Round absolute cuts to avoid drift.
@@ -447,9 +411,9 @@ def sequence(gestures):
             frame = four_player_frame(folder, small_shells, n, events)
             yield frame, frame
 
-    # Eight-player gameplay and logo are from the original clean master.
+    # Eight-player gameplay from source frame 24, then the settled logo card.
     last = cut(53)
-    for n, tv in enumerate(footage(18.05, last-cut(40)), cut(40)):
+    for n, tv in enumerate(footage('chaos8p', 24, last-cut(40)), cut(40)):
         beat = n/FPS/BEAT
         if beat < 46:
             yield tv, tv
@@ -460,7 +424,7 @@ def sequence(gestures):
             wipe(frame, (beat-52)*BEAT)
         yield frame, frame
 
-    logo, = footage(26, 1)
+    logo, = footage('logo', 98, 1)
     for n in range(last, LENGTH):
         t = n/FPS-52*BEAT
         if t < .63:
@@ -556,7 +520,7 @@ def main():
 
         # Only update the welcome-screen copy after both encoders succeeded.
         welcome = tmp/'trailer.mp4'
-        shutil.copyfile(normal, welcome)
+        shutil.copyfile(qr, welcome)
         normal.replace(EXPORTS/AIRCONSOLE)
         qr.replace(EXPORTS/YOUTUBE)
         welcome.replace(WELCOME)
