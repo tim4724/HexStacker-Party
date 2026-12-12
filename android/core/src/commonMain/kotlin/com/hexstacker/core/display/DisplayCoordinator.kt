@@ -138,7 +138,9 @@ class DisplayCoordinator(
             output.pauseMusic()
         } else {
             engine?.resume()
-            if (!muted) output.resumeMusic()
+            // Resume the logical loop even while muted. The player independently
+            // gates playback so a later unmute can take effect without another pause.
+            output.resumeMusic()
             rewindCountdownStep()
             // Every thaw takes the overlay down, including one the operator raised by
             // hand during an auto-pause: without this a reconnect resumes the match
@@ -1069,8 +1071,7 @@ class DisplayCoordinator(
             3 -> {
                 output.showCountdown(CountdownValue.Go)
                 output.playCountdownBeep(true)
-                // Start even while muted: MusicPlayer.start() runs the loop at volume 0, so a
-                // later unmute is instantly audible (web keeps the graph running when muted).
+                // GO arms the loop even if playback is currently muted.
                 output.startMusic()
             }
             else -> startPlaying()

@@ -81,7 +81,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -102,8 +101,8 @@ import com.hexstacker.tv.ui.CountdownValue as UiCountdownValue
  * the Compose-for-TV chrome, and the Media3 [MusicPlayer], via a [TvDisplayOutput]
  * bridge. The coordinator and the QuickJS engine share ONE dedicated game thread
  * ([gameDispatcher]), so an engine call costs no thread handoff and input handling never
- * queues behind Compose; [TvDisplayOutput] posts the few side-effects that do belong to
- * Main (ExoPlayer, View lifecycle) back to it.
+ * queues behind Compose. [TvDisplayOutput] posts View changes and audio commands
+ * to Main, and [MusicPlayer] runs the audio work on its own looper.
  */
 class MainActivity : ComponentActivity() {
 
@@ -228,7 +227,7 @@ class MainActivity : ComponentActivity() {
         music = MusicPlayer(this)
         val mainHandler = Handler(Looper.getMainLooper())
         // The coordinator now calls DisplayOutput from the game thread, so the parts that
-        // genuinely need Main (ExoPlayer, View lifecycle) get posted there.
+        // need Main (ordered audio commands, View lifecycle) get posted there.
         advertiser = RoomAdvertiser(this)
         ui = TvDisplayOutput(board, music, runOnMain = { block -> mainHandler.post(block) }, advertiser = advertiser)
         // Relay callbacks land on the game thread, not Main: every consumer is thread-safe
@@ -351,14 +350,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Warm ExoPlayer + the beep PCM during lobby idle, once the entrance animation
-        // has played out (~950ms), so the countdown/GO have nothing left to build. Safe
-        // to lose to lifecycle cancellation: first use re-creates it on demand. The
-        // QuickJS runtime is no longer warmed here — coordinator.start() above already
-        // asked for it, because the room core runs inside it.
+        // A room may stay empty indefinitely. Only prepare the decoder once there
+        // is someone to play, with the whole countdown still in hand before GO.
         lifecycleScope.launch {
-            awaitFrame()
-            delay(WARMUP_DELAY_MS)
+            ui.state.first { !it.muted && it.lobby?.players?.isNotEmpty() == true }
             music.warmUp()
         }
 
@@ -503,17 +498,10 @@ class MainActivity : ComponentActivity() {
         // standby so the countdown "3" — the first real sound of a session — doesn't
         // play over the output path's cold start (audible as a distorted first tick).
         // onStop undoes this via music.pauseForBackground().
-        music.keepOutputWarm()
+        music.resumeFromBackground()
         if (suspendedForBackground) {
             suspendedForBackground = false
             relay.reconnect()
-        }
-        val m = ui.state.value
-        // countdown == null gates out the 3/2/1/GO window: the screen is already GAME then,
-        // but startMusic() only fires at GO. Resuming here mid-countdown would start the loop
-        // from 0, which GO's startMusic() then restarts (an audible double-start).
-        if (m.screen == DisplayScreen.GAME && !m.paused && !m.muted && m.countdown == null) {
-            music.resumeFromBackground()
         }
     }
 
@@ -611,11 +599,10 @@ data class UiModel(
  * concurrent collections, `bumpContent` under a lock) and `MutableStateFlow` is
  * thread-safe, with Compose collecting whatever it publishes.
  *
- * Two things are NOT: ExoPlayer asserts single-threaded access from where it was built,
- * and View properties plus the render thread's lifecycle belong to Main. Those go through
- * [runOnMain]. Note what that means for ORDER — a posted block runs after everything the
- * game thread does inline, so anything that must be sequenced against a snapshot has to
- * stay inline (see [showScreen]).
+ * [runOnMain] sequences audio commands with Activity callbacks and owns changes to
+ * View properties and the render thread's lifecycle. A posted block runs after work
+ * done inline on the game thread, so anything that must be sequenced against a
+ * snapshot stays inline (see [showScreen]).
  */
 class TvDisplayOutput(
     private val board: BoardSurfaceView,
@@ -752,7 +739,7 @@ class TvDisplayOutput(
         _state.update { it.copy(highscores = rows) }
     }
 
-    // ── Audio: ExoPlayer is single-threaded and belongs to Main ───────────────
+    // ── Audio: order with Activity lifecycle callbacks on Main ───────────────
 
     override fun playCountdownBeep(go: Boolean) {
         runOnMain { if (go) music.playGoTone() else music.playCountdownBeep() }
@@ -766,7 +753,7 @@ class TvDisplayOutput(
     override fun setMuted(muted: Boolean) {
         runOnMain { music.setMuted(muted) }
         // The switch state is ours, not ExoPlayer's, so it publishes without waiting for
-        // Main — and it must not read music.isMuted, which is only valid over there.
+        // Main or the audio looper.
         setMutedState(muted) // reflect in the pause-overlay switch
     }
 
@@ -863,10 +850,6 @@ private const val HIGHSCORES_KEY = "stacker_highscores"
 // Lobby-idle coordinator tick interval (the tick work there is 1s-granularity
 // liveness/grace polling; see the render-clock loop in MainActivity.onCreate).
 private const val IDLE_TICK_MS = 250L
-
-// Post-entrance delay before warming the engine + audio (the lobby entrance
-// animation runs ~950ms; don't compete with it for CPU).
-private const val WARMUP_DELAY_MS = 1000L
 
 // The one fade token for every screen, page, and overlay change (tvOS parity:
 // its single 300ms token, shared with the board layer's fades).

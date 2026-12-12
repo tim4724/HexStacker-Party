@@ -27,12 +27,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The coordinator drives [TvDisplayOutput] from the game thread, not Main, so every method
- * here has to be safe there. Two things are not, and both fail LOUDLY rather than subtly,
- * which is what makes this test worth having:
- * ExoPlayer throws when touched off the thread that built it, and a View throws
- * `CalledFromWrongThreadException`. `TvDisplayOutput` routes exactly those through
- * `runOnMain`; this calls the whole `DisplayOutput` surface from a foreign thread and fails
- * if anything escapes that routing.
+ * here has to be safe there. View changes and audio commands go through runOnMain
+ * to keep their ordering with Activity callbacks. The audio looper owns ExoPlayer.
  *
  * It also pins the ORDER guarantee `showScreen` relies on: the board content it clears must
  * be cleared inline, because `renderSnapshot` runs inline too, and a posted clear would
@@ -50,8 +46,7 @@ class TvDisplayOutputThreadingTest {
         lateinit var board: BoardSurfaceView
         lateinit var music: MusicPlayer
         lateinit var out: TvDisplayOutput
-        // Both are built on Main in the app; ExoPlayer in particular binds to its
-        // constructing thread, which is the whole reason runOnMain exists.
+        // Both are built on Main in the app.
         instr.runOnMainSync {
             board = BoardSurfaceView(ctx)
             music = MusicPlayer(ctx)
@@ -89,7 +84,7 @@ class TvDisplayOutputThreadingTest {
                 )
                 out.setDisconnected(1, "https://example.test/c/ABCD")
                 out.setDisconnected(1, null)
-                // Audio — every one of these must be posted, or ExoPlayer throws here.
+                // Audio commands must stay ordered with lifecycle changes.
                 out.playCountdownBeep(false)
                 out.playCountdownBeep(true)
                 out.startMusic()

@@ -31,9 +31,9 @@ class BeepSynth {
     private val tick: ShortArray = render(go = false)
     private val go: ShortArray = render(go = true)
 
-    // Deliver marker callbacks on the main thread, the same thread play()/release()
-    // run on, so all [inFlight] access is main-thread-only (no locking needed).
-    private val handler = Handler(Looper.getMainLooper())
+    // Deliver marker callbacks on the audio thread, the same thread play()/release()
+    // run on, so all [inFlight] access is audio-thread-only (no locking needed).
+    private val handler = Handler(checkNotNull(Looper.myLooper()))
 
     // In-flight tracks. A MODE_STATIC track normally self-releases on its marker, but if
     // the marker never fires (device marker flakiness, audio-focus denial, a non-playing
@@ -67,7 +67,7 @@ class BeepSynth {
             object : AudioTrack.OnPlaybackPositionUpdateListener {
                 override fun onMarkerReached(t: AudioTrack) {
                     // Already reclaimed by [release]? The marker message can still be
-                    // queued behind onDestroy; stop() on a released track would throw.
+                    // queued behind release; stop() on a released track would throw.
                     if (!inFlight.remove(t)) return
                     t.setPlaybackPositionUpdateListener(null)
                     t.stop()

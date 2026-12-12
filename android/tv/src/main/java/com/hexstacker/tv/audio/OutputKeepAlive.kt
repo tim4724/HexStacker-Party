@@ -21,7 +21,7 @@ import android.media.AudioTrack
  * Same USAGE_GAME / CONTENT_TYPE_SONIFICATION attributes as the beeps, so it holds
  * open exactly the output thread the beeps play on.
  *
- * Main-thread only (like [MusicPlayer]). [start] is idempotent; call [stop] when the
+ * Confined to the audio looper. [start] is idempotent; call [stop] when the
  * app is backgrounded so the device's audio pipeline can actually sleep.
  */
 class OutputKeepAlive {

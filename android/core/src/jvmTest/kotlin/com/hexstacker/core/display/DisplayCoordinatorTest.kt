@@ -797,6 +797,26 @@ class DisplayCoordinatorTest {
     }
 
     @Test
+    fun continuingWhileMutedRearmsMusicForLaterUnmute() = runBlocking {
+        val bridge = EngineBridge.create(bundle())
+        try {
+            val t = FakeTransport(); val out = FakeOutput()
+            val coord = DisplayCoordinator(t, out, provider(bridge), seedProvider = { 123L })
+            coord.start()
+            toPlaying(coord, t, listOf(1))
+            coord.remoteTogglePause()
+            assertTrue(coord.remoteToggleMute())
+            coord.remoteTogglePause()
+            assertTrue(out.mutedFlag)
+            assertFalse(out.pausedFlag)
+            assertEquals(1, out.musicResumes)
+            assertFalse(coord.remoteToggleMute())
+            assertFalse(out.mutedFlag)
+            coord.stop()
+        } finally { bridge.close() }
+    }
+
+    @Test
     fun remoteControlsDriveLifecycleAndMute() = runBlocking {
         val bridge = EngineBridge.create(bundle())
         try {
