@@ -6,10 +6,10 @@
 const MASTER_VOLUME = 0.50;
 
 class Music {
-  constructor() {
+  constructor(muted = false) {
     this.ctx = null;
     this.playing = false;
-    this.muted = false;
+    this.muted = muted;
     this.masterGain = null;
     this.source = null;
     this.buffer = null;
@@ -32,7 +32,7 @@ class Music {
     }
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = MASTER_VOLUME;
+    this.masterGain.gain.value = this.muted ? 0 : MASTER_VOLUME;
     this.masterGain.connect(this.ctx.destination);
 
     // When the browser unblocks audio (e.g. Firefox tab permission change),
@@ -50,8 +50,21 @@ class Music {
     this._loadTrack();
   }
 
+  setMuted(muted) {
+    this.muted = muted;
+    if (!this.ctx) return;
+    this._loadTrack();
+    const now = this.ctx.currentTime;
+    const gain = this.masterGain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(muted ? 0 : MASTER_VOLUME, now + 0.05);
+  }
+
   async _loadTrack() {
-    if (this._loaded) return;
+    // Keep audio initialization on the user gesture, but skip the download
+    // and decoded buffer until sound is enabled, even if a game has started.
+    if (this.muted || this._loaded) return;
     this._loaded = true;
     try {
       const response = await fetch('shared/music/lunar-joyride.mp3');
@@ -128,7 +141,7 @@ class Music {
 
     if (this.buffer) {
       this._startSource();
-    } else if (!this._loaded) {
+    } else {
       this._loadTrack();
     }
   }
@@ -181,6 +194,9 @@ class Music {
     this.playing = true;
     this._paused = false;
 
+    // Decoding may have finished during a pause, before the context
+    // suspended. In that case there may be no statechange on resume.
+    if (this.buffer && !this.source) this._startSource();
     this.ctx.resume().then(() => {
       const targetVolume = this.muted ? 0 : MASTER_VOLUME;
       this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -194,5 +210,4 @@ class Music {
   }
 }
 
-Music.MASTER_VOLUME = MASTER_VOLUME;
 window.Music = Music;

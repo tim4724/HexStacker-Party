@@ -327,14 +327,7 @@ function setDisplayMuted(next) {
   try { localStorage.setItem('stacker_muted', muted ? '1' : '0'); } catch (e) { /* iframe sandbox */ }
   muteBtn.querySelector('.sound-waves').style.display = muted ? 'none' : '';
   muteBtn.setAttribute('aria-checked', muted ? 'false' : 'true');
-  if (music) {
-    music.muted = muted;
-    if (music.masterGain) {
-      music.masterGain.gain.cancelScheduledValues(music.ctx.currentTime);
-      music.masterGain.gain.setValueAtTime(music.masterGain.gain.value, music.ctx.currentTime);
-      music.masterGain.gain.linearRampToValueAtTime(muted ? 0 : Music.MASTER_VOLUME, music.ctx.currentTime + 0.05);
-    }
-  }
+  if (music) music.setMuted(muted);
   // Publish so the host controller's Game Music toggle reflects changes made
   // via the display's own mute button, and so a newly-promoted host opening
   // the settings popup sees the correct state without a page reload.

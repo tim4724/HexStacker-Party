@@ -43,3 +43,29 @@ test('ordinary pages skip the harness and gallery pages use the same app bundle'
     expect(requested.has(harness)).toBe(true);
   }
 });
+
+test('a muted display waits for unmute to load music, even after GO', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('stacker_muted', '1'));
+  await page.goto('/?test=1');
+  const muted = await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.trackRequests = 0;
+    window.fetch = (...args) => {
+      if (String(args[0]).endsWith('.mp3')) window.trackRequests++;
+      return fetch(...args);
+    };
+    window.initMusic();
+    window.__TEST__.injectCountdownGo();
+    return { playing: window.music.playing, requests: window.trackRequests };
+  });
+  expect(muted).toEqual({ playing: true, requests: 0 });
+
+  // Toggling again during the download must share the same request.
+  await page.evaluate(() => {
+    window.setDisplayMuted(false);
+    window.setDisplayMuted(true);
+    window.setDisplayMuted(false);
+  });
+  await page.waitForFunction(() => !!window.music.source);
+  expect(await page.evaluate(() => window.trackRequests)).toBe(1);
+});

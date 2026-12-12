@@ -480,10 +480,7 @@ function onCountdownDisplay(value) {
   countdownNumber.textContent = value;
   playCountdownBeep(value === 'GO');
   if (value === 'GO') {
-    if (music && !music.playing) {
-      music.start();
-      if (muted) music.masterGain.gain.setValueAtTime(0, music.ctx.currentTime);
-    }
+    if (music && !music.playing) music.start();
     armCountdownDismiss();
   }
 }

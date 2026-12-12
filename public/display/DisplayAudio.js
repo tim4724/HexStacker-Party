@@ -6,11 +6,8 @@
 // =====================================================================
 
 function initMusic() {
-  if (!music) {
-    music = new Music();
-  }
+  if (!music) music = new Music(muted);
   music.init();
-  music.muted = muted;
 }
 
 function playCountdownBeep(isGo) {
