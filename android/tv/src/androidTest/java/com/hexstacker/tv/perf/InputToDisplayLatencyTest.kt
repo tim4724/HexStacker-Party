@@ -1,8 +1,6 @@
 package com.hexstacker.tv.perf
 
-import android.graphics.PixelFormat
-import android.hardware.HardwareBuffer
-import android.media.ImageReader
+import android.os.Build
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +17,7 @@ import com.hexstacker.core.room.PlayerRecord
 import com.hexstacker.tv.render.BoardSurfaceView
 import com.hexstacker.tv.render.SeatMeta
 import com.hexstacker.tv.render.boardLayersEnabled
+import com.hexstacker.tv.testing.renderTarget
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
@@ -81,7 +80,7 @@ class InputToDisplayLatencyTest {
         // Both cache shapes, alternating, two passes each: this device's clocks drift
         // enough that a single sequential pair would show run order as a difference.
         for (pass in 1..2) {
-            for (layers in listOf(true, false)) {
+            for (layers in if (Build.VERSION.SDK_INT >= 29) listOf(true, false) else listOf(false)) {
                 measure(players = 4, busyPeers = 0, layers = layers, pass = pass)
             }
         }
@@ -113,10 +112,7 @@ class InputToDisplayLatencyTest {
                 (0 until players).map { SeatMeta(playerId = it, name = "PLAYER $it", colorSlot = it) },
             )
         }
-        val reader = ImageReader.newInstance(
-            W, H, PixelFormat.RGBA_8888, 3,
-            HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-        )
+        val reader = renderTarget(W, H)
         val surface = reader.surface
 
         val out = LatencyOutput()
@@ -229,7 +225,11 @@ class InputToDisplayLatencyTest {
         renderLock.withLock { pending = true; renderWake.signalAll() }
         renderThread.join()
 
-        val shape = if (layers) "compositing layer" else "display-list only"
+        val shape = when {
+            Build.VERSION.SDK_INT < 29 -> "direct"
+            layers -> "compositing layer"
+            else -> "display-list only"
+        }
         val label = "$players board(s)" + (if (busyPeers > 0) ", $busyPeers busy" else "") +
             " [$shape]" + if (pass > 0) " pass $pass" else ""
         Log.i(TAG, "=== input -> POSTED FRAME, $label ===")

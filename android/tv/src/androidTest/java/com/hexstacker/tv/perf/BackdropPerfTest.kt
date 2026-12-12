@@ -6,14 +6,12 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
-import android.hardware.HardwareBuffer
-import android.media.ImageReader
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hexstacker.tv.testing.renderTarget
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -45,14 +43,12 @@ import org.junit.runner.RunWith
  * and read the `HexPerf` logcat tag.
  */
 @RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 29) // BlendMode.OVERLAY
 class BackdropPerfTest {
 
     @Test
     fun backdropCost() {
-        val reader = ImageReader.newInstance(
-            W, H, PixelFormat.RGBA_8888, 3,
-            HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-        )
+        val reader = renderTarget(W, H)
         val surface = reader.surface
 
         val cx = W * 0.5f

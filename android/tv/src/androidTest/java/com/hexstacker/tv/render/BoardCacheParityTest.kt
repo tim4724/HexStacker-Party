@@ -1,8 +1,6 @@
 package com.hexstacker.tv.render
 
 import android.graphics.Bitmap
-import android.graphics.PixelFormat
-import android.hardware.HardwareBuffer
 import android.media.ImageReader
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,6 +9,7 @@ import app.cash.zipline.QuickJs
 import com.hexstacker.core.model.GameEvent
 import com.hexstacker.core.model.GameSnapshot
 import com.hexstacker.tv.testing.evalAs
+import com.hexstacker.tv.testing.renderTarget
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlin.math.roundToLong
@@ -36,6 +35,7 @@ import org.junit.runner.RunWith
  * RecordingCanvas and would silently exercise only the uncached path.
  */
 @RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 29)
 class BoardCacheParityTest {
 
     @Test
@@ -78,10 +78,7 @@ class BoardCacheParityTest {
                 )
             }
 
-            val reader = ImageReader.newInstance(
-                W, H, PixelFormat.RGBA_8888, 3,
-                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-            )
+            val reader = renderTarget(W, H)
             val surface = reader.surface
 
             for ((frameIdx, snap) in snaps.withIndex()) {
@@ -146,10 +143,7 @@ class BoardCacheParityTest {
             )
             board.submitSnapshot(snap)
         }
-        val reader = ImageReader.newInstance(
-            W, H, PixelFormat.RGBA_8888, 3,
-            HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-        )
+        val reader = renderTarget(W, H)
         val surface = reader.surface
 
         fun timeFrames(label: String, cacheOn: Boolean): Double {
@@ -236,13 +230,8 @@ class BoardCacheParityTest {
     }
 
     /**
-     * The garbage-meter flashes fade against the wall clock and report nothing back
-     * from `render`, so the cache tracks their liveness itself. The failure mode this
-     * pins: the LAST recording taken while a flash was alive holds it at its final
-     * faint alpha, and once the fx window expires nothing in the signature changes,
-     * so without the fx feeding the time-dependence flag that residue would replay
-     * indefinitely. After expiry, a cached draw must be byte-identical to a direct
-     * draw of the same state.
+     * A garbage flash is drawn over the cached layer. Its final faint frame
+     * must disappear after expiry even if the snapshot never changes.
      */
     @Test
     fun garbageFxExpiryLeavesNoResidueInCachedBoards() = runBlocking {
@@ -280,15 +269,12 @@ class BoardCacheParityTest {
             )
             board.submitSnapshot(snap)
         }
-        val reader = ImageReader.newInstance(
-            W, H, PixelFormat.RGBA_8888, 3,
-            HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-        )
+        val reader = renderTarget(W, H)
         val surface = reader.surface
 
         board.disableBoardCache = false
         // Clean recording first, then both flash kinds land on player 0's board, then a
-        // handful of frames across the fx window so the final recording is a mid-fade one.
+        // handful of frames across the fx window so the board is reused during the fade.
         renderAndRead(surface, reader) { board.renderFrameForTest(it) }
         board.onGameEvent(GameEvent(type = "garbage_sent", toId = 0, senderId = 1, lines = 1))
         renderAndRead(surface, reader) { board.renderFrameForTest(it) }

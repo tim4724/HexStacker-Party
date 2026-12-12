@@ -16,7 +16,7 @@ kotlin {
     android {
         namespace = "com.hexstacker.core"
         compileSdk = 37
-        minSdk = 28
+        minSdk = 25
     }
     jvmToolchain(17)
 

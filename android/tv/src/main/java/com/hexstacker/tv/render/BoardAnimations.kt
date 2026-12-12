@@ -313,7 +313,6 @@ class BoardAnimations {
             canvas.save()
             canvas.translate(x.toFloat(), (y - ease * cs * 1.7).toFloat())
             canvas.scale(scale.toFloat(), scale.toFloat())
-            popupPaint.typeface = fontsBlack
             popupPaint.textSize = fontSize
             popupPaint.textAlign = Paint.Align.CENTER
             popupPaint.color = colorInt
@@ -342,13 +341,9 @@ class BoardAnimations {
         }
     }
 
-    // The popup needs the 900-weight face; resolved lazily so BoardAnimations
-    // doesn't have to take Fonts in its constructor (kept dependency-free).
-    private var fontsBlack = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, 900, false)
-
     /** Inject the display Black typeface (call once after constructing). */
     fun setFonts(fonts: Fonts) {
-        fontsBlack = fonts.black
+        popupPaint.typeface = fonts.black
     }
 
     // Line-clear popup labels (i18n double / triple). Defaults mirror the web's

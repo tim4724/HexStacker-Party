@@ -1,8 +1,7 @@
 package com.hexstacker.tv.perf
 
-import android.graphics.PixelFormat
-import android.hardware.HardwareBuffer
 import android.media.ImageReader
+import android.os.Build
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,6 +11,7 @@ import com.hexstacker.tv.render.BoardSurfaceView
 import com.hexstacker.tv.render.boardLayersEnabled
 import com.hexstacker.tv.render.SeatMeta
 import com.hexstacker.tv.testing.evalAs
+import com.hexstacker.tv.testing.renderTarget
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -95,10 +95,7 @@ class RenderThroughputTest {
                 )
                 board.submitSnapshot(snap)
             }
-            val reader = ImageReader.newInstance(
-                w, h, PixelFormat.RGBA_8888, 3,
-                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-            )
+            val reader = renderTarget(w, h)
             Triple(w to h, board, reader)
         }
 
@@ -114,10 +111,9 @@ class RenderThroughputTest {
             return (System.nanoTime() - t0) / 1e6 / n
         }
 
-        // Cached = the steady state (only boards whose inputs moved re-record);
-        // re-record = the frame right after an input. Round-robin + median, because
-        // the GPU's clocks drift enough between sequential passes to invent wins.
-        for (cached in booleanArrayOf(true, false)) {
+        // Compare steady cached replay with direct drawing. Round-robin passes
+        // and medians reduce the effect of GPU clock drift.
+        for (cached in cacheModes) {
             for ((_, board, reader) in rigs) {
                 board.disableBoardCache = !cached
                 burst(board, reader, WARMUP)
@@ -137,7 +133,7 @@ class RenderThroughputTest {
                     String.format(
                         "res %4dx%-4d (%.2f x pixels) %-11s %5.2f ms/frame  [min %5.2f max %5.2f]",
                         w, h, (w * h).toDouble() / (1920.0 * 1080.0),
-                        if (cached) "[cached]" else "[re-record]", ms, v.first(), v.last(),
+                        if (cached) "[cached]" else "[direct]", ms, v.first(), v.last(),
                     ),
                 )
             }
@@ -160,6 +156,7 @@ class RenderThroughputTest {
      * minutes apart purely on clock drift, which is larger than the effect.
      */
     @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     fun compositingLayerSaving() = runBlocking {
         val instr = InstrumentationRegistry.getInstrumentation()
         val ctx = instr.targetContext
@@ -194,10 +191,7 @@ class RenderThroughputTest {
                     )
                     b.submitSnapshot(snap)
                 }
-                val rd = ImageReader.newInstance(
-                    W, H, PixelFormat.RGBA_8888, 3,
-                    HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-                )
+                val rd = renderTarget(W, H)
                 Triple(layers, b, rd)
             }
 
@@ -277,17 +271,11 @@ class RenderThroughputTest {
                 board.submitSnapshot(snap)
             }
 
-            val reader = ImageReader.newInstance(
-                W, H, PixelFormat.RGBA_8888, 3,
-                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-            )
+            val reader = renderTarget(W, H)
             val surface = reader.surface
 
-            // The board cache makes a REPEATED identical frame cheaper than a moving one
-            // (every board replays its display list). Toggling the cache off for one pass
-            // measures the worst case — every board re-recorded, i.e. the frame right after
-            // an input moves a piece — so both bounds are on the record.
-            for (cached in booleanArrayOf(true, false)) {
+            // Repeat the same frame with cached replay (where supported) and direct drawing.
+            for (cached in cacheModes) {
                 board.disableBoardCache = !cached
                 repeat(WARMUP) {
                     val c = surface.lockHardwareCanvas()
@@ -307,7 +295,7 @@ class RenderThroughputTest {
                     TAG,
                     String.format(
                         "sustained %d board(s) %-11s %6.2f ms/frame  (%5.1f fps)  %s",
-                        players, if (cached) "[cached]" else "[re-record]",
+                        players, if (cached) "[cached]" else "[direct]",
                         perFrameMs, 1000.0 / perFrameMs,
                         if (perFrameMs <= 16.67) "60fps OK" else "OVER BUDGET",
                     ),
@@ -320,6 +308,8 @@ class RenderThroughputTest {
     }
 
     private companion object {
+        // Older TVs always draw directly. Don't report a fictitious cache comparison.
+        val cacheModes = if (Build.VERSION.SDK_INT >= 29) booleanArrayOf(true, false) else booleanArrayOf(false)
         const val TAG = "HexPerf"
         const val W = 1920
         const val H = 1080

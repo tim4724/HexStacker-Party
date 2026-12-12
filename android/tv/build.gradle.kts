@@ -109,7 +109,7 @@ android {
         // standalone and the AirConsole mode later. The Kotlin package stays
         // com.hexstacker.tv, so this only ever appears as the install identity.
         applicationId = "com.couchgames.stacker"
-        minSdk = 28
+        minSdk = 25
         targetSdk = 36
         // Stamped by the release workflow, the Gradle analog of tvOS's
         // xcodebuild MARKETING_VERSION / CURRENT_PROJECT_VERSION overrides: a

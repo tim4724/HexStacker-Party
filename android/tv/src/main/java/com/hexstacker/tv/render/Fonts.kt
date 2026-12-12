@@ -2,6 +2,7 @@ package com.hexstacker.tv.render
 
 import android.content.Context
 import android.graphics.Typeface
+import android.os.Build
 import androidx.core.content.res.ResourcesCompat
 import com.hexstacker.tv.R
 
@@ -31,14 +32,17 @@ class Fonts(context: Context) {
     val semibold: Typeface = orbitron(context, 600)
 
     /** 700-weight Orbitron — panel labels, stat values, timer. */
-    val bold: Typeface = orbitron(context, 700)
+    val bold: Typeface = if (Build.VERSION.SDK_INT >= 26) orbitron(context, 700) else semibold
 
     /** 900-weight Orbitron — KO label and line-clear text popups. */
-    val black: Typeface = orbitron(context, 900)
+    val black: Typeface = if (Build.VERSION.SDK_INT >= 26) orbitron(context, 900) else semibold
 
     /** 700-weight Baloo 2 — the player name above the board (web `_fontName`). */
     val brandBold: Typeface =
-        runCatching { ResourcesCompat.getFont(context, R.font.baloo2_bold) }.getOrNull()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 28) ResourcesCompat.getFont(context, R.font.baloo2_bold)
+            else Typeface.create(ResourcesCompat.getFont(context, R.font.baloo2), Typeface.BOLD)
+        }.getOrNull()
             ?: Typeface.DEFAULT_BOLD
 
     private companion object {
@@ -46,6 +50,10 @@ class Fonts(context: Context) {
 
         fun orbitron(context: Context, weight: Int): Typeface =
             runCatching {
+                // Fire OS 6 cannot select a variable axis. Share one bold face across weights.
+                if (Build.VERSION.SDK_INT < 26) {
+                    return@runCatching Typeface.create(Typeface.createFromAsset(context.assets, ORBITRON_ASSET), Typeface.BOLD)
+                }
                 Typeface.Builder(context.assets, ORBITRON_ASSET)
                     .setFontVariationSettings("'wght' $weight")
                     .build()

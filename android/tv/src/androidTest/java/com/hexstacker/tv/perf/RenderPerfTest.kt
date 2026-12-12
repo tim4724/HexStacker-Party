@@ -1,7 +1,5 @@
 package com.hexstacker.tv.perf
 
-import android.graphics.PixelFormat
-import android.hardware.HardwareBuffer
 import android.media.ImageReader
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,6 +9,7 @@ import com.hexstacker.core.model.GameSnapshot
 import com.hexstacker.tv.render.BoardSurfaceView
 import com.hexstacker.tv.render.SeatMeta
 import com.hexstacker.tv.testing.evalAs
+import com.hexstacker.tv.testing.renderTarget
 import java.util.concurrent.Executors
 import kotlin.math.roundToLong
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -68,10 +67,7 @@ class RenderPerfTest {
                 board.submitSnapshot(snap)
             }
 
-            val reader = ImageReader.newInstance(
-                W, H, PixelFormat.RGBA_8888, 3,
-                HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_COMPOSER_OVERLAY,
-            )
+            val reader = renderTarget(W, H)
             val surface = reader.surface
             val samples = ArrayList<Long>(ITERS)
             repeat(WARMUP + ITERS) { i ->

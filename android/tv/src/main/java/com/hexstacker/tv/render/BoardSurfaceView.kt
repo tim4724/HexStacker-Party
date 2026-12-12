@@ -403,7 +403,10 @@ class BoardSurfaceView @JvmOverloads constructor(
                     // ahead of lastDrawnVersion, so the next iteration re-renders it.
                     val version = contentVersion
                     lastDrawStartNs = System.nanoTime()
-                    canvas = h.lockHardwareCanvas()
+                    // Surface itself supports hardware drawing on Fire OS 6. The
+                    // SurfaceHolder wrapper only gained the same API in Android O.
+                    canvas = if (Build.VERSION.SDK_INT >= 26) h.lockHardwareCanvas()
+                    else h.surface.lockHardwareCanvas()
                     if (canvas == null) {
                         sleep(8)
                         continue
@@ -429,7 +432,10 @@ class BoardSurfaceView @JvmOverloads constructor(
                     // anything else would silently blank the board forever, so leave a trace.
                     if (running) Log.w(TAG, "drawFrame failed", t)
                 } finally {
-                    if (canvas != null) runCatching { h.unlockCanvasAndPost(canvas) }
+                    if (canvas != null) runCatching {
+                        if (Build.VERSION.SDK_INT >= 26) h.unlockCanvasAndPost(canvas)
+                        else h.surface.unlockCanvasAndPost(canvas)
+                    }
                 }
             }
         }

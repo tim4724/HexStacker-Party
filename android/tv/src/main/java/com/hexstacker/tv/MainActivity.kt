@@ -407,7 +407,7 @@ class MainActivity : ComponentActivity() {
      * display that does not support it ignores it, which is why there is no fallback path.
      */
     private fun requestLowLatencyDisplayMode() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return // API 30; minSdk is 28
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return // API 30
         // Log what the panel claims, so a "did this do anything?" question has an answer
         // in logcat rather than needing a rebuild to find out.
         val supported = runCatching { display?.isMinimalPostProcessingSupported }.getOrNull()
