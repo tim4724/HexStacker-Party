@@ -867,7 +867,7 @@ public final class DisplayCoordinator {
         engine?.processInputs(batch)
     }
 
-    /// The one place a snapshot reaches the output, so the retained copy the per-seat
+    /// The one place a live snapshot reaches the output, so the retained copy the per-seat
     /// merge builds on can never fall out of step with what is drawn.
     private func render(_ snapshot: GameSnapshot) {
         lastSnapshot = snapshot
@@ -1045,7 +1045,7 @@ public final class DisplayCoordinator {
             // its own time-driven animations, so skipping the push saves the
             // decode AND the node updates. Events above still fire, since a
             // frame that changes nothing still has none.
-            if let snapshot = frame.snapshot { output?.renderSnapshot(snapshot) }
+            if let snapshot = frame.snapshot { render(snapshot) }
             // Commands normalize the host effects (controller sends, match end),
             // single-sourced from PartyCore so they can't drift from the web.
             // One frame is one change: a tick that KOs several players at once (a

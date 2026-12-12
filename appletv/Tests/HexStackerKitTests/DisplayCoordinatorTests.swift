@@ -244,6 +244,29 @@ import Foundation
         #expect(fo.renderCount == afterInput, "a non-input message does not render")
     }
 
+    @Test func inputKeepsTheOtherBoardFromTheLatestTick() throws {
+        let (coord, ft, fo) = makeLobby(players: 2, clock: Clock())
+        coord.remoteStartMatch(); runCountdown(coord)
+        try #require(coord.state == .playing)
+
+        func secondPlayerColumn() -> Int? {
+            fo.lastSnapshot?.players.first(where: { $0.id == 2 })?.currentPiece?.anchorCol
+        }
+
+        ft.onMessage?(1, ["type": "input", "action": "left"])
+        let beforeTick = try #require(secondPlayerColumn())
+        // The second input is queued until the next tick because this frame already drew.
+        ft.onMessage?(2, ["type": "input", "action": "right"])
+        coord.tick(deltaMs: 1000.0 / 60.0)
+        let afterTick = try #require(secondPlayerColumn())
+        try #require(afterTick != beforeTick)
+
+        let renderCount = fo.renderCount
+        ft.onMessage?(1, ["type": "input", "action": "right"])
+        #expect(fo.renderCount == renderCount + 1)
+        #expect(secondPlayerColumn() == afterTick)
+    }
+
     // MARK: - All-disconnected auto-pause / auto-resume (silent)
 
     @Test func allParticipantsGoneSilentlyAutoPausesAndAutoResumes() {
