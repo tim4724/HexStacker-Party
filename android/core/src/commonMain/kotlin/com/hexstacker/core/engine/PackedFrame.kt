@@ -62,9 +62,18 @@ internal object PackedFrame {
             // confusing JSON parse error further down.
             check(r.at == bodyStart + count) { "packed body: read ${r.at - bodyStart} of $count values" }
         }
+        if (packed.length - r.at == EMPTY_TAIL.length && packed.startsWith(EMPTY_TAIL, r.at)) {
+            return if (snapshot == null) idleFrame else FrameResult(emptyList(), snapshot, emptyList())
+        }
         val tail = EngineJson.json.decodeFromString<Tail>(packed.substring(r.at))
         return FrameResult(events = tail.events, snapshot = snapshot, commands = tail.commands)
     }
+
+    // PartyCore.packFrame emits this exact tail for every render-on-input
+    // pull and most ticks. Match the entire suffix so any alternate encoding
+    // still goes through the normal decoder, including malformed payloads.
+    private const val EMPTY_TAIL = """{"events":[],"commands":[]}"""
+    private val idleFrame = FrameResult(emptyList(), null, emptyList())
 
     private class Reader(val s: String) {
         var at = 0

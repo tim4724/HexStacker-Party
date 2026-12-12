@@ -282,10 +282,10 @@ class DisplayCoordinator(
     // Liveness: accumulates tick time to run a ~1 Hz sweep.
     private var livenessAccumMs = 0.0
 
-    // Render-on-input coalescing: true once handleInput has pulled a snapshot
-    // since the last tick(), so a message burst costs at most one full
-    // serialize + decode + render per frame (see handleInput).
-    private var renderedInputSinceTick = false
+    // At most one visible input repaint per tick. If a blocked move used
+    // the first pull, allow one more after the current burst drains.
+    private enum class InputPull { READY, WAITING, RETRY, USED }
+    private var inputPull = InputPull.READY
 
     // Inputs accepted but not yet handed to the engine. Every call into QuickJS is a
     // source string the binding re-parses (~0.65ms floor on TV hardware, an order of
@@ -299,6 +299,8 @@ class DisplayCoordinator(
     // can be merged into the room the renderer is already showing instead of pulling
     // all eight boards back out of the engine.
     private var lastSnapshot: GameSnapshot? = null
+    // A null frame means "same as the last tick", even if we showed an input in between.
+    private var snapshotBeforeInput: GameSnapshot? = null
 
     // Monotonic source for liveness/grace timing (commonMain-safe).
     private val epoch = TimeSource.Monotonic.markNow()
@@ -333,7 +335,8 @@ class DisplayCoordinator(
         data class PeerLeft(val index: Int) : Action
         data class Message(val from: Int, val data: JsonObject) : Action
         data class RelayError(val message: String) : Action
-        data class Tick(val deltaMs: Double, val ack: CompletableDeferred<Unit>) : Action
+        data object AllowInputRetry : Action
+        data class Tick(val deltaMs: Double, val idleOnly: Boolean, val ack: CompletableDeferred<Unit>) : Action
         data class Remote(val kind: RemoteKind, val ack: CompletableDeferred<Boolean>?) : Action
         data class Link(val state: RelayTransport.ConnectionState) : Action
         data class Barrier(val ack: CompletableDeferred<Unit>) : Action
@@ -417,8 +420,13 @@ class DisplayCoordinator(
                     is Action.PeerLeft -> onPeerLeft(action.index)
                     is Action.Message -> onMessage(action.from, action.data)
                     is Action.RelayError -> onRelayError(action.message)
+                    Action.AllowInputRetry -> if (inputPull == InputPull.WAITING) inputPull = InputPull.RETRY
                     is Action.Tick -> try {
-                        tickLocked(action.deltaMs)
+                        // A start may already be queued ahead of an idle timer.
+                        // Never advance the countdown by the time spent in the lobby.
+                        if (!action.idleOnly || state == RoomState.LOBBY || state == RoomState.RESULTS) {
+                            tickLocked(action.deltaMs)
+                        }
                     } finally {
                         action.ack.complete(Unit)
                     }
@@ -462,12 +470,12 @@ class DisplayCoordinator(
         }
     }
 
-    /** Drive one frame. The render loop calls this every display tick with the real delta. */
-    suspend fun tick(deltaMs: Double) {
+    /** Advance by [deltaMs]. A delayed [idleOnly] tick only services the lobby or results. */
+    suspend fun tick(deltaMs: Double, idleOnly: Boolean = false) {
         val ack = CompletableDeferred<Unit>()
         // trySend (the channel is UNLIMITED, so this only fails when it is closed): a tick
         // racing stop() is dropped rather than throwing ClosedSendChannelException.
-        if (actions.trySend(Action.Tick(deltaMs, ack)).isSuccess) ack.await()
+        if (actions.trySend(Action.Tick(deltaMs, idleOnly, ack)).isSuccess) ack.await()
     }
 
     /** Suspend until every action enqueued so far has been processed (testing/UI sync). */
@@ -789,18 +797,15 @@ class DisplayCoordinator(
         // waiting for the next frame() tick. The pull is a pure read (no time advance),
         // so this only front-runs the VISUAL; this frame's events/commands (lock flash,
         // garbage, sends) still flow on the next frame(). Guarded to PLAYING above.
-        // Coalesced to one pull per frame: an 8-player input burst can land several
-        // messages inside one 16 ms window, and later inputs ride the tick's own
-        // snapshot — they are already applied by then, because the flush below drains
-        // everything pending, not just this message.
-        if (renderedInputSinceTick) return
-        renderedInputSinceTick = true
+        // A burst shares one pull. Later inputs ride the next tick in order.
+        val firstPull = inputPull == InputPull.READY
+        if (!firstPull && inputPull != InputPull.RETRY) return
+        inputPull = InputPull.USED
         val snap = try {
             val e = engine ?: return
             // ONE seat, merged into the room already on screen. Pulling all eight costs
-            // ~9ms on an 8-player TV against ~2.7ms for one, and an input can only have
-            // moved this board. The queued input rides INTO the pull rather than going
-            // over in its own call — one boundary crossing instead of two.
+            // ~9ms on an 8-player TV against ~2.7ms for one. The batch rides into
+            // the pull in order. Other seats in the batch update on the next tick.
             val batch = takeInputs()
             val prev = lastSnapshot
             val pulled = if (prev == null) null else e.snapshotPlayer(from, batch)
@@ -824,7 +829,16 @@ class DisplayCoordinator(
             onError("inputSnapshot", t)
             return
         }
-        renderSnapshot(snap)
+        val previous = lastSnapshot
+        if (renderSnapshot(snap)) {
+            snapshotBeforeInput = previous
+        } else if (firstPull) {
+            // A held direction against the wall mustn't monopolize immediate
+            // feedback. Queue the retry behind already waiting messages so a
+            // simultaneous burst still costs a single pull. No timers or delays.
+            inputPull = InputPull.WAITING
+            actions.trySend(Action.AllowInputRetry)
+        }
     }
 
     /**
@@ -855,9 +869,17 @@ class DisplayCoordinator(
 
     /** The one place a snapshot reaches the output, so the retained copy the
      *  per-seat merge builds on can never fall out of step with what is drawn. */
-    private fun renderSnapshot(snapshot: GameSnapshot) {
+    private fun renderSnapshot(snapshot: GameSnapshot): Boolean {
+        // The engine compares ticks with the previous tick, not with a seat
+        // pulled between them. Don't repaint that input twice (or repaint
+        // a move blocked by a wall). Events are delivered independently.
+        val previous = lastSnapshot
+        if (previous != null && previous.elapsed.toLong() / 1000 == snapshot.elapsed.toLong() / 1000 &&
+            previous.players == snapshot.players
+        ) return false
         lastSnapshot = snapshot
         output.renderSnapshot(snapshot)
+        return true
     }
 
     /** Drop the per-match engine-side state. Runs wherever the engine handle is
@@ -865,7 +887,9 @@ class DisplayCoordinator(
      *  and a retained snapshot of it must not be merged into the NEXT match's boards. */
     private fun discardEngineState() {
         pendingInputs.clear()
+        inputPull = InputPull.READY
         lastSnapshot = null
+        snapshotBeforeInput = null
     }
 
     private suspend fun handleSetLevel(from: Int, msg: ControllerMessage) {
@@ -973,7 +997,7 @@ class DisplayCoordinator(
     }
 
     private suspend fun tickLocked(rawDelta: Double) {
-        renderedInputSinceTick = false // new frame: re-arm render-on-input
+        inputPull = InputPull.READY // new frame: re-arm render-on-input
         // Only sanitize negatives/NaN here; do NOT clamp to MAX_FRAME_DELTA_MS.
         // The engine's frame() applies that cap itself (per its contract), and the
         // countdown must advance by real elapsed time (a 1000ms tick is one second
@@ -1003,10 +1027,11 @@ class DisplayCoordinator(
                     return
                 }
                 for (ev in frame.events) output.handleGameEvent(ev) // board animations
-                // Omitted (null) when the frame is render-identical to the last
-                // delivered one (shim scene signature): keep the retained snapshot
-                // instead of re-rendering a pixel-identical full screen.
-                frame.snapshot?.let { renderSnapshot(it) }
+                // Opposite inputs in one tick can cancel. The engine then
+                // omits the unchanged scene, but the display still needs to
+                // undo the first move it showed immediately.
+                (frame.snapshot ?: snapshotBeforeInput)?.let { renderSnapshot(it) }
+                snapshotBeforeInput = null
                 // One frame is one change: a tick that KOs several players at once (a
                 // garbage cascade, a simultaneous top-out) would otherwise publish the
                 // whole room once per KO before anyone sees the first. No floor, so a

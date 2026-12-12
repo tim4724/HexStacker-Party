@@ -99,6 +99,9 @@ class DisplayCoordinatorTest {
             // Controllers route themselves off roomState; the digits stay display-only.
             assertEquals(RoomState.COUNTDOWN, t.lastState().state)
 
+            coord.tick(1000.0, idleOnly = true)
+            assertEquals(listOf<CountdownValue>(CountdownValue.Number(3)), out.countdowns, "late lobby tick must not skip 3")
+
             // deterministic countdown: entry=3, +1000=2, +1000=1, +1000=GO(music), +500=start
             coord.tick(0.0)
             coord.tick(1000.0)
@@ -323,10 +326,49 @@ class DisplayCoordinatorTest {
             t.deliver(1, simple(Msg.PING)); coord.awaitIdle()
             assertEquals(afterInput, out.snapshots.size, "a non-input message does not render")
 
+            coord.tick(16.0)
+            assertEquals(afterInput, out.snapshots.size, "the next tick must not repaint the same move")
+
+            t.deliver(2, input("right")); coord.awaitIdle()
+            assertEquals(afterInput + 1, out.snapshots.size, "a different seat's move still renders")
+            t.deliver(1, input("right")); coord.awaitIdle()
+            coord.tick(16.0)
+            assertEquals(afterInput + 2, out.snapshots.size, "the tick must show the queued second move")
+
             coord.stop()
         } finally {
             bridge.close()
         }
+    }
+
+    @Test
+    fun blockedMoveLeavesRoomForAnotherPlayersInput() = runBlocking {
+        val bridge = EngineBridge.create(bundle())
+        try {
+            val t = FakeTransport()
+            val out = FakeOutput()
+            val coord = DisplayCoordinator(t, out, provider(bridge), seedProvider = { 0xBADCAFEL })
+            coord.start()
+            toPlaying(coord, t, listOf(1, 2))
+            repeat(10) {
+                t.deliver(1, input("left"))
+                coord.tick(16.0)
+            }
+            val before = out.snapshots.size
+            t.deliver(1, input("left"))
+            coord.awaitIdle()
+            assertEquals(before, out.snapshots.size, "the wall blocked the move")
+            t.deliver(2, input("right"))
+            coord.awaitIdle()
+            assertEquals(before + 1, out.snapshots.size, "second player need not wait for a tick")
+            t.deliver(2, input("left"))
+            coord.awaitIdle()
+            assertEquals(before + 1, out.snapshots.size, "only one input repaint per tick")
+            coord.tick(16.0)
+            assertEquals(before + 2, out.snapshots.size, "queued input survives the retry")
+            assertEquals(out.snapshots[before - 1].players, out.snapshots.last().players)
+            coord.stop()
+        } finally { bridge.close() }
     }
 
     @Test

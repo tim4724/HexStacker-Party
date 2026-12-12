@@ -92,6 +92,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import com.hexstacker.tv.ui.CountdownValue as UiCountdownValue
 
@@ -318,36 +319,33 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 withContext(gameDispatcher) {
                     var last = 0L
-                    var acc = 0.0
                     while (isActive) {
+                        // Lobby/results only need liveness and trailing snapshot
+                        // work. Stop subscribing to every vsync there. A countdown
+                        // wakes us immediately and starts a fresh frame clock.
+                        if (ui.state.value.screen != DisplayScreen.GAME) {
+                            last = 0L
+                            val started = withTimeoutOrNull(IDLE_TICK_MS) {
+                                ui.state.first { it.screen == DisplayScreen.GAME }
+                            }
+                            if (started == null && ui.state.value.screen != DisplayScreen.GAME) {
+                                coordinator.tick(IDLE_TICK_MS.toDouble(), idleOnly = true)
+                            }
+                            continue
+                        }
                         val now = awaitGameFrame()
                         val dt = if (last == 0L) 0.0 else (now - last) / 1_000_000.0
                         last = now
-                        acc += dt
-                        // In the lobby and on results the tick's only work is the snapshot
-                        // throttle's trailing edge and 1s-granularity liveness polling, so
-                        // ~4Hz is plenty — skipping the other frames drops the per-frame
-                        // Action.Tick + ack churn while those screens sit idle (results can
-                        // sit for minutes). Countdown and gameplay tick per frame.
-                        val screen = ui.state.value.screen
-                        if (screen == DisplayScreen.LOBBY || screen == DisplayScreen.RESULTS) {
-                            if (acc < IDLE_TICK_MS) continue
-                        } else if (acc > dt) {
-                            // First tick after leaving a throttled screen: drop the skipped
-                            // frames' time so it can't eat into the 3-2-1 countdown.
-                            acc = dt
-                        }
                         // Branch rather than time unconditionally: the tick path is the
                         // one this app spends its effort defending, and a disabled HUD
                         // should cost it a volatile read, not two clock calls a frame.
                         if (board.perfHudEnabled) {
                             val t0 = System.nanoTime()
-                            coordinator.tick(acc)
+                            coordinator.tick(dt)
                             board.recordTick(System.nanoTime() - t0)
                         } else {
-                            coordinator.tick(acc)
+                            coordinator.tick(dt)
                         }
-                        acc = 0.0
                     }
                 }
             }
@@ -652,6 +650,7 @@ class TvDisplayOutput(
         // (web nulls its render state during countdown; pieces appear only once PLAYING ticks).
         if (screen == DisplayScreen.GAME) { board.clear(); configureBoards() }
         if (screen == DisplayScreen.LOBBY) board.clear()
+        board.setAnimationsEnabled(screen == DisplayScreen.GAME && !_state.value.paused)
         // View + render-thread lifecycle on Main, in one block so their order holds.
         // Only render the board surface during GAME/RESULTS; hiding it in the lobby
         // stops its render thread (the surface is destroyed) and saves the GPU.
@@ -780,9 +779,7 @@ class TvDisplayOutput(
     }
 
     override fun setPaused(paused: Boolean) {
-        // `muted` comes from our own last-published value, not music.isMuted: reading
-        // ExoPlayer from the game thread is exactly what runOnMain exists to avoid, and
-        // setMuted keeps this field in step anyway.
+        board.setAnimationsEnabled(!paused && _state.value.screen == DisplayScreen.GAME)
         _state.update { it.copy(paused = paused) }
     }
 
@@ -865,7 +862,7 @@ private const val HIGHSCORES_KEY = "stacker_highscores"
 
 // Lobby-idle coordinator tick interval (the tick work there is 1s-granularity
 // liveness/grace polling; see the render-clock loop in MainActivity.onCreate).
-private const val IDLE_TICK_MS = 250.0
+private const val IDLE_TICK_MS = 250L
 
 // Post-entrance delay before warming the engine + audio (the lobby entrance
 // animation runs ~950ms; don't compete with it for CPU).

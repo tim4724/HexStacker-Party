@@ -146,7 +146,7 @@ internal fun roundRectPath(x: Float, y: Float, w: Float, h: Float, r: Float): Pa
 /** Canvas2D text-baseline parity (Android draws from the baseline; web offsets). */
 internal enum class TextBaseline { TOP, MIDDLE, BOTTOM }
 
-/** Draw [text] so its [baseline] edge sits at (x,y) — mirrors `ctx.textBaseline`.
+/** Offset from a Canvas2D [baseline] edge to Android's alphabetic baseline.
  *
  *  Canvas2D's top/middle/bottom are edges of the EM SQUARE, not of the font's raw
  *  ascent/descent box. Chrome normalises the two so they sum to the font size and
@@ -161,6 +161,19 @@ internal enum class TextBaseline { TOP, MIDDLE, BOTTOM }
  *  Uses Paint.ascent()/descent() (primitive returns) rather than `paint.fontMetrics`,
  *  which allocates a fresh FontMetrics per call — this helper runs under all HUD text
  *  in the 60fps draw path. */
+internal fun Paint.baselineOffset(baseline: TextBaseline): Float {
+    val ascent = -ascent()
+    val descent = descent()
+    val box = ascent + descent
+    // Baseline offset from the em-square top, in px.
+    val fromTop = if (box > 0f) textSize * (ascent / box) else 0f
+    return when (baseline) {
+        TextBaseline.TOP -> fromTop
+        TextBaseline.MIDDLE -> fromTop - textSize / 2f
+        TextBaseline.BOTTOM -> fromTop - textSize
+    }
+}
+
 internal fun Canvas.drawTextB(
     text: String,
     x: Float,
@@ -168,15 +181,5 @@ internal fun Canvas.drawTextB(
     paint: Paint,
     baseline: TextBaseline,
 ) {
-    val ascent = -paint.ascent()
-    val descent = paint.descent()
-    val box = ascent + descent
-    // Baseline offset from the em-square top, in px.
-    val fromTop = if (box > 0f) paint.textSize * (ascent / box) else 0f
-    val dy = when (baseline) {
-        TextBaseline.TOP -> fromTop
-        TextBaseline.MIDDLE -> fromTop - paint.textSize / 2f
-        TextBaseline.BOTTOM -> fromTop - paint.textSize
-    }
-    drawText(text, x, y + dy, paint)
+    drawText(text, x, y + paint.baselineOffset(baseline), paint)
 }

@@ -26,7 +26,6 @@ import com.hexstacker.tv.R
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.ceil
@@ -135,9 +134,9 @@ class BoardSurfaceView @JvmOverloads constructor(
     //
     // One input moves exactly ONE board, and gravity steps at most a couple per frame,
     // but the whole screen is repainted because lockHardwareCanvas hands back a
-    // swap-chain buffer with no preserved content. That canvas IS a RecordingCanvas
-    // though (HWUI records into a RenderNode internally), so a board whose render
-    // inputs are unchanged is served from its cached node instead of being rebuilt.
+    // swap-chain buffer with no preserved content. On API 29+ a RecordingCanvas
+    // can replay an unchanged board from its cached RenderNode. Older devices
+    // draw directly and still benefit from the bitmap caches in BoardRenderer.
     //
     // Each node also renders into its OWN texture (`setUseCompositingLayer`), which is
     // what makes the saving big. A display list alone only skips re-RECORDING; every
@@ -163,15 +162,8 @@ class BoardSurfaceView @JvmOverloads constructor(
     // on a fraction of a percent of pixels. `BoardCacheParityTest` bounds that drift
     // instead of forbidding it — tightly enough that a stale, clipped or missing board
     // still fails loudly.
-    private var boardNodes: Array<RenderNode?> = emptyArray()
-    // The render inputs each cached node was recorded from; null = must record.
-    // Mirrors web's DisplayRender.playerRenderSig, which gates the same skip there.
-    private var boardSigs: Array<String?> = emptyArray()
-    // True when a board's last recording contained a wall-clock effect (near-clear
-    // pulse, clearing glow), so it animates and must re-record even with a stable sig.
-    private var boardPulsing = BooleanArray(0)
-    private val canCacheBoards = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-    // Test hook: forces every board to re-record, i.e. exactly the pre-cache path.
+    private val boardCache = if (Build.VERSION.SDK_INT >= 29) BoardCache() else null
+    // Test hook to bypass RenderNodes and draw every board directly.
     @Volatile @VisibleForTesting internal var disableBoardCache = false
 
     // textHeight override: real Orbitron 'Mg' glyph metrics so multi-board sizing/centering
@@ -196,6 +188,7 @@ class BoardSurfaceView @JvmOverloads constructor(
     private val eventQueue = ConcurrentLinkedQueue<GameEvent>()
     private val disconnects = ConcurrentHashMap<Int, String>()
 
+    @Volatile private var animationsEnabled = true
     @Volatile private var running = false
     private var renderThread: Thread? = null
 
@@ -228,8 +221,7 @@ class BoardSurfaceView @JvmOverloads constructor(
 
     /** Mark the visible content changed and wake the render thread if it is parked.
      *  Every ingress method below ends with this; nothing else may touch
-     *  [contentVersion], or a submit could land without a wake and wait out the
-     *  park timeout instead of drawing now. */
+     *  [contentVersion], or a submit could leave the render thread parked. */
     private fun bumpContent() {
         contentLock.withLock {
             contentVersion++
@@ -270,6 +262,13 @@ class BoardSurfaceView @JvmOverloads constructor(
             // where it used to run on first sight of the overlay.
             qrCache.warm(joinUrl)
         }
+        bumpContent()
+    }
+
+    /** Keep the last frame under pause/results, without refreshing hidden pulses. */
+    fun setAnimationsEnabled(enabled: Boolean) {
+        if (animationsEnabled == enabled) return
+        animationsEnabled = enabled
         bumpContent()
     }
 
@@ -327,8 +326,7 @@ class BoardSurfaceView @JvmOverloads constructor(
      */
     fun stopRenderThread() {
         running = false
-        // Wake a parked thread so the join below is bounded by its in-flight frame
-        // rather than by the park timeout.
+        // Wake an idle thread before joining it.
         contentLock.withLock { contentChanged.signalAll() }
         renderThread?.let { t ->
             var joined = false
@@ -350,7 +348,8 @@ class BoardSurfaceView @JvmOverloads constructor(
         // initiate (backgrounding, config change). Either way the thread is dead before the
         // bitmaps are freed.
         stopRenderThread()
-        discardBoardNodes() // before recycle(): a cached list holds refs to these bitmaps
+        // Release cached bitmap references before recycling the renderers.
+        if (Build.VERSION.SDK_INT >= 29) boardCache?.clear()
         for (r in renderers) r.recycle()
         renderers = emptyList()
         stampCache.clear()
@@ -384,12 +383,7 @@ class BoardSurfaceView @JvmOverloads constructor(
                     // be woken instead of burning GPU on it (countdown, pause, and
                     // results screens spend nearly all their time here, and so does
                     // ordinary gameplay between grid steps).
-                    //
-                    // Re-checked INSIDE the monitor: a bumpContent() landing between the
-                    // test and the lock would otherwise not be seen, and the thread would
-                    // sit out the whole timeout with a fresh snapshot already waiting.
-                    // The timeout is a belt-and-braces bound, not the wake mechanism.
-                    if (!animating) {
+                    if (!animating || !animationsEnabled) {
                         parkUntilContentChanges(lastDrawnVersion)
                         continue
                     }
@@ -441,18 +435,13 @@ class BoardSurfaceView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Park the render thread until an ingress method signals new content (or the app
-     * stops). [lastDrawnVersion] is re-tested inside the lock because a `bumpContent()`
-     * between the caller's test and this one would otherwise go unseen and leave a
-     * fresh snapshot waiting out the whole timeout.
-     */
+    // Both stopRenderThread and bumpContent signal under this lock. Recheck
+    // inside it to avoid losing a wake between the last draw and the wait.
     private fun parkUntilContentChanges(lastDrawnVersion: Long) {
         contentLock.withLock {
-            if (!running || contentVersion != lastDrawnVersion) return
-            // An interrupt here means teardown; `running` is already false by then, so
-            // returning simply lets the loop re-test and exit.
-            runCatching { contentChanged.await(IDLE_PARK_MS, TimeUnit.MILLISECONDS) }
+            while (running && contentVersion == lastDrawnVersion) {
+                contentChanged.awaitUninterruptibly()
+            }
         }
     }
 
@@ -509,15 +498,7 @@ class BoardSurfaceView @JvmOverloads constructor(
             }
         } else {
             val players = snap.players
-            // Cache only when this canvas can replay a display list. `lockHardwareCanvas`
-            // returning a RecordingCanvas is an HWUI implementation detail, not a
-            // contract, so a platform that hands back something else just draws
-            // directly — same pixels, no saving.
-            pulsing = if (canCacheBoards && !disableBoardCache && canvas is RecordingCanvas) {
-                drawBoardsCached(canvas, players, nowMs)
-            } else {
-                drawBoardsDirect(canvas, players, nowMs)
-            } || pulsing
+            pulsing = drawBoards(canvas, players, nowMs)
             // Remember this frame's pending as the "old" value for next frame's cancel rowStart.
             for (p in players) pendingByPlayer[p.id] = p.pendingGarbage
         }
@@ -533,149 +514,79 @@ class BoardSurfaceView @JvmOverloads constructor(
             garbageIndicator.isNotEmpty() || garbageDefence.isNotEmpty()
     }
 
-    /** One board, exactly as the pre-cache loop drew it. Returns its pulse flag. */
-    private fun drawBoard(canvas: Canvas, r: BoardRenderer, player: PlayerState, nowMs: Double): Boolean {
-        val pulsing = r.render(canvas, player, nowMs)
-        r.drawGarbageEffects(canvas, garbageIndicator[player.id], nowMs, 0.2) // incoming attack
-        r.drawGarbageEffects(canvas, garbageDefence[player.id], nowMs, 0.3)   // defence flash
-        disconnects[player.id]?.let { url ->
-            r.drawDisconnectedOverlay(canvas, qrCache.get(url))
-        }
-        return pulsing
-    }
-
-    /** Pre-cache path: every board re-drawn straight onto [canvas], shake as a translate. */
-    private fun drawBoardsDirect(canvas: Canvas, players: List<PlayerState>, nowMs: Double): Boolean {
+    private fun drawBoards(canvas: Canvas, players: List<PlayerState>, nowMs: Double): Boolean {
         var pulsing = false
         for (j in players.indices) {
             val r = renderers.getOrNull(j) ?: continue
+            val player = players[j]
             val shake = animations.shakeOffsetFor(r.boardX, r.boardY)
             val shaking = shake.x != 0f || shake.y != 0f
             if (shaking) {
                 canvas.save()
                 canvas.translate(shake.x, shake.y)
             }
-            pulsing = drawBoard(canvas, r, players[j], nowMs) || pulsing
+            // Hardware canvases that cannot replay display lists draw directly.
+            val pulse = if (Build.VERSION.SDK_INT >= 29 && !disableBoardCache && canvas is RecordingCanvas) {
+                boardCache!!.draw(canvas, j, r, player, nowMs)
+            } else {
+                r.render(canvas, player, nowMs)
+            }
+            pulsing = pulsing || pulse
+
+            // These overlays change independently of the snapshot. Drawing them over
+            // the layer keeps a fading meter from invalidating the entire board and
+            // lets a new QR appear immediately, even when replacing an existing code.
+            r.drawGarbageEffects(canvas, garbageIndicator[player.id], nowMs, 0.2)
+            r.drawGarbageEffects(canvas, garbageDefence[player.id], nowMs, 0.3)
+            disconnects[player.id]?.let { url -> r.drawDisconnectedOverlay(canvas, qrCache.get(url)) }
             if (shaking) canvas.restore()
         }
         return pulsing
     }
 
-    /**
-     * Re-record only the boards whose render inputs moved; replay the rest from their
-     * cached display lists. Shake rides on the NODE rather than inside the recording:
-     * the offset changes every frame, so baking it in would invalidate every shaking
-     * board's recording on every frame — which is exactly when the saving matters.
-     */
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun drawBoardsCached(canvas: RecordingCanvas, players: List<PlayerState>, nowMs: Double): Boolean {
-        if (boardNodes.size != renderers.size) {
-            for (n in boardNodes) n?.discardDisplayList()
-            boardNodes = arrayOfNulls(renderers.size)
-            boardSigs = arrayOfNulls(renderers.size)
-            boardPulsing = BooleanArray(renderers.size)
-        }
-        var pulsing = false
-        for (j in players.indices) {
-            val r = renderers.getOrNull(j) ?: continue
-            val player = players[j]
-            val node = boardNodes[j] ?: RenderNode("board-$j").also {
-                boardNodes[j] = it
-                it.setUseCompositingLayer(boardLayersEnabled, null) // see the block comment above
-            }
-            val sig = boardSig(player)
-            // A recording that contained a wall-clock effect is only valid for the instant
-            // it was taken, so those boards re-record until the effect ends: the pulse /
-            // clearing glow (which `render` reports back) and the garbage-meter flashes
-            // (whose alpha fades against nowMs, and which report nothing). A board that
-            // STARTS pulsing is caught by the signature — every trigger (grid, piece
-            // position, clearing cells, pending garbage) is in it.
-            //
-            // boardPulsing[j] therefore means "this recording contains wall-clock content",
-            // and it must include the fx too, not just the renderer's pulse flag: the last
-            // recording taken while a garbage flash was alive holds the flash at its final
-            // faint alpha, and once pruneGarbageFx empties the map the signature alone
-            // would replay that residue indefinitely. Carrying the fx in the flag forces
-            // one more re-record on the first fx-free frame, which captures the clean
-            // board (web does the same by nulling lastRenderSig while mustAnimate).
-            val fxLive = garbageIndicator[player.id]?.isNotEmpty() == true ||
-                garbageDefence[player.id]?.isNotEmpty() == true
-            val timeDependent = boardPulsing[j] || fxLive
-            if (!node.hasDisplayList() || boardSigs[j] != sig || timeDependent) {
-                // Position the node at the board's own bounds rather than the whole
-                // surface, then shift the recording so the renderer keeps drawing in
-                // absolute screen coordinates.
+    @RequiresApi(29)
+    private class BoardCache {
+        private val nodes = ArrayList<RenderNode>()
+        private val recorded = ArrayList<PlayerState?>()
+
+        /** One node per seat, with fixed bounds until the next layout. */
+        fun draw(canvas: RecordingCanvas, index: Int, r: BoardRenderer, player: PlayerState, nowMs: Double): Boolean {
+            if (index == nodes.size) {
                 val b = r.contentBounds
-                val left = floor(b.left).toInt()
-                val top = floor(b.top).toInt()
-                val right = ceil(b.right).toInt()
-                val bottom = ceil(b.bottom).toInt()
-                node.setPosition(left, top, right, bottom)
-                val rec = node.beginRecording(right - left, bottom - top)
-                val boardPulse = try {
-                    rec.translate(-left.toFloat(), -top.toFloat())
-                    drawBoard(rec, r, player, nowMs)
+                nodes.add(RenderNode("board-$index").apply {
+                    setPosition(floor(b.left).toInt(), floor(b.top).toInt(), ceil(b.right).toInt(), ceil(b.bottom).toInt())
+                    setUseCompositingLayer(boardLayersEnabled, null)
+                })
+                recorded.add(null)
+            }
+            val node = nodes[index]
+            // PlayerState is immutable and the bridge shares unchanged grids. Most
+            // animation frames reuse the very same player. Compare values directly
+            // instead of building a string key per board, also covering ghost and
+            // clearing cell changes even when their counts stay the same.
+            var pulsing = false
+            if (!node.hasDisplayList() || recorded[index] != player) {
+                recorded[index] = null
+                val rec = node.beginRecording()
+                try {
+                    rec.translate(-node.left.toFloat(), -node.top.toFloat())
+                    pulsing = r.render(rec, player, nowMs)
                 } finally {
                     node.endRecording()
                 }
-                boardSigs[j] = sig
-                boardPulsing[j] = boardPulse || fxLive
+                // A pulse or glow is only valid for this instant. Record again
+                // until the first clean frame, even if the snapshot stays fixed.
+                if (!pulsing) recorded[index] = player
             }
-            val shake = animations.shakeOffsetFor(r.boardX, r.boardY)
-            node.translationX = shake.x
-            node.translationY = shake.y
             canvas.drawRenderNode(node)
-            pulsing = boardPulsing[j] || pulsing
+            return pulsing
         }
-        return pulsing
-    }
 
-    /** Release every cached display list (and the bitmap references it pins). */
-    private fun discardBoardNodes() {
-        if (!canCacheBoards) return
-        for (n in boardNodes) n?.discardDisplayList()
-        boardNodes = emptyArray()
-        boardSigs = emptyArray()
-        boardPulsing = BooleanArray(0)
-    }
-
-    /**
-     * Everything [drawBoard] reads off a board, as one key. A missed field means a stale
-     * board on screen, so this is the load-bearing part of the cache — it is the port of
-     * web's `DisplayRender.playerRenderSig`, which gates the same skip there, plus the
-     * two inputs web tracks outside its signature (`clearingCells`, which it treats as
-     * "must animate", and the garbage-meter effects, which it does too).
-     */
-    private fun boardSig(p: PlayerState): String {
-        val sb = StringBuilder(96)
-        sb.append(p.id).append(':').append(if (p.alive) 1 else 0)
-            .append(':').append(p.lines).append(':').append(p.level)
-            .append(':').append(p.pendingGarbage).append(':').append(p.gridVersion)
-            .append(':').append(p.holdPiece ?: "")
-            // The QR bitmap resolves asynchronously, so "overlay wanted" and "overlay
-            // has its code" are different states and both must repaint (web: the `qr`
-            // 0/1/2 fragment).
-            .append(':').append(disconnects[p.id]?.let { if (qrCache.get(it) != null) 2 else 1 } ?: 0)
-            .append(':').append(p.clearingCells?.size ?: 0)
-            .append(':')
-        // Not in web's signature, and covered there transitively (a spawn also moves
-        // currentPiece), but drawNext reads it directly so it is named here rather
-        // than argued about. Appended in place: joinToString would allocate an extra
-        // builder and string per board per frame on the render thread.
-        for (i in p.nextPieces.indices) {
-            if (i > 0) sb.append(',')
-            sb.append(p.nextPieces[i])
+        fun clear() {
+            for (node in nodes) node.discardDisplayList()
+            nodes.clear()
+            recorded.clear()
         }
-        val cp = p.currentPiece
-        if (cp != null) {
-            // cells[0] uniquely identifies rotation for every hex piece type — the same
-            // invariant BoardRenderer's clear-preview cache relies on.
-            sb.append(':').append(cp.typeId).append(':').append(cp.anchorCol)
-                .append(':').append(cp.anchorRow)
-                .append(':').append(cp.cells.firstOrNull()?.q).append(':')
-                .append(cp.cells.firstOrNull()?.r)
-        }
-        return sb.toString()
     }
 
     private fun drainEvents(nowMs: Double) {
@@ -778,8 +689,8 @@ class BoardSurfaceView @JvmOverloads constructor(
         // Drop the cached display lists BEFORE recycling the bitmaps they reference:
         // a surviving list replayed against a recycled bitmap throws. Also correct for
         // a rebuild that keeps the same board COUNT (a rekey's new name/colour, a
-        // resize) — the size check in drawBoardsCached would not catch that one.
-        discardBoardNodes()
+        // resize) — cached positions and labels would otherwise be stale.
+        if (Build.VERSION.SDK_INT >= 29) boardCache?.clear()
         for (r in renderers) r.recycle()
 
         val n = if (playerCount > 0) playerCount else s.size
@@ -867,10 +778,11 @@ class BoardSurfaceView @JvmOverloads constructor(
         val y = marginY + timerSize * 0.6f
 
         timerPaint.textSize = labelSize
+        val baselineY = y + timerPaint.baselineOffset(TextBaseline.TOP)
         var cursorX = startX
         for (k in timeStr.indices) {
             val charX = cursorX + advances[k] / 2f
-            canvas.drawTextB(timerGlyphs[k], charX, y, timerPaint, TextBaseline.TOP)
+            canvas.drawText(timerGlyphs[k], charX, baselineY, timerPaint)
             cursorX += advances[k]
         }
     }
@@ -903,9 +815,6 @@ class BoardSurfaceView @JvmOverloads constructor(
     private companion object {
         private const val TAG = "BoardSurfaceView"
 
-        /** Upper bound on an idle park. A bumpContent() signal is what actually wakes the
-         *  thread; this only bounds the wait if a wake is ever missed. */
-        private const val IDLE_PARK_MS = 50L
         private const val VIS_ROWS = EngineConstants.VISIBLE_ROWS // 15
         private val EMPTY_GRID: List<List<Int>> =
             List(EngineConstants.VISIBLE_ROWS) { List(EngineConstants.COLS) { 0 } }

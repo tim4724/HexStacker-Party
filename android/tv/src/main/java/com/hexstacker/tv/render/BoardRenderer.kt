@@ -35,8 +35,8 @@ import kotlin.math.sqrt
  * composes them onto pixels.
  *
  * Threading: construct + render + [recycle] on the render thread only. Caches
- * (`bgCache`, `gridCache`, chrome) are owned here and rebuilt on the documented
- * invalidation keys (tier / gridVersion / boxHeight).
+ * (`bgCache`, `gridCache`, panels) are owned here and rebuilt when their
+ * inputs change (tier, gridVersion, hold piece or next queue).
  */
 class BoardRenderer(
     context: Context,
@@ -46,7 +46,7 @@ class BoardRenderer(
     private val colorSlot: Int,
     val name: String,
     private val stampCache: HexStampCache,
-    private val fonts: Fonts,
+    fonts: Fonts,
 ) {
     // ── Localized HUD labels (resolved once; i18n values are already uppercase) ─
     // Mirror `public/shared/i18n.js`: hold/next/level/lines/ko/disconnected/
@@ -94,7 +94,12 @@ class BoardRenderer(
         (accent.g * 0.2 + TvColors.bgCard.g * 0.8 + 0.5).toInt(),
         (accent.b * 0.2 + TvColors.bgCard.b * 0.8 + 0.5).toInt(),
     ).toArgb()
-    private val panelStrokeInt = accent.argb(Theme.Opacity.soft)
+    private val panelFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val panelStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = accent.argb(Theme.Opacity.soft)
+        strokeWidth = max(1.0, cellSizeD * Theme.Stroke.border * 0.6).toFloat()
+    }
 
     // ── HUD metrics (web parity) ──────────────────────────────────────────────
     private val panelGapF = (cellSizeD * Theme.Size.panelGap).toFloat()
@@ -137,10 +142,16 @@ class BoardRenderer(
         typeface = fonts.bold; textSize = labelSizeF; textAlign = Paint.Align.LEFT
         color = Theme.textPrimary.argb(Theme.Opacity.label); letterSpacing = 0.2f
     }
+    private val panelLabelPaint = Paint(labelPaint).apply { textAlign = Paint.Align.CENTER }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = fonts.bold; textSize = valueSizeF; textAlign = Paint.Align.LEFT
         color = Theme.textPrimary.toArgb()
     }
+    // Faces and sizes are fixed for the lifetime of a layout. Avoid querying
+    // native font metrics twice per label on every direct draw.
+    private val nameOffset = namePaint.baselineOffset(TextBaseline.BOTTOM)
+    private val labelOffset = labelPaint.baselineOffset(TextBaseline.TOP)
+    private val valueOffset = valuePaint.baselineOffset(TextBaseline.TOP)
     private val koWashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         // Brand-plum dim (never a black/red wash) — canvas twin of --overlay-bg (A2).
@@ -200,9 +211,11 @@ class BoardRenderer(
     private var cachedGridVersion = -1
     private var cachedGridTier: Theme.StyleTier? = null
 
-    private var holdChromeCache: Bitmap? = null
-    private var nextChromeCache: Bitmap? = null
-    private var cachedChromeTier: Theme.StyleTier? = null
+    private var holdPanel: Bitmap? = null
+    private var nextPanel: Bitmap? = null
+    private var cachedHold: String? = null
+    private var cachedNext: List<String> = emptyList()
+    private var cachedPanelTier: Theme.StyleTier? = null
 
     // Zigzag clear-preview cache (recomputed only when ghost/rotation/grid changes).
     private var prevGhostCol = -1
@@ -224,16 +237,9 @@ class BoardRenderer(
     fun hexCenterY(col: Int, row: Int): Float = boardY + hexH * (row + 0.5f * (col and 1)) + hexH / 2f
 
     /**
-     * Absolute screen-space bounds of EVERYTHING [render], [drawGarbageEffects] and
-     * [drawDisconnectedOverlay] can touch: the well, the HOLD panel and garbage meter
-     * to its left, the NEXT panel and level/lines block to its right, and the name
-     * above it. The surface view sizes each board's cache layer to this, so it must
-     * never under-cover — anything outside would be silently clipped.
-     *
-     * Deliberately generous (a [cellSize] margin on every side): an oversized layer
-     * costs a little texture memory, an undersized one drops pixels. All inputs are
-     * construction-fixed, so this is computed once. Shake is excluded on purpose — it
-     * rides on the layer's translation, not its contents.
+     * Screen bounds for the cached [render] pass, including panels, meter and name.
+     * A [cellSize] margin avoids clipping. The parent canvas applies shake to both
+     * the layer and the separately drawn garbage and disconnect overlays.
      */
     val contentBounds: RectF = run {
         val margin = cellSize
@@ -259,10 +265,10 @@ class BoardRenderer(
         val tier = Theme.styleTier(p.level)
         currentTier = tier
 
-        if (cachedChromeTier != tier) {
-            holdChromeCache?.recycle(); holdChromeCache = null
-            nextChromeCache?.recycle(); nextChromeCache = null
-            cachedChromeTier = tier
+        if (cachedPanelTier != tier) {
+            holdPanel?.recycle(); holdPanel = null
+            nextPanel?.recycle(); nextPanel = null
+            cachedPanelTier = tier
             // Drop resolved-stamp memos (owned/recycled by stampCache, not us).
             pieceStamps.fill(null)
             miniStamps.fill(null)
@@ -602,35 +608,36 @@ class BoardRenderer(
     private fun drawName(canvas: Canvas) {
         val nameY = boardY - cellSize * 0.13f
         namePaint.color = accentInt
-        canvas.drawTextB(name, boardX + cellSize * 0.07f, nameY - cellSize * 0.07f, namePaint, TextBaseline.BOTTOM)
+        canvas.drawText(name, boardX + cellSize * 0.07f, nameY - cellSize * 0.07f + nameOffset, namePaint)
     }
 
+    // Bake the mini pieces into the existing panel bitmaps. Most moves change
+    // neither queue, even on Fire OS where every board is drawn directly.
     private fun drawHold(canvas: Canvas, p: PlayerState, tier: Theme.StyleTier) {
-        val panelY = boardY
         val panelX = boardX - panelGapF - boxSizeF
-        if (holdChromeCache == null) {
-            holdChromeCache = buildPanelChromeCache(boxSizeF, boxSizeF, labelHold, tier)
-        }
-        blitChrome(canvas, holdChromeCache!!, panelX, panelY)
         val hold = p.holdPiece
-        if (hold != null) {
-            val boxY = panelY + labelSizeF + cellSize * 0.2f
-            drawMiniPiece(canvas, panelX + boxSizeF / 2f, boxY + boxSizeF / 2f, hold, tier, 255)
+        if (holdPanel == null || cachedHold != hold) {
+            holdPanel = renderPanel(holdPanel, boxSizeF, labelHold, tier) { c, cx, top ->
+                if (hold != null) drawMiniPiece(c, cx, top + boxSizeF / 2f, hold, tier, 255)
+            }
+            cachedHold = hold
         }
+        blitChrome(canvas, holdPanel!!, panelX, boardY)
     }
 
     private fun drawNext(canvas: Canvas, p: PlayerState, tier: Theme.StyleTier) {
         val panelX = boardX + boardWidth + panelGapF
-        val panelY = boardY
-        if (nextChromeCache == null) {
-            nextChromeCache = buildPanelChromeCache(boxSizeF, nextBoxHF, labelNext, tier)
+        if (nextPanel == null || cachedNext != p.nextPieces) {
+            nextPanel = renderPanel(nextPanel, nextBoxHF, labelNext, tier) { c, cx, top ->
+                for (i in 0 until min(p.nextPieces.size, 3)) {
+                    val py = top + i * pieceSpacingF + pieceSpacingF / 2f
+                    val alpha = if (i == 0) 1.0 else 0.7 - i * 0.06
+                    drawMiniPiece(c, cx, py, p.nextPieces[i], tier, a255(alpha))
+                }
+            }
+            cachedNext = p.nextPieces
         }
-        blitChrome(canvas, nextChromeCache!!, panelX, panelY)
-        for (i in 0 until min(p.nextPieces.size, 3)) {
-            val py = nextStartYF + i * pieceSpacingF + pieceSpacingF / 2f
-            val alpha = if (i == 0) 1.0 else 0.7 - i * 0.06
-            drawMiniPiece(canvas, panelX + boxSizeF / 2f, py, p.nextPieces[i], tier, a255(alpha))
-        }
+        blitChrome(canvas, nextPanel!!, panelX, boardY)
     }
 
     // Level/lines strings change rarely; cache them like the surface view's timer string
@@ -649,10 +656,10 @@ class BoardRenderer(
         if (p.level != levelCached) { levelCached = p.level; levelStr = p.level.toString() }
         if (p.lines != linesCached) { linesCached = p.lines; linesStr = p.lines.toString() }
 
-        canvas.drawTextB(labelLevel, panelX, belowNextY, labelPaint, TextBaseline.TOP)
-        canvas.drawTextB(labelLines, panelX, linesY, labelPaint, TextBaseline.TOP)
-        canvas.drawTextB(levelStr, panelX, belowNextY + valueYOffset, valuePaint, TextBaseline.TOP)
-        canvas.drawTextB(linesStr, panelX, linesY + valueYOffset, valuePaint, TextBaseline.TOP)
+        canvas.drawText(labelLevel, panelX, belowNextY + labelOffset, labelPaint)
+        canvas.drawText(labelLines, panelX, linesY + labelOffset, labelPaint)
+        canvas.drawText(levelStr, panelX, belowNextY + valueYOffset + valueOffset, valuePaint)
+        canvas.drawText(linesStr, panelX, linesY + valueYOffset + valueOffset, valuePaint)
     }
 
     // Meter-path key: the shown line count (geometry is construction-fixed).
@@ -753,48 +760,39 @@ class BoardRenderer(
         miniPaint.alpha = 255
     }
 
-    // ── Panel chrome cache (header label + rounded panel) ─────────────────────
-    private fun buildPanelChromeCache(boxW: Float, boxH: Float, label: String, tier: Theme.StyleTier): Bitmap {
+    // ── Panel cache (header, rounded panel and mini pieces) ───────────────────
+    private inline fun renderPanel(
+        previous: Bitmap?,
+        boxH: Float,
+        label: String,
+        tier: Theme.StyleTier,
+        drawPieces: (Canvas, Float, Float) -> Unit,
+    ): Bitmap {
+        val boxW = boxSizeF
         val labelGap = (cellSizeD * 0.2).toFloat()
         val bmpW = ceil(boxW + chromePad * 2).toInt()
         val bmpH = ceil(labelSizeF + labelGap + boxH + chromePad * 2).toInt()
-        val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        val bmp = previous ?: Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        c.drawColor(colorInt(Theme.bgPrimary))
+        c.drawText(label, chromePad + boxW / 2f, chromePad + labelOffset, panelLabelPaint)
 
-        // Opaque pre-fill (matches the main canvas bg under the panel blit).
-        fill.color = colorInt(Theme.bgPrimary)
-        c.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), fill)
-
-        // Header label at top — quiet uppercase metadata: cream at label alpha
-        // with the wide 0.2em tracking of .card-level__heading (A2).
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fonts.bold; textSize = labelSizeF; textAlign = Paint.Align.CENTER
-            color = Theme.textPrimary.argb(Theme.Opacity.label); letterSpacing = 0.2f
-        }
-        c.drawTextB(label, chromePad + boxW / 2f, chromePad.toFloat(), text, TextBaseline.TOP)
-
-        paintPanelChrome(c, fill, stroke, chromePad.toFloat(), chromePad + labelSizeF + labelGap, boxW, boxH, tier)
+        val top = chromePad + labelSizeF + labelGap
+        paintPanelChrome(c, chromePad.toFloat(), top, boxW, boxH, tier)
+        drawPieces(c, chromePad + boxW / 2f, top)
         return bmp
     }
 
     // Tonal panel recipe (A2) — mirrors the .player-card primitive: one flat
     // player-mixed fill, borderless. The neon tier keeps its black fill + thin
     // player-tinted rim (the black fill can't carry identity).
-    private fun paintPanelChrome(c: Canvas, fill: Paint, stroke: Paint, x: Float, y: Float, w: Float, h: Float, tier: Theme.StyleTier) {
+    private fun paintPanelChrome(c: Canvas, x: Float, y: Float, w: Float, h: Float, tier: Theme.StyleTier) {
         val r = (cellSizeD * 0.2).toFloat()
         val rr = roundRectPath(x, y, w, h, r)
-        if (tier == Theme.StyleTier.NEON_FLAT) {
-            fill.color = colorInt(TvColors.black)
-            c.drawPath(rr, fill)
-            stroke.color = panelStrokeInt
-            stroke.strokeWidth = max(1.0, cellSizeD * Theme.Stroke.border * 0.6).toFloat()
-            c.drawPath(rr, stroke)
-        } else {
-            fill.color = panelFillInt
-            c.drawPath(rr, fill)
-        }
+        val neon = tier == Theme.StyleTier.NEON_FLAT
+        panelFill.color = if (neon) colorInt(TvColors.black) else panelFillInt
+        c.drawPath(rr, panelFill)
+        if (neon) c.drawPath(rr, panelStroke)
     }
 
     private fun blitChrome(canvas: Canvas, cache: Bitmap, panelX: Float, panelY: Float) {
@@ -845,8 +843,8 @@ class BoardRenderer(
     fun recycle() {
         bgCache?.recycle(); bgCache = null
         gridCache?.recycle(); gridCache = null
-        holdChromeCache?.recycle(); holdChromeCache = null
-        nextChromeCache?.recycle(); nextChromeCache = null
+        holdPanel?.recycle(); holdPanel = null
+        nextPanel?.recycle(); nextPanel = null
     }
 
     companion object {
