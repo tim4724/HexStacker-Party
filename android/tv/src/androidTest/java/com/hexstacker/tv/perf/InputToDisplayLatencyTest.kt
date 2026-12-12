@@ -14,6 +14,7 @@ import com.hexstacker.core.model.GameSnapshot
 import com.hexstacker.core.net.Msg
 import com.hexstacker.core.net.RelayTransport
 import com.hexstacker.core.room.PlayerRecord
+import com.hexstacker.tv.render.BoardFramePacer
 import com.hexstacker.tv.render.BoardSurfaceView
 import com.hexstacker.tv.render.SeatMeta
 import com.hexstacker.tv.render.boardLayersEnabled
@@ -38,24 +39,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Controller input to PIXELS ON THE SURFACE, at a 4-board layout.
+ * Controller input to PIXELS ON THE SURFACE, at one, four or eight boards.
  *
  * [InputLatencyTest] stops at `renderSnapshot` and says so — it excludes "the render
  * thread's own wake + draw + present", which is most of what a player perceives as the
  * board reacting. This carries the same input all the way to a posted frame:
  *
- *   input decoded -> coordinator -> engine tick -> snapshot -> submitSnapshot
- *     -> render thread wakes -> drawFrame -> unlockCanvasAndPost
+ *   input decoded -> coordinator -> engine -> snapshot -> render thread
+ *     -> submitSnapshot -> drawFrame -> unlockCanvasAndPost
  *
- * Everything but the radio and the physical panel is shipping code: the real
- * DisplayCoordinator and EngineBridge sharing one game thread the way MainActivity wires
- * them, over the real `partycore.js` at a real 60 Hz tick, feeding a real
- * [BoardSurfaceView] laid out for four seats and drawing onto a real hardware canvas.
- *
- * The render thread here mirrors the shipping one's SHAPE rather than reusing it (that
- * one is private and starts from a real `surfaceCreated`): it parks on a condition, is
- * signalled at the same instant `submitSnapshot` signals the real one, then draws and
- * posts. Wake cost is therefore a like-for-like condition signal, not a poll.
+ * The coordinator and EngineBridge share one game thread and run the real partycore.js
+ * with synthetic 16.667 ms ticks. The test render thread waits on a condition like
+ * BoardSurfaceView and draws the latest pending snapshot into an offscreen hardware
+ * canvas. This measures the cost of pacing without the TV compositor's buffer queue.
  *
  * Correlation is by CONTENT, not call order: a left/right input moves
  * `currentPiece.anchorCol`, and a sample only completes on a POSTED FRAME that was drawn
@@ -74,7 +70,17 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class InputToDisplayLatencyTest {
 
-    /** The shipping configuration at the layout the question is about. */
+    /** Compare the same synthetic load with and without display pacing. */
+    @Test
+    fun comparePacing() = runBlocking {
+        for (players in listOf(1, 4)) {
+            for (paced in listOf(false, true)) {
+                measure(players, players - 1, layers = true, pass = 0, paced = paced)
+            }
+        }
+    }
+
+    /** Compare cache shapes at four seats. */
     @Test
     fun inputToDisplay4Boards() = runBlocking {
         // Both cache shapes, alternating, two passes each: this device's clocks drift
@@ -92,11 +98,17 @@ class InputToDisplayLatencyTest {
         measure(players = 4, busyPeers = 3, layers = true, pass = 0)
     }
 
+    @Test
+    fun inputToDisplay8BoardsAllBusy() = runBlocking {
+        measure(players = 8, busyPeers = 7, layers = true, pass = 0)
+    }
+
     private suspend fun measure(
         players: Int,
         busyPeers: Int,
         layers: Boolean,
         pass: Int,
+        paced: Boolean = BoardFramePacer.paceInputs(players),
     ): Unit = coroutineScope {
         val instr = InstrumentationRegistry.getInstrumentation()
         val ctx = instr.targetContext
@@ -120,29 +132,38 @@ class InputToDisplayLatencyTest {
         val renderWake = renderLock.newCondition()
         // `pending` is only touched under renderLock, which supplies the happens-before;
         // `running` is read outside it, so it needs its own atomic.
-        var pending = false
+        var pending: GameSnapshot? = null
         val running = java.util.concurrent.atomic.AtomicBoolean(true)
         out.onSnapshot = {
-            board.submitSnapshot(it)
-            renderLock.withLock { pending = true; renderWake.signalAll() }
+            renderLock.withLock { pending = it; renderWake.signalAll() }
         }
 
         val renderThread = Thread({
+            val pacer = BoardFramePacer(60f)
             while (running.get()) {
                 renderLock.withLock {
-                    while (running.get() && !pending) renderWake.await()
-                    pending = false
+                    while (running.get()) {
+                        if (pending == null) {
+                            renderWake.await()
+                            continue
+                        }
+                        if (!paced) break
+                        val remaining = pacer.delayNs(System.nanoTime())
+                        if (remaining == 0L) break
+                        renderWake.awaitNanos(remaining)
+                    }
                 }
                 if (!running.get()) break
-                // Read the state this frame is about to draw BEFORE drawing it, so the
-                // completion below can be attributed to the right input.
-                val drawnCol = out.anchorCol(TRACKED)
                 val c = surface.lockHardwareCanvas() ?: continue
+                // Only this thread submits to the board. A newer input arriving during
+                // draw stays pending and cannot be credited to this frame.
+                val drawn = renderLock.withLock { checkNotNull(pending).also { pending = null } }
+                board.submitSnapshot(drawn)
                 board.renderFrameForTest(c)
                 surface.unlockCanvasAndPost(c)
                 val posted = System.nanoTime()
                 reader.acquireLatestImage()?.close()
-                out.onFramePosted(drawnCol, posted)
+                out.onFramePosted(drawn, posted)
             }
         }, "test-render").also { it.start() }
 
@@ -180,8 +201,15 @@ class InputToDisplayLatencyTest {
         }
         val noise = Executors.newSingleThreadScheduledExecutor()
         if (busyPeers > 0) {
+            // Reverse each burst. Continuing in one direction pins every peer
+            // against a wall and turns the busy benchmark into a cached replay.
+            var reverse = false
             noise.scheduleAtFixedRate({
-                for (p in 1..busyPeers) transport.onMessage?.invoke(p, input(if (p % 2 == 0) "left" else "right"))
+                for (p in 1..busyPeers) {
+                    val left = (p % 2 == 0) != reverse
+                    transport.onMessage?.invoke(p, input(if (left) "left" else "right"))
+                }
+                reverse = !reverse
             }, 0, INPUT_PERIOD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         delay(500) // let gravity settle the first piece
@@ -222,7 +250,7 @@ class InputToDisplayLatencyTest {
         noise.shutdownNow()
         coordinator.awaitIdle()
         running.set(false)
-        renderLock.withLock { pending = true; renderWake.signalAll() }
+        renderLock.withLock { renderWake.signalAll() }
         renderThread.join()
 
         val shape = when {
@@ -231,21 +259,12 @@ class InputToDisplayLatencyTest {
             else -> "display-list only"
         }
         val label = "$players board(s)" + (if (busyPeers > 0) ", $busyPeers busy" else "") +
-            " [$shape]" + if (pass > 0) " pass $pass" else ""
+            " [$shape, paced=$paced]" + if (pass > 0) " pass $pass" else ""
         Log.i(TAG, "=== input -> POSTED FRAME, $label ===")
-        report("  input -> snapshot (brain)  ", brain, 0)
+        report("  input -> snapshot (brain)  ", brain, misses)
         report("  input -> posted frame      ", total, misses)
-        if (total.isNotEmpty() && brain.isNotEmpty()) {
-            val t = total.sorted()[total.size / 2] / 1e6
-            val b = brain.sorted()[brain.size / 2] / 1e6
-            Log.i(
-                TAG,
-                String.format(
-                    "  render half (wake+draw+post) p50 = %.2f ms;  + up to one 16.7 ms vsync to scanout",
-                    t - b,
-                ),
-            )
-        }
+        // Subtract matched timestamps before computing percentiles.
+        report("  snapshot -> posted frame   ", total.indices.map { total[it] - brain[it] }, misses)
         bridge?.close()
         gameExec.shutdown()
         reader.close()
@@ -308,10 +327,10 @@ class InputToDisplayLatencyTest {
             onSnapshot?.invoke(snapshot)
         }
 
-        /** Called by the render thread once a frame drawn from [drawnCol] is posted. */
-        fun onFramePosted(drawnCol: Int?, postedNs: Long) {
+        fun onFramePosted(drawn: GameSnapshot, postedNs: Long) {
             val a = armed.get() ?: return
-            if (a.snapshotNs == 0L) return // the moved snapshot has not been produced yet
+            if (a.snapshotNs == 0L || a.snapshotNs > postedNs) return
+            val drawnCol = drawn.players.firstOrNull { it.id == a.playerId }?.currentPiece?.anchorCol
             if (drawnCol == null || drawnCol == a.was) return // this frame predates the move
             if (armed.compareAndSet(a, null)) a.done.complete(Sample(a.snapshotNs, postedNs))
         }

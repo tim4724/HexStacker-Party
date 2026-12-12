@@ -43,6 +43,37 @@ import kotlin.math.roundToInt
  */
 @Volatile @VisibleForTesting internal var boardLayersEnabled = true
 
+/**
+ * Limit board submissions to the display rate. On the Streamer, eight moving
+ * boards can generate several snapshots per refresh. Submitting each one fills
+ * the buffer queue and blocks unlockCanvasAndPost on an already stale frame.
+ * Wait before acquiring a canvas so the next draw can take the newest snapshot.
+ * After an idle interval the first input still draws immediately.
+ */
+internal class BoardFramePacer(refreshRate: Float, startNs: Long = System.nanoTime()) {
+    private val intervalNs = (1_000_000_000.0 / refreshRate).toLong()
+    private var nextStartNs = startNs
+
+    /** Preserve the refresh grid across small wake-up delays. After a missed
+     *  interval or an idle board, start fresh so we never queue catch-up frames. */
+    fun delayNs(now: Long, immediate: Boolean = false): Long {
+        if (immediate) {
+            nextStartNs = now + intervalNs
+            return 0L
+        }
+        val remaining = nextStartNs - now
+        if (remaining > 0) return remaining
+        nextStartNs = (if (remaining <= -intervalNs) now else nextStartNs) + intervalNs
+        return 0L
+    }
+
+    companion object {
+        // On the Streamer, pacing input helps at eight seats but increases
+        // tail latency in smaller-room tests. Keep their immediate wake-up.
+        fun paceInputs(players: Int) = players == EngineConstants.MAX_PLAYERS
+    }
+}
+
 /** Per-seat presentation metadata supplied by the coordinator (NOT engine state). */
 data class SeatMeta(
     val playerId: Int,
@@ -370,39 +401,28 @@ class BoardSurfaceView @JvmOverloads constructor(
             val h = holder
             var lastDrawnVersion = -1L
             var animating = true
-            var lastDrawStartNs = 0L
-            // Pace animation-only redraws to the panel: one draw per refresh interval.
-            // Read once at thread start; a surface recreate (where a mode switch would
-            // land) starts a fresh thread.
-            val frameIntervalNs =
-                (1_000_000_000.0 / ((display?.refreshRate?.takeIf { it > 0f }) ?: 60f)).toLong()
+            val pacer = BoardFramePacer(display?.refreshRate?.takeIf { it > 0f } ?: 60f)
             while (running) {
-                if (contentVersion == lastDrawnVersion) {
-                    // Idle park: nothing pushed since the last draw and no wall-clock
-                    // animation/pulse running — the frame would be identical, so wait to
-                    // be woken instead of burning GPU on it (countdown, pause, and
-                    // results screens spend nearly all their time here, and so does
-                    // ordinary gameplay between grid steps).
-                    if (!animating || !animationsEnabled) {
-                        parkUntilContentChanges(lastDrawnVersion)
-                        continue
+                val version = contentVersion
+                val changed = version != lastDrawnVersion
+                if (!changed && (!animating || !animationsEnabled)) {
+                    parkUntilContentChanges(lastDrawnVersion)
+                    continue
+                }
+                val remaining = pacer.delayNs(
+                    System.nanoTime(), immediate = changed && !BoardFramePacer.paceInputs(playerCount),
+                )
+                if (remaining > 0) {
+                    // A change wakes us to re-evaluate pacing. Full rooms keep the
+                    // same deadline and consume the latest snapshot when it arrives.
+                    contentLock.withLock {
+                        if (running && contentVersion == version) contentChanged.awaitNanos(remaining)
                     }
-                    // Animation-only redraw: pace it to the refresh interval. Unpaced,
-                    // this loop out-draws the display and dequeueBuffer backpressure
-                    // keeps the swap chain 1-2 buffers deep, so an input landing in an
-                    // effect window queues its frame BEHIND already-queued animation
-                    // frames — 1-2 extra vsyncs of latency exactly when the game is
-                    // busy. New content still interrupts the wait and draws immediately,
-                    // so the input path this view exists for is never delayed by it.
-                    val remainingNs = lastDrawStartNs + frameIntervalNs - System.nanoTime()
-                    if (remainingNs > 0) parkForAnimationFrame(lastDrawnVersion, remainingNs)
+                    continue
                 }
                 var canvas: Canvas? = null
                 try {
-                    // Capture BEFORE drawing: content pushed mid-draw keeps the version
-                    // ahead of lastDrawnVersion, so the next iteration re-renders it.
-                    val version = contentVersion
-                    lastDrawStartNs = System.nanoTime()
+                    val lastDrawStartNs = System.nanoTime()
                     // Surface itself supports hardware drawing on Fire OS 6. The
                     // SurfaceHolder wrapper only gained the same API in Android O.
                     canvas = if (Build.VERSION.SDK_INT >= 26) h.lockHardwareCanvas()
@@ -448,16 +468,6 @@ class BoardSurfaceView @JvmOverloads constructor(
             while (running && contentVersion == lastDrawnVersion) {
                 contentChanged.awaitUninterruptibly()
             }
-        }
-    }
-
-    /** Wait out the remainder of the refresh interval before an animation-only redraw,
-     *  unless new content (or teardown) arrives first — those wake [contentChanged]
-     *  and the frame draws immediately. */
-    private fun parkForAnimationFrame(lastDrawnVersion: Long, remainingNs: Long) {
-        contentLock.withLock {
-            if (!running || contentVersion != lastDrawnVersion) return
-            runCatching { contentChanged.awaitNanos(remainingNs) }
         }
     }
 

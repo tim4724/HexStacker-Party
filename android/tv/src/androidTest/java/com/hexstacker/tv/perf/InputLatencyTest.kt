@@ -40,7 +40,7 @@ import kotlin.math.roundToLong
  *
  * Everything but the radio and the pixels is the shipping code: the real
  * DisplayCoordinator and the real EngineBridge sharing one game thread as MainActivity
- * wires them, over the real `partycore.js`, with a real 60 Hz tick loop. What it does NOT
+ * wires them, over the real `partycore.js`, with synthetic 16.667 ms ticks. What it does NOT
  * include is the render thread's own wake + draw + present, so treat the numbers as a floor.
  *
  * Correlation is by CONTENT, not by call order: a left/right input moves
@@ -93,7 +93,7 @@ class InputLatencyTest {
         measureLatency(players, busyPeers, oneThread, pass = 0)
     }
 
-    // coroutineScope: the 60 Hz ticker below is a child job, and `launch` needs a scope.
+    // coroutineScope: the synthetic ticker below is a child job, and `launch` needs a scope.
     private suspend fun measureLatency(
         players: Int,
         busyPeers: Int,
@@ -105,11 +105,11 @@ class InputLatencyTest {
 
         val out = LatencyOutput()
         val transport = FakeTransport()
-        // One dedicated thread shared by the coordinator AND the bridge, or the shipping
+        // One dedicated thread shared by the coordinator AND the bridge, or the legacy
         // split (coordinator on Main, engine on its own dispatcher).
         val gameExec = if (oneThread) Executors.newSingleThreadExecutor { r -> Thread(r, "game") } else null
         val gameDispatcher = gameExec?.asCoroutineDispatcher()
-        val coordinatorDispatcher = gameDispatcher ?: Dispatchers.Main // what MainActivity uses
+        val coordinatorDispatcher = gameDispatcher ?: Dispatchers.Main
         val coordinator = DisplayCoordinator(
             transport = transport,
             output = out,
@@ -138,7 +138,7 @@ class InputLatencyTest {
         coordinator.awaitIdle()
         check(out.screen == DisplayScreen.GAME) { "expected GAME, got ${out.screen}" }
 
-        // The 60 Hz render clock, exactly as MainActivity drives it.
+        // Fixed simulated delta. The wall-clock period also includes tick work.
         val ticker = launch(coordinatorDispatcher) {
             while (true) {
                 coordinator.tick(16.667)
@@ -149,8 +149,15 @@ class InputLatencyTest {
         // the coordinator's single action consumer really sees at a full party.
         val noise = Executors.newSingleThreadScheduledExecutor()
         if (busyPeers > 0) {
+            // Reverse each burst. Continuing in one direction pins every peer
+            // against a wall and turns the busy benchmark into a cached replay.
+            var reverse = false
             noise.scheduleAtFixedRate({
-                for (p in 1..busyPeers) transport.onMessage?.invoke(p, input(if (p % 2 == 0) "left" else "right"))
+                for (p in 1..busyPeers) {
+                    val left = (p % 2 == 0) != reverse
+                    transport.onMessage?.invoke(p, input(if (left) "left" else "right"))
+                }
+                reverse = !reverse
             }, 0, INPUT_PERIOD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
 
