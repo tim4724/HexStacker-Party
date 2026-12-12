@@ -4,7 +4,7 @@
 // encode one output per profile (see outputProfiles):
 //
 //   output/final-<variant>-16x9.mp4     master, native capture res
-//   public/artwork/trailer.mp4          in-app welcome-screen trailer, 1080p
+//   output/preview-clean-16x9.mp4       gameplay-only preview, 1080p
 //   output/appstore-<variant>-16x9.mp4  App Store Connect preview, 1080p30
 //
 // Every profile is encoded straight from the frames in its own pass, so each
@@ -27,20 +27,9 @@ const OUTPUT_DIR = path.resolve(__dirname, 'output');
 const RAW_DIR = path.join(OUTPUT_DIR, 'raw');
 const FRAME_EXT = 'jpg';
 const MUSIC_PATH = path.resolve(__dirname, '..', '..', 'public', 'shared', 'music', 'lunar-joyride.mp3');
-// The `clean` variant is the published trailer (display/index.html plays it
-// from /artwork/trailer.mp4). Publishing at the end of stitch keeps the
-// output/ masters for side-by-side iteration and uploaders, while the
-// public/ copy is re-encoded at PUBLISH_CRF delivery quality so clients
-// don't download master-grade bytes.
-//
-// The Paper Balloon apps play this file from paperballoon.games/games-manifest.json and
-// never revalidate it, keyed on the full URL, so after a re-render is deployed
-// here, bump the `?v=N` on the manifest's `video` in PaperBalloon and its
-// bundled copies in PaperBalloon-Controller. Bumping before the deploy caches
-// the old bytes under the new URL.
-const PUBLISH_VARIANT = 'clean';
-const PUBLISH_ASPECT = '16x9';
-const PUBLISH_PATH = path.resolve(__dirname, '..', '..', 'public', 'artwork', 'trailer.mp4');
+// Keep the gameplay-only preview separate from the welcome-screen trailer.
+// npm run ad:trailer uses the clean master and adds the living-room shots.
+const PREVIEW_PATH = path.join(OUTPUT_DIR, 'preview-clean-16x9.mp4');
 
 // Music level — drop to ~50% so the upbeat loop sits behind the visual.
 // 0 disables audio entirely.
@@ -81,14 +70,14 @@ const OUT_SCALE = Number.isFinite(OUT_SCALE_ENV) ? OUT_SCALE_ENV : 1;
 const CRF_ENV = parseInt(process.env.AD_CRF, 10);
 const CRF = Number.isFinite(CRF_ENV) ? CRF_ENV : (MAX ? 6 : PROD ? 14 : 18);
 
-// CRF for the in-app trailer served from public/artwork. Delivered at 1080p
+// CRF for the gameplay-only preview. Delivered at 1080p
 // downscaled from the 4K capture, so it's a supersample rather than a native
 // 1080p encode — edges and text survive the bitrate far better. Encoded from
 // the source frames in its own pass (not re-encoded from the master), so it
 // costs one generation of loss instead of two. 28 (with 96k audio) was chosen
 // by eye in a side-by-side review; lower it if artefacts show.
-const PUBLISH_CRF_ENV = parseInt(process.env.AD_PUBLISH_CRF, 10);
-const PUBLISH_CRF = Number.isFinite(PUBLISH_CRF_ENV) ? PUBLISH_CRF_ENV : 28;
+const PREVIEW_CRF_ENV = parseInt(process.env.AD_PUBLISH_CRF, 10);
+const PREVIEW_CRF = Number.isFinite(PREVIEW_CRF_ENV) ? PREVIEW_CRF_ENV : 28;
 
 // App Store Connect app-preview deliverable (output/appstore-<variant>-16x9.mp4),
 // one per stitched variant. Every value here is pinned by Apple's spec, not
@@ -139,10 +128,6 @@ function main() {
       stitchAspect(variant, aspect);
     }
   }
-
-  if (!variants.some((v) => v.name === PUBLISH_VARIANT)) {
-    console.log(`Note: variant "${PUBLISH_VARIANT}" not in this run — ${path.relative(process.cwd(), PUBLISH_PATH)} left untouched.`);
-  }
 }
 
 // One entry per deliverable. Each is encoded in its own pass straight from
@@ -159,14 +144,14 @@ function outputProfiles(variant, aspect, ref) {
     audioBitrate: '192k',
   }];
 
-  if (variant.name === PUBLISH_VARIANT && aspect === PUBLISH_ASPECT) {
+  if (variant.name === 'clean' && aspect === '16x9') {
     profiles.push({
-      label: 'in-app trailer',
-      outPath: PUBLISH_PATH,
+      label: 'gameplay preview',
+      outPath: PREVIEW_PATH,
       width: 1920,
       height: 1080,
       fps: FPS,
-      crf: PUBLISH_CRF,
+      crf: PREVIEW_CRF,
       level: '4.2',
       audioBitrate: '96k',
     });

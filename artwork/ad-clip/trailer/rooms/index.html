@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living rooms · HexStacker Party</title>
+<style>
+@font-face{font-family:Baloo;src:url(../../../../public/shared/fonts/Baloo2-latin.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#181522;color:#f7f1e8;font:17px/1.35 Baloo,system-ui,sans-serif}
+main{width:min(94vw,1250px,145vh);margin:24px auto 70px}
+header,.tabs,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:18px;justify-content:space-between}
+h1,h2,p{margin:0} h1,h2{font-size:clamp(23px,3vw,34px);line-height:1.04}
+h1:before{content:"";background:url(../../../../public/shared/brand-mark.svg) center/contain no-repeat;display:inline-block;width:36px;height:34px;margin-right:12px;vertical-align:middle}
+button{color:inherit;border:0;cursor:pointer;background:transparent;font:inherit;font-weight:650}
+.tabs{gap:4px;padding:4px;border-radius:12px;background:#282337}
+.tabs button{padding:7px 15px;border-radius:9px}
+.tabs [aria-pressed=true]{color:#1e1a2b;background:#ffdd79}
+.screen{position:relative;overflow:hidden;border-radius:16px;box-shadow:0 12px 30px #0003}
+img,video{width:100%;aspect-ratio:16/9;display:block}
+#scene{position:absolute;inset:0}
+[hidden]{display:none}
+.rooms{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(6px,1.3vw,22px);margin-top:22px}
+.rooms button{text-align:left;padding:0;min-width:0}
+.rooms img{border-radius:8px;margin-bottom:9px}
+.rooms [aria-pressed=true] img{outline:3px solid #53d2c7;outline-offset:3px}
+.rooms [aria-pressed=true]{color:#61ded1}
+.rooms small{color:#c1b6cf;margin-right:9px;font-weight:500}
+button:focus-visible{outline:2px solid #ffdc72;outline-offset:5px}
+button:hover{color:#72ddd2}
+section{margin-top:40px;border-top:1px solid #393348;padding-top:30px}
+.clips{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:18px}
+video{background:#100e18;border-radius:12px}
+h3{font-size:19px;margin:0 0 8px}p,footer{color:#c0b9cb}p{margin-top:8px}
+a{color:#64d6c6}footer{margin-top:24px}
+@media(max-width:720px){body{font-size:15px}.rooms{grid-template-columns:repeat(3,1fr);gap:15px}.rooms small{display:none}.tabs button{padding:6px 9px}.clips{grid-template-columns:1fr}main{margin-top:15px}}
+</style>
+<main>
+<header>
+<h1>Living rooms</h1>
+<div class="tabs" role="group" aria-label="Trailer shot">
+<button data-shot="game" aria-pressed="true">Controllers</button>
+<button data-shot="lobby" aria-pressed="false">Lobby</button>
+<button data-shot="wide" aria-pressed="false">8 players</button>
+<button data-shot="" aria-pressed="false">Room only</button>
+</div>
+</header>
+<div class="screen">
+<img id="room" src="../room.svg" alt="City dusk">
+<img id="scene" src="game.webp" alt="Controllers">
+</div>
+<div class="rooms" role="group" aria-label="Background">
+<button aria-pressed="false"><img src="coast.svg" alt=""><small>01</small>Sunlit coast</button>
+<button aria-pressed="false"><img src="arcade.svg" alt=""><small>02</small>Neon lounge</button>
+<button aria-pressed="false"><img src="cabin.svg" alt=""><small>03</small>Winter cabin</button>
+<button aria-pressed="false"><img src="library.svg" alt=""><small>04</small>Reading nook</button>
+<button aria-pressed="true"><img src="../room.svg" alt=""><small>Default</small>City dusk</button>
+</div>
+<section>
+<h2>Compare the openings</h2>
+<p>Both clips use City dusk so you can focus on the phones. Watch Emma and Mia join the game.</p>
+<div class="clips">
+<div><h3>QR code on the TV</h3><video src="tv-only.mp4" controls playsinline preload="auto" muted loop></video></div>
+<div><h3>Camera view on the phones</h3><video src="camera.mp4" controls playsinline preload="auto" muted loop></video></div>
+</div>
+<footer><button id="both" class="tabs">Play both together</button><a href="../../exports/hexstacker-party-youtube-play-store.mp4">Full QR trailer</a><a href="../../exports/hexstacker-party-airconsole.mp4">AirConsole trailer</a></footer>
+</section>
+</main>
+<script>
+const room = document.querySelector('#room');
+const shot = document.querySelector('#scene');
+for(const button of document.querySelectorAll('[aria-pressed]')){
+  button.onclick = () => {
+    for(const sibling of button.parentElement.children) sibling.setAttribute('aria-pressed',String(sibling === button));
+    if(button.dataset.shot !== undefined){
+      shot.hidden = !button.dataset.shot;
+      if(!shot.hidden) shot.src = button.dataset.shot+'.webp';
+      shot.alt = button.textContent;
+    }else{
+      room.src = button.querySelector('img').src;
+      room.alt = button.lastChild.textContent;
+    }
+  };
+}
+const clips = document.querySelectorAll('video');
+document.querySelector('#both').onclick = () => {
+  for(const clip of clips){clip.currentTime=0;clip.muted=true;clip.play();}
+};
+</script>
+</html>

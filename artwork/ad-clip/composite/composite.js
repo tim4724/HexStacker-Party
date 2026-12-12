@@ -1,4 +1,4 @@
-// Ad-clip composite orchestrator. Loads the display + 4 controller iframes,
+// Ad-clip composite orchestrator. Loads the display + 8 controller iframes,
 // waits for each to signal readiness, then runs the named clip module
 // against them. Sets window.__AD_CLIP_DONE__ when the timeline ends so the
 // Node-side capture knows when to close the recording context.
@@ -15,9 +15,8 @@ const DURATION_MS = parseInt(params.get('duration'), 10) || 0;
 // improves capture quality at high SCALE. Patching happens just before GO.
 const TIME_SCALE = parseFloat(params.get('timeScale')) || 1;
 const PLAYER_COUNT = 4;
-// Total phones we mount up front. The 8-player clip slides in slots 4-7
-// so they have to exist (and be ready) before recording starts; other
-// clips keep them off-screen.
+// Keep controllers indexed by player color, including hidden slots.
+// The duel uses slots 0 and 4, and chaos8p drives all eight offscreen.
 const TOTAL_PHONES = 8;
 // Phone labels match the controller's FAKE_NAMES[colorIdx] anyway — the
 // URL `name=` param is here so the labels stay in sync if those defaults
@@ -27,7 +26,6 @@ const PHONE_NAMES = ['Emma', 'Jake', 'Sofia', 'Liam', 'Mia', 'Noah', 'Ava', 'Leo
 document.body.classList.add(`aspect-${ASPECT}`);
 document.body.classList.add(`clip-${CLIP}`);
 
-const stage = document.getElementById('stage');
 const displayIframe = document.getElementById('display-iframe');
 const phonesEl = document.getElementById('phones');
 const titleCard = document.getElementById('title-card');
@@ -37,11 +35,10 @@ const titleCard = document.getElementById('title-card');
 displayIframe.src = `/?adclip=1&seed=${SEED}`;
 
 // --- Build phone iframes ---
-const phones = [];
+const controllerFrames = [];
 for (let i = 0; i < TOTAL_PHONES; i++) {
   const phone = document.createElement('div');
   phone.className = 'phone';
-  // Slots 4-7 are "extras" that only appear in the 8p chaos clip.
   if (i >= PLAYER_COUNT) phone.classList.add('phone--extra');
   phone.dataset.slot = String(i);
 
@@ -60,7 +57,7 @@ for (let i = 0; i < TOTAL_PHONES; i++) {
   phone.appendChild(notch);
   phone.appendChild(screen);
   phonesEl.appendChild(phone);
-  phones.push({ wrapper: phone, iframe });
+  controllerFrames.push(iframe);
 }
 
 // --- Ready handshake ---
@@ -101,17 +98,12 @@ async function run() {
   await Promise.race([readyPromise, readyTimeout]);
   document.body.classList.remove('loading');
 
-  // Slots 0-3 are visible from the start of every clip. Slots 4-7 only
-  // appear in chaos8p, which adds .in to them inside its own clip module.
-  for (let i = 0; i < PLAYER_COUNT; i++) phones[i].wrapper.classList.add('in');
-
   await wait(150);
   const clipModule = await import(`./clips/${clipFileFor(CLIP)}.js`);
 
   const ctx = {
     display: displayIframe.contentWindow,
-    controllers: phones.map((p) => p.iframe.contentWindow),
-    phones,
+    controllers: controllerFrames.map((iframe) => iframe.contentWindow),
     titleCard,
     clip: CLIP,
     aspect: ASPECT,
@@ -160,6 +152,7 @@ async function run() {
     cssPoller = scaleCssAnimations(document);
   }
 
+  if (params.get('trailer') === '1') window.__AD_GESTURES__ = [];
   window.__AD_CLIP_T_START__ = performance.now();
   await clipModule.run(ctx);
   window.__AD_CLIP_T_END__ = performance.now();
@@ -241,9 +234,7 @@ function waitScaled(ms) {
 //
 // Polled rather than applied once: a transition only becomes an Animation
 // when the class that triggers it lands, which happens after GO. The parent
-// document's only animation is the title card's fade (phone transitions are
-// disabled for slots 0-3 and the extras are display:none), so this is
-// effectively a no-op for the gameplay clips.
+// document's only animation is the title card's fade.
 function scaleCssAnimations(doc) {
   const seen = new WeakSet();
   const apply = () => {
@@ -262,7 +253,7 @@ function scaleCssAnimations(doc) {
 // gameplay-clip which keys per-tier config off the clip name. Unknown names
 // throw — the silent chaos8p fallback used to hide typos in the capture log.
 const STANDALONE_CLIPS = new Set(['logo']);
-const GAMEPLAY_CLIPS = new Set(['normal4p', 'pillow4p', 'neon4p', 'chaos8p']);
+const GAMEPLAY_CLIPS = new Set(['duel', 'normal4p', 'pillow4p', 'neon4p', 'chaos8p']);
 function clipFileFor(name) {
   if (STANDALONE_CLIPS.has(name)) return name;
   if (GAMEPLAY_CLIPS.has(name)) return 'gameplay-clip';

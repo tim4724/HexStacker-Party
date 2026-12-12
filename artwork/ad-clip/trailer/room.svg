@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1620" viewBox="0 0 1920 1080">
+<defs>
+ <linearGradient id="plaster" x2="1" y2=".6">
+  <stop stop-color="#aa6262"/><stop offset=".6" stop-color="#66465b"/><stop offset="1" stop-color="#393453"/>
+ </linearGradient>
+ <radialGradient id="warm"><stop stop-color="#ffe089"/><stop offset=".45" stop-color="#ffac59" stop-opacity=".54"/><stop offset="1" stop-color="#ff9666" stop-opacity="0"/></radialGradient>
+ <linearGradient id="linen"><stop stop-color="#ffb562"/><stop offset=".42" stop-color="#ffebaa"/><stop offset="1" stop-color="#ffa44d"/></linearGradient>
+ <linearGradient id="sky" x2="0" y2="1">
+ <stop stop-color="#33416e"/><stop offset=".55" stop-color="#8881b2"/><stop offset=".8" stop-color="#d38494"/><stop offset="1" stop-color="#ffb27b"/>
+ </linearGradient>
+ <pattern id="slats" width="23" height="140" patternUnits="userSpaceOnUse"><path d="M3 0V140" stroke="#291e34" stroke-width="9"/><path d="M9 0V140" stroke="#d0875f" stroke-width="3"/></pattern>
+ <pattern id="windows" width="39" height="51" patternUnits="userSpaceOnUse">
+ <path fill="#f3bc80" d="M3 7h8v13h-8zM21 31h9v12h-9z"/><path fill="#d78c75" d="M3 31h8v12h-8z"/>
+ </pattern>
+ <g id="leaf"><path d="M0 0Q-16 -92 38 -119Q72 -50 0 0" fill="#26545b"/><path d="M0 0L38 -119Q72 -50 0 0" fill="#48776f"/></g>
+</defs>
+<path fill="url(#plaster)" d="M0 0h1920v1080H0z"/>
+<!-- window -->
+<path fill="#3c3048" d="M1644 0h276v837h-276z"/>
+<path fill="url(#sky)" d="M1661 0h259v620h-259z"/>
+<circle cx="1850" cy="142" r="44" fill="#ffebbb"/>
+<g fill="#ffeac1">
+<circle cx="1890" cy="55" r="2"/><circle cx="1794" cy="96" r="1.8"/><circle cx="1896" cy="251" r="2"/><circle cx="1808" cy="284" r="1.7"/><path d="M1772 168l2 9 9 2-9 2-2 9-2-9-9-2 9-2Z"/>
+</g>
+<path fill="#ffd7b1" opacity=".47" d="M1720 240h134q-13-10-47-10t-27-6h-60zm106-22h94v-12h-63z"/>
+<path fill="#635679" d="M1670 380h110v37h54v-72h69v58h17v217h-250z"/>
+<path d="M1881 349v-50" stroke="#645678" stroke-width="5"/>
+<path fill="#443957" d="M1660 522h50v-76h87v70h72v-90h51v216h-260z"/>
+<path fill="url(#windows)" opacity=".8" d="M1753 460h40v104h-40zM1877 437h43v164h-43z"/>
+<path fill="#302945" d="M1656 288h264v16h-264zM1812 0h14v625h-14zM1636 613h284v28h-284z"/>
+<path fill="#bc807b" d="M1636 613h284v6h-284z"/>
+<path fill="#554562" d="M1585 0h156q14 207-37 402l39 374h-170l24-387z"/>
+<path fill="#75607a" d="M1610 0h41l-26 362-20 305-5-241zM1700 0h19l-26 350z"/>
+<path fill="#382e4c" d="M1685 0l-30 436 18 347h-36l2-410z"/>
+<!-- pool of lamplight, framed print -->
+<ellipse cx="153" cy="285" rx="612" ry="604" fill="url(#warm)"/>
+<path fill="#613749" d="M-15 -14h271v190H-15z"/>
+<path fill="#ffdfad" d="M0 0h244v163H0z"/>
+<path fill="#cb6f55" d="M0 0h220v141H0z"/>
+<circle cx="147" cy="61" r="37" fill="#ffca78"/>
+<path fill="#8f4350" d="M0 97q42-58 126 2t94-3v45H0z"/>
+<path fill="#51374d" d="M0 106q74 35 143-2t77-20v57H0z"/>
+<!-- walnut cabinet -->
+<path fill="#352437" d="M0 842h1920v238H0z"/>
+<path fill="#542f39" d="M106 803h1708v229H106z"/>
+<path fill="#9b5744" d="M119 836h514v172H119zm1165 0h514v172h-514z"/>
+<path fill="url(#slats)" d="M119 836h514v172H119zm1165 0h514v172h-514z"/>
+<path fill="#291d31" d="M662 836h592v173H662z"/>
+<path fill="#9f5947" d="M75 797h1770v23H75z"/>
+<path fill="#df9463" d="M106 772h1708l31 25H75z"/>
+<path fill="#ffbd79" d="M75 796h1770v3H75z"/>
+<path fill="#271c2f" d="M127 1029h80l-22 51h-52zm1584 0h80l-10 51h-52z"/>
+<g fill="#995250"><path d="M676 953h183v56H676z"/><path fill="#d49263" d="M682 925h146v28H682z"/><path fill="#495061" d="M694 881h156v44H694z"/></g>
+<rect x="946" y="919" width="283" height="89" rx="12" fill="#453141"/>
+<circle cx="1176" cy="964" r="27" fill="#ba7455"/>
+<!-- Matte TV. Keep the 1152 × 648 screen at (384, 92) clear for the game. -->
+<defs>
+ <filter id="tv-shadow" x="-.1" y="-.2" width="1.2" height="1.4"><feGaussianBlur stdDeviation="10"/></filter>
+ <radialGradient id="tv-contact"><stop stop-color="#130e20" stop-opacity=".7"/><stop offset="1" stop-color="#130e20" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="371" y="89" width="1178" height="676" rx="12" fill="#160f20" opacity=".24" filter="url(#tv-shadow)"/>
+<ellipse cx="960" cy="780" rx="647" ry="13" fill="url(#tv-contact)" opacity=".72"/>
+<!-- Low center pedestal. The back of the base sits under the screen. -->
+<ellipse cx="960" cy="790" rx="295" ry="7" fill="url(#tv-contact)"/>
+<path d="M759 774H1161L1183 786H737Z" fill="#373440"/>
+<rect x="737" y="785" width="446" height="7" rx="3" fill="#11101a"/>
+<path d="M867 751h186v21q0 5 9 8H858q9-3 9-8z" fill="#1e1c27"/>
+<path d="M867 755h186v10H867z" fill="#11101a"/>
+<rect x="371" y="79" width="1178" height="680" rx="11" fill="#11101a"/>
+<rect x="373" y="81" width="1174" height="674" rx="9" fill="#262430"/>
+<rect x="376" y="84" width="1168" height="666" rx="6" fill="#100f18"/>
+<rect x="384" y="92" width="1152" height="648" fill="#1e1a2b"/>
+<rect x="941" y="755" width="38" height="6" rx="3" fill="#100f18"/>
+<circle cx="960" cy="757" r="1.6" fill="#b9c3c4"/>
+<!-- reading lamp with a pull chain -->
+<path d="M151 760V348" stroke="#61384a" stroke-width="15"/>
+<path d="M146 707V350" stroke="#d88a55" stroke-width="4"/>
+<path d="M231 350v111" stroke="#523544" stroke-width="3"/>
+<circle cx="231" cy="466" r="8" fill="#633e50"/>
+<path fill="#712f39" d="M65 788q-33-102 44-149l12-48q32-6 59 0l15 48q77 47 44 149z"/>
+<path fill="#bb5045" d="M69 771q-27-87 48-130l7-47h30l-5 41q-52 49-21 136z"/>
+<path d="M73 221h157l60 163H12z" fill="url(#linen)"/>
+<path d="M73 221l-61 163h28l53-163zm135 0 50 163h32l-60-163z" fill="#de884e" opacity=".5"/>
+<ellipse cx="151" cy="384" rx="139" ry="10" fill="#fff3bc"/>
+<!-- potted rubber tree -->
+<g stroke="#223544" stroke-width="6" fill="none"><path d="M1715 701q-18-234 39-289m-32 283q29-134 123-160m-142 167q-8-160-91-204"/></g>
+<use href="#leaf" transform="translate(1737 446) rotate(9) scale(.91)"/>
+<use href="#leaf" transform="translate(1720 482) rotate(-63) scale(1.02)"/>
+<use href="#leaf" transform="translate(1718 496) rotate(57) scale(1.1)"/>
+<use href="#leaf" transform="translate(1657 557) rotate(-49) scale(.96)"/>
+<use href="#leaf" transform="translate(1674 593) rotate(-98) scale(.82)"/>
+<use href="#leaf" transform="translate(1707 614) rotate(-26) scale(.84)"/>
+<use href="#leaf" transform="translate(1795 561) rotate(42) scale(.89)"/>
+<use href="#leaf" transform="translate(1756 612) rotate(76) scale(.92)"/>
+<path fill="#c47657" d="M1629 639h169l-25 151h-119z"/>
+<path fill="#733d46" d="M1728 639h70l-25 151h-64z"/>
+<path fill="#e69a68" d="M1622 634h183v25h-183z"/>
+</svg>

@@ -19,6 +19,7 @@
     "record:transitions": "npm run build && node scripts/record-transitions.js",
     "record:transitions:tvos": "scripts/record-transitions-tvos.sh",
     "ad:capture": "node artwork/ad-clip/capture.js",
+    "ad:trailer": "AD_TRAILER=1 AD_SCALE=2 AD_TIME_SCALE=0.4 AD_JPEG_QUALITY=98 node artwork/ad-clip/capture.js && python3 artwork/ad-clip/trailer/render.py",
     "ad:stitch": "node artwork/ad-clip/stitch.js",
     "ad": "npm run ad:capture && npm run ad:stitch",
     "ad:prod": "AD_PROD=1 npm run ad",

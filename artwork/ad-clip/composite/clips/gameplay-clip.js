@@ -30,6 +30,8 @@ const NAMES = ['Emma', 'Jake', 'Sofia', 'Liam', 'Mia', 'Noah', 'Ava', 'Leo'];
 // complete before pieces auto-lock; otherwise stacks grow and the
 // feedback loop tanks one or two players (most visibly Jake at neon11).
 const CLIPS = {
+  duel: { players: 2, slots: [0, 4], level: 2, durationMs: 7600, prefillRows: 5, startLines: 5,
+          pace: { tapMin: 390, tapMax: 570, dropMin: 420, dropMax: 640 } },
   normal4p: { players: 4, level:  2, durationMs: 7000, prefillRows: 4, startLines: 8,
               pace: { tapMin: 380, tapMax: 600, dropMin: 460, dropMax: 720 } },
   // Level 6 (low end of PILLOW tier): at level 8, gravity outpaced the
@@ -105,6 +107,7 @@ export async function run({ display, controllers, clip, seed, playerCount }) {
 
   if (display.displayGame) display.displayGame.resume();
   const start = performance.now();
+  const gestures = window.__AD_GESTURES__;
   // Per-player state: pending action queue + last-piece tracking so we only
   // re-plan when a new piece spawns.
   const ai = playerInfo.map((_, i) => ({
@@ -167,7 +170,18 @@ export async function run({ display, controllers, clip, seed, playerCount }) {
 
         if (slot.queue.length > 0 && now >= slot.nextActionAt) {
           const step = slot.queue.shift();
-          const ctrl = controllers[i];
+          const ctrl = controllers[playerInfo[i].slot];
+          // Record only moves accepted by the engine. A swipe can stop
+          // short against a wall or a stack. Count each successful column.
+          const gesture = { player: i, action: step.action, count: 0 };
+          function movePiece(action) {
+            if (!display.__TEST__.applyMove(i, action) || !gestures) return;
+            if (gesture.count++ === 0) {
+              gesture.ms = performance.now() - start;
+              gestures.push(gesture);
+            }
+            gesture.endMs = performance.now() - start;
+          }
           if (step.action === 'swipeLeft' || step.action === 'swipeRight') {
             // Engine receives one move per column the swipe traverses, but
             // the controller fires a SINGLE swipe feedback covering the
@@ -177,12 +191,12 @@ export async function run({ display, controllers, clip, seed, playerCount }) {
             // multi-col jump that didn't match the lingering glow.
             const move = step.action === 'swipeLeft' ? 'moveLeft' : 'moveRight';
             for (let s = 0; s < step.count; s++) {
-              setTimeout(() => display.__TEST__.applyMove(i, move), s * 80);
+              setTimeout(() => movePiece(move), s * 80);
             }
-            ctrl.__TEST__.showFeedback(step.action, { count: step.count });
+            if (!gestures) ctrl.__TEST__.showFeedback(step.action, { count: step.count });
           } else {
-            display.__TEST__.applyMove(i, step.action);
-            ctrl.__TEST__.showFeedback(step.action);
+            movePiece(step.action);
+            if (!gestures) ctrl.__TEST__.showFeedback(step.action);
           }
           if (slot.queue.length > 0) {
             slot.nextActionAt = now + slot.queue[0].delayMs;
@@ -211,7 +225,8 @@ function rosterFor(n, cfg) {
     const startLines = Array.isArray(cfg.startLines)
       ? (cfg.startLines[i] || 0)
       : (cfg.startLines || 0);
-    out.push({ id: `adclip-p${i}`, name: NAMES[i] || `P${i + 1}`, slot: i, level, startLines });
+    const slot = cfg.slots ? cfg.slots[i] : i;
+    out.push({ id: `adclip-p${i}`, name: NAMES[slot] || `P${i + 1}`, slot, level, startLines });
   }
   return out;
 }

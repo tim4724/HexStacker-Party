@@ -1,4 +1,4 @@
-/* Ad-clip composite: display + 4 phone frames in a single capture surface.
+/* Ad-clip composite: display + controller frames in a single capture surface.
    16:9 landscape only — the body class locks the stage size so the CDP
    screencast gets pixel-exact frames. All dimensions in 1080p CSS pixels;
    capture supersamples via DSF=2 so the rasterised pixels are 4K. */
@@ -61,25 +61,6 @@ html, body {
   padding: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6),
               inset 0 0 0 3px rgba(255, 248, 236, 0.22);
-  /* Slightly springy ease (overshoot a hair) so the phone "lands" instead
-     of just sliding to a stop — matches the player-card .slotPopIn beat
-     in the display lobby. Duration tightened to 480ms so the player card
-     and the matching phone arrive within the same beat. */
-  transition: transform 480ms cubic-bezier(0.34, 1.30, 0.64, 1),
-              opacity 320ms ease-out;
-  opacity: 0;
-}
-.phone.in {
-  opacity: 1;
-}
-
-/* Tier-change clips capture phones already-in. Disable the transition for
-   slots 0-3 in those clips so the screencast's first frame doesn't show
-   them sliding in (which read as the phones popping every cut). The
-   chaos8p extras (slots 4-7) keep their transition because their slide-in
-   IS the intended beat for that clip. */
-.phone:not(.phone--extra) {
-  transition: none;
 }
 .phone__notch {
   position: absolute;
@@ -178,8 +159,7 @@ body.aspect-16x9 .phone[data-slot="1"] { right: 930px; }
 body.aspect-16x9 .phone[data-slot="2"] { right: 450px; }
 body.aspect-16x9 .phone[data-slot="3"] { right: 30px; }
 
-/* Extras only render in chaos8p (which we now do as a phones-off,
-   full-bleed display). Hidden everywhere else. */
+/* Hide slots 4–7 by default. The duel layout brings back slot 4. */
 body .phone--extra { display: none; }
 
 /* Phones step out for clips that don't use them: chaos8p (full-bleed
@@ -254,3 +234,27 @@ body.clip-logo .title-card__brand-mark {
   text-transform: uppercase;
   color: #fff3c2;
 }
+
+/* The living-room shot uses the three screens as separate textures.
+   Capture them together so touch feedback and the TV share a clock. */
+body.aspect-16x9.clip-duel .display-frame {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1280px;
+  height: 720px;
+  border-radius: 0;
+}
+body.clip-duel .phones .phone { display: none; }
+body.clip-duel .phones .phone:is([data-slot="0"], [data-slot="4"]) {
+  display: block;
+  top: 0;
+  right: 320px;
+  width: 320px;
+  height: 640px;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.clip-duel .phones .phone[data-slot="4"] { right: 0; }
+body.clip-duel .phone__screen { border-radius: 0; }
+body.clip-duel .phone__notch { display: none; }

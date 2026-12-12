@@ -45,7 +45,8 @@ const { describeVariants, getCaptureClips, getVariants } = require('./variants')
 
 const PORT = parseInt(process.env.PORT, 10) || 4100;
 const BASE_URL = `http://localhost:${PORT}`;
-const OUTPUT_RAW = path.resolve(__dirname, 'output', 'raw');
+const TRAILER = process.env.AD_TRAILER === '1';
+const OUTPUT_RAW = path.resolve(__dirname, 'output', 'raw', TRAILER ? 'trailer' : '');
 
 // AD_PROD=1 — shorthand that bumps the per-knob defaults to "ship a master"
 // settings. Each individual env var still wins if explicitly set, so e.g.
@@ -142,8 +143,12 @@ const ASPECTS = [
 
 async function main() {
   const variants = getVariants();
-  const clips = getCaptureClips(variants);
-  console.log(describeVariants(variants));
+  // The trailer adds its own touch animation to clean controller pads.
+  // Keep these frames separate from captures with in-game feedback baked in.
+  const clips = TRAILER
+    ? [{ name: 'duel', durationMs: 7600 }, ...getCaptureClips(variants).filter(c => c.name.endsWith('4p'))]
+    : getCaptureClips(variants);
+  console.log(TRAILER ? 'Trailer — synchronized phone shots' : describeVariants(variants));
   if (variants.length > 1) {
     console.log(`Capturing ${clips.length} unique clips shared by ${variants.length} variants.`);
   }
@@ -178,7 +183,9 @@ async function main() {
       if (!force && fs.existsSync(metaPath)) {
         try {
           const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-          if (isReusableCapture(meta, aspect, clip)) {
+          const hasInputs = !TRAILER || (meta.gestures?.length &&
+            (clip.name !== 'duel' || fs.existsSync(path.join(dir, 'tiles.png'))));
+          if (hasInputs && isReusableCapture(meta, aspect, clip)) {
             reused.push(`${clip.name}-${aspect.name}`);
             continue;
           }
@@ -190,8 +197,8 @@ async function main() {
   }
   if (reused.length) console.log(`Reusing existing captures: ${reused.join(', ')}`);
 
-  // Skip the browser entirely if everything's already captured.
-  if (toCapture.length === 0) {
+  // The trailer still needs Chromium for the editable SVG background.
+  if (toCapture.length === 0 && !TRAILER) {
     console.log('All clips have valid existing captures — nothing to do (set AD_FORCE_RECAPTURE=1 to override).');
     console.log('Capture complete →', OUTPUT_RAW);
     return;
@@ -210,6 +217,17 @@ async function main() {
       headless: true,
       args: [`--force-device-scale-factor=${SCALE}`],
     });
+    if (TRAILER) {
+      const room = await browser.newPage({ viewport: { width: 2880, height: 1620 }, deviceScaleFactor: 1 });
+      const name = process.env.AD_ROOM || 'city';
+      const backgrounds = ['city', 'coast', 'arcade', 'cabin', 'library'];
+      if (!backgrounds.includes(name)) throw new Error('AD_ROOM must be one of ' + backgrounds.join(', '));
+      const svg = name === 'city' ? 'room.svg' : `rooms/${name}.svg`;
+      await room.goto(require('url').pathToFileURL(path.join(__dirname, 'trailer', svg)).href);
+      await room.screenshot({ path: path.join(OUTPUT_RAW, 'room.png'), scale: 'css' });
+      await room.close();
+      await captureLobby(browser);
+    }
     for (const { aspect, clip } of toCapture) {
       await captureWithRetry(browser, aspect, clip);
     }
@@ -220,6 +238,59 @@ async function main() {
   console.log('Capture complete →', OUTPUT_RAW);
 }
 
+// Capture the real gallery lobby, which uses the permanent site QR. Never
+// record a live room code that will expire before the trailer is published.
+async function captureLobby(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2, locale: 'en-US',
+  });
+  try {
+    await page.goto(`${BASE_URL}/?scenario=lobby&players=0&adclip=1&seed=42`);
+    await page.locator('#qr-code').waitFor({ state: 'visible', timeout: 5000 });
+    await page.addStyleTag({ content: '#relay-status-bar { display: none !important }' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: path.join(OUTPUT_RAW, 'lobby.png') });
+
+    // The drop lands on a JS timer. Step that timer and the browser's
+    // animation timeline together, including the overlapping second join.
+    const start = new Date('2026-01-01T00:00:00Z');
+    await page.clock.install({ time: start });
+    await page.clock.pauseAt(new Date(start.getTime() + 1000));
+    const players = [
+      { frame: 0, name: 'Emma', slot: 0 },
+      { frame: Math.round(FPS * 60 / 132), name: 'Mia', slot: 4 },
+    ];
+    const dir = path.join(OUTPUT_RAW, 'joins');
+    fs.mkdirSync(dir, { recursive: true });
+    const frameCount = players[1].frame + Math.ceil(FPS * 0.75);
+    for (let frame = 0; frame < frameCount; frame++) {
+      const ms = Math.round(frame * 1000 / FPS);
+      if (frame) await page.clock.runFor(ms - Math.round((frame - 1) * 1000 / FPS));
+      const player = players.find(p => p.frame === frame);
+      await page.evaluate(({ player, ms }) => {
+        if (player) {
+          window.__TEST__.addPlayers([{ ...player, id: 'preview' + player.slot, level: 2 }]);
+          if (!document.querySelector('.join-drop')) throw new Error('Missing lobby join animation');
+        }
+        // CSS and Element.animate run on the compositor clock, independently
+        // of setTimeout. Freeze each new effect at its captured start time.
+        for (const effect of document.getAnimations()) {
+          if (!effect.effect?.target?.closest('.join-drop, .player-card.join-pop')) continue;
+          if (effect.previewStart === undefined) {
+            effect.previewStart = ms;
+            effect.pause();
+          }
+          effect.currentTime = ms - effect.previewStart;
+        }
+      }, { player, ms });
+      await page.screenshot({ path: path.join(dir, `frame-${frame}.png`) });
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function captureOne(browser, aspect, clip, opts) {
   const skipFreezeCheck = !!(opts && opts.skipFreezeCheck);
   // `duration` is forwarded to clip modules via composite ctx so card-style
@@ -227,7 +298,7 @@ async function captureOne(browser, aspect, clip, opts) {
   // allocated. `timeScale` triggers in-page time patching so the game runs
   // slower than wall-clock for higher-quality recording (see TIME_SCALE).
   const clipTimeScale = TIME_SCALE;
-  const url = `${BASE_URL}/artwork/ad-clip/index.html?clip=${encodeURIComponent(clip.name)}&aspect=${aspect.name}&duration=${clip.durationMs}&timeScale=${clipTimeScale}`;
+  const url = `${BASE_URL}/artwork/ad-clip/index.html?clip=${encodeURIComponent(clip.name)}&aspect=${aspect.name}&duration=${clip.durationMs}&timeScale=${clipTimeScale}&trailer=${Number(TRAILER)}`;
   const targetDir = path.join(OUTPUT_RAW, `clip-${clip.name}-${aspect.name}`);
   const stagingDir = path.join(targetDir, '_staging');
   fs.mkdirSync(stagingDir, { recursive: true });
@@ -252,6 +323,7 @@ async function captureOne(browser, aspect, clip, opts) {
   // Frames stream straight to disk (bounded memory regardless of clip
   // length), tagged with their CDP wall-clock timestamp for the resampler.
   const frames = [];
+  let gestures;
   let screencastActive = false;
   let firstFrameResolve = null;
   const firstFramePromise = new Promise((r) => { firstFrameResolve = r; });
@@ -284,6 +356,24 @@ async function captureOne(browser, aspect, clip, opts) {
   try {
     await page.goto(url, { timeout: 10000 });
     await page.waitForFunction(() => window.__AD_CLIP_READY__ === true, null, { timeout: 15000 });
+
+    if (TRAILER && clip.name === 'duel') {
+      // Render the same six blocks as BoardRenderer into a transparent atlas.
+      const display = page.frames().find(frame => frame.url().includes('adclip=1'));
+      const atlas = await display.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 6 * 320;
+        canvas.height = 288;
+        const ctx = canvas.getContext('2d');
+        for (let i = 0; i < 6; i++) {
+          const tile = getHexStamp(STYLE_TIERS.PILLOW, PIECE_COLORS[i + 1], 114);
+          const w = 2 * tile.cssW, h = 2 * tile.cssH;
+          ctx.drawImage(tile, 320 * i + (320 - w) / 2, (288 - h) / 2, w, h);
+        }
+        return canvas.toDataURL().split(',')[1];
+      });
+      fs.writeFileSync(path.join(targetDir, 'tiles.png'), Buffer.from(atlas, 'base64'));
+    }
 
     // Set the gate BEFORE the screencast start so we never drop a frame
     // that arrives in the resolve-microtask of cdp.send.
@@ -324,7 +414,9 @@ async function captureOne(browser, aspect, clip, opts) {
       err: window.__AD_CLIP_ERROR__ || null,
       tStart: window.__AD_CLIP_T_START__,
       tEnd: window.__AD_CLIP_T_END__,
+      gestures: window.__AD_GESTURES__,
     }));
+    gestures = result.gestures;
     clipError = result.err;
     if (typeof result.tStart === 'number' && typeof result.tEnd === 'number') {
       actualClipMs = Math.round(result.tEnd - result.tStart);
@@ -401,6 +493,7 @@ async function captureOne(browser, aspect, clip, opts) {
 
   fs.writeFileSync(path.join(targetDir, 'meta.json'), JSON.stringify({
     frameCount: writeIdx,
+    gestures,
     fps: FPS,
     durationMs: clip.durationMs,
     actualClipMs,

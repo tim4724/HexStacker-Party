@@ -1,7 +1,7 @@
 // Ad-clip variants — selected via AD_VARIANT env var. Each variant defines
 // the sequence of clips that capture.js will record and stitch.js will
-// concatenate. By default, the pipeline processes every variant so a single
-// `npm run ad` refreshes all deliverables while sharing common captures.
+// concatenate. `npm run ad` shares common captures across gameplay variants.
+// `npm run ad:trailer` builds the platform trailers separately.
 // Clip definitions themselves (durations, AI pacing, prefill, per-player
 // levels, etc.) live in the per-clip modules under
 // artwork/ad-clip/composite/clips/. Variants only choose which clips and in

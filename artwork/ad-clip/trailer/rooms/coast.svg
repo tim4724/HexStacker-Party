@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1620" viewBox="0 0 1920 1080">
+<defs>
+ <linearGradient id="sand" x1="0" x2="1" y2="1"><stop stop-color="#fff5c9"/><stop offset="1" stop-color="#d18968"/></linearGradient>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#63c7c7"/><stop offset=".9" stop-color="#ffebb2"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#80d5c7"/><stop offset="1" stop-color="#399ba5"/></linearGradient>
+ <pattern id="cane" width="17" height="17" patternUnits="userSpaceOnUse"><path fill="#d08a54" d="M0 0h17v17H0z"/><path d="M0 0l17 17M0 17L17 0" stroke="#f8cc85" stroke-width="2"/><circle cx="8" cy="8" r="3" fill="#955739"/></pattern>
+ <g id="frond">
+  <path d="M0 0Q-48-125 52-167Q41-143 77-122L48-124L90-104Q99-52 57-46L20-73L52-33Q24-12 0 0" fill="#206961"/>
+  <path d="M0 0Q23-56 52-167Q41-143 77-122L48-124L90-104Q99-52 57-46L20-73L52-33Z" fill="#398a68"/>
+ </g>
+ <clipPath id="window"><path d="M-65 599V201a183 183 0 0 1 366 0v398z"/></clipPath>
+</defs>
+<path fill="url(#sand)" d="M0 0h1920v1080H0z"/>
+<!-- Southwest light and sea -->
+<path fill="#bc785d" d="M-65 599V201a191 191 0 0 1 382 0v398z"/>
+<g clip-path="url(#window)">
+ <path fill="url(#sky)" d="M0 0h330v377H0z"/>
+ <circle cx="181" cy="146" r="62" fill="#fffadc"/>
+ <path fill="#fff6d8" d="M-40 163h235q-36-14-73-14-32-37-70-11-34-4-92 25m220 73h170v-33q-18-14-53-4-35-16-56 19-25-3-61 18"/>
+ <path fill="#89ad91" d="M-15 263q48-12 159 68l90 68H0z"/>
+ <path fill="#608b81" d="M322 265q-117 51-192 114h202"/>
+ <path fill="url(#sea)" d="M0 365h331v250H0z"/>
+ <path fill="none" stroke="#fff9cf" stroke-width="6" stroke-linecap="round" d="M140 380h94m-59 13h33m-49 14h12m-57 21h78m-50 30h68M14 455h42m172 61h26"/>
+ <path stroke="#397578" stroke-width="5" fill="none" d="M49 218q18-4 30 9 10-17 26-18m2 47q11-3 19 6 6-10 15-12"/>
+</g>
+<path fill="#fff7d9" d="M0 599h349v20H0z"/>
+<path fill="#a75843" d="M0 619h329l-22 20H0z"/>
+<path fill="#fff9d6" opacity=".45" d="M320 10L1920 509v93L320 75zm0 140l1600 515v119L320 233zm0 154l1600 536v140L320 390z"/>
+<!-- framed block print -->
+<path fill="#ad6749" d="M1611 26h264v337h-264z"/>
+<path fill="#fff1d2" d="M1621 36h244v317h-244z"/>
+<path fill="#ffb053" d="M1642 58h202v276h-202z"/>
+<circle cx="1779" cy="133" r="45" fill="#fff4c9"/>
+<path fill="#e06040" d="M1642 101q87 1 108 86t94 103v44h-202z"/>
+<path fill="#913749" d="M1642 301q58-116 202-107v140h-202z"/>
+<path fill="#254f55" d="M1642 209q50 7 110 125h-110z"/>
+<!-- low white oak cabinet -->
+<path fill="#965a48" d="M0 872h1920v208H0z"/>
+<path fill="#733d38" d="M140 988l-14 92h34l32-92zm1640 0 14 92h-34l-32-92z"/>
+<rect fill="#955638" x="85" y="806" width="1750" height="207" rx="26"/>
+<rect fill="#eaa767" x="81" y="798" width="1758" height="194" rx="26"/>
+<rect fill="url(#cane)" x="105" y="827" width="551" height="141" rx="13"/>
+<rect fill="url(#cane)" x="1264" y="827" width="551" height="141" rx="13"/>
+<path fill="#663840" d="M689 827h540v141H689z"/>
+<path fill="#ffcf88" d="M121 769h1678l53 24H68z"/>
+<rect fill="#ffdea3" x="64" y="792" width="1792" height="22" rx="11"/>
+<g fill="#83412c"><circle cx="607" cy="896" r="17"/><circle cx="1310" cy="896" r="17"/></g>
+<!-- Matte TV. Keep the 1152 × 648 screen at (384, 92) clear for the game. -->
+<defs>
+ <filter id="tv-shadow" x="-.1" y="-.2" width="1.2" height="1.4"><feGaussianBlur stdDeviation="10"/></filter>
+ <radialGradient id="tv-contact"><stop stop-color="#130e20" stop-opacity=".7"/><stop offset="1" stop-color="#130e20" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="371" y="89" width="1178" height="676" rx="12" fill="#160f20" opacity=".24" filter="url(#tv-shadow)"/>
+<ellipse cx="960" cy="780" rx="647" ry="13" fill="url(#tv-contact)" opacity=".72"/>
+<!-- Low center pedestal. The back of the base sits under the screen. -->
+<ellipse cx="960" cy="790" rx="295" ry="7" fill="url(#tv-contact)"/>
+<path d="M759 774H1161L1183 786H737Z" fill="#373440"/>
+<rect x="737" y="785" width="446" height="7" rx="3" fill="#11101a"/>
+<path d="M867 751h186v21q0 5 9 8H858q9-3 9-8z" fill="#1e1c27"/>
+<path d="M867 755h186v10H867z" fill="#11101a"/>
+<rect x="371" y="79" width="1178" height="680" rx="11" fill="#11101a"/>
+<rect x="373" y="81" width="1174" height="674" rx="9" fill="#262430"/>
+<rect x="376" y="84" width="1168" height="666" rx="6" fill="#100f18"/>
+<rect x="384" y="92" width="1152" height="648" fill="#1e1a2b"/>
+<rect x="941" y="755" width="38" height="6" rx="3" fill="#100f18"/>
+<circle cx="960" cy="757" r="1.6" fill="#b9c3c4"/>
+<!-- turned ceramic vases -->
+<path fill="#c94d38" d="M127 774q-70-55-27-99l24-17v-34h47v34q75 46 7 116z"/>
+<path fill="#ff9364" d="M127 774q-70-55-27-99l24-17v-34h17v56q-30 30 4 94z"/>
+<path fill="#0c7577" d="M209 779q-68-87 5-182v-65h42v65q81 95 14 182z"/>
+<path fill="#5bbcb1" d="M209 779q-68-87 5-182v-65h14v78q-33 86 0 169z"/>
+<path stroke="#427963" stroke-width="5" fill="none" d="M226 536q0-93-116-138m131 136q45-127 27-187"/>
+<path fill="#5b9364" d="M177 441q-72 7-92-64 75 13 92 64m77 40q-56-44-31-100 35 40 31 100m15-91q-27-66 6-99 31 71-6 99"/>
+<!-- rubber plant -->
+<path d="M1724 690q-34-191 42-336m-16 336q-34-122 115-221m-134 204q20-129-104-240" fill="none" stroke="#184c45" stroke-width="9"/>
+<use href="#frond" transform="translate(1744 426) rotate(-35) scale(.83)"/>
+<use href="#frond" transform="translate(1718 493) rotate(34)"/>
+<use href="#frond" transform="translate(1662 473) rotate(-45) scale(.85)"/>
+<use href="#frond" transform="translate(1720 578) rotate(-74) scale(.84)"/>
+<use href="#frond" transform="translate(1762 573) rotate(42) scale(.88)"/>
+<use href="#frond" transform="translate(1756 612) rotate(75) scale(.84)"/>
+<rect x="1627" y="622" width="209" height="163" rx="44" fill="#a94b3f"/>
+<path fill="#e9684b" d="M1661 622h88q-33 103 11 163h-99q-34 0-34-44v-75q0-44 34-44"/>
+<path d="M1627 701h207m-207 28h207" stroke="#ffc476" stroke-width="10"/>
+</svg>

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1620" viewBox="0 0 1920 1080">
+<defs>
+<linearGradient id="wood" x2="0" y2="1"><stop stop-color="#6f3942"/><stop offset="1" stop-color="#372637"/></linearGradient>
+<linearGradient id="snow" x2="0" y2="1"><stop stop-color="#2a4f78"/><stop offset="1" stop-color="#d0dfed"/></linearGradient>
+<pattern id="panel" width="160" height="106" patternUnits="userSpaceOnUse"><path d="M0 0h160" stroke="#291d2c" stroke-width="12"/><path d="M0 8h160" stroke="#b86042" opacity=".66" stroke-width="4"/><path d="M0 72q31-13 81-3t79 3" fill="none" stroke="#d1784b" stroke-width="2" opacity=".23"/></pattern>
+<radialGradient id="glow"><stop stop-color="#ffbf3e"/><stop offset=".45" stop-color="#ff7a44" stop-opacity=".46"/><stop offset="1" stop-color="#fe6137" stop-opacity="0"/></radialGradient>
+<g id="tree"><path d="M0 0l-37 84h17l-39 80h21l-39 78h154l-39-78h21L20 84h17z" fill="#204162"/><path fill="#bbe2eb" d="M0 0l-37 84 19-4 14-20 20 9 21 15zM-22 90l-37 74 34-20 11-27zm-16 82-39 70 43-27z"/></g>
+<g id="bulb"><circle r="49" fill="url(#glow)"/><circle r="8" fill="#fff5aa"/></g>
+</defs>
+<path fill="url(#wood)" d="M0 0h1920v1080H0z"/>
+<path fill="url(#panel)" d="M0 0h1920v1080H0z"/>
+<!-- moonlit pass -->
+<path fill="#21192b" d="M1593 0h327v763h-327z"/>
+<path fill="url(#snow)" d="M1616 0h304v724h-304z"/>
+<circle cx="1813" cy="130" r="52" fill="#fff5e0"/>
+<path d="M1616 258l87-88 162 178 55-89v343h-304z" fill="#7288a7"/>
+<path d="M1616 258l87-88 114 125-72-45 4 25-35-43-13 21-4-31-30 20 4-16z" fill="#d2e6f4"/>
+<path d="M1616 462l182-131 122 95v298h-304z" fill="#406284"/>
+<path d="M1616 614l304-36v146h-304z" fill="#e1eff5"/>
+<use href="#tree" transform="translate(1655 381)"/><use href="#tree" transform="translate(1827 424) scale(.8)"/>
+<use href="#tree" transform="translate(1912 253) scale(1.7)"/>
+<path fill="#342339" d="M1730 0h17v727h-17zM1614 371h306v14h-306z"/>
+<g fill="#eaf9ff"><circle cx="1674" cy="93" r="5"/><circle cx="1641" cy="249" r="3"/><circle cx="1880" cy="66" r="4"/><circle cx="1779" cy="273" r="5"/><circle cx="1881" cy="235" r="6"/><circle cx="1698" cy="309" r="3"/><circle cx="1662" cy="472" r="7"/><circle cx="1769" cy="532" r="4"/><circle cx="1835" cy="304" r="4"/></g>
+<path d="M1568 728h352" stroke="#b8664b" stroke-width="19"/>
+<!-- potbellied stove -->
+<ellipse cx="151" cy="534" rx="512" ry="684" fill="url(#glow)"/>
+<path d="M88 0h120v392H88z" fill="#251e30"/>
+<path d="M116 0v357" stroke="#514053" stroke-width="21"/>
+<path d="M80 203h136" stroke="#171725" stroke-width="24"/>
+<path d="M35 769l-25 122h49l41-122m121 0 34 122h42l-12-122" fill="#221b2c"/>
+<rect x="-46" y="338" width="360" height="452" rx="42" fill="#20192c"/>
+<rect x="-32" y="329" width="361" height="30" rx="13" fill="#423041"/>
+<rect x="4" y="389" width="267" height="299" rx="88" fill="#462335" stroke="#5d4352" stroke-width="11"/>
+<ellipse cx="138" cy="601" rx="151" ry="191" fill="url(#glow)"/>
+<path fill="#ff6731" d="M84 649q-60-45-17-137 6 54 35 46-27-67 46-121-11 38 26 90t31 58q15-24 13-65 63 118-29 129z"/>
+<path fill="#ffdb6a" d="M101 651q-35-34-4-77l21 32q23-19 18-88 65 93 53 131z"/>
+<path d="M58 656l145-25m-122-8 104 42" stroke="#7f3027" stroke-width="24" stroke-linecap="round"/>
+<path d="M69 724h132" stroke="#6b4c52" stroke-width="12" stroke-linecap="round"/>
+<!-- string lights -->
+<path d="M-10 4q215 152 441-26M1476-27q214 172 471 16" stroke="#21152a" fill="none" stroke-width="6"/>
+<use href="#bulb" x="30" y="31"/><use href="#bulb" x="116" y="69"/><use href="#bulb" x="203" y="77"/><use href="#bulb" x="285" y="64"/><use href="#bulb" x="357" y="36"/>
+<use href="#bulb" x="1550" y="26"/><use href="#bulb" x="1630" y="57"/><use href="#bulb" x="1709" y="69"/><use href="#bulb" x="1791" y="58"/><use href="#bulb" x="1882" y="31"/>
+<path fill="#2f2031" d="M0 894h1920v186H0z"/>
+<path fill="#633038" d="M346 790h1574v248H346z"/>
+<path fill="#9e5341" d="M360 848h500v169H360zm537 0h491v169H897zm529 0h497v169h-497z"/>
+<path fill="#cc7750" d="M380 774h1540v30H330z"/>
+<path fill="#955043" d="M330 800h1590v37H330z"/>
+<g fill="#fcb975"><circle cx="612" cy="922" r="12"/><circle cx="1143" cy="922" r="12"/><circle cx="1660" cy="922" r="12"/></g>
+<!-- Matte TV. Keep the 1152 × 648 screen at (384, 92) clear for the game. -->
+<defs>
+ <filter id="tv-shadow" x="-.1" y="-.2" width="1.2" height="1.4"><feGaussianBlur stdDeviation="10"/></filter>
+ <radialGradient id="tv-contact"><stop stop-color="#130e20" stop-opacity=".7"/><stop offset="1" stop-color="#130e20" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="371" y="89" width="1178" height="676" rx="12" fill="#160f20" opacity=".24" filter="url(#tv-shadow)"/>
+<ellipse cx="960" cy="780" rx="647" ry="13" fill="url(#tv-contact)" opacity=".72"/>
+<!-- Low center pedestal. The back of the base sits under the screen. -->
+<ellipse cx="960" cy="790" rx="295" ry="7" fill="url(#tv-contact)"/>
+<path d="M759 774H1161L1183 786H737Z" fill="#373440"/>
+<rect x="737" y="785" width="446" height="7" rx="3" fill="#11101a"/>
+<path d="M867 751h186v21q0 5 9 8H858q9-3 9-8z" fill="#1e1c27"/>
+<path d="M867 755h186v10H867z" fill="#11101a"/>
+<rect x="371" y="79" width="1178" height="680" rx="11" fill="#11101a"/>
+<rect x="373" y="81" width="1174" height="674" rx="9" fill="#262430"/>
+<rect x="376" y="84" width="1168" height="666" rx="6" fill="#100f18"/>
+<rect x="384" y="92" width="1152" height="648" fill="#1e1a2b"/>
+<rect x="941" y="755" width="38" height="6" rx="3" fill="#100f18"/>
+<circle cx="960" cy="757" r="1.6" fill="#b9c3c4"/>
+<!-- cocoa and books -->
+<rect x="1582" y="733" width="293" height="60" rx="10" fill="#155965"/>
+<path d="M1590 745h272v33h-272z" fill="#d5aa8b"/>
+<path d="M1621 688h246v47h-246z" fill="#b44e3d"/>
+<path d="M1799 605q74-14 40 44-14 14-46 5" stroke="#f4b65d" stroke-width="17" fill="none"/>
+<path d="M1661 572h148q1 116-36 116h-79q-33 0-33-116" fill="#e99a46"/>
+<path d="M1667 583q13 94 32 94" fill="none" stroke="#ffdc8d" stroke-width="10"/>
+<path d="M1720 544q17-21-2-45t0-47m41 72q13-14 2-36" fill="none" stroke="#fff1d2" stroke-linecap="round" opacity=".6" stroke-width="7"/>
+</svg>

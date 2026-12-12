@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1620" viewBox="0 0 1920 1080">
+<defs>
+<linearGradient id="sage" x2="1" y2=".6"><stop stop-color="#455d59"/><stop offset="1" stop-color="#233d44"/></linearGradient>
+<linearGradient id="brass"><stop stop-color="#8c5632"/><stop offset=".48" stop-color="#ffc675"/><stop offset="1" stop-color="#7c533b"/></linearGradient>
+<radialGradient id="light"><stop stop-color="#ffebae"/><stop offset=".4" stop-color="#ebc885" stop-opacity=".5"/><stop offset="1" stop-color="#e89c53" stop-opacity="0"/></radialGradient>
+<pattern id="paper" width="56" height="96" patternUnits="userSpaceOnUse"><path d="M28 0v96M26 48C3 48 4 25 4 17q21 6 22 31m4 42q19-1 23-32-23 4-23 32" stroke="#92bb87" stroke-width="2" fill="none"/></pattern>
+<g id="novels">
+ <path fill="#cd6c45" d="M0 0h46v164H0z"/><path fill="#e1ae67" d="M51 24h23v140H51z"/><path fill="#bd4550" d="M80 10h37v154H80z"/>
+ <path fill="#408782" d="M122 44h34v120h-34z"/>
+ <path fill="#df9762" d="M161 21h41v143h-41z"/>
+ <path stroke="#ffcc83" stroke-width="6" d="M7 25h32m-32 11h32M7 143h32m47-10h24m-24 13h24m17-85h23m-23 8h23m17-22h26"/>
+ <path fill="#78965b" d="M210 23l32-9 37 140-32 9z"/>
+</g>
+<g id="vine"><path d="M0 0Q-28 33-14 84t-3 100" fill="none" stroke="#5d8246" stroke-width="6"/>
+<path fill="#729848" d="M-15 33q-49-33-36 37 43-12 36-37m-3 54q-49-12-30 47 33-15 30-47m10 51q42-31 45 14-43 20-45-14"/>
+<path fill="#9ea950" d="M-17 63Q12 23 38 64 6 94-17 63m7 98q-17 0-19 49 32-16 19-49"/>
+</g>
+</defs>
+<path fill="url(#sage)" d="M0 0h1920v1080H0z"/>
+<path fill="url(#paper)" opacity=".16" d="M0 0h1920v1080H0z"/>
+<!-- built-in shelves -->
+<path fill="#603d38" d="M0 0h326v1080H0z"/>
+<path fill="#34272c" d="M0 0h290v838H0z"/>
+<path fill="#9b5b40" d="M0 175h319v22H0zm0 243h319v22H0zm0 256h319v22H0zm0 227h319v22H0z"/>
+<path d="M306 0v1080" stroke="#77433a" stroke-width="22"/>
+<path d="M319 0v1080" stroke="#bd8653" stroke-width="4"/>
+<use href="#novels" x="-14" y="12"/>
+<use href="#novels" transform="translate(0 508) scale(1.02)"/>
+<use href="#novels" transform="translate(287 735) scale(-1 1)"/>
+<path fill="#e68447" d="M16 379h134v39H16z"/><path fill="#54888a" d="M0 345h124v35H0z"/>
+<circle cx="71" cy="290" r="52" fill="#db9751"/><circle cx="71" cy="290" r="40" fill="#f2dfa4"/>
+<path d="M45 266l26 24 11-27" fill="none" stroke="#854037" stroke-linecap="round" stroke-width="5"/>
+<circle cx="71" cy="290" r="6" fill="#a35033"/>
+<path d="M159 337h107l-17 81h-74z" fill="#b7744f"/>
+<use href="#vine" transform="translate(236 307) rotate(-17)"/>
+<use href="#vine" transform="translate(223 300) rotate(25) scale(.8)"/>
+<use href="#vine" transform="translate(230 315) scale(-1 -.55)"/>
+<!-- floor lamp and print -->
+<ellipse cx="1769" cy="206" rx="440" ry="549" fill="url(#light)"/>
+<path d="M1780-2v106" stroke="#342933" stroke-width="9"/>
+<rect x="1743" y="66" width="74" height="55" rx="12" fill="url(#brass)"/>
+<circle cx="1780" cy="214" r="108" fill="#ffe5a0"/>
+<circle cx="1780" cy="211" r="98" fill="#fff5c3"/>
+<path stroke="#ffdb8d" stroke-width="4" fill="none" d="M1696 158h168m-182 28h196m-199 28h202m-198 28h194m-182 28h168"/>
+<path fill="url(#brass)" d="M1758 315h44v12h-44z"/>
+<path fill="#362738" d="M1633 394h287v311h-287z"/>
+<path fill="#ede0b4" d="M1646 406h274v284h-274z"/>
+<path fill="#e79b54" d="M1676 439h244v217h-244z"/>
+<circle cx="1771" cy="541" r="83" fill="#ffda76"/>
+<path fill="#a94d45" d="M1676 581q72-78 147-10t97-4v89h-244z"/>
+<path fill="#315956" d="M1676 617q36 28 110-2t134-4v45h-244z"/>
+<!-- sideboard -->
+<path fill="#241f2b" d="M0 859h1920v221H0z"/>
+<path fill="#442a31" d="M305 797h1615v254H305z"/>
+<path fill="#7d4938" d="M333 836h441v180H333zm454 0h397v180H787zm411 0h401v180h-401zm415 0h403v180h-403z"/>
+<path fill="#c08154" d="M299 769h1621v38H281z"/>
+<path fill="#562f30" d="M281 800h1639v24H281z"/>
+<path d="M481 873h130m321 0h117m309 0h108m285 0h113" stroke="#e9b06d" stroke-width="15" stroke-linecap="round"/>
+<!-- Matte TV. Keep the 1152 × 648 screen at (384, 92) clear for the game. -->
+<defs>
+ <filter id="tv-shadow" x="-.1" y="-.2" width="1.2" height="1.4"><feGaussianBlur stdDeviation="10"/></filter>
+ <radialGradient id="tv-contact"><stop stop-color="#130e20" stop-opacity=".7"/><stop offset="1" stop-color="#130e20" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="371" y="89" width="1178" height="676" rx="12" fill="#160f20" opacity=".24" filter="url(#tv-shadow)"/>
+<ellipse cx="960" cy="780" rx="647" ry="13" fill="url(#tv-contact)" opacity=".72"/>
+<!-- Low center pedestal. The back of the base sits under the screen. -->
+<ellipse cx="960" cy="790" rx="295" ry="7" fill="url(#tv-contact)"/>
+<path d="M759 774H1161L1183 786H737Z" fill="#373440"/>
+<rect x="737" y="785" width="446" height="7" rx="3" fill="#11101a"/>
+<path d="M867 751h186v21q0 5 9 8H858q9-3 9-8z" fill="#1e1c27"/>
+<path d="M867 755h186v10H867z" fill="#11101a"/>
+<rect x="371" y="79" width="1178" height="680" rx="11" fill="#11101a"/>
+<rect x="373" y="81" width="1174" height="674" rx="9" fill="#262430"/>
+<rect x="376" y="84" width="1168" height="666" rx="6" fill="#100f18"/>
+<rect x="384" y="92" width="1152" height="648" fill="#1e1a2b"/>
+<rect x="941" y="755" width="38" height="6" rx="3" fill="#100f18"/>
+<circle cx="960" cy="757" r="1.6" fill="#b9c3c4"/>
+<!-- napping cat -->
+<path d="M1691 712q86-103 179-10 42 39 33 91h-213z" fill="#bc5a39"/>
+<path d="M1791 681l-9-24 34 1-3 29m23 17 10-35 22 18-21 34" fill="#883e38"/>
+<path d="M1609 737l1-73 47 27q24-9 48 2l49-33-3 78q10 67-74 56t-68-57" fill="#e98648"/>
+<path d="M1621 681l2 27 22-11zm118-5-23 25 26 10z" fill="#9b3b37"/>
+<path d="M1631 738q14 18 29 0m47 0q13 17 25 0" fill="none" stroke="#592937" stroke-width="6" stroke-linecap="round"/>
+<path fill="#783735" d="M1670 750h23l-11 13z"/>
+<path d="M1879 737q12 40-50 37l-100 2" stroke="#e98549" stroke-width="41" fill="none" stroke-linecap="round"/>
+<path d="M1793 755v42m46-44 4 40" stroke="#a14630" stroke-width="14"/>
+</svg>
