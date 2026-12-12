@@ -47,70 +47,53 @@ function onAcReady() {
 var _cachedAcReadyCode;
 airconsole.onReady = function(code) { _cachedAcReadyCode = code; };
 
-// Wire AirConsole pause/resume — silently freeze the game engine.
-// No overlay, no broadcast to controllers. AirConsole auto-resumes
-// when the connection stabilizes.
+// The SDK can interrupt the lobby or results too. Remember both signals
+// across rounds so a quick Start or Play Again cannot run behind an ad.
+// RoomCore ignores autoPause outside a match and preserves a manual pause.
+// During a match freezeGame also pauses the music.
 var _acPaused = false;
 var _adPaused = false;
-var _adMutedByUs = false;
 
 airconsole.onPause = function() {
-  if (roomState !== ROOM_STATE.PLAYING && roomState !== ROOM_STATE.COUNTDOWN) return;
   _acPaused = true;
-  // The platform froze us, not the host: the same display-internal category as
-  // an all-disconnected auto-pause, so it reuses that reason. A host pause
-  // already standing wins (RoomCore rule 2), so this no-ops rather than handing
-  // their freeze to onResume below to lift.
   autoPause();
 };
 
 airconsole.onResume = function() {
   if (!_acPaused) return;
   _acPaused = false;
-  if (_adPaused) return;
-  autoResume();   // the AC freeze rides the AUTO reason, so this is what lifts it
+  checkAutoResume();
 };
 
-// Wire ad events — pause and mute during ads, resume after.
 airconsole.onAdShow = function() {
-  if (roomState === ROOM_STATE.PLAYING || roomState === ROOM_STATE.COUNTDOWN) {
-    _adPaused = true;
-    autoPause();   // display-internal, like onPause above; a host pause wins
-  }
-  if (music && !muted) { music.pause(); _adMutedByUs = true; }
+  _adPaused = true;
+  autoPause();
 };
 
 airconsole.onAdComplete = function() {
-  var adWasMuted = _adMutedByUs;
-  _adMutedByUs = false;
-  if (!_adPaused) { if (adWasMuted && music) music.resume(); return; }
+  if (!_adPaused) return;
   _adPaused = false;
-  if (_acPaused) return;
-  // Refused unless the ad's own freeze is what's left (a host pause or a link
-  // drop stands), and unless somebody is back to play. A successful thaw resumes
-  // the music itself; the check below covers the case where we never froze.
-  autoResume();
-  if (adWasMuted && music && !paused) music.resume();
+  checkAutoResume();
 };
 
-// Guard checkAutoResume — don't resume while ad or platform pause is active.
+// Neither reconnects nor Continue can restart play during an interruption.
+// A manual pause remains the player's to lift once both signals clear.
 var _origCheckAutoResume = checkAutoResume;
 checkAutoResume = function() {
-  if (_adPaused || _acPaused) return;
-  _origCheckAutoResume();
+  if (!_adPaused && !_acPaused) _origCheckAutoResume();
 };
 
-// Request an ad break on game-end. All paths into RESULTS funnel through
-// setRoomState, so this single hook covers natural finish, test harness, and
-// replay. Hooking the *exit* from RESULTS (Play Again, New Game) would race:
-// showAd is async, onAdShow would arrive after we've already transitioned into
-// COUNTDOWN, and would clearCountdownTimers() without a restart path on resume.
-// AirConsole rate-limits showAd internally, so no extra throttle is needed.
+var _origResumeGame = resumeGame;
+resumeGame = function() {
+  if (!_adPaused && !_acPaused) _origResumeGame();
+};
+
+// Request the break once at game end, before the next countdown.
 var _origSetRoomState = setRoomState;
 setRoomState = function(newState) {
   var before = roomState;
   var ok = _origSetRoomState(newState);
-  // Only request the ad break on a real transition into RESULTS.
+  if (ok && newState === ROOM_STATE.COUNTDOWN && (_adPaused || _acPaused)) autoPause();
   if (ok && before !== ROOM_STATE.RESULTS && newState === ROOM_STATE.RESULTS) {
     try { airconsole.showAd(); } catch (e) {}
   }

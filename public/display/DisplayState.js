@@ -147,7 +147,7 @@ var displayGame = null;
 var baseUrlOverride = null;    // LAN base URL from server (fetched on init)
 
 // Countdown state (display manages countdown since server no longer does)
-var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, overlayTimer: null };
+var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, overlayTimer: null, beepPending: false };
 
 // Controller liveness
 var livenessInterval = null;

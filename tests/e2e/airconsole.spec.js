@@ -542,6 +542,27 @@ test.describe('AirConsole Integration', () => {
     }, null, { timeout: 10000 });
   });
 
+  test('a round started under overlapping ad and platform pauses waits for both', async ({ page, context }) => {
+    test.skip(!USE_MOCK, 'Requires mock SDK events');
+    const s = await createSession(context, page);
+    await s.screenPage.evaluate(() => {
+      window.__beats = [];
+      window.playCountdownBeep = () => window.__beats.push(countdownNumber.textContent);
+      airconsole.triggerAdShow();
+      airconsole.triggerPause();
+    });
+    await s.ctrlFrame.locator('#start-btn').click();
+    await s.screenFrame.waitForFunction(() => roomState === 'countdown');
+    expect(await s.screenFrame.evaluate(() => {
+      airconsole.triggerAdComplete();
+      return [paused, countdown.timer, countdown.remaining, window.__beats];
+    })).toEqual([true, null, 3, []]);
+    await s.screenPage.evaluate(() => airconsole.triggerResume());
+    await s.screenFrame.waitForFunction(() => roomState === 'playing' && !paused);
+    expect(await s.screenFrame.evaluate(() => window.__beats)).toEqual(['3', '2', '1', 'GO']);
+    await expect(s.ctrlFrame.locator('#game-screen')).not.toHaveClass(/countdown/);
+  });
+
   test('pause/resume via AirConsole SDK events', async ({ page, context }) => {
     if (!USE_MOCK) {
       test.skip(true, 'Pause/resume test only in mock mode');
@@ -607,6 +628,7 @@ test.describe('AirConsole Integration', () => {
 
     for (const [freeze, thaw] of [['triggerPause', 'triggerResume'], ['triggerAdShow', 'triggerAdComplete']]) {
       await s.screenPage.evaluate((m) => window.airconsole[m](), freeze);
+      await s.screenFrame.evaluate(() => resumeGame());
       await s.screenPage.evaluate((m) => window.airconsole[m](), thaw);
       // Still the host's freeze, still frozen, and the controller still sees a
       // pause it can act on.

@@ -213,12 +213,18 @@ function startCountdown(onComplete, startFrom) {
   countdown.callback = onComplete;
   countdown.remaining = count;
 
-  // On resume (startFrom is set), the current number is already on screen —
-  // skip the redundant beep.
+  // On resume the current number is already on screen. Only play its
+  // beep if the round started while AirConsole had us paused.
   if (!startFrom) {
     onCountdownDisplay(count);
+  } else if (countdown.beepPending && !paused) {
+    countdown.beepPending = false;
+    playCountdownBeep(false);
   }
 
+  // AirConsole can already be showing an ad at the start of this round.
+  // Keep the first digit and callback ready for thawGame to start the clock.
+  if (paused) return;
   countdown.timer = setInterval(function() {
     count--;
     countdown.remaining = count;
@@ -278,9 +284,8 @@ function checkAllPlayersDisconnected() {
   autoPause();
 }
 
-// A participant reconnected. A thin alias, kept because display-airconsole.js
-// wraps THIS name to hold the resume back while an ad or a platform pause is up;
-// autoResume itself is what the AC handlers call to lift their own freeze.
+// Participant reconnects and AirConsole resumes share this gate. AirConsole
+// holds the resume back while either an ad or a platform pause is up.
 function checkAutoResume() {
   autoResume();
 }
@@ -478,7 +483,8 @@ function onCountdownDisplay(value) {
   cancelFadeHide(countdownOverlay);
   countdownOverlay.classList.remove('hidden');
   countdownNumber.textContent = value;
-  playCountdownBeep(value === 'GO');
+  countdown.beepPending = paused;
+  if (!paused) playCountdownBeep(value === 'GO');
   if (value === 'GO') {
     if (music && !music.playing) music.start();
     armCountdownDismiss();
