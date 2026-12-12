@@ -15,11 +15,11 @@ final class DisplayModel: ObservableObject {
     // name, read by the UI test through the accessibility bridge. "pending"
     // is a sentinel the test waits past for the first real state.
     @Published private(set) var galleryMarker = "pending"
-    // Idle frame pacing engaged: DisplayRootView drops the SpriteView to
+    // Idle frame pacing engaged: DisplayRootView drops the board surface to
     // idleFramesPerSecond while this is set (see updateFramePacing).
     @Published private(set) var idleThrottled = false
 
-    // Sized from the screen up front; resizeFill tracks the view thereafter.
+    // BoardSurface supplies the final viewport and safe area after layout.
     let boardScene = BoardScene(size: UIScreen.main.bounds.size)
     private var relay: RelayClient?
     private var coordinator: DisplayCoordinator?
@@ -190,6 +190,7 @@ final class DisplayModel: ObservableObject {
         // input) behind the overlay; reconnecting resumes it.
         relay.onConnectionState = { [weak self] connState in
             guard let self else { return }
+            PerfProbe.shared?.logLink(String(describing: connState))
             self.linkState = connState
             self.coordinator?.setRelayConnected(connState == .open)
             withAnimation(Self.fade) {
@@ -567,6 +568,9 @@ extension DisplayModel: DisplayOutput {
         // A controller can start a match while About or Licenses is open.
         if screen != .lobby { next.aboutPath = [] }
         withAnimation(Self.fade) { state = next }
+        if relayStarted, screen != .game {
+            boardScene.prepareBoards(for: next.lobby?.players ?? [])
+        }
         updateFramePacing()
     }
 
@@ -582,6 +586,7 @@ extension DisplayModel: DisplayOutput {
         PerfProbe.shared?.logRoom(joinURL)
         let lobby = buildLobby()
         syncAdvertisement(playerCount: lobby.players.count)
+        if relayStarted { boardScene.prepareBoards(for: lobby.players) }
         // One transaction for the room-confirm reveal: the QR pattern and
         // join line fade in (their opacities key on the new lobby data) and
         // the pending dim lifts. Scoped .animation(value:) modifiers in the
@@ -604,6 +609,7 @@ extension DisplayModel: DisplayOutput {
             state.lobby = LobbyData()
             state.qrPending = false   // blank card, not a dimmed stale one
         }
+        boardScene.prepareBoards(for: [])
         advertiser.withdraw()
     }
 
@@ -614,6 +620,7 @@ extension DisplayModel: DisplayOutput {
         guard lobby != state.lobby else { return }
         state.lobby = lobby
         syncAdvertisement(playerCount: players.count)
+        if relayStarted { boardScene.prepareBoards(for: lobby.players) }
     }
 
     /// Offer the room to Paper Balloon launchers on the LAN, for exactly as long as it

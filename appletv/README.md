@@ -161,33 +161,44 @@ xcrun devicectl device process launch --device <udid> --terminate-existing --con
 ```
 
 ```
-[HEXPERF] bounds=1920x1080 scale=1.0 nativeScale=1.0 native=1920x1080 maxFps=50 scene=1920x1080
-[HEXPERF] fps=50.0 frames=101 drops=0 nodes=739  dt p50=20.00 p95=20.00 max=20.00 \
-          work p50=2.20 p95=2.62 max=8.27  in→frame p50=9.8 p95=17.9 max=19.1 n=4  fastlane p1[...]
+[HEXPERF] bounds=1920x1080 scale=2.0 nativeScale=2.0 native=3840x2160 maxFps=60 scene=1920x1080
+[HEXPERF] drawable=3840x2160 targetFps=60
 ```
 
-* **dt** — achieved frame interval; a frame past 1.5 vsyncs counts as a drop.
-  Note `maxFps` follows the TV's output mode: a 50 Hz set gives a 20 ms budget
-  and a 20 ms input quantum, not 16.7.
-* **work** — main-thread time in OUR per-frame code (ambient tick, engine frame
-  through JavaScriptCore, snapshot → SKNode sync). The budget a render change
-  moves; `dt` is what the user sees.
-* **in→frame** — controller packet arrival to the first frame that can show it.
-  Uniform over one frame interval by construction, so a p50 near half the vsync
-  is the floor, not a finding.
+The scene uses points. Check `drawable` for the actual Metal texture dimensions
+in pixels. `BoardSurface` submits the scene through `SKRenderer` in a MetalKit
+view, with an `SKView` fallback if Metal is unavailable.
+
+* **fps** and **dt** track scene updates. **drops** counts intervals longer
+  than 1.5 refresh periods. At 60 Hz the budget is 16.67 ms, at 50 Hz it is 20 ms.
+* **presented** is the frame rate computed from Metal presentation timestamps
+  on hardware. **present** reports the intervals in ms and **late** counts
+  intervals over the same threshold. **unavailable** counts failed drawable
+  or command buffer acquisitions. The pause menu deliberately slows rendering.
+* **gpu** measures GPU start to end for each board command buffer, in ms.
+  SwiftUI compositing and waiting for the next drawable are outside this metric.
+* **work** measures main-thread time inside the scene update, including the
+  ambient tick, engine frame through JavaScriptCore and snapshot sync.
+* **render** measures each snapshot sync, including the first board setup and
+  immediate input repaints outside the frame tick. **packet** measures handling
+  a WebRTC packet on the main thread through queuing the acknowledgment. A render can
+  fall inside either interval, so these numbers overlap.
+* **screen**, **nodes** and **memoryMiB** sample the current screen, scene
+  tree size and process memory footprint at report time. Compare settled
+  results screens across rounds, after the outgoing boards have faded away.
+  Offscreen boards prepared for the next round count toward memory only.
+* **in→frame** measures the wait from the oldest WebRTC packet on the main
+  thread to the next scene update. It includes idle heartbeats and excludes
+  network transit and presentation time.
 * **fastlane** — per controller: channel state, netcode peer, packets received,
-  acks sent, last applied event seq. `rx` climbing while `ack` stays at 0 means
-  packets are arriving and being dropped, which is invisible from the render side.
+  acknowledgments queued, last applied event sequence. Compare the display's
+  `ack` count with the controller's received count to check both directions.
 
 Compare the same two-second reports across builds of the eight-board demo.
 Look at the maximum during GO and the results transition, and at p95 as
 the stacks fill. Audio startup runs on a separate queue, so `work` excludes
-that time. Use `dt` and `drops` to check presentation.
-
-An earlier 1080p50 Release run on the A10X held 50.0 fps with zero drops
-and 2.2 ms of work in the offline demo. A live relay-backed match measured
-1.5 ms of work but lost 3–5 vsyncs per two seconds. The offline demo exercises
-neither a live relay nor WebRTC. The cause of those live drops remains open.
+that time. Check `presented` and `late` alongside `work` to catch stalls
+outside the update callback.
 
 ## Remaining validation (needs real hardware)
 

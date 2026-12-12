@@ -28,6 +28,8 @@ final class BoardScene: SKScene {
     private var timerGlyphs: [SKLabelNode] = []
 
     private var boardNodes: [Int: BoardNode] = [:]
+    private var prepared: [Int: BoardNode] = [:]
+    private var preparation: Task<Void, Never>?
     /// Rejoin-QR URL per disconnected player. Kept here, not only on the node, because
     /// ensureBoards rebuilds every node (a mid-game rekey, a size/inset change) and a
     /// rebuilt node must come back with its QR (Android BoardSurfaceView `disconnects`).
@@ -42,9 +44,9 @@ final class BoardScene: SKScene {
     ///
     /// The gate is `PlayerSnapshot` equality rather than a hand-listed signature — the type
     /// is already Equatable, so there is no field to forget. Sound because `update` is a
-    /// pure function of the seat plus caches keyed on it: the animations (lock flash, line
-    /// clear, shake, garbage, KO) are SKAction-driven and arrive through `handleGameEvent`,
-    /// which does not go through here. Invalidated in exactly one place, [ensureBoards].
+    /// pure function of the seat plus caches keyed on it. Game events, particle updates
+    /// and SpriteKit actions run independently. Rebuilding or releasing the boards
+    /// clears this cache.
     private var lastRenderedSeat: [Int: PlayerSnapshot] = [:]
     private var currentPlayerCount = -1
     private var currentGridRows = 1           // board-grid rows, for the timer size (web cachedGridRows)
@@ -66,16 +68,10 @@ final class BoardScene: SKScene {
                       height: max(1, size.height - safe.top - safe.bottom))
     }
 
-    /// Sized + scale-moded at init: SpriteView captures the scene's scaleMode
-    /// when it presents, which can happen BEFORE didMove runs. A default-init
-    /// scene arrived there as 1x1 with .fill and was stretched to the screen
-    /// (one random ambient piece rendered as a full-screen pastel wash).
+    /// Lay out in points. The Metal viewport handles the screen's pixel density.
     override init(size: CGSize) {
         super.init(size: size)
-        scaleMode = .resizeFill
-        // In init, not (only) didMove: the SKView's first presented frame
-        // clears to SpriteKit's default grey before didMove runs, which
-        // flashed a grey frame between the launch screen and the lobby.
+        scaleMode = .aspectFit
         backgroundColor = SKTheme.bgPrimary
     }
 
@@ -83,9 +79,22 @@ final class BoardScene: SKScene {
     required init?(coder: NSCoder) { fatalError() }
 
     override func didMove(to view: SKView) {
-        backgroundColor = SKTheme.bgPrimary
-        view.ignoresSiblingOrder = true
-        safe = view.safeAreaInsets
+        // The fallback SKView manages its own scene size.
+        scaleMode = .resizeFill
+        attach(size: view.bounds.size, insets: view.safeAreaInsets)
+    }
+
+    /// SKRenderer has no SKView to deliver didMove or safe-area changes.
+    /// Install the layers once and keep the layout in sync on either path.
+    func attach(size viewport: CGSize, insets: UIEdgeInsets) {
+        guard viewport.width > 0, viewport.height > 0 else { return }
+        let needsLayout = safe != insets
+        safe = insets
+        if gameLayer.parent != nil {
+            if size != viewport { size = viewport }
+            else if needsLayout { applySize() }
+            return
+        }
 
         addChild(lobbyBg)
 
@@ -108,13 +117,10 @@ final class BoardScene: SKScene {
         timerNode.isHidden = true
         gameLayer.addChild(timerNode)
 
-        applySize()
+        if size != viewport { size = viewport }
+        else { applySize() }
     }
 
-    /// resizeFill lands the view's real size only after presentation (the init
-    /// size is just the pre-presentation placeholder), so every size-derived
-    /// setup hangs off the size change, not didMove. Racing this cost a lobby
-    /// with no falling pieces whenever didMove ran before the first layout pass.
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
         applySize()
@@ -138,6 +144,8 @@ final class BoardScene: SKScene {
         if !lobbyBg.isHidden && !UIAccessibility.isReduceMotionEnabled {
             lobbyBg.tick(dt: CGFloat(min(deltaMs, 50.0) / 1000.0))
         }
+        // Advance existing bursts before the engine emits new ones at age zero.
+        for board in boardNodes.values { board.advanceSparks(by: CGFloat(deltaMs / 1000)) }
         onTick?(deltaMs)
         PerfProbe.shared?.frame(deltaMs: deltaMs, frameStart: workStart, scene: self)
     }
@@ -148,10 +156,11 @@ final class BoardScene: SKScene {
     /// (web parity: the game screen fades in WITH its boards over 0.3s, and the
     /// ambient drift sinks under the cross-fade instead of popping off) — as
     /// plain SKActions the swap is never a one-frame pop, regardless of how the
-    /// SwiftUI chrome transaction above lands against the SKView's render loop.
+    /// SwiftUI chrome transaction above lands against the scene's render loop.
     /// Entering GAME starts a fresh match, so force a board rebuild even if
     /// the new roster happens to match the previous one's id set.
     func showScreen(_ screen: DisplayScreen) {
+        PerfProbe.shared?.screenChanged(String(describing: screen))
         requestedScreen = screen
         lobbyBg.removeAllActions()
         gameLayer.removeAllActions()
@@ -159,21 +168,30 @@ final class BoardScene: SKScene {
         if screen != .game {
             if lobbyBg.isHidden { lobbyBg.alpha = 0; lobbyBg.isHidden = false }
             lobbyBg.run(.fadeIn(withDuration: d))
-            gameLayer.run(.sequence([.fadeOut(withDuration: d), .hide()]))
+            // Release the outgoing boards and their repeating actions once
+            // invisible. A fast rematch cancels this sequence above.
+            gameLayer.run(.sequence([.fadeOut(withDuration: d), .hide(), .run { [weak self] in
+                self?.resetBoards()
+            }]))
         } else {
             if gameLayer.isHidden { gameLayer.alpha = 0; gameLayer.isHidden = false }
             if gameLayer.alpha < 1 { gameLayer.run(.fadeIn(withDuration: d)) }
             lobbyBg.run(.sequence([.fadeOut(withDuration: d), .hide()]))
+            preparation?.cancel()
+            preparation = nil
+            lastBoardIds = []
+            timerNode.isHidden = true
         }
-        if screen == .game { lastBoardIds = []; timerNode.isHidden = true }
-        // A new match (or the lobby) starts with no one gone; the coordinator clears
-        // its own set at the same edges without sending a nil per player.
+        // An inset change can replay the outgoing snapshot during the results
+        // fade. Keep its QRs until resetBoards runs or a rematch cancels it.
         if screen != .results { rejoinURLs.removeAll() }
     }
 
     // MARK: - Board rendering (DisplayOutput forwards)
 
     func renderSnapshot(_ snapshot: GameSnapshot) {
+        let started = PerfProbe.shared == nil ? 0 : CACurrentMediaTime()
+        defer { PerfProbe.shared?.rendered(since: started) }
         lastSnapshot = snapshot
         ensureBoards(for: snapshot)
         for p in snapshot.players {
@@ -216,13 +234,14 @@ final class BoardScene: SKScene {
         lobbyBg.freeze(pieces)   // gallery lobby shots: freeze the falling-piece background
     }
 
-    /// Gallery carousel: hard-reset the boards between frozen states. The
+    /// Clear a finished game or reset between frozen gallery states. The
     /// fixtures reuse the same player ids across states, so ensureBoards'
     /// id-set gate would otherwise keep a previous state's boards (including
     /// a lingering per-board disconnect QR) alive into the next capture.
     func resetBoards() {
         gameLayer.removeChildren(in: boardNodes.values.map { $0 })
         boardNodes.removeAll()
+        lastRenderedSeat.removeAll()
         rejoinURLs.removeAll()
         lastBoardIds = []
         currentPlayerCount = -1
@@ -244,6 +263,34 @@ final class BoardScene: SKScene {
 
     // MARK: - Board layout
 
+    /// Build at most one round of empty boards while the roster is settled.
+    /// A fast start or changed layout simply falls through to synchronous setup.
+    func prepareBoards(for seats: [LobbySeat]) {
+        preparation?.cancel()
+        guard !seats.isEmpty, requestedScreen != .game else {
+            prepared.removeAll()
+            return
+        }
+        preparation = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            let rect = playRect
+            let geo = LayoutEngine.layout(playerCount: seats.count, viewportW: rect.width,
+                                          viewportH: rect.height).geometry
+            // A rename or host change leaves the other seats ready. Only a
+            // switch into or out of neon changes the empty board artwork.
+            prepared = prepared.filter { id, board in
+                guard let seat = seats.first(where: { $0.peerIndex == id }) else { return false }
+                return board.isPrepared(for: seat, geometry: geo)
+            }
+            for seat in seats where prepared[seat.peerIndex] == nil {
+                guard let board = await BoardNode.prepare(geometry: geo, seat: seat),
+                      !Task.isCancelled else { return }
+                prepared[seat.peerIndex] = board
+            }
+        }
+    }
+
     private func ensureBoards(for snapshot: GameSnapshot) {
         // Rebuild when the actual set of player ids changes, not just the count: a
         // new match with the same player count but a different roster (or a
@@ -251,12 +298,12 @@ final class BoardScene: SKScene {
         // miss the new ids and the previous game's boards stay frozen on screen.
         let ids = snapshot.players.map { $0.id }
         guard ids != lastBoardIds else { return }
+        defer { if requestedScreen == .game { prepared.removeAll() } }
         lastBoardIds = ids
         currentPlayerCount = snapshot.players.count
         gameLayer.removeChildren(in: boardNodes.values.map { $0 })
         boardNodes.removeAll()
-        // Fresh nodes show nothing yet, so nothing may be skipped against them. This is the
-        // SINGLE invalidation point for renderSnapshot's per-seat skip, and it is what lets
+        // Fresh nodes have no piece state yet. Invalidating the per-seat skip lets
         // a relayout through: applySize() replays lastSnapshot precisely to re-apply
         // geometry, and that replay must not be skipped. relayout(), showScreen(.game) and
         // resetBoards() all clear lastBoardIds, so every one of them arrives back here.
@@ -268,9 +315,15 @@ final class BoardScene: SKScene {
         for (i, placement) in layout.placements.enumerated() where i < snapshot.players.count {
             let player = snapshot.players[i]
             let rec = rosterLookup?(player.id)
-            let node = BoardNode(geometry: layout.geometry,
-                                 colorSlot: rec?.colorSlot ?? i,
-                                 name: rec?.name ?? "P\(player.id)")
+            let color = rec?.colorSlot ?? i
+            let name = rec?.name ?? "P\(player.id)"
+            let node: BoardNode
+            if requestedScreen == .game, let ready = prepared[player.id],
+               ready.matches(geometry: layout.geometry, color: color, name: name) {
+                node = ready
+            } else {
+                node = BoardNode(geometry: layout.geometry, colorSlot: color, name: name)
+            }
             // Place within the title-safe rect. Convert the Y-down top-left
             // placement origin to a Y-up scene position inset by the safe area.
             node.position = CGPoint(x: playRect.minX + placement.originX,

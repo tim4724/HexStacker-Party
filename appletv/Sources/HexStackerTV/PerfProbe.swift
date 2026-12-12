@@ -8,19 +8,18 @@ import UIKit
 /// representative, so the only place these numbers mean anything is a real
 /// Apple TV; read them off `devicectl device process launch --console`.
 ///
-/// Three things are sampled, all on the main thread, all off unless the env var
-/// is set (`shared` is nil otherwise, so the call sites compile to a nil check):
+/// Reports are assembled on the main queue. Metal completion handlers post
+/// scalar times back to it. All sampling is opt-in.
 ///
-/// * **dt** — wall time between `SKScene.update` calls, i.e. the frame rate the
-///   scene actually achieved, including anything the SwiftUI chrome above it
-///   cost. Frames longer than 1.5 vsyncs count as drops.
-/// * **work** — the main-thread time OUR per-frame code costs (ambient tick,
-///   engine frame through JavaScriptCore, snapshot → SKNode sync). This is the
-///   budget a render change moves; `dt` is what the user sees.
-/// * **in→frame** — controller packet arrival (the WebRTC data channel hop onto
-///   main) to the start of the first frame that can show it. The display-side
-///   half of input latency: everything before it is network, everything after
-///   is SpriteKit's own present pipeline.
+/// * **dt** measures scene updates. **present** measures drawable presentation
+///   intervals on hardware. A gap over 1.5 refresh periods counts as late.
+/// * **gpu** measures execution of the board's command buffer.
+/// * **work** measures main-thread code in the scene update, including the
+///   engine tick and sprite updates. Waiting for a drawable happens later.
+/// * **render**, **packet** measure snapshot sync and WebRTC handling. An
+///   immediate input repaint counts toward both.
+/// * **in→frame** measures the wait from WebRTC delivery on the main thread
+///   to the next scene update, including heartbeat packets.
 final class PerfProbe {
 
     /// nil unless HEXPERF is set, so a shipped build carries no sampling at all.
@@ -34,6 +33,16 @@ final class PerfProbe {
     private var deltas: [Double] = []
     private var works: [Double] = []
     private var inputLatencies: [Double] = []
+    private var packetTimes: [Double] = []
+    private var renderTimes: [Double] = []
+    private var screen = "lobby"
+    private var lastDrawableSize: CGSize?
+
+    private var previousPresent: Double?
+    private var intervals: [Double] = []
+    private var gpuTimes: [Double] = []
+    private var missedDrawables = 0
+
     /// Arrival of the oldest controller packet not yet carried by a frame. Only
     /// the oldest matters: a burst inside one frame all lands on that frame.
     private var pendingInput: Double?
@@ -46,8 +55,35 @@ final class PerfProbe {
 
     private init() {}
 
-    /// One-shot line describing what we're rendering into — the framebuffer is
-    /// the single biggest lever on GPU cost and isn't visible from the source.
+    func screenChanged(_ name: String) {
+        screen = name
+        print("[HEXPERF] screen=\(name)")
+    }
+
+    func packetProcessed(since start: Double) {
+        packetTimes.append((CACurrentMediaTime() - start) * 1000)
+    }
+
+    func rendered(since start: Double) {
+        renderTimes.append((CACurrentMediaTime() - start) * 1000)
+    }
+
+    /// Footprint includes memory charged to the process beyond its heap.
+    /// Sample only once per report, away from the steady-state frame path.
+    private func footprintMiB() -> Double? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        return Double(info.phys_footprint) / 1_048_576
+    }
+
+    /// Screen metrics describe the output mode. SpriteKit can use a smaller
+    /// render target, so check the Metal layer separately after presentation.
     func logEnvironment(sceneSize: CGSize) {
         let screen = UIScreen.main
         vsyncMs = 1000.0 / Double(max(1, screen.maximumFramesPerSecond))
@@ -65,6 +101,10 @@ final class PerfProbe {
     /// controller in the room.
     func logRoom(_ joinURL: String) {
         print("[HEXPERF] room joinURL=\(joinURL)")
+    }
+
+    func logLink(_ state: String) {
+        print("[HEXPERF] relay=\(state)")
     }
 
     /// A controller packet just landed on the main thread.
@@ -93,6 +133,11 @@ final class PerfProbe {
         deltas.removeAll(keepingCapacity: true)
         works.removeAll(keepingCapacity: true)
         inputLatencies.removeAll(keepingCapacity: true)
+        packetTimes.removeAll(keepingCapacity: true)
+        renderTimes.removeAll(keepingCapacity: true)
+        intervals.removeAll(keepingCapacity: true)
+        gpuTimes.removeAll(keepingCapacity: true)
+        missedDrawables = 0
         drops = 0
     }
 
@@ -100,13 +145,50 @@ final class PerfProbe {
         let fps = Double(deltas.count) / elapsed
         var line = String(format: "[HEXPERF] fps=%.1f frames=%d drops=%d nodes=%d",
                           fps, deltas.count, drops, nodeCount(scene))
+        line += " screen=\(screen)"
+        if let memory = footprintMiB() { line += String(format: " memoryMiB=%.1f", memory) }
         line += "  dt " + summary(deltas)
         line += "  work " + summary(works)
+        if !intervals.isEmpty {
+            let displayed = Double(intervals.count) * 1000 / intervals.reduce(0, +)
+            let late = intervals.filter { $0 > vsyncMs * 1.5 }.count
+            line += String(format: "  presented=%.1f late=%d unavailable=%d", displayed, late, missedDrawables)
+            line += "  present " + summary(intervals)
+        }
+        if !gpuTimes.isEmpty { line += "  gpu " + summary(gpuTimes) }
+        if !renderTimes.isEmpty { line += "  render " + summary(renderTimes) }
+        if !packetTimes.isEmpty { line += "  packet " + summary(packetTimes) }
         if !inputLatencies.isEmpty {
             line += "  in→frame " + summary(inputLatencies) + String(format: " n=%d", inputLatencies.count)
         }
         if let fastlane = fastlaneSummary?(), fastlane != "none" { line += "  fastlane " + fastlane }
         print(line)
+    }
+
+    func drawableUnavailable() { missedDrawables += 1 }
+
+    /// Scene updates and actual presents can diverge. Measure Metal's times
+    /// directly and move only the scalar measurements onto the main queue.
+    func track(_ drawable: CAMetalDrawable, buffer: MTLCommandBuffer, fps: Int) {
+        let size = CGSize(width: drawable.texture.width, height: drawable.texture.height)
+        if size != lastDrawableSize {
+            lastDrawableSize = size
+            print("[HEXPERF] drawable=\(Int(size.width))x\(Int(size.height)) targetFps=\(fps)")
+        }
+        buffer.addCompletedHandler { command in
+            let cost = (command.gpuEndTime - command.gpuStartTime) * 1000
+            DispatchQueue.main.async { if cost > 0 { self.gpuTimes.append(cost) } }
+        }
+        #if !targetEnvironment(simulator)
+        drawable.addPresentedHandler { output in
+            let now = output.presentedTime
+            DispatchQueue.main.async {
+                guard now > (self.previousPresent ?? 0) else { return }
+                if let last = self.previousPresent { self.intervals.append((now - last) * 1000) }
+                self.previousPresent = now
+            }
+        }
+        #endif
     }
 
     private func summary(_ samples: [Double]) -> String {

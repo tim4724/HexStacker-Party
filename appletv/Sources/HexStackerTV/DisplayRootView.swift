@@ -1,5 +1,4 @@
 import SwiftUI
-import SpriteKit
 
 /// SwiftUI root: hosts the SpriteKit board scene and composites the chrome
 /// above it (Android DisplayChrome parity). The model is owned by the
@@ -11,7 +10,7 @@ struct DisplayRootView: View {
         // No .ignoresSafeArea() here: the chrome lays out inside the tvOS
         // title-safe area (the old playRect; the simulator reports zero insets,
         // real TVs the overscan margins). Full-bleed layers opt out per-view
-        // (the SpriteView below, each overlay's scrim fill).
+        // (the board surface below, each overlay's scrim fill).
         DisplayChromeView(model: model)
             .onAppear { model.start() }
             // UIKit lifecycle notifications, not scenePhase: the
@@ -42,21 +41,7 @@ struct DisplayChromeView: View {
         GeometryReader { geo in
             let vp = Vp(fullScreenOf: geo)
             ZStack {
-                // allowsTransparency: the SKView's FIRST drawable presents
-                // before the scene renders and clears opaque (a white/grey
-                // flash right after the launch screen). Transparent, that
-                // frame shows the plum .background beneath; every later frame
-                // is filled by the scene's own opaque background anyway.
-                SpriteView(scene: model.boardScene,
-                           // Idle frame pacing (web ~4fps throttle parity):
-                           // low rate while paused once the
-                           // cross-fade settles, full rate everywhere else.
-                           preferredFramesPerSecond: model.idleThrottled
-                               ? DisplayModel.idleFramesPerSecond
-                               : UIScreen.main.maximumFramesPerSecond,
-                           options: [.ignoresSiblingOrder, .allowsTransparency],
-                           debugOptions: ProcessInfo.processInfo.environment["HEXFPS"] != nil
-                               ? [.showsFPS, .showsNodeCount] : [])
+                BoardSurface(scene: model.boardScene, idle: model.idleThrottled)
                     .ignoresSafeArea()
 
                 // Static stacking order (web z-index parity): SwiftUI renders

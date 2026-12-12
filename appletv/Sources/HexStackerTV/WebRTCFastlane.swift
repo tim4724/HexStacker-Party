@@ -1,4 +1,5 @@
 import Foundation
+import QuartzCore
 import HexStackerKit
 
 // WebRTC transport for the input fastlane — the tvOS analogue of the WebRTC half
@@ -252,8 +253,10 @@ final class WebRTCFastlane: NSObject, InputFastlane {
         // A message queued before a reconnect must not advance the replacement
         // channel's sequence number or acknowledge input on the wrong channel.
         guard peers[peerIdx]?.channel === channel else { return }
+        let started = PerfProbe.shared == nil ? 0 : CACurrentMediaTime()
         PerfProbe.shared?.inputArrived()
         netcode.peerReceived(peerIdx, buffer.data)
+        PerfProbe.shared?.packetProcessed(since: started)
     }
 
     fileprivate func onConnectionState(_ peerIdx: Int, _ state: LKRTCPeerConnectionState) {

@@ -20,6 +20,7 @@ final class BoardNode: SKNode {
     private let geo: HexGeometry
     private let cs: CGFloat
     private let colorSlot: Int
+    private let playerName: String
     private let accent: RGB
     private let hudless: Bool
 
@@ -57,6 +58,9 @@ final class BoardNode: SKNode {
     private var lockedGrid = LockedGrid()
     private var lockedSprites: [Cell: SKSpriteNode] = [:]
     private var pieceSprites: [SKSpriteNode] = []
+    private var ghostSprites: [SKSpriteNode] = []
+    private var holdSprites: [SKSpriteNode] = []
+    private var nextSprites: [SKSpriteNode] = []
     private var lastTier: Theme.StyleTier?
     private var lastLevel = -1
     private var lastLines = -1
@@ -84,6 +88,7 @@ final class BoardNode: SKNode {
         self.geo = geometry
         self.cs = CGFloat(geometry.cellSize)
         self.colorSlot = colorSlot
+        self.playerName = name
         self.accent = Theme.playerColor(slot: colorSlot)
         self.hudless = hudless
         super.init()
@@ -118,15 +123,39 @@ final class BoardNode: SKNode {
         return CGPoint(x: c.x, y: flipY(c.y))
     }
 
-    func update(with p: PlayerSnapshot) {
-        let tier = Theme.tier(forLevel: p.level)
+    func matches(geometry: HexGeometry, color: Int, name: String) -> Bool {
+        geo == geometry && colorSlot == color && playerName == name
+    }
+
+    func isPrepared(for seat: LobbySeat, geometry: HexGeometry) -> Bool {
+        matches(geometry: geometry, color: seat.colorSlot, name: seat.name)
+            && (lastTier == .neonFlat) == (Theme.tier(forLevel: seat.level) == .neonFlat)
+    }
+
+    /// The bitmap can be drawn on a worker. SpriteKit nodes and textures
+    /// stay on the main thread, including when preparing for the next match.
+    @MainActor static func prepare(geometry: HexGeometry, seat: LobbySeat) async -> BoardNode? {
+        let tier = Theme.tier(forLevel: seat.level)
+        let well = BoardWell(geo: geometry, accent: Theme.playerColor(slot: seat.colorSlot))
+        let image = await Task.detached(priority: .utility) {
+            well.image(neon: tier == .neonFlat)
+        }.value
+        guard !Task.isCancelled else { return nil }
+        let board = BoardNode(geometry: geometry, colorSlot: seat.colorSlot, name: seat.name)
+        board.applyStyle(tier, image: image)
+        let textures = [board.bg.texture, well.dimTexture()] + board.chromeSprites.map { $0.node.texture }
+        await SKTexture.preload(textures.compactMap { $0 })
+        return Task.isCancelled ? nil : board
+    }
+
+    private func applyStyle(_ tier: Theme.StyleTier, image: UIImage? = nil) {
         // Normal and pillow share the same well and panel artwork.
         let neon = tier == .neonFlat
         if lastTier.map({ $0 == .neonFlat }) != neon {
-            bg.texture = makeBackgroundTexture(neon: neon)
-            let pad = bgPad
-            bg.size = CGSize(width: CGFloat(geo.boardWidth) + pad * 2, height: CGFloat(geo.boardHeight) + pad * 2)
-            bg.position = CGPoint(x: -pad, y: -pad)   // keep board-local (0,0) aligned
+            let well = BoardWell(geo: geo, accent: accent)
+            bg.texture = SKTexture(image: image ?? well.image(neon: neon))
+            bg.size = well.size
+            bg.position = well.origin   // keep board-local (0,0) aligned
             // Panels follow the well: neon-black at Lv 11+, tinted card otherwise.
             for c in chromeSprites { c.node.texture = makeChromeTexture(w: c.w, h: c.h, neon: neon) }
         }
@@ -136,6 +165,11 @@ final class BoardNode: SKNode {
             lastHold = nil
             lastNext = nil
         }
+    }
+
+    func update(with p: PlayerSnapshot) {
+        let tier = Theme.tier(forLevel: p.level)
+        applyStyle(tier)
         lockedGrid.update(p.grid, version: p.gridVersion, tier: tier) { cell, value in
             if value == 0 {
                 lockedSprites.removeValue(forKey: cell)?.removeFromParent()
@@ -280,12 +314,7 @@ final class BoardNode: SKNode {
         // Dim only the well, clipped to the board's zigzag hex outline (web
         // _fillBoardArea), not the rectangular bounding box. Brand-plum at
         // overlay alpha — the canvas twin of --overlay-bg (never a black wash).
-        let dim = SKShapeNode(path: outlinePathFlipped(outset: 0))
-        dim.fillColor = UIColor(Theme.bgPrimary, alpha: CGFloat(Theme.Opacity.overlay))
-        dim.strokeColor = .clear
-        dim.zPosition = 0
-        dim.isAntialiased = true
-        disconnectLayer.addChild(dim)
+        disconnectLayer.addChild(dimWell())
 
         let center = CGPoint(x: boardW / 2, y: boardH / 2)
         // Match web drawDisconnectedOverlay: a name-scale "scan to rejoin" label
@@ -354,10 +383,8 @@ final class BoardNode: SKNode {
     private func showKO() {
         // Brand-plum dim over the well (never a black/red-black wash) with the
         // danger red on top — the canvas twin of --overlay-bg (web A2).
-        let wash = SKShapeNode(path: outlinePathFlipped(outset: 0))
+        let wash = dimWell()
         wash.name = "koWash"
-        wash.fillColor = UIColor(Theme.bgPrimary, alpha: CGFloat(Theme.Opacity.overlay))
-        wash.strokeColor = .clear
         wash.zPosition = 7
         effectsLayer.addChild(wash)
 
@@ -387,30 +414,61 @@ final class BoardNode: SKNode {
         return node
     }
 
-    /// Hex confetti particle: launches with a random velocity, arcs under gravity,
-    /// spins, shrinks and fades — matching the web `_addSparkle` (velocities in
-    /// pt/s tuned so cs≈30 reproduces the web's 120/80 pixel constants).
+    // Locks on eight boards can launch 160 particles in one tick. Keep the
+    // trajectories together instead of allocating an action tree per sprite.
+    private struct Spark {
+        let node: SKSpriteNode
+        let origin: CGPoint
+        let vx, vy, rotation, spin, scale: CGFloat
+        var age: CGFloat = 0
+    }
+
+    private var sparks: [Spark] = []
+    private var spareSparks: [SKSpriteNode] = []
+
     private func sparkle(at point: CGPoint, color: UIColor,
-                         sizeBase: CGFloat = 0.05, sizeRange: CGFloat = 0.07,
-                         duration: TimeInterval = 0.45) {
-        let r = cs * (sizeBase + CGFloat.random(in: 0...sizeRange))
-        let node = particleSprite(radius: r, color: color)
-        node.position = point; node.zPosition = 10
-        let vx = CGFloat.random(in: -0.5...0.5) * 4 * cs           // web (rand-0.5)·120 @ cs≈30
-        let vyUp = (CGFloat.random(in: 0...1) * 2.67 + 0.67) * cs  // web rand·80+20, upward (Y-up)
-        let gravity = 2.67 * cs                                    // web 80 px/s² downward
-        let rotStart = CGFloat.random(in: 0...(2 * .pi))
-        let rotSpeed = CGFloat.random(in: -3...3)                  // web (rand-0.5)·6 rad/s
-        node.zRotation = rotStart
+                         sizeBase: CGFloat = 0.05, sizeRange: CGFloat = 0.07) {
+        let radius = cs * (sizeBase + CGFloat.random(in: 0...sizeRange))
+        let node = spareSparks.popLast() ?? SKSpriteNode(texture: HexStampFactory.shared.flatHex)
+        node.color = color
+        node.colorBlendFactor = 1
+        node.alpha = 1
+        node.position = point
+        node.zPosition = 10
+        let scale = radius / HexStampFactory.flatHexCircumradius
+        node.setScale(scale)
+        let rotation = CGFloat.random(in: 0...(2 * .pi))
+        node.zRotation = rotation
         effectsLayer.addChild(node)
-        let anim = SKAction.customAction(withDuration: duration) { n, elapsed in
-            let t = CGFloat(elapsed), progress = min(1, CGFloat(elapsed) / CGFloat(duration))
-            n.position = CGPoint(x: point.x + vx * t, y: point.y + vyUp * t - gravity * t * t)
-            n.setScale(1 - progress * 0.5)
-            n.alpha = 1 - progress
-            n.zRotation = rotStart + rotSpeed * t
+        sparks.append(Spark(node: node, origin: point,
+                            vx: CGFloat.random(in: -0.5...0.5) * 4 * cs,
+                            vy: (CGFloat.random(in: 0...1) * 2.67 + 0.67) * cs,
+                            rotation: rotation, spin: CGFloat.random(in: -3...3),
+                            scale: scale))
+    }
+
+    func advanceSparks(by seconds: CGFloat) {
+        let duration: CGFloat = 0.45
+        let gravity = 2.67 * cs
+        for i in sparks.indices.reversed() {
+            sparks[i].age += seconds
+            let spark = sparks[i], node = spark.node, t = spark.age
+            if t >= duration {
+                node.removeFromParent()
+                // Retain two four-cell bursts per board. A triple clear
+                // can exceed this briefly without raising the pool limit.
+                if spareSparks.count < 40 { spareSparks.append(node) }
+                sparks.swapAt(i, sparks.count - 1)
+                sparks.removeLast()
+                continue
+            }
+            let progress = t / duration
+            node.position = CGPoint(x: spark.origin.x + spark.vx * t,
+                                    y: spark.origin.y + spark.vy * t - gravity * t * t)
+            node.setScale(spark.scale * (1 - progress * 0.5))
+            node.alpha = 1 - progress
+            node.zRotation = spark.rotation + spark.spin * t
         }
-        node.run(.sequence([anim, .removeFromParent()]))
     }
 
     // MARK: - Board cells
@@ -429,47 +487,45 @@ final class BoardNode: SKNode {
         let key = PieceKey(blocks: piece.blocks, typeId: piece.typeId, tier: tier)
         guard key != lastPiece else { return }
         lastPiece = key
-        // Most moves only change positions. Grow or shrink the sprite list
-        // as blocks enter/leave the visible rows at the top of the well.
-        let texture = stamp(piece.typeId, tier)
-        var visible = 0
-        for block in piece.blocks where block.row >= 0 && block.row < geo.visibleRows {
-            if visible == pieceSprites.count {
-                let sprite = SKSpriteNode(texture: texture)
-                pieceLayer.addChild(sprite)
-                pieceSprites.append(sprite)
-            }
-            let sprite = pieceSprites[visible]
-            if sprite.texture !== texture { sprite.texture = texture }
-            sprite.position = localPoint(col: block.col, row: block.row)
-            visible += 1
-        }
-        while pieceSprites.count > visible {
-            pieceSprites.removeLast().removeFromParent()
-        }
+        updateBlocks(piece.blocks, texture: stamp(piece.typeId, tier),
+                     layer: pieceLayer, sprites: &pieceSprites)
     }
 
     private func rebuildGhost(_ p: PlayerSnapshot) {
         guard let ghost = p.ghost, let piece = p.currentPiece, p.alive else {
-            if !ghostLayer.children.isEmpty { ghostLayer.removeAllChildren() }
+            if lastGhost != nil {
+                ghostLayer.removeAllChildren()
+                ghostSprites.removeAll(keepingCapacity: true)
+            }
             lastGhost = nil
             return
         }
         let key = GhostKey(blocks: ghost.blocks, typeId: piece.typeId)
         guard key != lastGhost else { return }
         lastGhost = key
-        ghostLayer.removeAllChildren()
-        let g = ColorMath.ghost(Theme.pieceColors[piece.typeId] ?? RGB(255, 255, 255))
-        let path = CGMutablePath()
-        for block in ghost.blocks where block.row >= 0 && block.row < geo.visibleRows {
-            addHex(to: path, center: localPoint(col: block.col, row: block.row), radius: CGFloat(geo.sCell))
+        // Creating a fresh SKShapeNode path on every move stalled live play
+        // on the A10X. Move the same small set of textured cells as the piece.
+        let texture = HexStampFactory.shared.ghost(typeId: piece.typeId, geometry: geo)
+        updateBlocks(ghost.blocks, texture: texture, layer: ghostLayer, sprites: &ghostSprites)
+    }
+
+    private func updateBlocks(_ blocks: [Cell], texture: SKTexture,
+                              layer: SKNode, sprites: inout [SKSpriteNode]) {
+        var visible = 0
+        for block in blocks where block.row >= 0 && block.row < geo.visibleRows {
+            if visible == sprites.count {
+                let sprite = SKSpriteNode(texture: texture)
+                layer.addChild(sprite)
+                sprites.append(sprite)
+            }
+            let sprite = sprites[visible]
+            if sprite.texture !== texture { sprite.texture = texture }
+            sprite.position = localPoint(col: block.col, row: block.row)
+            visible += 1
         }
-        let node = SKShapeNode(path: path)
-        node.fillColor = UIColor(g.rgb, alpha: CGFloat(g.fillAlpha))
-        node.strokeColor = UIColor(g.rgb, alpha: CGFloat(g.outlineAlpha))
-        node.lineWidth = CGFloat(geo.gridLineWidth)
-        node.isAntialiased = true
-        ghostLayer.addChild(node)
+        while sprites.count > visible {
+            sprites.removeLast().removeFromParent()
+        }
     }
 
     private func stamp(_ typeId: Int, _ tier: Theme.StyleTier) -> SKTexture {
@@ -635,24 +691,14 @@ final class BoardNode: SKNode {
         if p.lines != lastLines { linesValue.text = "\(p.lines)"; lastLines = p.lines }
 
         if lastHold == nil || lastHold! != p.holdPiece {
-            holdPieceLayer.removeAllChildren()
-            if let hold = p.holdPiece {
-                for n in miniPieceNodes(type: hold, center: .zero, tier: tier) { holdPieceLayer.addChild(n) }
-            }
+            updateMinis(p.holdPiece.map { [$0] } ?? [], tier: tier,
+                        layer: holdPieceLayer, sprites: &holdSprites, spacing: 0)
             lastHold = .some(p.holdPiece)
         }
 
         if p.nextPieces != lastNext {
-            nextPieceLayer.removeAllChildren()
-            let spacing = miniSize * 3.5
-            for (i, type) in p.nextPieces.prefix(3).enumerated() {
-                let cy = -(CGFloat(i) * spacing + spacing / 2)   // Y-down from box top, flipped
-                let alpha: CGFloat = i == 0 ? 1.0 : 0.7 - CGFloat(i) * 0.06
-                for n in miniPieceNodes(type: type, center: CGPoint(x: 0, y: cy), tier: tier) {
-                    n.alpha = alpha
-                    nextPieceLayer.addChild(n)
-                }
-            }
+            updateMinis(p.nextPieces, tier: tier, layer: nextPieceLayer,
+                        sprites: &nextSprites, spacing: miniSize * 3.5)
             lastNext = p.nextPieces
         }
 
@@ -684,38 +730,46 @@ final class BoardNode: SKNode {
 
     // MARK: - Mini piece
 
-    private func miniPieceNodes(type: String, center: CGPoint, tier: Theme.StyleTier) -> [SKSpriteNode] {
-        guard let cells = Self.pieceShapes[type] else { return [] }
-        // Axial (q,r) -> offset (col,row), odd-q (anchor at origin).
-        let offsets = cells.map { (col: $0.q, row: $0.r + (($0.q - ($0.q & 1)) >> 1)) }
-        let minC = offsets.map { $0.col }.min() ?? 0
-        let minR = offsets.map { $0.row }.min() ?? 0
-        let hexS = miniSize * 0.58
-        let drawS = hexS * (1 - 0.03 * 2)
-        let hexH = 3.0.squareRoot() * hexS
-        let colW = 1.5 * hexS
-
-        // Raw centers in mini Y-down space.
-        let pts: [CGPoint] = offsets.map { o in
-            CGPoint(x: colW * CGFloat(o.col - minC) + hexS,
-                    y: hexH * (CGFloat(o.row - minR) + 0.5 * CGFloat(o.col & 1)) + hexH / 2)
+    // Center each spawn shape in unit hex radii once. The miniature has
+    // no board offset, so axial coordinates map directly to sprite space.
+    private static let miniCenters = pieceShapes.mapValues { cells -> [CGPoint] in
+        let points = cells.map { cell in
+            CGPoint(x: 1.5 * CGFloat(cell.q),
+                    y: -CGFloat(3).squareRoot() * (CGFloat(cell.r) + CGFloat(cell.q) / 2))
         }
-        let xs = pts.map { $0.x }, ys = pts.map { $0.y }
-        let pcx = ((xs.min() ?? 0) + (xs.max() ?? 0)) / 2
-        let pcy = ((ys.min() ?? 0) + (ys.max() ?? 0)) / 2
+        let xs = points.map(\.x), ys = points.map(\.y)
+        let cx = ((xs.min() ?? 0) + (xs.max() ?? 0)) / 2
+        let cy = ((ys.min() ?? 0) + (ys.max() ?? 0)) / 2
+        return points.map { CGPoint(x: $0.x - cx, y: $0.y - cy) }
+    }
 
-        let typeId = EngineConstants.pieceTypeToId[type] ?? 0
-        let texture = HexStampFactory.shared.stamp(tier: tier,
-                                                   color: Theme.pieceColors[typeId] ?? RGB(255, 255, 255),
-                                                   size: 3.0.squareRoot() * drawS)
-        var nodes: [SKSpriteNode] = []
-        for pt in pts {
-            let sprite = SKSpriteNode(texture: texture)
-            // Center the piece on `center`, flipping y (mini space is Y-down).
-            sprite.position = CGPoint(x: center.x + (pt.x - pcx), y: center.y - (pt.y - pcy))
-            nodes.append(sprite)
+    /// Keep up to twelve cells per board in place as the next queue shifts.
+    /// The hold panel uses the same layout centered on its origin (spacing 0).
+    private func updateMinis(_ types: [String], tier: Theme.StyleTier, layer: SKNode,
+                             sprites: inout [SKSpriteNode], spacing: CGFloat) {
+        let radius = miniSize * 0.58
+        let height = CGFloat(3).squareRoot() * radius * (1 - 0.03 * 2)
+        var used = 0
+        for (index, type) in types.prefix(3).enumerated() {
+            guard let points = Self.miniCenters[type],
+                  let id = EngineConstants.pieceTypeToId[type], let color = Theme.pieceColors[id] else { continue }
+            let texture = HexStampFactory.shared.stamp(tier: tier, color: color, size: height)
+            let y = -(CGFloat(index) + 0.5) * spacing
+            let alpha: CGFloat = index == 0 ? 1 : 0.7 - CGFloat(index) * 0.06
+            for point in points {
+                if used == sprites.count {
+                    let sprite = SKSpriteNode(texture: texture)
+                    layer.addChild(sprite)
+                    sprites.append(sprite)
+                }
+                let sprite = sprites[used]
+                if sprite.texture !== texture { sprite.texture = texture }
+                sprite.position = CGPoint(x: radius * point.x, y: y + radius * point.y)
+                sprite.alpha = alpha
+                used += 1
+            }
         }
-        return nodes
+        while sprites.count > used { sprites.removeLast().removeFromParent() }
     }
 
     // MARK: - Panel chrome + labels
@@ -795,17 +849,52 @@ final class BoardNode: SKNode {
         return SKTexture(image: image)
     }
 
-    // MARK: - Board background bake (well + grid)
+    private func dimWell() -> SKSpriteNode {
+        let well = BoardWell(geo: geo, accent: accent)
+        let dim = SKSpriteNode(texture: well.dimTexture())
+        dim.anchorPoint = .zero
+        dim.size = well.size
+        dim.position = well.origin
+        return dim
+    }
+}
+
+// MARK: - Board background bake (well + grid)
+
+private struct BoardWell {
+    let geo: HexGeometry
+    let accent: RGB
 
     /// Texture padding so the outset wall stroke + grid-line/AA halo aren't
     /// clipped at the texture edges (the well content runs to the board bounds).
-    private var bgPad: CGFloat { ceil(CGFloat(geo.wallOutset + geo.borderWidth / 2)) + 2 }
+    var padding: CGFloat { ceil(CGFloat(geo.wallOutset + geo.borderWidth / 2)) + 2 }
 
-    private func makeBackgroundTexture(neon: Bool) -> SKTexture {
+    var size: CGSize { CGSize(width: geo.boardWidth + 2 * padding, height: geo.boardHeight + 2 * padding) }
+    var origin: CGPoint { CGPoint(x: -padding, y: -padding) }
+
+    // Every board shares one outline. Keep only the current layout's texture,
+    // so simultaneous KOs do not tessellate a separate wash on every board.
+    private static var dim: (geometry: HexGeometry, texture: SKTexture)?
+
+    func dimTexture() -> SKTexture {
+        if let dim = Self.dim, dim.geometry == geo { return dim.texture }
+        let image = UIGraphicsImageRenderer(size: size).image { renderer in
+            let ctx = renderer.cgContext
+            ctx.translateBy(x: padding, y: padding)
+            ctx.addPath(outlinePath(outset: 0))
+            ctx.setFillColor(UIColor(Theme.bgPrimary, alpha: Theme.Opacity.overlay).cgColor)
+            ctx.fillPath()
+        }
+        let texture = SKTexture(image: image)
+        Self.dim = (geo, texture)
+        return texture
+    }
+
+    func image(neon: Bool) -> UIImage {
         let w = CGFloat(geo.boardWidth), h = CGFloat(geo.boardHeight)
-        let pad = bgPad
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: w + pad * 2, height: h + pad * 2))
-        let image = renderer.image { rctx in
+        let pad = padding
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { rctx in
             let ctx = rctx.cgContext
             ctx.setFillColor(UIColor(Theme.bgPrimary).cgColor)
             ctx.fill(CGRect(x: 0, y: 0, width: w + pad * 2, height: h + pad * 2))
@@ -856,16 +945,16 @@ final class BoardNode: SKNode {
             // Outer wall: stroke the outset board outline — a calmer player
             // wall, then a crisp warm-paper hairline on top so the well gets
             // the same socket rim as the lobby's empty player slots.
-            ctx.addPath(outlinePath(outset: geo.wallOutset))
+            let wall = outlinePath(outset: geo.wallOutset)
+            ctx.addPath(wall)
             ctx.setStrokeColor(UIColor(accent, alpha: CGFloat(Theme.Opacity.wall)).cgColor)
             ctx.setLineWidth(CGFloat(geo.borderWidth))
             ctx.strokePath()
-            ctx.addPath(outlinePath(outset: geo.wallOutset))
+            ctx.addPath(wall)
             ctx.setStrokeColor(UIColor(Theme.hairline, alpha: CGFloat(Theme.Opacity.hairline)).cgColor)
             ctx.setLineWidth(1)
             ctx.strokePath()
         }
-        return SKTexture(image: image)
     }
 
     private func outlinePath(outset: Double) -> CGMutablePath {
@@ -877,25 +966,13 @@ final class BoardNode: SKNode {
         path.closeSubpath()
         return path
     }
+}
 
-    /// The board outline in the node's Y-up space (for SKShapeNode overlays like
-    /// the KO wash; `outlinePath` is in the texture's Y-down space).
-    private func outlinePathFlipped(outset: Double) -> CGMutablePath {
-        let verts = geo.outlineVertices(outset: outset)
-        let path = CGMutablePath()
-        guard let first = verts.first else { return path }
-        path.move(to: CGPoint(x: first.x, y: flipY(CGFloat(first.y))))
-        for v in verts.dropFirst() { path.addLine(to: CGPoint(x: v.x, y: flipY(CGFloat(v.y)))) }
-        path.closeSubpath()
-        return path
+private func addHex(to path: CGMutablePath, center: CGPoint, radius: CGFloat) {
+    let v = HexGeometry.unitVertices
+    path.move(to: CGPoint(x: center.x + radius * CGFloat(v[0].x), y: center.y + radius * CGFloat(v[0].y)))
+    for i in 1..<6 {
+        path.addLine(to: CGPoint(x: center.x + radius * CGFloat(v[i].x), y: center.y + radius * CGFloat(v[i].y)))
     }
-
-    private func addHex(to path: CGMutablePath, center: CGPoint, radius: CGFloat) {
-        let v = HexGeometry.unitVertices
-        path.move(to: CGPoint(x: center.x + radius * CGFloat(v[0].x), y: center.y + radius * CGFloat(v[0].y)))
-        for i in 1..<6 {
-            path.addLine(to: CGPoint(x: center.x + radius * CGFloat(v[i].x), y: center.y + radius * CGFloat(v[i].y)))
-        }
-        path.closeSubpath()
-    }
+    path.closeSubpath()
 }

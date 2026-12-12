@@ -15,6 +15,11 @@ final class HexStampFactory {
         let red, green, blue, size: Int
     }
     private var cache: [Key: SKTexture] = [:]
+    private struct GhostKey: Hashable {
+        let typeId: Int
+        let radius, lineWidth: CGFloat
+    }
+    private var ghosts: [GhostKey: SKTexture] = [:]
 
     private static let v = HexGeometry.unitVertices   // 6 (cos,sin) flat-top vertices
 
@@ -71,6 +76,32 @@ final class HexStampFactory {
         let texture = SKTexture(image: image)
         texture.filteringMode = .linear
         cache[key] = texture
+        return texture
+    }
+
+    /// Ghost cells have the same gap as the live piece. Rasterize the fill
+    /// and stroke once per type and geometry, with the cell centered on the
+    /// sprite anchor even when the hex radius is fractional.
+    func ghost(typeId: Int, geometry: HexGeometry) -> SKTexture {
+        let r = CGFloat(geometry.sCell), line = CGFloat(geometry.gridLineWidth)
+        let key = GhostKey(typeId: typeId, radius: r, lineWidth: line)
+        if let texture = ghosts[key] { return texture }
+
+        let color = ColorMath.ghost(Theme.pieceColors[typeId] ?? RGB(255, 255, 255))
+        let halfW = ceil(r + line + 1)
+        let halfH = ceil(CGFloat(geometry.stampHeight) / 2 + line + 1)
+        let size = CGSize(width: halfW * 2, height: halfH * 2)
+        let image = UIGraphicsImageRenderer(size: size).image { renderer in
+            let ctx = renderer.cgContext
+            ctx.addPath(hexPath(cx: halfW, cy: halfH, r: r))
+            ctx.setFillColor(UIColor(color.rgb, alpha: color.fillAlpha).cgColor)
+            ctx.setStrokeColor(UIColor(color.rgb, alpha: color.outlineAlpha).cgColor)
+            ctx.setLineWidth(line)
+            ctx.drawPath(using: .fillStroke)
+        }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .linear
+        ghosts[key] = texture
         return texture
     }
 
