@@ -52,9 +52,22 @@ const findFor = (s) => {
 const outDir = join(here, 'shots', platform);
 mkdirSync(outDir, { recursive: true });
 
+// Clips arrive encoded as <key>.mp4 (capture-tvos-clip.sh, encode-android-clip.sh).
+const collectClip = (s) => {
+  const src = join(srcDir, `${s.key}.mp4`);
+  if (!existsSync(src)) return false;
+  copyFileSync(src, join(outDir, `${s.key}.mp4`));
+  return true;
+};
+
 let copied = 0;
 for (const s of scenarios) {
   if (!s[platform]) continue;
+  if (s.clip) {
+    if (collectClip(s)) copied += 1;
+    else console.warn(`  missing ${s.key} (no clip in ${srcDir})`);
+    continue;
+  }
   const src = findFor(s);
   if (!src) { console.warn(`  missing ${s.key} (no match in ${srcDir})`); continue; }
   copyFileSync(src, join(outDir, `${s.key}.png`));

@@ -820,6 +820,18 @@ function initScenario(opts) {
     window.__TEST__.injectPause();
     return;
   }
+  if (scenario === 'results-transition') {
+    // Gallery clip (scenarios.json): the boards, then 1s in the round ends into
+    // results with this display's highscore board, the TV clips' timeline.
+    // __TEST__.replay starts it, once the recorder is filming.
+    window.__TEST__.replay = function() {
+      setTimeout(function() {
+        window.__TEST__.injectResults(_galleryResults(playerCount, longNames));
+        renderGlobalBoard(_galleryLocalBoard(playerCount, longNames));
+      }, 1000);
+    };
+    return;
+  }
   if (scenario === 'ko') {
     // KO every player — grand-finale visual.
     for (var kI = 0; kI < debugPlayers.length; kI++) {
@@ -940,13 +952,7 @@ function initScenario(opts) {
     return;
   }
   if (scenario === 'results' || scenario === 'airconsole-results') {
-    // Canonical ranking from the shared fixture module, remapped onto the
-    // harness's debug roster ids.
-    var results = GameEngine.GalleryFixtures.results(playerCount, longNames);
-    for (var i = 0; i < results.results.length; i++) {
-      results.results[i].playerId = 'debug' + results.results[i].playerId;
-    }
-    window.__TEST__.injectResults(results);
+    window.__TEST__.injectResults(_galleryResults(playerCount, longNames));
     // AirConsole adds the global boards beside the standings, rotating
     // between all-time and monthly as in a live session.
     if (scenario === 'airconsole-results') {
@@ -961,16 +967,28 @@ function initScenario(opts) {
       showGlobalBoards(boards);
     } else if (new URLSearchParams(location.search).get('highscores') === '1') {
       // highscores=1: this display's own board beside the standings.
-      var board = GameEngine.GalleryFixtures.localBoard(playerCount, longNames);
-      board.forEach(function(e) {
-        if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
-      });
-      renderGlobalBoard(board);
+      renderGlobalBoard(_galleryLocalBoard(playerCount, longNames));
     }
     _freezeWelcomeBg();
     return;
   }
   // 'playing' is the default — already handled by injectGameState above.
+}
+
+// The canonical ranking and local board from the shared fixture module,
+// remapped onto the harness's debug roster ids.
+function _galleryResults(count, longNames) {
+  var r = GameEngine.GalleryFixtures.results(count, longNames);
+  r.results.forEach(function(e) { e.playerId = 'debug' + e.playerId; });
+  return r;
+}
+
+function _galleryLocalBoard(count, longNames) {
+  var board = GameEngine.GalleryFixtures.localBoard(count, longNames);
+  board.forEach(function(e) {
+    if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
+  });
+  return board;
 }
 
 // Returns true when a scenario has taken over display startup.

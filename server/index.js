@@ -86,6 +86,52 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
+// MP4 with Range support so a <video> element can seek (and Safari plays it
+// at all): fs.readFile + res.end sends the whole buffer without an
+// Accept-Ranges header. The welcome-screen trailer and the TV gallery's clips.
+function serveMp4(req, res, filePath) {
+  fs.stat(filePath, (err, stat) => {
+    if (err) { res.writeHead(404); res.end('Not Found'); return; }
+    const fileSize = stat.size;
+    const baseHeaders = {
+      'Content-Type': MIME_TYPES['.mp4'],
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store',
+    };
+    const rangeHeader = req.headers.range;
+    if (rangeHeader) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+      if (!match) {
+        res.writeHead(416, Object.assign({}, baseHeaders, { 'Content-Range': 'bytes */' + fileSize }));
+        res.end();
+        return;
+      }
+      let start, end;
+      if (match[1] === '' && match[2] !== '') {
+        // Suffix range: last N bytes
+        start = Math.max(0, fileSize - parseInt(match[2], 10));
+        end = fileSize - 1;
+      } else {
+        start = match[1] ? parseInt(match[1], 10) : 0;
+        end = match[2] ? parseInt(match[2], 10) : fileSize - 1;
+      }
+      if (start >= fileSize || end >= fileSize || start > end) {
+        res.writeHead(416, Object.assign({}, baseHeaders, { 'Content-Range': 'bytes */' + fileSize }));
+        res.end();
+        return;
+      }
+      res.writeHead(206, Object.assign({}, baseHeaders, {
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + fileSize,
+        'Content-Length': end - start + 1,
+      }));
+      fs.createReadStream(filePath, { start: start, end: end }).pipe(res);
+    } else {
+      res.writeHead(200, Object.assign({}, baseHeaders, { 'Content-Length': fileSize }));
+      fs.createReadStream(filePath).pipe(res);
+    }
+  });
+}
+
 const server = http.createServer((req, res) => {
   let urlPath = req.url.split('?')[0];
 
@@ -120,6 +166,7 @@ const server = http.createServer((req, res) => {
       : urlPath.slice('/gallery-tv/'.length);
     if (rest.includes('..')) { res.writeHead(400); res.end('Bad Request'); return; }
     const tvGalleryPath = path.join(__dirname, '..', 'scripts', 'gallery', rest);
+    if (rest.endsWith('.mp4')) { serveMp4(req, res, tvGalleryPath); return; }
     fs.readFile(tvGalleryPath, (err, data) => {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -234,51 +281,8 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // MP4: serve via streaming with Range support so the <video> element can
-  // seek. fs.readFile + res.end (the path below) sends the whole buffer
-  // without an Accept-Ranges header, which disables seeking in the browser
-  // controls. Currently only the welcome-screen trailer needs this.
   if (path.extname(filePath).toLowerCase() === '.mp4') {
-    fs.stat(filePath, (err, stat) => {
-      if (err) { res.writeHead(404); res.end('Not Found'); return; }
-      const fileSize = stat.size;
-      const baseHeaders = {
-        'Content-Type': MIME_TYPES['.mp4'],
-        'Accept-Ranges': 'bytes',
-        'Cache-Control': 'no-store',
-      };
-      const rangeHeader = req.headers.range;
-      if (rangeHeader) {
-        const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
-        if (!match) {
-          res.writeHead(416, Object.assign({}, baseHeaders, { 'Content-Range': 'bytes */' + fileSize }));
-          res.end();
-          return;
-        }
-        let start, end;
-        if (match[1] === '' && match[2] !== '') {
-          // Suffix range: last N bytes
-          start = Math.max(0, fileSize - parseInt(match[2], 10));
-          end = fileSize - 1;
-        } else {
-          start = match[1] ? parseInt(match[1], 10) : 0;
-          end = match[2] ? parseInt(match[2], 10) : fileSize - 1;
-        }
-        if (start >= fileSize || end >= fileSize || start > end) {
-          res.writeHead(416, Object.assign({}, baseHeaders, { 'Content-Range': 'bytes */' + fileSize }));
-          res.end();
-          return;
-        }
-        res.writeHead(206, Object.assign({}, baseHeaders, {
-          'Content-Range': 'bytes ' + start + '-' + end + '/' + fileSize,
-          'Content-Length': end - start + 1,
-        }));
-        fs.createReadStream(filePath, { start: start, end: end }).pipe(res);
-      } else {
-        res.writeHead(200, Object.assign({}, baseHeaders, { 'Content-Length': fileSize }));
-        fs.createReadStream(filePath).pipe(res);
-      }
-    });
+    serveMp4(req, res, filePath);
     return;
   }
 
