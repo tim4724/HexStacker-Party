@@ -6,8 +6,11 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.cash.zipline.QuickJs
+import com.hexstacker.core.model.Cell
+import com.hexstacker.core.model.EngineConstants
 import com.hexstacker.core.model.GameEvent
 import com.hexstacker.core.model.GameSnapshot
+import com.hexstacker.core.model.PlayerState
 import com.hexstacker.tv.testing.evalAs
 import com.hexstacker.tv.testing.renderTarget
 import java.nio.ByteBuffer
@@ -37,6 +40,41 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
 class BoardCacheParityTest {
+
+    @Test
+    fun pulseReplayAdvancesAndStops() {
+        val instr = InstrumentationRegistry.getInstrumentation()
+        lateinit var board: BoardSurfaceView
+        instr.runOnMainSync {
+            board = BoardSurfaceView(instr.targetContext)
+            board.setViewport(W, H, 1, listOf(SeatMeta(0, "PLAYER", 0)))
+        }
+        val rows = EngineConstants.VISIBLE_ROWS
+        val cols = EngineConstants.COLS
+        val empty = List(rows) { List(cols) { 0 } }
+        val player = PlayerState(
+            id = 0, level = 1, lines = 0, alive = true, pendingGarbage = 0, gridVersion = 1,
+            grid = empty.dropLast(1) + listOf(List(cols) { if (it == 2) 0 else 1 }),
+        )
+        val clearing = player.copy(gridVersion = 2, clearingCells = List(cols) { Cell(it, rows - 1) })
+        val clean = player.copy(gridVersion = 3, grid = empty)
+        renderTarget(W, H).use { reader ->
+            fun paint(time: Double, cached: Boolean, animated: Boolean): ByteArray {
+                board.disableBoardCache = !cached
+                return renderAndRead(reader.surface, reader) {
+                    check(board.renderFrameForTest(it, time) == animated)
+                }
+            }
+            for (p in listOf(player, clearing, clean)) {
+                board.submitSnapshot(GameSnapshot(listOf(p), 0.0))
+                val animated = p !== clean
+                val start = paint(0.0, true, animated)
+                val replay = paint(75.0, true, animated)
+                assertTrue("pulse visibility at version ${p.gridVersion}", start.contentEquals(replay) != animated)
+                assertWithinDrift("pulse version ${p.gridVersion}", paint(75.0, false, animated), replay)
+            }
+        }
+    }
 
     @Test
     fun cachedReplayMatchesDirectDrawWithinDrift() = runBlocking {

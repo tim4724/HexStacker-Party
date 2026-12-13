@@ -131,6 +131,26 @@ Renderer differences between the three platforms are caught by the cross-platfor
 screen gallery (`scripts/gallery/`), not by the engine, which is byte-exact across
 all three per the frame-golden conformance tests.
 
+### Profiling a full game
+
+On a dedicated Android TV test installation, run the two benchmarks below
+from `android/` and read the `HexPerf` logcat tag. Compare alternating builds
+on the same device after warmup.
+
+```bash
+./gradlew :tv:connectedDebugAndroidTest \
+  '-Pandroid.testInstrumentationRunnerArguments.class=com.hexstacker.tv.perf.BrainPerfTest#frameDelivery,com.hexstacker.tv.perf.InputToDisplayLatencyTest#busyAt60Hz'
+```
+
+`frameDelivery` measures the engine, packing and native reconstruction in
+microseconds. It separates gravity alone, one moving seat and all seats moving.
+`busyAt60Hz` measures milliseconds from a simulated controller input to posting
+the frame that contains the move on an offscreen surface. On an awake TV,
+substitute `visibleAt60Hz` to include the actual SurfaceView render thread
+and display buffer queue. Use `visibleStaggeredAt60Hz` to spread seven
+peers' movements across refreshes and check for backpressure. All three
+exclude network transit, composition and scanout. Compare them separately from the tests that sleep after each tick.
+
 ### Pointing a TV app at a branch preview
 
 The web display derives its QR/join origin from `window.location`, so a preview

@@ -261,7 +261,7 @@ class BoardRenderer(
     // ──────────────────────────────────────────────────────────────────────────
     /** Returns true while a wall-clock pulse (near-clear / clearing glow) is on screen,
      *  so the surface view keeps rendering frames even though the snapshot is unchanged. */
-    fun render(canvas: Canvas, p: PlayerState, nowMs: Double): Boolean {
+    fun render(canvas: Canvas, p: PlayerState, nowMs: Double, deferPulses: Boolean = false): Boolean {
         val tier = Theme.styleTier(p.level)
         currentTier = tier
 
@@ -292,9 +292,20 @@ class BoardRenderer(
 
         drawGhost(canvas, p)
         drawPreview(canvas, p)
-        val nearClearPulsing = drawNearClear(canvas, p, nowMs)
+        val nearClear = prepareNearClear(p)
+        val clearing = prepareClearing(p)
+        val pulsing = nearClear || clearing
+        if (!deferPulses || !pulsing) drawForeground(canvas, p, nowMs)
+        return pulsing
+    }
+
+    // On a pulsing board the cached layer ends at the preview. Keep the piece
+    // between the two effects and the HUD on top, exactly as on a direct draw.
+    internal fun drawForeground(canvas: Canvas, p: PlayerState, nowMs: Double) {
+        val tier = currentTier
+        if (ncPathDrawn) drawNearClear(canvas, nowMs)
         drawCurrentPiece(canvas, p, tier)
-        val clearingPulsing = drawClearing(canvas, p, nowMs)
+        if (clearingPathDrawn) drawClearing(canvas, nowMs)
 
         // HUD
         drawName(canvas)
@@ -303,8 +314,6 @@ class BoardRenderer(
         drawLevelLines(canvas, p)
         if (p.pendingGarbage > 0) drawGarbageMeter(canvas, p.pendingGarbage)
         if (!p.alive) drawKO(canvas)
-
-        return nearClearPulsing || clearingPulsing
     }
 
     // Resolved-stamp lookup: cache the (tier, pieceColors[typeId], size) stamp by typeId so
@@ -519,12 +528,12 @@ class BoardRenderer(
     private var ncPathRowFloor = -2
     private var ncPathDrawn = false
 
-    /** Returns true when the pulse was drawn (it animates on the wall clock). */
-    private fun drawNearClear(canvas: Canvas, p: PlayerState, nowMs: Double): Boolean {
+    private fun prepareNearClear(p: PlayerState): Boolean {
         if (!p.alive) {
             cachedNcCells = emptyList()
             cachedNcGV = -1
             ncPathGV = Int.MIN_VALUE
+            ncPathDrawn = false
             return false
         }
         val clearing = !p.clearingCells.isNullOrEmpty()
@@ -533,7 +542,10 @@ class BoardRenderer(
             cachedNcCells = Zigzag.nearClear(COLS, grid.size, isFilled = { col, row -> grid[row][col] > 0 })
             cachedNcGV = p.gridVersion
         }
-        if (cachedNcCells.isEmpty()) return false
+        if (cachedNcCells.isEmpty()) {
+            ncPathDrawn = false
+            return false
+        }
 
         var rowFloor = -1
         if (clearing) for (cc in p.clearingCells!!) if (cc.row > rowFloor) rowFloor = cc.row
@@ -550,13 +562,15 @@ class BoardRenderer(
             }
             ncPathDrawn = drawn
         }
-        if (!ncPathDrawn) return false
+        return ncPathDrawn
+    }
+
+    private fun drawNearClear(canvas: Canvas, nowMs: Double) {
         val alpha = 0.60 + 0.20 * sin(2 * PI * nowMs / 600)
         nearClearPaint.color = Theme.nearClear.toArgb()
         nearClearPaint.alpha = a255(alpha)
         nearClearPaint.strokeWidth = gridLineWidth * 1.5f
         canvas.drawPath(nearClearPath, nearClearPaint)
-        return true
     }
 
     // ── 6. Current piece ──────────────────────────────────────────────────────
@@ -580,11 +594,13 @@ class BoardRenderer(
     private var clearingPathCells: List<Cell>? = null
     private var clearingPathDrawn = false
 
-    /** Returns true when the glow was drawn (it animates on the wall clock). */
-    private fun drawClearing(canvas: Canvas, p: PlayerState, nowMs: Double): Boolean {
-        val cells = p.clearingCells ?: return false
-        if (cells.isEmpty()) return false
-        val alpha = 0.3 + 0.2 * sin((nowMs / 150) * PI)
+    private fun prepareClearing(p: PlayerState): Boolean {
+        val cells = p.clearingCells
+        if (cells.isNullOrEmpty()) {
+            clearingPathCells = null
+            clearingPathDrawn = false
+            return false
+        }
         if (cells !== clearingPathCells) {
             clearingPathCells = cells
             clearingPath.rewind()
@@ -597,11 +613,14 @@ class BoardRenderer(
             }
             clearingPathDrawn = drawn
         }
-        if (!clearingPathDrawn) return false
+        return clearingPathDrawn
+    }
+
+    private fun drawClearing(canvas: Canvas, nowMs: Double) {
+        val alpha = 0.3 + 0.2 * sin((nowMs / 150) * PI)
         clearingPaint.color = Theme.textPrimary.toArgb()
         clearingPaint.alpha = a255(alpha)
         canvas.drawPath(clearingPath, clearingPaint)
-        return true
     }
 
     // ── HUD: name / hold / next / level-lines / garbage / KO ──────────────────

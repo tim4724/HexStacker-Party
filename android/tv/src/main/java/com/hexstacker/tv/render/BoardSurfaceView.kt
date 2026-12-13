@@ -44,25 +44,27 @@ import kotlin.math.roundToInt
 @Volatile @VisibleForTesting internal var boardLayersEnabled = true
 
 /**
- * Limit board submissions to the display rate. On the Streamer, eight moving
- * boards can generate several snapshots per refresh. Submitting each one fills
- * the buffer queue and blocks unlockCanvasAndPost on an already stale frame.
- * Wait before acquiring a canvas so the next draw can take the newest snapshot.
- * After an idle interval the first input still draws immediately.
+ * Pace sustained activity in a full room to the display. Waiting before
+ * acquiring a canvas lets staggered moves coalesce into the newest snapshot
+ * instead of blocking the render thread on a post with an older one.
  */
 internal class BoardFramePacer(refreshRate: Float, startNs: Long = System.nanoTime()) {
     private val intervalNs = (1_000_000_000.0 / refreshRate).toLong()
     private var nextStartNs = startNs
+    private var allowFollowUp = false
 
     /** Preserve the refresh grid across small wake-up delays. After a missed
      *  interval or an idle board, start fresh so we never queue catch-up frames. */
-    fun delayNs(now: Long, immediate: Boolean = false): Long {
-        if (immediate) {
+    fun delayNs(now: Long, immediate: Boolean = false, changed: Boolean = false): Long {
+        val remaining = nextStartNs - now
+        // After two quiet refreshes, the queue can absorb one early follow-up.
+        if (immediate || (changed && remaining > 0 && allowFollowUp)) {
+            allowFollowUp = false
             nextStartNs = now + intervalNs
             return 0L
         }
-        val remaining = nextStartNs - now
         if (remaining > 0) return remaining
+        allowFollowUp = remaining <= -intervalNs
         nextStartNs = (if (remaining <= -intervalNs) now else nextStartNs) + intervalNs
         return 0L
     }
@@ -396,6 +398,9 @@ class BoardSurfaceView @JvmOverloads constructor(
 
     // ── Render thread ─────────────────────────────────────────────────────────
 
+    /** Receives only successful posts, paired with the exact snapshot drawn. */
+    @Volatile @VisibleForTesting internal var onFramePostedForTest: ((GameSnapshot, Long) -> Unit)? = null
+
     private inner class RenderThread : Thread("hex-render") {
         override fun run() {
             val h = holder
@@ -411,16 +416,17 @@ class BoardSurfaceView @JvmOverloads constructor(
                 }
                 val remaining = pacer.delayNs(
                     System.nanoTime(), immediate = changed && !BoardFramePacer.paceInputs(playerCount),
+                    changed = changed,
                 )
                 if (remaining > 0) {
-                    // A change wakes us to re-evaluate pacing. Full rooms keep the
-                    // same deadline and consume the latest snapshot when it arrives.
+                    // Re-evaluate the deadline as soon as new input arrives.
                     contentLock.withLock {
                         if (running && contentVersion == version) contentChanged.awaitNanos(remaining)
                     }
                     continue
                 }
                 var canvas: Canvas? = null
+                var posted: GameSnapshot? = null
                 try {
                     val lastDrawStartNs = System.nanoTime()
                     // Surface itself supports hardware drawing on Fire OS 6. The
@@ -434,7 +440,13 @@ class BoardSurfaceView @JvmOverloads constructor(
                     // Time the dequeue and the record separately: blocked-in-lock is the
                     // GPU-backpressure signal, drawFrame is the CPU cost (see PerfHud).
                     val lockedNs = if (perfHudEnabled) System.nanoTime() else 0L
-                    animating = drawFrame(canvas)
+                    // A change during dequeue is already visible to this draw.
+                    // Sample the version before the snapshot, so a change during
+                    // recording still wakes the next frame.
+                    val drawnVersion = contentVersion
+                    val snapshot = latestSnapshot
+                    animating = drawFrame(canvas, snap = snapshot)
+                    posted = snapshot
                     if (perfHudEnabled) {
                         val drawnNs = System.nanoTime()
                         // Record BEFORE painting, so the HUD is not in its own numbers.
@@ -446,15 +458,18 @@ class BoardSurfaceView @JvmOverloads constructor(
                             (surfaceH * Theme.Size.tvOverscan).toFloat(),
                         )
                     }
-                    lastDrawnVersion = version
+                    lastDrawnVersion = drawnVersion
                 } catch (t: Throwable) {
                     // Surface-teardown races land here benignly (running flips false first);
                     // anything else would silently blank the board forever, so leave a trace.
                     if (running) Log.w(TAG, "drawFrame failed", t)
                 } finally {
-                    if (canvas != null) runCatching {
+                    if (canvas != null) try {
                         if (Build.VERSION.SDK_INT >= 26) h.unlockCanvasAndPost(canvas)
                         else h.surface.unlockCanvasAndPost(canvas)
+                        if (posted != null) onFramePostedForTest?.invoke(posted, System.nanoTime())
+                    } catch (e: RuntimeException) {
+                        if (running) Log.w(TAG, "Board post failed", e)
                     }
                 }
             }
@@ -481,6 +496,9 @@ class BoardSurfaceView @JvmOverloads constructor(
     @VisibleForTesting
     internal fun renderFrameForTest(canvas: Canvas) = drawFrame(canvas)
 
+    @VisibleForTesting
+    internal fun renderFrameForTest(canvas: Canvas, nowMs: Double) = drawFrame(canvas, nowMs)
+
     /** Test-only: is a submitted snapshot still held? Used to pin that `showScreen`'s
      *  inline clear cannot land after a snapshot it was supposed to precede. */
     @VisibleForTesting
@@ -489,9 +507,11 @@ class BoardSurfaceView @JvmOverloads constructor(
     /** Returns true while any wall-clock animation is live (board pulses, overlay
      *  anims, garbage fx) — the render thread must keep drawing frames for those even
      *  though no new content arrives; false lets it idle-skip. */
-    private fun drawFrame(canvas: Canvas): Boolean {
-        val nowMs = SystemClock.uptimeMillis().toDouble()
-
+    private fun drawFrame(
+        canvas: Canvas,
+        nowMs: Double = SystemClock.uptimeMillis().toDouble(),
+        snap: GameSnapshot? = latestSnapshot,
+    ): Boolean {
         if (layoutDirty) rebuildLayout()
 
         canvas.drawColor(Theme.bgPrimary.toArgb()) // full clear (#1E1A2B)
@@ -501,7 +521,6 @@ class BoardSurfaceView @JvmOverloads constructor(
         pruneGarbageFx(nowMs)
 
         var pulsing = false
-        val snap = latestSnapshot
         if (snap == null) {
             // Pre-game static boards (the countdown), rejoin QR included: a player who
             // drops during the 3-2-1 is shown as gone straight away, as on web and tvOS.
@@ -564,6 +583,7 @@ class BoardSurfaceView @JvmOverloads constructor(
     private class BoardCache {
         private val nodes = ArrayList<RenderNode>()
         private val recorded = ArrayList<PlayerState?>()
+        private val pulses = ArrayList<Boolean>()
 
         /** One node per seat, with fixed bounds until the next layout. */
         fun draw(canvas: RecordingCanvas, index: Int, r: BoardRenderer, player: PlayerState, nowMs: Double): Boolean {
@@ -574,34 +594,34 @@ class BoardSurfaceView @JvmOverloads constructor(
                     setUseCompositingLayer(boardLayersEnabled, null)
                 })
                 recorded.add(null)
+                pulses.add(false)
             }
             val node = nodes[index]
             // PlayerState is immutable and the bridge shares unchanged grids. Most
             // animation frames reuse the very same player. Compare values directly
             // instead of building a string key per board, also covering ghost and
             // clearing cell changes even when their counts stay the same.
-            var pulsing = false
             if (!node.hasDisplayList() || recorded[index] != player) {
                 recorded[index] = null
                 val rec = node.beginRecording()
                 try {
                     rec.translate(-node.left.toFloat(), -node.top.toFloat())
-                    pulsing = r.render(rec, player, nowMs)
+                    pulses[index] = r.render(rec, player, nowMs, deferPulses = true)
                 } finally {
                     node.endRecording()
                 }
-                // A pulse or glow is only valid for this instant. Record again
-                // until the first clean frame, even if the snapshot stays fixed.
-                if (!pulsing) recorded[index] = player
+                recorded[index] = player
             }
             canvas.drawRenderNode(node)
-            return pulsing
+            if (pulses[index]) r.drawForeground(canvas, player, nowMs)
+            return pulses[index]
         }
 
         fun clear() {
             for (node in nodes) node.discardDisplayList()
             nodes.clear()
             recorded.clear()
+            pulses.clear()
         }
     }
 

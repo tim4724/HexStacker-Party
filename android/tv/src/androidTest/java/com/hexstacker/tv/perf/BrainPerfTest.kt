@@ -38,6 +38,37 @@ import kotlin.math.roundToLong
 @RunWith(AndroidJUnit4::class)
 class BrainPerfTest {
 
+    /** Compare sparse changes with simultaneous movement. Alternate directions
+     *  so no player gets stuck at a wall during warmup. Includes native merge. */
+    @Test
+    fun frameDelivery() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val bundle = ctx.assets.open("partycore.js").bufferedReader().use { it.readText() }
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { dispatcher ->
+            val bridge = EngineBridge.create(bundle, dispatcher)
+            try {
+                withContext(dispatcher) {
+                    for (n in listOf(1, 4, 8)) {
+                        for (moving in listOf(0, 1, n).distinct()) {
+                            bridge.createGame((0 until n).map { EngineBridge.PlayerSpec(it, 1) }, SEED)
+                            bridge.frame(0.0)
+                            val left = (0 until moving).map { it to InputAction.LEFT }
+                            val right = (0 until moving).map { it to InputAction.RIGHT }
+                            var tick = 0
+                            measureSuspend("frame: $n seats, $moving moving", 400) {
+                                val batch = if (tick++ % 2 == 0) left else right
+                                val snap = bridge.frame(tick * 16.667, batch).snapshot
+                                if (moving > 0) check(snap?.players?.size == n)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                bridge.close()
+            }
+        }
+    }
+
     @Test
     fun whereTheBrainTimeGoes() = runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -124,20 +155,9 @@ class BrainPerfTest {
     }
 
     /**
-     * `snapshotPlayer` is ~80% of the brain and — the telling part — costs the SAME at two
-     * seats as at eight. A per-seat pull that does not scale with room size is not paying
-     * for the other seats, so the cost is something flat. This splits it into JS work, the
-     * packed encode, the boundary crossing and the Kotlin decode, against a private runtime
-     * so each stage can be called on its own.
-     *
-     * It was written to test a suspicion that turned out to be right: `snapshotPlayer`
-     * deep-copied the seat through `copyPlayer`, grid included, and `_stripUnchangedGrids`
-     * then DELETED that grid on almost every pull — a render-on-input pull happens between
-     * locks, so `gridVersion` has not moved. Every input duplicated 135 cells to throw them
-     * straight away. `deliverSnapshotPlayerPacked` now consults the ledger first, so the
-     * `snapshotPlayer` row below is the post-fix cost; the strip-first variant this test
-     * used to carry is gone, because it is what production does now and a hand-copy of
-     * `copyPlayer` in a test string would only diverge from it.
+     * Contrast the full room read, the single-seat value copy and the native
+     * path. Production packs a single live seat directly. Compare the length
+     * and payload variants to isolate string transfer.
      */
     @Test
     fun whereTheSeatPullTimeGoes() = runBlocking {
@@ -167,7 +187,7 @@ class BrainPerfTest {
                     measure("js: snapshotPlayer() [copyPlayer]", 300) {
                         qjs.evaluate("S.snapPlayerLen(0)", "call.js")
                     }
-                    measure("js: + strip + pack, length only", 300) {
+                    measure("js: live seat packed, length only", 300) {
                         qjs.evaluate("S.deliverPlayerLen(0)", "call.js")
                     }
                     measure("js: same, payload crosses to Kotlin", 300) {

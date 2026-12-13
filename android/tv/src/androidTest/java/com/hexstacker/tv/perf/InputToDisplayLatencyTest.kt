@@ -1,7 +1,9 @@
 package com.hexstacker.tv.perf
 
+import android.content.Intent
 import android.os.Build
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hexstacker.core.display.CountdownValue
@@ -49,18 +51,17 @@ import org.junit.runner.RunWith
  *     -> submitSnapshot -> drawFrame -> unlockCanvasAndPost
  *
  * The coordinator and EngineBridge share one game thread and run the real partycore.js
- * with synthetic 16.667 ms ticks. The test render thread waits on a condition like
- * BoardSurfaceView and draws the latest pending snapshot into an offscreen hardware
- * canvas. This measures the cost of pacing without the TV compositor's buffer queue.
+ * with synthetic 16.667 ms ticks. [visibleAt60Hz] uses the actual BoardSurfaceView
+ * render thread. Other runs draw the latest snapshot into an offscreen hardware
+ * canvas to measure pacing independently of the compositor's buffer queue.
  *
  * Correlation is by CONTENT, not call order: a left/right input moves
  * `currentPiece.anchorCol`, and a sample only completes on a POSTED FRAME that was drawn
  * from a snapshot whose anchorCol actually moved. Gravity repaints in between cannot
  * short-circuit it.
  *
- * NOT included, and additive on top of these numbers: SurfaceFlinger composition and
- * scanout, which cost up to one refresh interval (16.7 ms at 60 Hz) before light
- * actually changes on the panel.
+ * All measurements end at submission. Composition, scanout and panel processing
+ * can add more time before the change is visible.
  *
  * Not in CI (needs a real TV). Run:
  *   ./gradlew :tv:connectedDebugAndroidTest \
@@ -103,12 +104,55 @@ class InputToDisplayLatencyTest {
         measure(players = 8, busyPeers = 7, layers = true, pass = 0)
     }
 
+    // The delay-after-tick benchmark changes its effective refresh rate with engine
+    // cost. Keep that comparison and also drive a fixed clock like Choreographer.
+    @Test
+    fun busyAt60Hz() = runBlocking {
+        for (players in listOf(4, 8)) {
+            measure(players, players - 1, layers = true, pass = 0, fixedClock = true)
+        }
+    }
+
+    @Test
+    fun immediateAtEightSeats() = runBlocking {
+        measure(8, 7, layers = true, pass = 0, paced = false, fixedClock = true)
+        measure(8, 7, layers = true, pass = 0, paced = false)
+    }
+
+    /** Include the real SurfaceView queue and the shipping render thread.
+     * Requires an awake, visible TV. Posting still excludes panel scanout. */
+    @Test
+    fun visibleAt60Hz() = visible(staggered = false)
+
+    /** Hold aggregate input rate constant but spread peers across refreshes. */
+    @Test
+    fun visibleStaggeredAt60Hz() = visible(staggered = true)
+
+    private fun visible(staggered: Boolean) = runBlocking {
+        val instr = InstrumentationRegistry.getInstrumentation()
+        val activity = instr.startActivitySync(
+            Intent(instr.targetContext, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        try {
+            for (players in if (staggered) listOf(8) else listOf(4, 8)) {
+                measure(players, players - 1, layers = true, pass = 0, fixedClock = true,
+                    activity = activity, staggered = staggered)
+            }
+        } finally {
+            instr.runOnMainSync { activity.finish() }
+            instr.waitForIdleSync()
+        }
+    }
+
     private suspend fun measure(
         players: Int,
         busyPeers: Int,
         layers: Boolean,
         pass: Int,
         paced: Boolean = BoardFramePacer.paceInputs(players),
+        fixedClock: Boolean = false,
+        activity: android.app.Activity? = null,
+        staggered: Boolean = false,
     ): Unit = coroutineScope {
         val instr = InstrumentationRegistry.getInstrumentation()
         val ctx = instr.targetContext
@@ -118,54 +162,22 @@ class InputToDisplayLatencyTest {
         boardLayersEnabled = layers
         lateinit var board: BoardSurfaceView
         instr.runOnMainSync {
-            board = BoardSurfaceView(ctx)
+            board = BoardSurfaceView(activity ?: ctx)
             board.setViewport(
                 W, H, players,
                 (0 until players).map { SeatMeta(playerId = it, name = "PLAYER $it", colorSlot = it) },
             )
         }
-        val reader = renderTarget(W, H)
-        val surface = reader.surface
-
         val out = LatencyOutput()
-        val renderLock = ReentrantLock()
-        val renderWake = renderLock.newCondition()
-        // `pending` is only touched under renderLock, which supplies the happens-before;
-        // `running` is read outside it, so it needs its own atomic.
-        var pending: GameSnapshot? = null
-        val running = java.util.concurrent.atomic.AtomicBoolean(true)
-        out.onSnapshot = {
-            renderLock.withLock { pending = it; renderWake.signalAll() }
+        val stopRendering: () -> Unit = if (activity != null) {
+            out.onSnapshot = board::submitSnapshot
+            board.onFramePostedForTest = out::onFramePosted
+            instr.runOnMainSync { activity.setContentView(board) }
+            val stop: () -> Unit = { instr.runOnMainSync { board.stopRenderThread() } }
+            stop
+        } else {
+            offscreen(board, out, paced)
         }
-
-        val renderThread = Thread({
-            val pacer = BoardFramePacer(60f)
-            while (running.get()) {
-                renderLock.withLock {
-                    while (running.get()) {
-                        if (pending == null) {
-                            renderWake.await()
-                            continue
-                        }
-                        if (!paced) break
-                        val remaining = pacer.delayNs(System.nanoTime())
-                        if (remaining == 0L) break
-                        renderWake.awaitNanos(remaining)
-                    }
-                }
-                if (!running.get()) break
-                val c = surface.lockHardwareCanvas() ?: continue
-                // Only this thread submits to the board. A newer input arriving during
-                // draw stays pending and cannot be credited to this frame.
-                val drawn = renderLock.withLock { checkNotNull(pending).also { pending = null } }
-                board.submitSnapshot(drawn)
-                board.renderFrameForTest(c)
-                surface.unlockCanvasAndPost(c)
-                val posted = System.nanoTime()
-                reader.acquireLatestImage()?.close()
-                out.onFramePosted(drawn, posted)
-            }
-        }, "test-render").also { it.start() }
 
         // ── the shipping brain: coordinator + engine on ONE game thread ──────
         val gameExec = Executors.newSingleThreadExecutor { r -> Thread(r, "game") }
@@ -193,24 +205,36 @@ class InputToDisplayLatencyTest {
         coordinator.awaitIdle()
         check(out.screen == DisplayScreen.GAME) { "expected GAME, got ${out.screen}" }
 
+        val ticks = ArrayList<Long>()
         val ticker = launch(gameDispatcher) {
+            var deadline = System.nanoTime()
             while (true) {
+                val start = System.nanoTime()
                 coordinator.tick(16.667)
-                delay(16)
+                ticks.add(System.nanoTime() - start)
+                if (fixedClock) {
+                    val now = System.nanoTime()
+                    do { deadline += 16_666_667L } while (deadline <= now)
+                    delay((deadline - now + 999_999) / 1_000_000)
+                } else {
+                    delay(16)
+                }
             }
         }
         val noise = Executors.newSingleThreadScheduledExecutor()
         if (busyPeers > 0) {
             // Reverse each burst. Continuing in one direction pins every peer
             // against a wall and turns the busy benchmark into a cached replay.
-            var reverse = false
-            noise.scheduleAtFixedRate({
-                for (p in 1..busyPeers) {
+            val period = INPUT_PERIOD_MS * 1_000_000L
+            for (p in 1..busyPeers) {
+                var reverse = false
+                val phase = if (staggered) period * (p - 1) / busyPeers else 0L
+                noise.scheduleAtFixedRate({
                     val left = (p % 2 == 0) != reverse
                     transport.onMessage?.invoke(p, input(if (left) "left" else "right"))
-                }
-                reverse = !reverse
-            }, 0, INPUT_PERIOD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    reverse = !reverse
+                }, phase, period, java.util.concurrent.TimeUnit.NANOSECONDS)
+            }
         }
         delay(500) // let gravity settle the first piece
 
@@ -227,6 +251,8 @@ class InputToDisplayLatencyTest {
             delay(INPUT_PERIOD_MS)
         }
 
+        val postedBefore = out.posts.get()
+        val measurementStart = System.nanoTime()
         val total = ArrayList<Long>(SAMPLES)
         val brain = ArrayList<Long>(SAMPLES)
         var misses = 0
@@ -246,12 +272,12 @@ class InputToDisplayLatencyTest {
             delay(INPUT_PERIOD_MS)
         }
 
+        val postsPerSecond = (out.posts.get() - postedBefore) * 1e9 / (System.nanoTime() - measurementStart)
         ticker.cancelAndJoin()
         noise.shutdownNow()
         coordinator.awaitIdle()
-        running.set(false)
-        renderLock.withLock { renderWake.signalAll() }
-        renderThread.join()
+        stopRendering()
+        coordinator.stop()
 
         val shape = when {
             Build.VERSION.SDK_INT < 29 -> "direct"
@@ -259,16 +285,69 @@ class InputToDisplayLatencyTest {
             else -> "display-list only"
         }
         val label = "$players board(s)" + (if (busyPeers > 0) ", $busyPeers busy" else "") +
-            " [$shape, paced=$paced]" + if (pass > 0) " pass $pass" else ""
+            " [$shape, paced=$paced, fixedClock=$fixedClock, visible=${activity != null}]" + if (pass > 0) " pass $pass" else ""
         Log.i(TAG, "=== input -> POSTED FRAME, $label ===")
+        Log.i(TAG, "staggered=$staggered posts/s=$postsPerSecond")
+        report("  coordinator tick including queue", ticks, 0)
         report("  input -> snapshot (brain)  ", brain, misses)
         report("  input -> posted frame      ", total, misses)
         // Subtract matched timestamps before computing percentiles.
         report("  snapshot -> posted frame   ", total.indices.map { total[it] - brain[it] }, misses)
         bridge?.close()
         gameExec.shutdown()
-        reader.close()
         boardLayersEnabled = true
+        check(total.isNotEmpty()) { "no measured frames" }
+    }
+
+    private fun offscreen(board: BoardSurfaceView, out: LatencyOutput, paced: Boolean): () -> Unit {
+        val reader = renderTarget(W, H)
+        val surface = reader.surface
+
+        val renderLock = ReentrantLock()
+        val renderWake = renderLock.newCondition()
+        // `pending` is only touched under renderLock, which supplies the happens-before;
+        // `running` is read outside it, so it needs its own atomic.
+        var pending: GameSnapshot? = null
+        val running = java.util.concurrent.atomic.AtomicBoolean(true)
+        out.onSnapshot = {
+            renderLock.withLock { pending = it; renderWake.signalAll() }
+        }
+
+        val renderThread = Thread({
+            val pacer = BoardFramePacer(60f)
+            while (running.get()) {
+                renderLock.withLock {
+                    while (running.get()) {
+                        if (pending == null) {
+                            renderWake.await()
+                            continue
+                        }
+                        if (!paced) break
+                        val remaining = pacer.delayNs(System.nanoTime(), changed = true)
+                        if (remaining == 0L) break
+                        renderWake.awaitNanos(remaining)
+                    }
+                }
+                if (!running.get()) break
+                val c = surface.lockHardwareCanvas() ?: continue
+                // Only this thread submits to the board. A newer input arriving during
+                // draw stays pending and cannot be credited to this frame.
+                val drawn = renderLock.withLock { checkNotNull(pending).also { pending = null } }
+                board.submitSnapshot(drawn)
+                board.renderFrameForTest(c)
+                surface.unlockCanvasAndPost(c)
+                val posted = System.nanoTime()
+                reader.acquireLatestImage()?.close()
+                out.onFramePosted(drawn, posted)
+            }
+        }, "test-render").also { it.start() }
+
+        return {
+            running.set(false)
+            renderLock.withLock { renderWake.signalAll() }
+            renderThread.join()
+            reader.close()
+        }
     }
 
     private fun report(prefix: String, samples: List<Long>, misses: Int) {
@@ -299,6 +378,7 @@ class InputToDisplayLatencyTest {
         @Volatile var screen: DisplayScreen = DisplayScreen.LOBBY
         @Volatile private var latest: GameSnapshot? = null
         @Volatile var onSnapshot: ((GameSnapshot) -> Unit)? = null
+        val posts = java.util.concurrent.atomic.AtomicInteger()
         private val armed = AtomicReference<Armed?>(null)
 
         class Armed(
@@ -328,6 +408,7 @@ class InputToDisplayLatencyTest {
         }
 
         fun onFramePosted(drawn: GameSnapshot, postedNs: Long) {
+            posts.incrementAndGet()
             val a = armed.get() ?: return
             if (a.snapshotNs == 0L || a.snapshotNs > postedNs) return
             val drawnCol = drawn.players.firstOrNull { it.id == a.playerId }?.currentPiece?.anchorCol
