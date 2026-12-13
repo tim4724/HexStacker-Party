@@ -1135,6 +1135,13 @@ body.airconsole #qr-container,
   display: flex;
 }
 
+/* The heading enters with the board's first row (--board-delay, set by
+   renderResults). */
+#global-board .board-head {
+  animation: resultRowIn 0.4s ease-out both;
+  animation-delay: var(--board-delay, 0s);
+}
+
 /* Column headings: the round's, and "HIGHSCORES" with the two board
    labels. The headings pad like the labels' underline, so with a full
    round (8 players) both lists start level. Long translations push the
@@ -1327,8 +1334,10 @@ body.airconsole #global-board-list {
     width: 100%;
   }
 
+  /* No glow; the row still enters in its turn, after its heading. */
   #global-board-list .result-row.new-best {
-    animation: none;
+    animation: resultRowIn 0.4s ease-out both;
+    animation-delay: var(--row-delay);
   }
 }
 

@@ -144,12 +144,13 @@ function hsNext() {
 }
 
 // onGameEnd is the one funnel into results (match end and the engine-error
-// salvage both call it once per round). The board is laid out, empty, before
-// the results paint, so it fills in later without anything moving.
+// salvage both call it once per round). The board is laid out, empty, in the
+// same task as the results (before they paint), so it fills in later without
+// anything moving. After the standings render, which times its entrance.
 var _origOnGameEnd = onGameEnd;
 onGameEnd = function(msg) {
-  reserveGlobalBoard();
   _origOnGameEnd(msg);
+  reserveGlobalBoard();
   storeHighScores(msg.results || []);
 };
 
