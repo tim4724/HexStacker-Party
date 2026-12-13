@@ -4,7 +4,8 @@
 # Each state is rendered frozen with fake data (DisplayCoordinator.renderShot),
 # so a Simulator screenshot captures exactly that screen. The state list comes
 # from scenarios.json (the cross-platform gallery manifest); output lands in
-# scripts/gallery/shots/tvos/<key>.png.
+# scripts/gallery/shots/tvos/<key>.png, and the clips in <key>.mp4
+# (capture-tvos-clip.sh).
 #
 # Env:
 #   HEX_SIM        Simulator device UDID (default: booted Apple TV 4K 3rd gen)
@@ -32,7 +33,7 @@ mkdir -p "$OUT"
 SHOTS=()
 while IFS= read -r line; do SHOTS+=("$line"); done < <(node -e '
   const { scenarios } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  for (const s of scenarios) if (s.tvos) console.log(`${s.key}:${s.tvos.shot}:${s.tvos.players}`);
+  for (const s of scenarios) if (s.tvos && !s.clip) console.log(`${s.key}:${s.tvos.shot}:${s.tvos.players}`);
 ' "$HERE/scenarios.json")
 
 if [ "${HEX_SKIP_BUILD:-0}" != "1" ]; then
@@ -63,6 +64,16 @@ for entry in "${SHOTS[@]}"; do
   xcrun simctl io "$DEV" screenshot "$OUT/$out.png" >/dev/null
   echo "  captured $out"
 done
+
+# The clip (English only: it is for motion review, not the store).
+if [ "$APPLANG" = en ]; then
+  for key in $(node -e '
+    const { scenarios } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    for (const s of scenarios) if (s.tvos && s.clip) console.log(s.key);
+  ' "$HERE/scenarios.json"); do
+    "$HERE/capture-tvos-clip.sh" "$DEV" "$OUT/$key.mp4"
+  done
+fi
 
 xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
 echo "done -> $OUT"

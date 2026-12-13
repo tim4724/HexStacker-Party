@@ -16,7 +16,8 @@ const PLATFORMS = [
   ['android', 'Android TV'],
 ];
 
-const shotPath = (platform, key) => join(here, 'shots', platform, `${key}.png`);
+const shotFile = (row) => `${row.key}.${row.clip ? 'mp4' : 'png'}`;
+const shotPath = (platform, row) => join(here, 'shots', platform, shotFile(row));
 
 // Where a native column's shots came from, written by the gallery workflow when
 // it reused an artifact from another commit/branch (e.g. "main @ abc1234").
@@ -47,17 +48,21 @@ for (const [platform] of PLATFORMS) {
 
 const cell = (row, platform, label) => {
   const mapping = row[platform];
-  const captured = existsSync(shotPath(platform, row.key));
+  const captured = existsSync(shotPath(platform, row));
   const note = mapping?.note ? `<span class="note">${mapping.note}</span>` : '';
+  const src = `shots/${platform}/${shotFile(row)}`;
   if (captured) {
-    return `<figure><figcaption>${label}${note}</figcaption><img loading="lazy" src="shots/${platform}/${row.key}.png"></figure>`;
+    const media = row.clip
+      ? `<video src="${src}" autoplay muted loop playsinline controls preload="auto"></video>`
+      : `<img loading="lazy" src="${src}">`;
+    return `<figure><figcaption>${label}${note}</figcaption>${media}</figure>`;
   }
   const why = mapping ? 'not captured' : 'no equivalent yet';
   return `<figure class="missing"><figcaption>${label}</figcaption><div class="none">${why}</div></figure>`;
 };
 
 const sections = rows
-  .filter((row) => PLATFORMS.some(([p]) => row[p] || existsSync(shotPath(p, row.key))))
+  .filter((row) => PLATFORMS.some(([p]) => row[p] || existsSync(shotPath(p, row))))
   .map((row) => {
     const cells = PLATFORMS.map(([p, label]) => cell(row, p, label)).join('');
     const flag = row.unlisted ? ' <span class="key">(not in scenarios.json)</span>' : '';
@@ -96,7 +101,7 @@ const html = `<!doctype html>
   figcaption { padding: 6px 10px; font-size: 12px; color: #8888aa; border-bottom: 1px solid rgba(255,255,255,0.1);
     text-transform: uppercase; letter-spacing: .08em; }
   figcaption .note { float: right; text-transform: none; letter-spacing: 0; color: #6f6790; font-style: italic; }
-  figure img { display: block; width: 100%; height: auto; background: #000; }
+  figure img, figure video { display: block; width: 100%; height: auto; background: #000; }
   figure.missing .none { display: grid; place-items: center; aspect-ratio: 16/9; color: #5c5578; font-style: italic; }
   @media (max-width: 1200px) { .trio { grid-template-columns: 1fr; } }
 </style></head>
@@ -105,7 +110,7 @@ const html = `<!doctype html>
   <h1>HEX STACKER · TV</h1>
   <nav data-gallery-nav></nav>
 </header>
-<p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state (fixtures: <code>server/GalleryFixtures.js</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
+<p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state, plus clips of the transitions (fixtures: <code>server/GalleryFixtures.js</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
 ${provenance ? `<p class="legend">Native shot source — ${provenance}. Web reference is captured fresh each run.</p>` : ''}
 <main>
 ${sections}

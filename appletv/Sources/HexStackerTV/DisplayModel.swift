@@ -110,6 +110,23 @@ final class DisplayModel: ObservableObject {
             return
         }
 
+        // Gallery clip (scenarios.json `results-transition`, recorded by
+        // scripts/gallery/capture-tvos-clip.sh): the four boards, then the
+        // round ends into results with this display's highscore board. Unlike
+        // HEXSHOT, animations run. The recorder starts filming during the 3s
+        // hold and uses the markers to cut the clip to the web and Android
+        // timeline (1s of boards before the switch).
+        if ProcessInfo.processInfo.environment["HEXCLIP"] != nil {
+            makeCoordinator(relayBacked: false)
+            applyShot("game", playerCount: 4)
+            print("[HEXCLIP] game")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                print("[HEXCLIP] results")
+                self?.applyShot("results-highscores", playerCount: 4)
+            }
+            return
+        }
+
         // Lobby UI verification: populate fake players (no relay) so filled
         // player cards / host tint can be exercised without controllers.
         if ProcessInfo.processInfo.environment["HEXLOBBY"] != nil {
@@ -422,7 +439,8 @@ final class DisplayModel: ObservableObject {
     // MARK: - Gallery (HEXSHOT / HEXGALLERY)
 
     // Single source of truth for the gallery order (mirrors the `tvos` entries
-    // in scripts/gallery/scenarios.json); the UI test reads each state's name
+    // in scripts/gallery/scenarios.json, minus the clips, which HEXCLIP
+    // films); the UI test reads each state's name
     // back through the accessibility marker.
     static let galleryStates: [(name: String, shot: String, players: Int)] = [
         ("lobby", "lobby", 4),

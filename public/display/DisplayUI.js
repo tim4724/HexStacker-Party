@@ -564,6 +564,7 @@ function renderResults(results) {
   // Row height is shared out in CSS from the row count.
   resultsList.style.setProperty('--n', sorted.length);
   resultsScreen.classList.toggle('dense', sorted.length > 4);
+  globalBoardEnterAt = performance.now() + globalBoardLead(sorted.length) * 1000;
 
   for (var i = 0; i < sorted.length; i++) {
     var res = sorted[i];
@@ -627,6 +628,16 @@ var GLOBAL_BOARD_ROTATE_MS = 6000;
 var globalBoardShown = null;
 var globalBoardTimer = null;
 
+// The board enters after the round's standings: its heading and first row a
+// beat after the last standing (rows 0.2 + i*0.08s), then its rows 0.06s
+// apart. A board that arrives or rotates later starts at once.
+var GLOBAL_BOARD_ROW_STAGGER = 0.06;
+var globalBoardEnterAt = 0;
+
+function globalBoardLead(rows) {
+  return 0.2 + rows * 0.08 + 0.12;
+}
+
 function showGlobalBoards(boards) {
   if (!globalBoardShown) {
     globalBoardShown = boards.all ? 'all' : boards.month ? 'month' : null;
@@ -659,11 +670,13 @@ function markGlobalBoardTabs() {
 
 function renderGlobalBoard(entries) {
   globalBoardList.innerHTML = '';
+  var lead = Math.max(0, (globalBoardEnterAt - performance.now()) / 1000);
+  globalBoard.style.setProperty('--board-delay', lead + 's');
   for (var i = 0; i < entries.length; i++) {
     var e = entries[i];
     var row = document.createElement('li');
     row.className = e.best ? 'result-row new-best' : 'result-row';
-    row.style.setProperty('--row-delay', (i * 0.04) + 's');
+    row.style.setProperty('--row-delay', (lead + i * GLOBAL_BOARD_ROW_STAGGER) + 's');
     var pInfo = e.playerId != null ? players.get(e.playerId) : null;
     if (pInfo) row.style.setProperty('--player-color', PLAYER_COLORS[pInfo.playerIndex]);
 
@@ -699,7 +712,7 @@ function renderGlobalBoard(entries) {
   for (var r = entries.length + 1; r <= slots; r++) {
     var slot = document.createElement('li');
     slot.className = 'result-row global-board-empty';
-    slot.style.setProperty('--row-delay', ((r - 1) * 0.04) + 's');
+    slot.style.setProperty('--row-delay', (lead + (r - 1) * GLOBAL_BOARD_ROW_STAGGER) + 's');
     var slotRank = document.createElement('span');
     slotRank.className = 'result-rank';
     slotRank.textContent = String(r);

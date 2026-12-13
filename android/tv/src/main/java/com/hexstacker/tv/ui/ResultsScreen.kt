@@ -169,7 +169,7 @@ fun ResultsScreen(
                         BoardHead(stringResource(R.string.leaderboard_round), vp)
                         standings()
                     }
-                    HighscoreBoard(highscores, colW = colW, boardH = boardH, vp = vp)
+                    HighscoreBoard(highscores, standings = results.size, colW = colW, boardH = boardH, vp = vp)
                 }
             } else {
                 Box(Modifier.width(minOf(vp.wDp * 0.9f, vp.hDp * 1.05f).dp)) { standings() } // min(90vw, 105vh)
@@ -350,15 +350,32 @@ private fun BoardHead(text: String, vp: Vp) {
 /**
  * The local highscore board (web `#global-board`): the names it holds, best first,
  * each row a tenth of [boardH]. No empty slots: those are AirConsole's.
+ *
+ * It enters after the [standings] rows (web `globalBoardLead`): the heading and
+ * first row a beat after the last standing, then its rows 60ms apart.
  */
 @Composable
-private fun HighscoreBoard(entries: List<HighscoreRow>, colW: Float, boardH: Float, vp: Vp) {
+private fun HighscoreBoard(entries: List<HighscoreRow>, standings: Int, colW: Float, boardH: Float, vp: Vp) {
     val gap = vp.hDp * 0.008f
     val rowH = (boardH - 9 * gap) / 10
+    val leadMs = 200L + standings * 80L + 120L
+    val reduceMotion = LocalReduceMotion.current
+    val headEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    if (!reduceMotion) LaunchedEffect(Unit) {
+        delay(leadMs)
+        headEnter.animateTo(1f, tween(400))
+    }
     Column(Modifier.width(colW.dp), verticalArrangement = Arrangement.spacedBy((vp.hDp * 0.016f).dp)) {
-        BoardHead(stringResource(R.string.leaderboard_heading), vp)
+        Box(
+            Modifier.graphicsLayer {
+                alpha = headEnter.value
+                translationY = (1f - headEnter.value) * 7.5.dp.toPx()
+            },
+        ) {
+            BoardHead(stringResource(R.string.leaderboard_heading), vp)
+        }
         Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-            entries.forEachIndexed { i, e -> HighscoreBoardRow(e, index = i, rowH = rowH, vp = vp) }
+            entries.forEachIndexed { i, e -> HighscoreBoardRow(e, delayMs = leadMs + i * 60L, rowH = rowH, vp = vp) }
         }
     }
 }
@@ -372,7 +389,7 @@ private val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
  * the "New best" pill and glows twice as it lands (web `.new-best`).
  */
 @Composable
-private fun HighscoreBoardRow(entry: HighscoreRow, index: Int, rowH: Float, vp: Vp) {
+private fun HighscoreBoardRow(entry: HighscoreRow, delayMs: Long, rowH: Float, vp: Vp) {
     val shape = RoundedCornerShape(Tokens.radiusCard)
     val playerCol = entry.colorIndex?.let { playerColor(it) }
     val font = maxOf(vp.px(16f).value, vp.hDp * 0.025f, rowH * 0.36f) // max(1rem, 2.5vh, row-h*0.36)
@@ -380,7 +397,7 @@ private fun HighscoreBoardRow(entry: HighscoreRow, index: Int, rowH: Float, vp: 
     val reduceMotion = LocalReduceMotion.current
     val enter = remember { Animatable(if (reduceMotion) 1f else 0f) }
     if (!reduceMotion) LaunchedEffect(Unit) {
-        delay(index * 40L)
+        delay(delayMs)
         enter.animateTo(1f, tween(400))
     }
     // newBestGlow 1.3s, twice, 0.6s after the row lands: a 0.35vh ring and a 2.6vh
@@ -388,7 +405,7 @@ private fun HighscoreBoardRow(entry: HighscoreRow, index: Int, rowH: Float, vp: 
     val glow = remember { Animatable(0f) }
     val best = entry.best
     if (best && !reduceMotion) LaunchedEffect(Unit) {
-        delay(index * 40L + 600L)
+        delay(delayMs + 600L)
         repeat(2) {
             glow.snapTo(0f)
             glow.animateTo(1f, tween(1300, easing = LinearEasing))

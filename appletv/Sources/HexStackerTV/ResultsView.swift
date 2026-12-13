@@ -197,11 +197,17 @@ extension ResultsView {
                     }
                 }
                 .frame(width: colW)
+                // The board enters after the standings (web globalBoardLead):
+                // heading and first row a beat after the last standing, then
+                // its rows 0.06s apart.
+                let lead = 0.2 + 0.08 * Double(sorted.count) + 0.12
                 VStack(spacing: H * 0.016) {
                     BoardHead(text: trUpper("leaderboard_heading"), vp: vp)
+                        .modifier(Entrance(dy: 10, delay: lead, duration: 0.4))
                     VStack(spacing: boardGap) {
                         ForEach(Array(highscores.enumerated()), id: \.offset) { i, e in
-                            BoardRow(entry: e, colorSlot: e.playerId.flatMap { colors[$0] }, index: i,
+                            BoardRow(entry: e, colorSlot: e.playerId.flatMap { colors[$0] },
+                                     delay: lead + 0.06 * Double(i),
                                      rowW: colW, rowH: boardRowH, vp: vp, glows: !shotMode)
                         }
                     }
@@ -251,7 +257,8 @@ private struct BoardMetrics {
 private struct BoardRow: View {
     let entry: HighscoreEntry
     let colorSlot: Int?
-    let index: Int
+    /// Entrance delay (s), after the standings.
+    let delay: Double
     let rowW: CGFloat
     let rowH: CGFloat
     let vp: Vp
@@ -306,11 +313,11 @@ private struct BoardRow: View {
                 .shadow(color: (color ?? .clear).opacity(0.55), radius: vp.h * 0.013)
                 .opacity(glow ? 1 : 0)
         )
-        // web resultRowIn with --row-delay i*0.04s: fade + 10pt rise.
-        .modifier(Entrance(dy: 10, delay: 0.04 * Double(index), duration: 0.4))
+        // web resultRowIn with --row-delay: fade + 10pt rise.
+        .modifier(Entrance(dy: 10, delay: delay, duration: 0.4))
         .task {
             guard entry.best, color != nil, glows, !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(0.04 * Double(index) + 0.6))
+            try? await Task.sleep(for: .seconds(delay + 0.6))
             for _ in 0..<2 {
                 withAnimation(.easeInOut(duration: 0.585)) { glow = true }
                 try? await Task.sleep(for: .seconds(0.585))

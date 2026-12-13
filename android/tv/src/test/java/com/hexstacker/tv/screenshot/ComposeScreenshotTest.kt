@@ -5,6 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -266,19 +269,45 @@ class ComposeScreenshotTest {
         board = boardLayer("8p"),
     )
 
+    private fun highscoresModel(count: Int) = UiModel(
+        screen = DisplayScreen.RESULTS,
+        results = GalleryFixtures.results(count).cards(),
+        highscores = GalleryFixtures.localBoard(count),
+        lobby = hostLobby(0),
+    )
+
     // The local board beside the standings. Settled past the new #1's two glow pulses
     // (0.6s after it lands, 1.3s each), so the shot is the resting screen.
     private fun highscoresShot(name: String, count: Int, variant: String) = chromeShot(
         name,
-        UiModel(
-            screen = DisplayScreen.RESULTS,
-            results = GalleryFixtures.results(count).cards(),
-            highscores = GalleryFixtures.localBoard(count),
-            lobby = hostLobby(0),
-        ),
+        highscoresModel(count),
         board = boardLayer(variant),
-        settleMs = 3_500L,
+        settleMs = 4_500L,
     )
+
+    // Gallery clip (scenarios.json `results-transition`): the four boards, then 1s in
+    // the round ends into results with the local board, the web and tvOS clips'
+    // timeline. Filmed on the virtual clock, two 16ms frames per capture (31.25 fps)
+    // for 5s, into results_transition/NNN.png, which collect-shots.mjs encodes.
+    @Test
+    fun resultsTransitionClip() {
+        GlowCache.bakeContext = EmptyCoroutineContext
+        val board = boardLayer("lv1").asImageBitmap()
+        var model by mutableStateOf(UiModel(screen = DisplayScreen.GAME, lobby = hostLobby(0)))
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            DisplayChrome(
+                model = model,
+                board = { Image(board, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) },
+                ambientPieces = GalleryFixtures.ambientPieces(),
+            )
+        }
+        for (frame in 0 until CLIP_FRAMES) {
+            if (frame == CLIP_SWITCH_FRAME) model = highscoresModel(4)
+            compose.mainClock.advanceTimeBy(CLIP_FRAME_MS)
+            compose.onRoot().captureRoboImage("$OUT/results_transition/%03d.png".format(frame))
+        }
+    }
 
     @Test fun resultsHighscores() = highscoresShot("results_highscores", 4, "lv1")
     @Test fun resultsHighscoresSolo() = highscoresShot("results_highscores_solo", 1, "solo")
@@ -391,5 +420,8 @@ class ComposeScreenshotTest {
     private companion object {
         // Roborazzi resolves relative paths from the module dir (the test working dir).
         const val OUT = "build/outputs/roborazzi"
+        const val CLIP_FRAME_MS = 32L
+        const val CLIP_FRAMES = 157          // 5s
+        const val CLIP_SWITCH_FRAME = 31     // 1s
     }
 }

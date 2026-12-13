@@ -26,6 +26,7 @@ on:
       - 'scripts/gen-room-core-golden.js'
       - 'tests/helpers/**'
       - 'tests/fixtures/**'
+      - 'scripts/gallery/capture-tvos-clip.sh'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/tvos.yml'
@@ -199,6 +200,11 @@ jobs:
           fs.rmSync('screenshots/manifest.json');
           EOF
           ls screenshots
+
+      # The gallery's transition clip, filmed from the app the tests just
+      # installed (HEXCLIP mode), into the same artifact.
+      - name: Record the transition clip
+        run: bash scripts/gallery/capture-tvos-clip.sh "$TV_UDID" appletv/screenshots/results-transition.mp4
 
       # error, not warn: a run that exports nothing must not pass, as one did
       # when xcparse stopped reading the bundle.

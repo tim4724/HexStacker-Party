@@ -84,7 +84,11 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tv-screenshots
-          path: android/tv/build/outputs/roborazzi/*.png
+          # The PNGs, plus the clip test's frames in their own directory
+          # (collect-shots.mjs encodes them).
+          path: |
+            android/tv/build/outputs/roborazzi/*.png
+            android/tv/build/outputs/roborazzi/results_transition/*.png
           if-no-files-found: error
 
       # No sticky PR comment here: the TV Gallery workflow consumes this

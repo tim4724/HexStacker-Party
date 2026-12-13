@@ -1135,6 +1135,13 @@ body.airconsole #qr-container,
   display: flex;
 }
 
+/* The heading enters with the board's first row (--board-delay, set by
+   renderGlobalBoard). */
+#global-board .board-head {
+  animation: resultRowIn 0.4s ease-out both;
+  animation-delay: var(--board-delay, 0s);
+}
+
 /* Column headings: the round's, and "HIGHSCORES" with the two board
    labels. The headings pad like the labels' underline, so with a full
    round (8 players) both lists start level. Long translations push the
