@@ -53,9 +53,9 @@ function transform(html, { scriptsMarker, acScriptsMarker }) {
   html = html.replace(/^\s*<link rel="preload" as="image" [^>]*imagesrcset="\/artwork\/[^>]*>\n/m, '');
 
   // Strip the app offer's icon: AC skips the name screen the offer sits on, so
-  // the ZIP leaves the PNG out. The rest of the offer stays, since
+  // the ZIP leaves the image out. The rest of the offer stays, since
   // controller.js binds its button at load.
-  html = html.replace(/^\s*<img [^>]*paperballoon-controller\.png[^>]*>\n/m, '');
+  html = html.replace(/^\s*<img [^>]*paperballoon-controller\.webp[^>]*>\n/m, '');
 
   // Convert absolute paths to relative in src/href attributes. The zip
   // serves screen.html/controller.html from its root; the web server keeps
