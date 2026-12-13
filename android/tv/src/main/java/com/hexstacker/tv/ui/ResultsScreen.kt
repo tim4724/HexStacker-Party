@@ -73,8 +73,9 @@ import kotlinx.coroutines.delay
  *
  * Once this display's highscore board has a score ([highscores], web
  * `#results-screen.has-global`), the standings and the board's top 10 sit side by
- * side in two equal columns under their headings, the wordmark gives its height to
- * the lists and the buttons shrink to a slim row.
+ * side in two equal columns under their headings and the buttons shrink to a slim
+ * row. There and with 5+ rows (web `.dense`) the wordmark stays, compact, so the
+ * lists keep its height.
  */
 @Composable
 fun ResultsScreen(
@@ -112,17 +113,18 @@ fun ResultsScreen(
         val vp = Vp(maxWidth.value, maxHeight.value)
         // #results-list: rows share the ~57vh the title and buttons leave, capped at
         // 13.3vh / 11.3vw so 1-4 players don't balloon; gap 1.9vh. At 5+ rows
-        // (web #results-screen.dense) the title is dropped and its height goes to
-        // the list: 72vh, gap 1.1vh. The corner badge still brands the screen.
+        // (web #results-screen.dense) the title shrinks and the list gets 62vh,
+        // gap 1.1vh.
         val n = maxOf(1, sorted.size)
         val dense = n > 4
+        val compact = dense || withBoard
         val gap = vp.hDp * if (dense) 0.011f else 0.019f
-        val listH = vp.hDp * if (dense) 0.72f else 0.57f
+        val listH = vp.hDp * if (dense) 0.62f else 0.57f
         // Beside the board: --col-w min(42vw, 75vh) per column, both lists in the
-        // board's 72vh, and the row capped at the regular card's proportion (col/7.9)
+        // board's 62vh, and the row capped at the regular card's proportion (col/7.9)
         // so long names fit as they do there.
         val colW = minOf(vp.wDp * 0.42f, vp.hDp * 0.75f)
-        val boardH = vp.hDp * 0.72f
+        val boardH = vp.hDp * 0.62f
         val rowH = if (withBoard) {
             minOf(vp.hDp * 0.133f, colW / 7.9f, (boardH - (n - 1) * gap) / n)
         } else {
@@ -144,12 +146,13 @@ fun ResultsScreen(
                 .fillMaxSize()
                 .padding(horizontal = vp.vwDp(16f, 3f, 32f), vertical = (vp.hDp * 0.044f).dp),
             verticalArrangement = Arrangement.spacedBy(
-                if (withBoard) (vp.hDp * 0.04f).dp else vp.vhDp(24f, 7.8f, 88f),
+                if (compact) (vp.hDp * 0.04f).dp else vp.vhDp(24f, 7.8f, 88f),
                 Alignment.CenterVertically,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!dense && !withBoard) Wordmark(mainSize = vp.vminSp(25.6f, 6f, 70.4f)) // #results-screen h1 clamp(1.6rem,6vmin,4.4rem)
+            // #results-screen h1 clamp(1.6rem, 6vmin, 4.4rem), compact clamp(1.4rem, 4.5vmin, 3.3rem)
+            Wordmark(mainSize = if (compact) vp.vminSp(22.4f, 4.5f, 52.8f) else vp.vminSp(25.6f, 6f, 70.4f))
 
             if (withBoard) {
                 // #results-body: the round's heading + list centred against the board.

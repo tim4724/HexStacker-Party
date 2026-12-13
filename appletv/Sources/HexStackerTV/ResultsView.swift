@@ -10,9 +10,10 @@ import HexStackerKit
 /// host-tinted (web `applyHostTint`). No anti-misclick gate on the TV (a couch
 /// remote, not a phone): the buttons are live and focusable immediately.
 ///
-/// With highscores (web `#results-screen.has-global`) the lockup gives way to two
-/// equal columns under headings, the round's standings centred against the
-/// display's top 10, and the buttons slim down to one row beneath both.
+/// With highscores (web `#results-screen.has-global`) the standings sit in two
+/// equal columns under headings, the round's centred against the display's top
+/// 10, and the buttons slim down to one row beneath both. There and with 5+
+/// rows (web `.dense`) the lockup stays, compact, so the lists keep its height.
 ///
 /// The whole-screen fade is the parent's job: DisplayChromeView presents this via
 /// `.transition(.opacity)`, so this view only stages its own row + button entrance.
@@ -57,18 +58,25 @@ struct ResultsView: View {
 
         // #results-list: rows share the height the title and buttons leave
         // (~57vh), capped at 13.3vh (and 11.3vw) so 1-4 players don't balloon.
-        // 5+ rows (web #results-screen.dense) drop the title for a ~72vh list
-        // with a tighter gap; the corner badge still brands the screen.
+        // 5+ rows (web #results-screen.dense) shrink the title for a ~62vh list
+        // with a tighter gap.
         let dense = sorted.count > 4
+        let compact = dense || !highscores.isEmpty
         let n = CGFloat(max(sorted.count, 1))
         let rowGap = H * (dense ? 0.011 : 0.019)
-        let listH = H * (dense ? 0.72 : 0.57)
+        let listH = H * (dense ? 0.62 : 0.57)
         let rowH = min(H * 0.133, W * 0.113, (listH - (n - 1) * rowGap) / n)
         let rowW = min(W * 0.9, H * 1.05)
-        // #results-screen gap clamp(1.5rem, 7.8vh, 5.5rem) between the bands.
-        let bandGap = vp.vh(24, 7.8, 88)
-        // The lobby's wordmark, at the web h1 clamp(1.6rem, 6vmin, 4.4rem).
-        let titleSize = max(25.6, min(vp.vmin * 0.06, 70.4))
+        // #results-screen gap clamp(1.5rem, 7.8vh, 5.5rem) between the bands, 4vh
+        // when compact.
+        let bandGap = compact ? H * 0.04 : vp.vh(24, 7.8, 88)
+        // The lobby's wordmark, at the web h1 clamp(1.6rem, 6vmin, 4.4rem), or
+        // clamp(1.4rem, 4.5vmin, 3.3rem) when compact.
+        let titleSize = compact ? max(22.4, min(vp.vmin * 0.045, 52.8)) : max(25.6, min(vp.vmin * 0.06, 70.4))
+        // Cancel TitleTexture's baked glyph headroom (0.3em a side) so the band
+        // gap measures from the lockup's line boxes, like the web h1.
+        let title = Image(uiImage: TitleImageCache.image(mainSize: titleSize))
+            .padding(.vertical, -titleSize * 0.3)
 
         // Action-button metrics.
         let btnH = vp.actionButtonH
@@ -81,16 +89,10 @@ struct ResultsView: View {
             AmbientVignette(vp: vp, glow: glow)
 
             if !highscores.isEmpty {
-                boardBands(sorted: sorted, solo: solo)
+                boardBands(sorted: sorted, solo: solo, title: title)
             } else {
                 VStack(spacing: bandGap) {
-                    if !dense {
-                        Image(uiImage: TitleImageCache.image(mainSize: titleSize))
-                            // Cancel TitleTexture's baked glyph headroom (0.3em a
-                            // side) so the band gap measures from the lockup's line
-                            // boxes, like the web h1.
-                            .padding(.vertical, -titleSize * 0.3)
-                    }
+                    title
 
                     VStack(spacing: rowGap) {
                         ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
@@ -146,24 +148,24 @@ extension ResultsView {
         .opacity(reduceMotion || buttonsShown ? 1 : 0)
     }
 
-    /// web `#results-screen.has-global`: "This match" and "Highscores" as two
-    /// equal columns (--col-w min(42vw, 75vh)) 3vw apart, the board's rows at a
-    /// tenth of --board-h 72vh, the round's list capped at that height at the
-    /// regular card proportion (--row-cap col/7.9), both centred, then the slim
-    /// button row 4vh below. Only the names the board holds show: no empty
-    /// slots (those are AirConsole's).
+    /// web `#results-screen.has-global`: the compact title, then "This match"
+    /// and "Highscores" as two equal columns (--col-w min(42vw, 75vh)) 3vw
+    /// apart, the board's rows at a tenth of --board-h 62vh, the round's list
+    /// capped at that height at the regular card proportion (--row-cap col/7.9),
+    /// both centred, then the slim button row, the bands 4vh apart. Only the
+    /// names the board holds show: no empty slots (those are AirConsole's).
     ///
     /// Divergence: the corner badge sits inside the TV safe area here (on the
     /// web it is in the page margin, beside the columns), so the columns narrow
     /// to keep clear of it, or a full round's heading would run under it.
-    private func boardBands(sorted: [MatchResult], solo: Bool) -> some View {
+    private func boardBands(sorted: [MatchResult], solo: Bool, title: some View) -> some View {
         GeometryReader { g in
-            boardBands(sorted: sorted, solo: solo, safeW: g.size.width)
+            boardBands(sorted: sorted, solo: solo, title: title, safeW: g.size.width)
                 .frame(width: g.size.width, height: g.size.height)
         }
     }
 
-    private func boardBands(sorted: [MatchResult], solo: Bool, safeW: CGFloat) -> some View {
+    private func boardBands(sorted: [MatchResult], solo: Bool, title: some View, safeW: CGFloat) -> some View {
         let W = vp.w, H = vp.h
         let colGap = W * 0.03
         // The badge's right edge in the safe area (placed as in body), plus its
@@ -171,7 +173,7 @@ extension ResultsView {
         let inset = H * 0.05 * 0.4
         let badgeRight = inset + max(40, min(vp.vmin * 0.064, 80))
         let colW = min(W * 0.42, H * 0.75, (safeW - colGap) / 2 - badgeRight - inset)
-        let boardH = H * 0.72
+        let boardH = H * 0.62
         let n = CGFloat(max(sorted.count, 1))
         let rowGap = H * (sorted.count > 4 ? 0.011 : 0.019)
         let rowH = min(H * 0.133, colW / 7.9, (boardH - (n - 1) * rowGap) / n)
@@ -184,6 +186,7 @@ extension ResultsView {
                                 uniquingKeysWith: { a, _ in a })
 
         return VStack(spacing: H * 0.04) {
+            title
             HStack(alignment: .center, spacing: colGap) {
                 VStack(spacing: H * 0.016) {
                     BoardHead(text: trUpper("leaderboard_round"), vp: vp)

@@ -1021,8 +1021,8 @@ body.airconsole #qr-container,
 /* Rows share the height the title and buttons leave (--list-h), capped so
    1-4 players don't balloon; the 11.3vw cap keeps the row-to-width ratio on
    portrait screens. Everything inside a row scales off --row-h. JS sets
-   --n (row count) and .dense on the screen (5+ rows), which drops the title
-   so the rows get its height. Scrolls only as a last resort. */
+   --n (row count) and .dense on the screen (5+ rows), which shrinks the
+   title so the rows get its height. Scrolls only as a last resort. */
 #results-list {
   --gap: 1.9vh;
   --list-h: 57vh;
@@ -1037,13 +1037,29 @@ body.airconsole #qr-container,
   scrollbar-width: none;
 }
 
-#results-screen.dense #results-list {
-  --gap: 1.1vh;
-  --list-h: 72vh;
+/* A full round (5+ rows) or the highscores beside it: the title stays, at a
+   compact size with tighter bands, and the lists take the rest. */
+#results-screen.dense,
+#results-screen.has-global {
+  gap: 4vh;
 }
 
-#results-screen.dense h1 {
-  display: none;
+#results-screen.dense h1,
+#results-screen.has-global h1 {
+  font-size: clamp(1.4rem, 4.5vmin, 3.3rem);
+}
+
+/* Below ~500px the rows hit their minimum font size, so the title has to go. */
+@media (max-height: 500px) {
+  #results-screen.dense h1,
+  #results-screen.has-global h1 {
+    display: none;
+  }
+}
+
+#results-screen.dense #results-list {
+  --gap: 1.1vh;
+  --list-h: 62vh;
 }
 
 #results-list::-webkit-scrollbar {
@@ -1057,8 +1073,8 @@ body.airconsole #qr-container,
    On AirConsole .has-global lays this out as results open, with the board
    as ten empty slots that its rows slide into when the scores arrive, so
    nothing moves. A local board has only its rows, centred like the round's.
-   The title and the big buttons give their height to the lists: the
-   buttons shrink to a slim row. */
+   The title shrinks and the big buttons give their height to the lists:
+   the buttons shrink to a slim row. */
 #results-body {
   display: flex;
   gap: 3vw;
@@ -1076,8 +1092,7 @@ body.airconsole #qr-container,
    also caps the round's list. */
 #results-screen.has-global {
   --col-w: min(42vw, 75vh);
-  --board-h: 72vh;
-  gap: 4vh;
+  --board-h: 62vh;
 }
 
 #results-screen.has-global #round-board,
@@ -1085,7 +1100,6 @@ body.airconsole #qr-container,
   justify-content: center;
 }
 
-#results-screen.has-global h1,
 #results-screen:not(.has-global) #round-board .board-head {
   display: none;
 }
