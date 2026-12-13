@@ -38,7 +38,6 @@ public enum Theme {
 
     // Background colors.
     public static let bgPrimary = RGB(0x1E, 0x1A, 0x2B)    // main canvas
-    public static let bgSecondary = RGB(0x18, 0x14, 0x21)  // deeper plum panel bg
     public static let bgBoard = RGB(0x15, 0x12, 0x1F)      // flat recessed well fill / socket base
     // Warm-paper hairline for socket rims and ring strokes — mirrors the
     // rgba(255,248,236,X) --border family in theme.css (THEME.color.hairline).
@@ -59,15 +58,9 @@ public enum Theme {
         public static let subtle = 0.08
     }
 
-    // Size / stroke tokens.
+    // Size tokens.
     public enum Size {
         public static let canvasPad = 5.0   // outer margin and inter-tile gap
-        public static let blockGap = 0.03
-    }
-    public enum Stroke {
-        public static let grid = 0.03
-        public static let border = 0.04
-        public static let ghost = 0.05
     }
 
     // MARK: Style tiers (driven by player level)

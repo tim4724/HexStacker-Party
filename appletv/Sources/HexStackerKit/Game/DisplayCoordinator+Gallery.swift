@@ -64,7 +64,6 @@ public extension DisplayCoordinator {
             if phase % 7 == 0 { engine?.processInput(playerId: id, action: actions[(phase / 7) % actions.count]) }
             if phase % 24 == 0 { engine?.processInput(playerId: id, action: "hard_drop") }
         }
-        if engine?.isEnded == true { /* will transition to results next tick */ }
     }
 
     // MARK: - Screenshot capture (gallery)

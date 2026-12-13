@@ -79,14 +79,6 @@ import Foundation
             }
         }, "sendTo delivered a well-formed unicast envelope")
 
-        // Broadcast omits `to`.
-        client.broadcast(["type": "game_start"])
-        #expect(waitUntil {
-            server.receivedEnvelopes(type: "send").contains {
-                $0["to"] == nil && (($0["data"] as? [String: Any])?["type"] as? String) == "game_start"
-            }
-        }, "broadcast omits the recipient")
-
         // The coordinator hands the relay pre-encoded RoomCore snapshots.
         // Names must survive escaping and data must arrive as a nested object.
         let name = "Zoë \"🚀\" \\"

@@ -79,16 +79,12 @@ public struct RoomSnapshotJSON {
 public protocol RelayTransport: AnyObject {
     func connect()
     func sendTo(_ index: Int, _ data: [String: Any])
-    func broadcast(_ data: [String: Any])
 
     /// Publish a retained state snapshot (host/slot-0 only; the relay rejects it from
-    /// anyone else). The relay keeps the latest blob on the room, pushes it live to
-    /// current peers (sender excluded), and replays it to any client right after
-    /// `joined` on (re)join. Costs exactly one broadcast. `data` must be
-    /// JSON-serializable and <= 16 KiB serialized.
-    func setState(_ data: [String: Any])
-
-    /// Publish the same retained snapshot directly from RoomCore's encoded JSON.
+    /// anyone else), directly from RoomCore's encoded JSON. The relay keeps the
+    /// latest blob on the room, pushes it live to current peers (sender excluded),
+    /// and replays it to any client right after `joined` on (re)join. Costs exactly
+    /// one broadcast. Must be <= 16 KiB.
     func setState(_ snapshot: RoomSnapshotJSON)
 
     /// Forget the current room and open a fresh one (the socket's next handshake
@@ -102,15 +98,6 @@ public protocol RelayTransport: AnyObject {
     var onPeerLeft: ((_ index: Int) -> Void)? { get set }
     var onMessage: ((_ from: Int, _ data: [String: Any]) -> Void)? { get set }
     var onRelayError: ((_ message: String) -> Void)? { get set }
-}
-
-public extension RelayTransport {
-    /// Dictionary-based transports can keep consuming the decoded object.
-    func setState(_ snapshot: RoomSnapshotJSON) {
-        guard let data = try? JSONSerialization.jsonObject(with: Data(snapshot.json.utf8))
-                as? [String: Any] else { return }
-        setState(data)
-    }
 }
 
 /// Application message type strings (the `data.type` field), from `MSG`.
@@ -197,13 +184,10 @@ public struct ControllerMessage {
     public let n: Int?              // input (repeat count; absent = 1)
     public let speed: Double?       // soft_drop
     public let name: String?        // hello / set_name
-    public let autoName: Bool?      // hello
     public let level: Int?          // set_level
     public let colorIndex: Int?     // set_color
     public let muted: Bool?         // set_display_mute
     public let t: Double?           // ping (echoed back in pong)
-    public let rejoinId: Int?       // hello (legacy)
-    public let rejoinToken: Int?    // hello (?claim=<oldPeerIndex> is sent as rejoinToken)
 
     public init?(_ dict: [String: Any]) {
         guard let type = dict["type"] as? String else { return nil }
@@ -212,13 +196,10 @@ public struct ControllerMessage {
         self.n = ControllerMessage.int(dict["n"])
         self.speed = ControllerMessage.double(dict["speed"])
         self.name = dict["name"] as? String
-        self.autoName = dict["autoName"] as? Bool
         self.level = ControllerMessage.int(dict["level"])
         self.colorIndex = ControllerMessage.int(dict["colorIndex"])
         self.muted = dict["muted"] as? Bool
         self.t = ControllerMessage.double(dict["t"])
-        self.rejoinId = ControllerMessage.int(dict["rejoinId"])
-        self.rejoinToken = ControllerMessage.int(dict["rejoinToken"])
     }
 
     private static func int(_ v: Any?) -> Int? {

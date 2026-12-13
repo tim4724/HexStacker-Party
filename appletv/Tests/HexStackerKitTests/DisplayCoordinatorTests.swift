@@ -88,7 +88,7 @@ import Foundation
         runCountdown(coord)
         coord.remoteReturnToLobby()
 
-        let types = Set((ft.sent.map { $0.data } + ft.broadcasts).compactMap { $0["type"] as? String })
+        let types = Set(ft.sent.compactMap { $0.data["type"] as? String })
         #expect(types.intersection(retired).isEmpty,
                 "these retired types are still being sent: \(types.intersection(retired).sorted())")
         // Guard against passing vacuously. This used to assert a player_state, which
@@ -980,13 +980,14 @@ import Foundation
         // A controller leaving closes its P2P channel; backgrounding closes all.
         ft.onPeerLeft?(1)
         #expect(fl.closedPeers.contains(1), "peer_left closes the fastlane peer")
-        let broadcastsBefore = ft.broadcasts.count
+        let sentBefore = ft.sent.count, statesBefore = ft.states.count
         coord.displayDidEnterBackground()
         #expect(fl.closeAllCount == 1, "backgrounding tears down all fastlane peers")
         // Backgrounding is recoverable, so it must NOT signal the controllers
         // that the party ended; their reconnect overlay comes from the relay's
         // peer_left when the socket suspends.
-        #expect(ft.broadcasts.count == broadcastsBefore, "backgrounding broadcasts nothing")
+        #expect(ft.sent.count == sentBefore && ft.states.count == statesBefore,
+                "backgrounding sends nothing")
     }
 
     // MARK: - `created` surfaces the room code + join URL, hello applies the name

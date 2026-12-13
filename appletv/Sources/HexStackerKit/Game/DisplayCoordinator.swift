@@ -1238,41 +1238,16 @@ public final class DisplayCoordinator {
         // Don't auto-pause during COUNTDOWN — let it finish so rejoin QRs become visible.
         guard state == .playing, allParticipantsDisconnected else { return }
         if roomBool("graceTick", [nowProvider()]) { returnToLobby(); return }
-        autoPause()
-    }
-
-    /// Every participant dropped. Silent: controllers never see this reason, so the
-    /// room core hints 'none' and nothing goes out — there is nobody left to tell.
-    /// Refused if the host had already paused by hand (RoomCore rule 2), which is what
-    /// keeps their pause and its Continue intact for whoever comes back.
-    private func autoPause() {
-        let res = freezePause(.auto)
-        guard res.changed == true else { return }
-        publishAs(res.publish)
+        // Silent: controllers never see this reason, so the room core hints 'none'
+        // (there is nobody left to tell). Refused if the host had already paused by
+        // hand (RoomCore rule 2), which is what keeps their pause and its Continue
+        // intact for whoever comes back.
+        publishAs(freezePause(.auto).publish)
     }
 
     /// A participant came back.
     private func autoResume() {
-        let res = liftPause(.auto)
-        guard res.changed == true else { return }
-        publishAs(res.publish)
-    }
-
-    /// Our own relay link dropped: freeze the sim so it can't run blind behind the
-    /// reconnect overlay. Publishing is best-effort by definition — the relay is
-    /// exactly what we cannot reach. Driven by setRelayConnected.
-    private func connectionPause() {
-        let res = freezePause(.connection)
-        guard res.changed == true else { return }
-        publishAs(res.publish)
-    }
-
-    /// The relay answered created/joined. Lifts ONLY a link-drop freeze, so a blip
-    /// that landed on top of a host's manual pause leaves that pause standing.
-    private func connectionResume() {
-        let res = liftPause(.connection)
-        guard res.changed == true else { return }
-        publishAs(res.publish)
+        publishAs(liftPause(.auto).publish)
     }
 
     /// Room-lifecycle clear (new match, return to lobby): the pause ends outright,
@@ -1300,7 +1275,9 @@ public final class DisplayCoordinator {
         assertOwningThread()
         guard !connected else { return }
         relayConnected = false
-        connectionPause()
+        // Publishing is best-effort by definition: the relay is exactly what we
+        // cannot reach.
+        publishAs(freezePause(.connection).publish)
     }
 
     /// The relay answered our handshake: we are back IN the room, so it will route
@@ -1318,11 +1295,12 @@ public final class DisplayCoordinator {
     /// Web ties both to the same reply (onDisplayRejoined), as does the Android port
     /// (handleJoined). Callers re-stamp presence first where there is a roster to
     /// re-stamp: onJoined's reconcile does it per surviving peer, onCreated's room is
-    /// empty. `connectionResume` no-ops unless a link drop actually paused us, so the
-    /// first `created` of a session is unaffected.
+    /// empty. The resume lifts ONLY a link-drop freeze, so the first `created` of a
+    /// session is unaffected and a blip that landed on top of a host's manual pause
+    /// leaves that pause standing.
     private func roomLinkRestored() {
         relayConnected = true
-        connectionResume()
+        publishAs(liftPause(.connection).publish)
     }
 
     // MARK: - Presence / liveness

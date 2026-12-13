@@ -67,7 +67,7 @@ enum EngineFixture {
     }
 }
 
-/// In-memory `RelayTransport`: records sends/broadcasts and lets a test drive the
+/// In-memory `RelayTransport`: records sends/snapshots and lets a test drive the
 /// inbound callbacks (peer joins, controller messages) directly, no network.
 final class FakeTransport: RelayTransport {
     var onCreated: ((String, String?, String?) -> Void)?
@@ -79,14 +79,15 @@ final class FakeTransport: RelayTransport {
     var connected = false
     var recreatedRoomCount = 0
     var sent: [(to: Int, data: [String: Any])] = []
-    var broadcasts: [[String: Any]] = []
     var states: [[String: Any]] = []   // retained set_state snapshots
     func connect() { connected = true }
     func recreateRoom() { recreatedRoomCount += 1 }
     func sendTo(_ index: Int, _ data: [String: Any]) { sent.append((index, data)) }
-    func broadcast(_ data: [String: Any]) { broadcasts.append(data) }
-    func setState(_ data: [String: Any]) { states.append(data) }
-    func didBroadcast(_ type: String) -> Bool { broadcasts.contains { ($0["type"] as? String) == type } }
+    func setState(_ snapshot: RoomSnapshotJSON) {
+        guard let data = try? JSONSerialization.jsonObject(with: Data(snapshot.json.utf8))
+                as? [String: Any] else { return }
+        states.append(data)
+    }
     func didSend(_ type: String, to: Int) -> Bool {
         sent.contains { $0.to == to && ($0.data["type"] as? String) == type }
     }

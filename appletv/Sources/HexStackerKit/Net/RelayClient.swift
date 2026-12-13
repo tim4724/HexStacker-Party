@@ -52,7 +52,7 @@ private let relayLog = Logger(subsystem: "com.hexstacker.tv", category: "relay")
 /// creator. It carries every display -> controller message, plus controller input
 /// whenever the WebRTC fastlane (Fastlane.swift) is not up.
 ///
-/// Responsibilities: create/join handshake, send/broadcast envelopes, inbound
+/// Responsibilities: create/join handshake, send/set_state envelopes, inbound
 /// routing, capped-exponential reconnect with instance (shard) pinning, and the
 /// 1 Hz self-heartbeat that detects a silently-dead socket.
 public final class RelayClient: NSObject, RelayTransport {
@@ -278,19 +278,11 @@ public final class RelayClient: NSObject, RelayTransport {
         q.async { self.sendEnvelope(["type": "send", "data": data, "to": index]) }
     }
 
-    /// Broadcast an app payload to all other peers (omit `to`).
-    public func broadcast(_ data: [String: Any]) {
-        q.async { self.sendEnvelope(["type": "send", "data": data]) }
-    }
-
     /// Publish the retained room snapshot (see `RelayTransport.setState`).
     /// There is deliberately no `close_room` counterpart: tvOS has no "quit" action
     /// (Home backgrounds the app, and the party must survive that), so nothing would
     /// ever call it. See DisplayCoordinator.displayDidEnterBackground.
-    public func setState(_ data: [String: Any]) {
-        q.async { self.sendEnvelope(["type": "set_state", "data": data]) }
-    }
-
+    ///
     /// RoomCore's JSON.stringify already escaped all fields, including names.
     /// Keep ordering with the other sends without decoding on the render thread
     /// and then encoding the same object again on the relay queue.
