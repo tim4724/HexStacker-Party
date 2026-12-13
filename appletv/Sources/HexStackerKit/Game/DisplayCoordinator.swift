@@ -275,20 +275,12 @@ public final class DisplayCoordinator {
     var demoActive = false
     var demoTick = 0
 
-    // Render-on-input coalescing: true once handleInput has pulled a snapshot
-    // since the last tick(), so message bursts cost at most one pull per frame.
-    private var renderedInputSinceTick = false
-
     /// Inputs accepted but not yet handed to the engine. Every crossing costs, so a
     /// frame's worth goes over as ONE batch, carried by whatever read follows.
     /// Drained by `takeInputs()`, which MUST run before anything else touches the
     /// engine — it is one mutable board set, and a soft-drop or a frame that ran
     /// ahead of queued input would act on a board the controller already moved past.
     private var pendingInputs: [(playerId: Int, action: String)] = []
-
-    /// The last snapshot handed to the output, so a per-seat pull can be merged into
-    /// the room already on screen instead of pulling every board back out.
-    private var lastSnapshot: GameSnapshot?
 
     // Countdown driven by accumulated frame time (deterministic, testable).
     private var countdownElapsed = 0.0
@@ -808,50 +800,11 @@ public final class DisplayCoordinator {
         // malformed n is a single step; the clamp keeps an off-wire count bounded.
         let repeats = min(max(msg.n ?? 1, 1), Protocol.inputMaxRepeat)
         for _ in 0..<repeats { pendingInputs.append((playerId: from, action: action)) }
-        // Render-on-input: reflect the applied input on the very next display frame
-        // instead of waiting for the next tick(). The pull is a pure read (no time
-        // advance), so it only front-runs the VISUAL; this frame's events/commands
-        // (lock flash, garbage, sends) still flow on the next tick().
-        // Coalesced to one pull per frame: an 8-player input burst can land several
-        // messages inside one 16 ms window. Later inputs still show on the tick's own
-        // snapshot — they are applied by then, because the drain below takes
-        // everything pending, not just this message.
-        guard !renderedInputSinceTick, let engine else { return }
-        renderedInputSinceTick = true
-        let batch = takeInputs()
-        // ONE seat, merged into the room already on screen: an input can only have
-        // moved this board, so deep-copying the other seven is waste. The batch rides
-        // into the pull, so this is a single crossing.
-        guard let prev = lastSnapshot else {
-            // Nothing retained to merge into yet (first input of a match): apply the
-            // batch and fall back to the full pull rather than skip the repaint.
-            engine.processInputs(batch)
-            if let snap = try? engine.snapshot() { render(snap) }
-            return
-        }
-        guard let pulled = try? engine.snapshotPlayer(from, inputs: batch),
-              let moved = pulled.players.first,
-              prev.players.contains(where: { $0.id == moved.id }) else {
-            // A seat the retained room predates (the input that follows a rekey names
-            // the NEW id, which the last render still calls by the old one). Fall back
-            // to the full pull rather than skip the repaint — the batch is already
-            // applied by the pull above, so this only re-reads. Matches Android.
-            if let snap = try? engine.snapshot() { render(snap) }
-            return
-        }
-        render(GameSnapshot(
-            players: prev.players.map { $0.id == moved.id ? moved : $0 },
-            // elapsed comes from the pull: it drives the match timer, and keeping the
-            // retained value would freeze the clock while a direction is held.
-            elapsed: pulled.elapsed))
     }
 
-    /// Drop the per-match engine-side state. Runs wherever the engine handle is
-    /// released: input queued for a match that just ended has nothing to apply to,
-    /// and a retained snapshot of it must not be merged into the NEXT match's boards.
+    /// Discard any queued inputs with the match that accepted them.
     private func discardEngineState() {
         pendingInputs.removeAll(keepingCapacity: true)
-        lastSnapshot = nil
         musicStarted = false
     }
 
@@ -867,13 +820,6 @@ public final class DisplayCoordinator {
         let batch = takeInputs()
         guard !batch.isEmpty else { return }
         engine?.processInputs(batch)
-    }
-
-    /// The one place a live snapshot reaches the output, so the retained copy the per-seat
-    /// merge builds on can never fall out of step with what is drawn.
-    private func render(_ snapshot: GameSnapshot) {
-        lastSnapshot = snapshot
-        output?.renderSnapshot(snapshot)
     }
 
     private func handleSetLevel(from: Int, msg: ControllerMessage) {
@@ -1014,7 +960,6 @@ public final class DisplayCoordinator {
     /// elapsed milliseconds.
     public func tick(deltaMs rawDelta: Double) {
         assertOwningThread()
-        renderedInputSinceTick = false   // new frame: re-arm render-on-input
         flushPendingSnapshot()           // trailing edge of the set_state throttle
         let deltaMs = min(max(rawDelta, 0), Self.maxFrameDeltaMs)
         let roomState = state
@@ -1060,12 +1005,9 @@ public final class DisplayCoordinator {
             // Events are the complete record — drive the native-only board
             // animations from them (line clears, lock flashes, KO, shakes).
             for event in frame.events { output?.handleGameEvent(event) }
-            // nil = render-identical to the last delivered frame (PartyCore's
-            // scene signature): the scene keeps drawing its retained state and
-            // its own time-driven animations, so skipping the push saves the
-            // decode AND the node updates. Events above still fire, since a
-            // frame that changes nothing still has none.
-            if let snapshot = frame.snapshot { render(snapshot) }
+            // The bridge reassembles changed seats. A nil snapshot keeps the
+            // retained scene and any time-driven animations running.
+            if let snapshot = frame.snapshot { output?.renderSnapshot(snapshot) }
             // Commands normalize the host effects (controller sends, match end),
             // single-sourced from PartyCore so they can't drift from the web.
             // One frame is one change: a tick that KOs several players at once (a

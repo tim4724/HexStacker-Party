@@ -62,6 +62,12 @@ public final class EngineBridge {
     /// and it only changes on a lock/clear/garbage insert); FrameParsing
     /// re-attaches these cached rows so consumers always see a full snapshot.
     private var gridCache: [Int: [[Int]]] = [:]
+    // tvOS delivers its queued inputs with the next tick. Out-of-band
+    // snapshot reads share grid rows but never advance the display baseline.
+    private var lastTick: GameSnapshot?
+    // Board ticks and input cannot mutate RoomCore. Keep only the two hot
+    // scalar reads until the next room call, including calls that throw.
+    private var roomScalars: [String: String] = [:]
 
     /// Reports a JS exception raised by a fire-and-forget engine call (input,
     /// tick, pause). Without this such errors were dropped AND left in the shared
@@ -109,6 +115,7 @@ public final class EngineBridge {
     public func createGame(players: [(id: Int, startLevel: Int)], seed: UInt32) throws {
         let specs = players.map { [$0.id, $0.startLevel] }
         gridCache = [:]   // fresh match: the shim's sent-grid ledger resets too
+        lastTick = nil
         bridge.invokeMethod("create", withArguments: [specs, Int(seed)])
         if let e = takeException() { throw EngineError.evalFailed("create: \(e)") }
     }
@@ -220,6 +227,7 @@ public final class EngineBridge {
     /// once at coordinator start and survives across matches, so `roomInit` must
     /// be called before any room event is handled.
     public func roomInit(optionsJSON: String = "{}") throws {
+        roomScalars.removeAll(keepingCapacity: true)
         bridge.invokeMethod("roomInit", withArguments: [optionsJSON])
         if let e = takeException() {
             onEngineError?("roomInit: \(e)")
@@ -231,13 +239,17 @@ public final class EngineBridge {
     /// the JSON-encoded return value comes back (`"null"` for void methods).
     @discardableResult
     public func roomCallJSON(_ method: String, _ argsJSON: String = "[]") throws -> String {
-        try roomString("roomCall", [method, argsJSON], label: "roomCall(\(method))")
+        roomScalars.removeAll(keepingCapacity: true)
+        return try roomString("roomCall", [method, argsJSON], label: "roomCall(\(method))")
     }
 
     /// Read a RoomCore property (the getters: `state`, `host`, `participants`,
     /// `results`, ...) as JSON.
     public func roomGetJSON(_ property: String) throws -> String {
-        try roomString("roomGet", [property], label: "roomGet(\(property))")
+        if let cached = roomScalars[property] { return cached }
+        let value = try roomString("roomGet", [property], label: "roomGet(\(property))")
+        if property == "state" || property == "paused" { roomScalars[property] = value }
+        return value
     }
 
     /// The retained room snapshot, ready to hand straight to `set_state`.
@@ -344,7 +356,21 @@ public final class EngineBridge {
     public func frame(nowMs: Double,
                       inputs: [(playerId: Int, action: String)] = []) throws -> FrameResult {
         let packed = try packedString(method: "framePacked", args: [nowMs, Self.inputsArg(inputs)])
-        do { return try PackedFrame.frameResult(packed, gridCache: &gridCache) }
+        do {
+            let frame = try PackedFrame.frameResult(packed, gridCache: &gridCache)
+            guard let delta = frame.snapshot else { return frame }
+            // Opening, rekey and all-player updates carry the full roster.
+            guard let previous = lastTick, delta.players.count != previous.players.count else {
+                lastTick = delta
+                return frame
+            }
+            let players = delta.players.isEmpty ? previous.players : previous.players.map { old in
+                delta.players.first { $0.id == old.id } ?? old
+            }
+            let snapshot = GameSnapshot(players: players, elapsed: delta.elapsed)
+            lastTick = snapshot
+            return FrameResult(events: frame.events, snapshot: snapshot, commands: frame.commands)
+        }
         catch { throw EngineError.decode("framePacked: \(error)") }
     }
 
@@ -491,11 +517,16 @@ public final class EngineBridge {
           applyInputs(batch);
           return c.deliverSnapshotPlayerPacked(pid);
         },
+        snapshotInputsPacked: function (batch) {
+          var c = gameOrThrow();
+          applyInputs(batch);
+          return c.deliverSnapshotInputsPacked(batch);
+        },
         drainEventsJSON: function () { return JSON.stringify(gameOrThrow().drainEvents()); },
         framePacked: function (now, batch) {
           var c = gameOrThrow();
           applyInputs(batch);
-          return c.deliverFramePacked(now);
+          return c.deliverFrameDeltaPacked(now);
         },
         isEnded: function () { return !!(core && core.game && core.game.ended); },
         // ENGINE-API-END

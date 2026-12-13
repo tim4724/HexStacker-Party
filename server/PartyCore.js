@@ -93,6 +93,9 @@ function PartyCore(players, seed) {
   // match starts with both cleared and neither can leak across games.
   this._sentGridVersions = {};
   this._lastSceneSig = null;
+  this._displayedSeats = new Map();
+  this._displayedSecond = -1;
+  this._wireBuffer = [];
   // Game pushes synchronously into our buffer; we surface it on the next drain.
   // This inverts the host-callback push into a PULL-ONLY drained array, folding
   // the SEPARATE onGameEnd terminal callback into the same ordered buffer.
@@ -140,6 +143,7 @@ PartyCore.prototype.rekeyPlayer = function(oldId, newId) {
     delete this._sentGridVersions[oldId];
     delete this._sentGridVersions[newId];
     this._lastSceneSig = null;
+    this._displayedSeats.clear();
   }
   return ok;
 };
@@ -323,19 +327,11 @@ function packPlayer(out, p) {
   }
 }
 
-function snapshotInts(snapshot) {
-  var out = [];
-  packSplit(out, Math.max(0, Math.floor(snapshot.elapsed)));
-  out.push(snapshot.players.length);
-  for (var i = 0; i < snapshot.players.length; i++) packPlayer(out, snapshot.players[i]);
-  return out;
-}
-
 // Chunked: String.fromCharCode.apply blows its argument limit on a full frame.
 function encodeInts(ints) {
   var parts = [];
   for (var i = 0; i < ints.length; i += 4096) {
-    var chunk = ints.slice(i, i + 4096);
+    var chunk = ints.length <= 4096 ? ints : ints.slice(i, i + 4096);
     for (var j = 0; j < chunk.length; j++) {
       var v = chunk[j];
       // The whole format rests on every code unit being non-NUL and lossless.
@@ -346,6 +342,7 @@ function encodeInts(ints) {
       }
       chunk[j] = v + 1;
     }
+    if (chunk === ints) return String.fromCharCode.apply(null, chunk);
     parts.push(String.fromCharCode.apply(null, chunk));
   }
   return parts.join('');
@@ -356,12 +353,33 @@ function encodeInts(ints) {
  * `snapshot` may be absent (render-identical frame): then only the tail rides.
  */
 PartyCore.packFrame = function(frame) {
-  var head = [PACK_VERSION, frame.snapshot ? 1 : 0];
-  var body = frame.snapshot ? snapshotInts(frame.snapshot) : null;
-  if (body) packSplit(head, body.length);
-  var tail = JSON.stringify({ events: frame.events, commands: frame.commands });
-  return encodeInts(body ? head.concat(body) : head) + tail;
+  return packInto([], frame);
 };
+
+var EMPTY_TAIL = JSON.stringify({ events: [], commands: [] });
+var IDLE_FRAME = encodeInts([PACK_VERSION, 0]) + EMPTY_TAIL;
+
+// Native calls are synchronous. Each instance can reuse its integer buffer
+// once the packed string owns the data. Reserve two slots for the body size.
+function packInto(out, frame) {
+  var snap = frame.snapshot;
+  var tail = frame.events.length || frame.commands.length
+    ? JSON.stringify({ events: frame.events, commands: frame.commands }) : EMPTY_TAIL;
+  if (!snap && tail === EMPTY_TAIL) return IDLE_FRAME;
+  out.length = 0;
+  out.push(PACK_VERSION, snap ? 1 : 0);
+  if (snap) {
+    out.push(0, 0);
+    packSplit(out, Math.max(0, Math.floor(snap.elapsed)));
+    out.push(snap.players.length);
+    for (var i = 0; i < snap.players.length; i++) packPlayer(out, snap.players[i]);
+    var count = out.length - 4;
+    if (count > MAX_SPLIT) throw new RangeError('packed snapshot too large');
+    out[2] = count >> SPLIT_SHIFT;
+    out[3] = count & SPLIT_MASK;
+  }
+  return encodeInts(out) + tail;
+}
 
 /** Reference decoder — the contract the Kotlin and Swift readers reproduce. */
 PartyCore.unpackFrame = function(packed) {
@@ -460,6 +478,107 @@ PartyCore.prototype.deliverFramePacked = function(nowMs) {
   return PartyCore.packFrame(this.deliverFrame(nowMs));
 };
 
+// Pack synchronously from the live state. getPlayerState creates fresh wrappers
+// around shared block/grid arrays, so only change the wrappers here. Nothing
+// retained by the native host can alias the board once the string is built.
+PartyCore.prototype._wirePlayer = function(id) {
+  var p = this.game.getPlayerState(id);
+  if (!p) return null;
+  if (this._sentGridVersions[id] === p.gridVersion) p.grid = null;
+  else this._sentGridVersions[id] = p.gridVersion;
+  if (p.ghost) p.ghost.typeId = p.currentPiece.typeId;
+  return p;
+};
+
+// Compare exact scalars before projecting a live board. Gravity and rotation
+// can mutate a piece in place, so never retain a reference to it. Keep this
+// equivalent to sceneSig and also watch the preview queue revision.
+function seatChanged(key, board, pending) {
+  var p = board.currentPiece;
+  var level = board.getLevel();
+  if (key.grid === board.gridVersion && key.alive === board.alive &&
+      key.lines === board.lines && key.level === level && key.pending === pending &&
+      key.hold === board.holdPiece && key.next === board._nextVersion &&
+      key.type === (p && p.typeId) && (!p || (key.col === p.anchorCol &&
+      key.row === p.anchorRow && key.q === p.cells[0].q && key.r === p.cells[0].r))) return false;
+  key.grid = board.gridVersion;
+  key.alive = board.alive;
+  key.lines = board.lines;
+  key.level = level;
+  key.pending = pending;
+  key.hold = board.holdPiece;
+  key.next = board._nextVersion;
+  key.type = p && p.typeId;
+  if (p) {
+    key.col = p.anchorCol;
+    key.row = p.anchorRow;
+    key.q = p.cells[0].q;
+    key.r = p.cells[0].r;
+  }
+  return true;
+}
+
+// Native display delivery contract, shared by Swift and Kotlin.
+// Ticks and input previews describe changes since the last display delivery.
+// Opening and rekey send every seat in roster order. Later updates send
+// changed seats in that order. Merge by ID and reattach stripped grids.
+// An empty players list updates the clock alone. An absent snapshot retains
+// the previous scene. Explicit snapshot reads never move this baseline.
+// Only ticks drain events and commands. A preview checks the seats that
+// moved, so effects on other seats (incoming garbage) arrive on the next tick.
+PartyCore.prototype.deliverFrameDeltaPacked = function(nowMs) {
+  return this._packChanges(this._advance(nowMs));
+};
+
+PartyCore.prototype.deliverSnapshotInputsPacked = function(batch) {
+  // Inputs were applied by the shim. Only the next tick may drain their
+  // events. Check just the touched seats unless we need to establish order.
+  var ids = this.game.playerIds;
+  if (this._displayedSeats.size && batch.length) {
+    if (batch.length === 1) {
+      var id = batch[0][0];
+      if (!this._displayedSeats.has(id)) return IDLE_FRAME;
+      ids = [id];
+    } else {
+      var touched = new Set();
+      for (var i = 0; i < batch.length; i++) touched.add(batch[i][0]);
+      ids = ids.filter(function(id) { return touched.has(id); });
+    }
+  }
+  return this._packChanges([], ids);
+};
+
+// Every delivery is in roster order. A timer-only update has an empty list.
+PartyCore.prototype._packChanges = function(events, ids) {
+  // line_clear commands need the player's post-tick stats even when an
+  // immediate hard-drop preview already showed the cleared board.
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].type === 'line_clear') this._displayedSeats.delete(events[i].playerId);
+  }
+  var game = this.game;
+  var changed = [];
+  for (var id of ids || game.playerIds) {
+    var board = game.boards.get(id);
+    var pending = board.pendingLines() + game.garbageManager.getPendingLines(id);
+    var key = this._displayedSeats.get(id);
+    if (!key) {
+      key = {};
+      this._displayedSeats.set(id, key);
+    }
+    if (seatChanged(key, board, pending)) changed.push(this._wirePlayer(id));
+  }
+  var second = Math.floor(game.elapsed / 1000);
+  var update = changed.length || second !== this._displayedSecond;
+  this._displayedSecond = second;
+  if (!update && !events.length) return IDLE_FRAME;
+  var snapshot = { elapsed: game.elapsed, players: changed };
+  return packInto(this._wireBuffer, {
+    events: events,
+    commands: PartyCore.toCommands(events, snapshot),
+    snapshot: update ? snapshot : null
+  });
+};
+
 /** deliverSnapshot, packed (the out-of-band full pull). */
 PartyCore.prototype.deliverSnapshotPacked = function() {
   return PartyCore.packFrame({ events: [], snapshot: this.deliverSnapshot(), commands: [] });
@@ -472,11 +591,10 @@ PartyCore.prototype.deliverSnapshotPacked = function() {
 // deep-copied 135 cells per input to throw them straight away. Measured on a Google TV
 // Streamer: ~0.13ms of every pull at two seats, ~0.08ms at eight.
 PartyCore.prototype.deliverSnapshotPlayerPacked = function(playerId) {
-  var snap = this.snapshotPlayer(playerId, this._sentGridVersions);
-  if (!snap) return null;
-  var p = snap.players[0];
-  if (p.grid) this._sentGridVersions[p.id] = p.gridVersion;
-  return PartyCore.packFrame({ events: [], snapshot: snap, commands: [] });
+  var p = this._wirePlayer(playerId);
+  if (!p) return null;
+  var snap = { players: [p], elapsed: this.game.elapsed };
+  return packInto(this._wireBuffer, { events: [], snapshot: snap, commands: [] });
 };
 
 // Mirror DisplayRender prevFrameTime=0 on pause/results entry: the next frame()
@@ -513,21 +631,9 @@ PartyCore.prototype._advance = function(nowMs) {
 };
 
 // =====================================================================
-// Delivery filter — what a native host actually receives per frame.
-//
-// frame()/snapshot() above are the complete truth. Handing all of it across the
-// JS<->native boundary 60 times a second is mostly waste: the grid dominates the
-// serialized payload but only changes on a lock/clear/garbage insert, and most
-// frames are render-identical to the one before (pieces move in discrete cells).
-// deliverFrame/deliverSnapshot apply both filters and carry the small ledgers
-// that make them work.
-//
-// This lives HERE, not in each host's bootstrap shim, because it is the same
-// decision on every platform and it drifted once already: the Android shim grew
-// the scene-signature skip while the tvOS one kept re-serializing every frame,
-// and nothing caught it (each platform only tested its own copy). The shims are
-// now thin marshalling, gated token-identical by
-// tests/room-bridge-shim-parity.test.js.
+// Full-roster delivery API for callers that retain complete snapshots.
+// The packed TV path above checks each board before building its snapshot.
+// These helpers instead compare complete snapshots via sceneSig.
 // =====================================================================
 
 // Signature of everything a renderer draws FROM A SNAPSHOT. Two frames with the
@@ -612,7 +718,7 @@ PartyCore.prototype.deliverFrame = function(nowMs) {
 
 // Normalize a frame's events + snapshot into a serializable host-effect list:
 // what each engine event MEANS for the room and the controllers, decided once
-// for every display. All three call it — the TVs through frame(), the web
+// for every display. The TVs call it through _packChanges, the web
 // directly from its rAF step (DisplayGame.stepEngine) — so a host that replays
 // commands in array order reproduces the same effects everywhere. Only the
 // effects themselves (which socket, which animation) stay per-shell.

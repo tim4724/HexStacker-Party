@@ -20,6 +20,43 @@ import Foundation
         return try EngineBridge(engineDirectory: dir)
     }
 
+    @Test func sparseTicksPreserveOrderAcrossImmediateReadsAndRekey() throws {
+        let engine = try makeBridge()
+        try engine.createGame(players: [(4, 1), (0, 1), (2, 1)], seed: 7)
+        let initial = try #require(try engine.frame(nowMs: 0).snapshot)
+        _ = try engine.snapshotPlayer(4, inputs: [(4, "left")])
+        let frame = try engine.frame(nowMs: 16, inputs: [(4, "right"), (0, "hard_drop")])
+        let moved = try #require(frame.snapshot)
+        #expect(moved.players.first == initial.players.first)
+        #expect(try engine.snapshot() == moved)
+        #expect(engine.rekeyPlayer(oldId: 0, newId: 17))
+        let claimed = try #require(try engine.frame(nowMs: 32).snapshot)
+        #expect(claimed.players.map(\.id) == [4, 17, 2])
+        #expect(try engine.snapshot() == claimed)
+        for ms in stride(from: 48.0, through: 1040.0, by: 16.0) {
+            if let snapshot = try engine.frame(nowMs: ms).snapshot {
+                #expect(try engine.snapshot() == snapshot)
+            }
+        }
+    }
+
+    @Test func roomReadsFollowTransitionsPauseAndReinitialization() throws {
+        let engine = try makeBridge()
+        try engine.roomInit()
+        #expect(try engine.roomGet(String.self, "state") == "lobby")
+        try engine.roomCallJSON("transitionTo", #"["countdown"]"#)
+        #expect(try engine.roomGet(String.self, "state") == "countdown")
+        try engine.roomCallJSON("transitionTo", #"["playing"]"#)
+        #expect(try engine.roomGet(String.self, "state") == "playing")
+        #expect(try !engine.roomGet(Bool.self, "paused"))
+        try engine.roomCallJSON("pause", #"["manual"]"#)
+        #expect(try engine.roomGet(Bool.self, "paused"))
+        #expect(try engine.roomGet(String.self, "state") == "playing")
+        try engine.roomInit()
+        #expect(try !engine.roomGet(Bool.self, "paused"))
+        #expect(try engine.roomGet(String.self, "state") == "lobby")
+    }
+
     @Test func engineLoadsAndSpawnsPieces() throws {
         let engine = try makeBridge()
         try engine.createGame(players: [(id: 0, startLevel: 1), (id: 1, startLevel: 1)], seed: 0xC0FFEE)

@@ -88,11 +88,16 @@ internal object EngineBootstrap {
           applyInputs(batch);
           return c.deliverSnapshotPlayerPacked(pid);
         },
+        snapshotInputsPacked: function (batch) {
+          var c = gameOrThrow();
+          applyInputs(batch);
+          return c.deliverSnapshotInputsPacked(batch);
+        },
         drainEventsJSON: function () { return JSON.stringify(gameOrThrow().drainEvents()); },
         framePacked: function (now, batch) {
           var c = gameOrThrow();
           applyInputs(batch);
-          return c.deliverFramePacked(now);
+          return c.deliverFrameDeltaPacked(now);
         },
         isEnded: function () { return !!(core && core.game && core.game.ended); },
         // ENGINE-API-END

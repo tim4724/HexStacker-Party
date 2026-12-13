@@ -226,22 +226,41 @@ import Foundation
         #expect(!["HX-4", "HX-13", "HX-17", "HX-69"].contains(name))
     }
 
-    // MARK: - Render-on-input
+    // MARK: - Input batching
 
-    // A controller input renders the applied state on the spot, without waiting for the
-    // next tick(); a non-input message must NOT render.
-    @Test func inputRendersImmediatelyWithoutWaitingForTick() {
-        let (coord, ft, fo) = makeLobby(players: 2)
-        coord.remoteStartMatch(); runCountdown(coord)
-        #expect(coord.state == .playing)
+    @Test func sceneDrivenInputRendersOnceWithAllMovesOnTheNextTick() throws {
+        let (coord, ft, fo) = makeLobby(players: 2, clock: Clock())
+        coord.remoteStartMatch()
+        runCountdown(coord)
+        coord.tick(deltaMs: 16)
+        let initial = try #require(fo.lastSnapshot)
+        let count = fo.renderCount
+        ft.onMessage?(1, ["type": "input", "action": "left"])
+        ft.onMessage?(2, ["type": "input", "action": "right"])
+        ft.onMessage?(1, ["type": "input", "action": "right"])
+        #expect(fo.renderCount == count)
+        coord.tick(deltaMs: 16)
+        #expect(fo.renderCount == count + 1)
+        let moved = try #require(fo.lastSnapshot)
+        #expect(moved.players.map(\.id) == [1, 2])
+        #expect(moved.players[0] == initial.players[0])
+        #expect(moved.players[1].currentPiece?.anchorCol != initial.players[1].currentPiece?.anchorCol)
+    }
 
-        let beforeInput = fo.renderCount
-        ft.onMessage?(1, ["type": "input", "action": "left"]) // no tick() in between
-        #expect(fo.renderCount > beforeInput, "input renders immediately (render-on-input)")
-
-        let afterInput = fo.renderCount
+    @Test func cancellingMovesBeforeATickNeverShowsTheIntermediateColumn() throws {
+        let (coord, ft, fo) = makeLobby(players: 2, clock: Clock())
+        coord.remoteStartMatch()
+        runCountdown(coord)
+        coord.tick(deltaMs: 16)
+        let initial = try #require(fo.lastSnapshot)
+        let count = fo.renderCount
+        ft.onMessage?(1, ["type": "input", "action": "left"])
         ft.onMessage?(1, ["type": "ping"])
-        #expect(fo.renderCount == afterInput, "a non-input message does not render")
+        ft.onMessage?(1, ["type": "input", "action": "right"])
+        #expect(fo.renderCount == count)
+        coord.tick(deltaMs: 16)
+        #expect(fo.renderCount == count)
+        #expect(fo.lastSnapshot == initial)
     }
 
     @Test func inputKeepsTheOtherBoardFromTheLatestTick() throws {
@@ -254,8 +273,8 @@ import Foundation
         }
 
         ft.onMessage?(1, ["type": "input", "action": "left"])
+        coord.tick(deltaMs: 16)
         let beforeTick = try #require(secondPlayerColumn())
-        // The second input is queued until the next tick because this frame already drew.
         ft.onMessage?(2, ["type": "input", "action": "right"])
         coord.tick(deltaMs: 1000.0 / 60.0)
         let afterTick = try #require(secondPlayerColumn())
@@ -263,6 +282,8 @@ import Foundation
 
         let renderCount = fo.renderCount
         ft.onMessage?(1, ["type": "input", "action": "right"])
+        #expect(fo.renderCount == renderCount)
+        coord.tick(deltaMs: 16)
         #expect(fo.renderCount == renderCount + 1)
         #expect(secondPlayerColumn() == afterTick)
     }

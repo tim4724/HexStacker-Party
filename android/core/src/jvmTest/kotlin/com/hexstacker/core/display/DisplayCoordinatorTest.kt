@@ -342,6 +342,39 @@ class DisplayCoordinatorTest {
     }
 
     @Test
+    fun eachSeatGetsAnEarlyUpdateAndCancelledMovesRestoreTheLastTick() = runBlocking {
+        val bridge = EngineBridge.create(bundle())
+        val t = FakeTransport()
+        val out = FakeOutput()
+        val coord = DisplayCoordinator(t, out, provider(bridge), seedProvider = { 7L })
+        try {
+            coord.start()
+            toPlaying(coord, t, listOf(1, 2, 3))
+            coord.tick(16.0)
+            val initial = out.snapshots.last().players
+            for (id in 1..3) {
+                t.deliver(id, input("left"))
+                coord.awaitIdle()
+                val preview = out.snapshots.last().players
+                assertEquals(initial.map { it.id }, preview.map { it.id })
+                for (i in initial.indices) {
+                    val col = assertNotNull(initial[i].currentPiece).anchorCol
+                    assertEquals(col - (if (i < id) 1 else 0), preview[i].currentPiece?.anchorCol)
+                }
+            }
+            val count = out.snapshots.size
+            for (id in 1..3) t.deliver(id, input("right"))
+            coord.awaitIdle()
+            assertEquals(count, out.snapshots.size)
+            coord.tick(16.0)
+            assertEquals(initial, out.snapshots.last().players)
+        } finally {
+            coord.stop()
+            bridge.close()
+        }
+    }
+
+    @Test
     fun blockedMoveLeavesRoomForAnotherPlayersInput() = runBlocking {
         val bridge = EngineBridge.create(bundle())
         try {
@@ -853,6 +886,8 @@ class DisplayCoordinatorTest {
             val coord = DisplayCoordinator(t, out, provider(bridge), seedProvider = { 0xBADCAFEL })
             coord.start()
             toPlaying(coord, t, listOf(1, 2))
+            coord.tick(16.0)
+            val initial = out.snapshots.last().players.first { it.id == 1 }
             // Player 1 drops mid-game -> disconnected + per-board rejoin overlay.
             t.peerLeft(1); coord.awaitIdle()
             assertTrue(coord.roomCore.isDisconnected(1))
@@ -868,6 +903,11 @@ class DisplayCoordinatorTest {
             assertTrue(coord.room.isParticipant(5), "and it inherited the dropped board's seat")
             assertTrue(out.disconnects.any { it.first == 1 && it.second == null }, "old board's rejoin overlay cleared")
             assertEquals(RoomState.PLAYING, coord.state, "the match continues")
+            t.deliver(5, input("left"))
+            coord.awaitIdle()
+            val reclaimed = out.snapshots.last().players
+            assertEquals(listOf(5, 2), reclaimed.map { it.id })
+            assertEquals(assertNotNull(initial.currentPiece).anchorCol - 1, reclaimed.first().currentPiece?.anchorCol)
             coord.stop()
         } finally { bridge.close() }
     }

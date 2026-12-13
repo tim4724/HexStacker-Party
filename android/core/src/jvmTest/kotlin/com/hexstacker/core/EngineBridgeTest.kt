@@ -115,17 +115,10 @@ class EngineBridgeTest {
                 runCatching { PackedFrame.decode(secondPacked, HashMap()) }.isFailure,
                 "unchanged grids are stripped from later pulls, so a cold cache cannot decode them",
             )
-            assertEquals(
-                firstPlayers.associate { it.id to it.grid },
-                secondPlayers.associate { it.id to it.grid },
-                "a warm cache re-attaches exactly the rows that were last sent",
-            )
-            // gridVersion is what the strip decides on, so it has to survive the strip.
-            assertEquals(
-                firstPlayers.associate { it.id to it.gridVersion },
-                secondPlayers.associate { it.id to it.gridVersion },
-                "gridVersion rides even on a frame whose grids were stripped",
-            )
+            val changed = secondPlayers.single()
+            assertEquals(0, changed.id, "only the changed seat crosses the bridge")
+            assertEquals(firstPlayers.first().grid, changed.grid)
+            assertEquals(firstPlayers.first().gridVersion, changed.gridVersion)
             evalAs<Any?>("Bridge.processInput(0, 'hard_drop')") // lock bumps p0's gridVersion
             val third = PackedFrame.decode(evalAs<String>("Bridge.snapshotPacked()"), cache)
             val thirdPlayers = assertNotNull(third.snapshot).players
@@ -215,6 +208,30 @@ class EngineBridgeTest {
             b.processInput(0, InputAction.LEFT) // moves p0's piece
             assertNotNull(b.frame(50.0).snapshot, "a scene change re-delivers the snapshot")
             Unit
+        } finally {
+            b.close()
+        }
+    }
+
+    @Test
+    fun sparseTicksUseThePreviousTickEvenAfterAnImmediateMove() = runBlocking {
+        val b = newBridge()
+        try {
+            b.createGame(listOf(PlayerSpec(4), PlayerSpec(0), PlayerSpec(2)), seed = 7)
+            val initial = assertNotNull(b.frame(0.0).snapshot)
+            b.snapshotPlayer(4, listOf(4 to InputAction.LEFT))
+            val batch = listOf(4 to InputAction.RIGHT, 0 to InputAction.HARD_DROP)
+            val moved = assertNotNull(b.frame(16.0, batch).snapshot)
+            assertEquals(initial.players.first(), moved.players.first())
+            assertEquals(b.snapshot(), moved)
+            assertTrue(b.rekey(0, 17))
+            val claimed = assertNotNull(b.frame(32.0).snapshot)
+            assertEquals(listOf(4, 17, 2), claimed.players.map { it.id })
+            assertEquals(b.snapshot(), claimed)
+            // A timer change alone still has every board after reconstruction.
+            for (ms in 48..1040 step 16) {
+                b.frame(ms.toDouble()).snapshot?.let { assertEquals(b.snapshot(), it) }
+            }
         } finally {
             b.close()
         }

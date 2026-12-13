@@ -24,6 +24,7 @@ enum PackedFrame {
     static let packVersion = 2
     private static let coordBias = 256
     private static let splitShift = 15
+    private static let emptyTail = Array(#"{"events":[],"commands":[]}"#.utf16)
 
     struct PackedError: Error, CustomStringConvertible {
         let reason: String
@@ -70,6 +71,9 @@ enum PackedFrame {
         }
 
         let tailUnits = units[at...]
+        if tailUnits.elementsEqual(emptyTail) {
+            return FrameResult(events: [], snapshot: snapshot, commands: [])
+        }
         guard let tailText = String(utf16CodeUnits: Array(tailUnits), count: tailUnits.count)
             .data(using: .utf8) else {
             throw PackedError(reason: "tail is not encodable")

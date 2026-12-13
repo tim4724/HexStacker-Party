@@ -74,6 +74,8 @@ class EngineBridge private constructor(
     // always see a full snapshot and a stripped player costs no extra allocation.
     // Guarded by [lock] like every engine call.
     private val gridCache = HashMap<Int, List<List<Int>>>()
+    // Ticks and input previews share this baseline. Explicit snapshot reads do not.
+    private var lastDisplayed: GameSnapshot? = null
 
     companion object {
         /**
@@ -163,6 +165,7 @@ class EngineBridge private constructor(
     /** Construct + init() a new game. [players] order fixes snapshot order. */
     suspend fun createGame(players: List<PlayerSpec>, seed: Long): Unit = lock.withLock {
         gridCache.clear() // fresh match: the shim's sent-grid ledger resets too
+        lastDisplayed = null
         val specs = players.joinToString(",", "[", "]") { "[${it.id},${it.startLevel}]" }
         eval("create", "Bridge.create($specs, $seed)")
     }
@@ -197,6 +200,12 @@ class EngineBridge private constructor(
             "Bridge.snapshotPlayerPacked($playerId, ${inputsJs(inputs)})",
         ) ?: return@withLock null
         decodePacked("snapshotPlayerPacked", packed).snapshot!!
+    }
+
+    /** Apply the whole burst, returning the changed scene without draining effects. */
+    internal suspend fun snapshotInputs(inputs: List<Pair<Int, InputAction>>): GameSnapshot? = lock.withLock {
+        val packed = evalTyped<String>("snapshotInputsPacked", "Bridge.snapshotInputsPacked(${inputsJs(inputs)})")
+        displayFrame("snapshotInputsPacked", packed).snapshot
     }
 
     suspend fun softDropStart(playerId: Int, speed: Int? = null): Unit = lock.withLock {
@@ -271,8 +280,25 @@ class EngineBridge private constructor(
                 "framePacked",
                 "Bridge.framePacked(${jsNum(nowMs)}, ${inputsJs(inputs)})",
             )
-            decodePacked("framePacked", packed)
+            displayFrame("framePacked", packed)
         }
+
+    private fun displayFrame(label: String, packed: String): FrameResult {
+        val frame = decodePacked(label, packed)
+        val delta = frame.snapshot ?: return frame
+        val previous = lastDisplayed
+        // Opening, rekey and all-player updates already carry the full roster.
+        if (previous == null || delta.players.size == previous.players.size) {
+            lastDisplayed = delta
+            return frame
+        }
+        val players = if (delta.players.isEmpty()) previous.players else previous.players.map { old ->
+            delta.players.firstOrNull { it.id == old.id } ?: old
+        }
+        val snapshot = delta.copy(players = players)
+        lastDisplayed = snapshot
+        return frame.copy(snapshot = snapshot)
+    }
 
     // --- Room core ----------------------------------------------------------
     //

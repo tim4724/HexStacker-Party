@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { PartyCore } = require('../server/PartyCore');
+const { buildTimeline, PLAYER_IDS, SEED } = require('./helpers/engine-golden-script');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'partycore-packed-golden.json');
 
@@ -33,6 +34,85 @@ function decoded(packed) {
   if (back.snapshot === null) delete back.snapshot;
   return back;
 }
+
+function verifyMatchDeltas(previewInputs) {
+  const roster = new Map([[0, {}], [1, {}]]);
+  const full = new PartyCore(roster, SEED);
+  const sparse = new PartyCore(roster, SEED);
+  full.init();
+  sparse.init();
+  let now = 0;
+  const players = [];
+  const grids = new Map();
+  let clears = 0;
+  function hydrate(p) {
+    if (p.grid) grids.set(p.id, p.grid);
+    else p.grid = grids.get(p.id);
+    return p;
+  }
+  for (const [op, value, arg, gap] of [['update', 0], ...buildTimeline()]) {
+    const id = PLAYER_IDS.indexOf(value);
+    if (op === 'input') {
+      full.processInput(id, arg);
+      sparse.processInput(id, arg);
+      if (previewInputs) {
+        const preview = decoded(sparse.deliverSnapshotInputsPacked([[id, arg]]));
+        assert.deepEqual(preview.events, []);
+        assert.deepEqual(preview.commands, []);
+        for (const p of preview.snapshot?.players || []) players[p.id] = hydrate(p);
+        assert.deepEqual(players[id], normalize({ snapshot: full.snapshotPlayer(id) }).snapshot.players[0]);
+      } else {
+        // Explicit reads advance grid delivery but must not consume tick deltas.
+        const pull = decoded(sparse.deliverSnapshotPlayerPacked(id)).snapshot;
+        const expected = normalize({ snapshot: full.snapshotPlayer(id) }).snapshot;
+        assert.deepEqual(hydrate(pull.players[0]), expected.players[0]);
+      }
+    } else if (op === 'garbage') {
+      for (const core of [full, sparse]) {
+        const board = core.game.boards.get(id);
+        if (board.alive) board.addPendingGarbage(arg, gap);
+      }
+    } else {
+      now += value;
+      const expected = normalize(full.frame(now));
+      const frame = decoded(sparse.deliverFrameDeltaPacked(now));
+      if (frame.snapshot) {
+        for (const p of frame.snapshot.players) players[p.id] = hydrate(p);
+        assert.equal(frame.snapshot.elapsed, expected.snapshot.elapsed);
+      }
+      assert.deepEqual(players, expected.snapshot.players, 'boards at ' + now);
+      assert.deepEqual(frame.events, expected.events);
+      assert.deepEqual(frame.commands, expected.commands);
+      clears += frame.events.filter(e => e.type === 'line_clear').length;
+      if (full.game.ended) break;
+    }
+  }
+  assert.ok(clears > 0);
+}
+
+test('tick deltas reconstruct the golden match after explicit reads', () => verifyMatchDeltas(false));
+test('previews and ticks reproduce every board and host command in the golden match', () => verifyMatchDeltas(true));
+
+test('eight-seat delta delivery reads only changed boards and resets after a claim', () => {
+  const core = new PartyCore(new Map(Array.from({ length: 8 }, (_, id) => [id, {}])), 7);
+  core.init();
+  const tick = ms => decoded(core.deliverFrameDeltaPacked(ms)).snapshot;
+  assert.equal(tick(0).players.length, 8);
+  let reads = 0;
+  const read = core.game.getPlayerState.bind(core.game);
+  core.game.getPlayerState = id => { reads++; return read(id); };
+  assert.equal(tick(1), undefined);
+  assert.equal(reads, 0);
+  core.processInput(4, 'left');
+  assert.deepEqual(tick(2).players.map(p => p.id), [4]);
+  assert.equal(reads, 1);
+  core.game.garbageManager.processLineClear(0, 1, () => 0, 0, 3);
+  assert.ok(tick(3).players.some(p => p.pendingGarbage > 0));
+  core.game.elapsed = 1000;
+  assert.deepEqual(tick(3), { elapsed: 1000, players: [] });
+  assert.ok(core.rekeyPlayer(4, 17));
+  assert.deepEqual(tick(4).players.map(p => p.id), [0, 1, 2, 3, 17, 5, 6, 7]);
+});
 
 /** Drive a match hard enough to reach locks, line clears and KOs. */
 function driveMatch(players, frames, onFrame) {

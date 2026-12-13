@@ -74,7 +74,7 @@ test('the shared blocks expose the entry points both shells rely on', () => {
   const engine = block(SWIFT, 'ENGINE-API', 'EngineBridge.swift');
   for (const method of ['create', 'processInput', 'softDropStart', 'softDropEnd',
     'pause', 'resume', 'resetFrameClock', 'rekeyPlayer', 'snapshotPacked',
-    'processInputs', 'snapshotPlayerPacked', 'drainEventsJSON', 'framePacked',
+    'processInputs', 'snapshotPlayerPacked', 'snapshotInputsPacked', 'drainEventsJSON', 'framePacked',
     'isEnded']) {
     assert.ok(has(engine, method), `missing ${method}`);
   }
@@ -209,11 +209,11 @@ for (const [platform, getShim] of Object.entries(SHIMS)) {
     assert.equal(unpack('Bridge.framePacked(1)').snapshot, null);
 
     // A hard drop changes one board: delivered again, with that player's grid
-    // re-sent (version bumped) and the untouched player's grid stripped.
+    // re-sent (version bumped) and the untouched player omitted.
     vm.runInContext('Bridge.processInput(1, "hard_drop")', ctx);
     const locked = unpack('Bridge.framePacked(17)');
     assert.ok(player(locked.snapshot, 1).grid, "the locked board's grid must ride along");
-    assert.equal(player(locked.snapshot, 2).grid, undefined, 'unchanged grid must be stripped');
+    assert.equal(player(locked.snapshot, 2), undefined, 'unchanged seat must be omitted');
     assert.ok(locked.commands.some((c) => c.type === 'pieceLock'),
       'commands are never filtered, whatever the snapshot does');
 
@@ -233,6 +233,21 @@ for (const [platform, getShim] of Object.entries(SHIMS)) {
     vm.runInContext('Bridge.processInputs([[1,"left"],[1,"left"],[2,"rotate_cw"]])', ctx);
     const afterBatch = unpack('Bridge.snapshotPacked()').snapshot;
     assert.ok(player(afterBatch, 1).currentPiece, 'batched input must not lose the piece');
+
+    // Render a simultaneous burst without advancing the clock. Repeated moves
+    // must apply in order, even when only one copy of each seat crosses.
+    const preview = unpack('Bridge.snapshotInputsPacked([[2,"left"],[1,"right"],[2,"hard_drop"],[99,"left"]])');
+    assert.deepEqual(Array.from(preview.snapshot.players, p => p.id), [1, 2]);
+    assert.equal(preview.snapshot.elapsed, afterBatch.elapsed);
+    assert.equal(preview.events.length, 0);
+    assert.equal(preview.commands.length, 0);
+    const dropped = player(preview.snapshot, 2);
+    assert.ok(dropped.grid);
+    const tick = unpack('Bridge.framePacked(33)');
+    assert.equal(tick.snapshot, null, 'the tick must not re-send a previewed move');
+    assert.equal(tick.events.filter(e => e.type === 'piece_lock').length, 1);
+    assert.equal(tick.commands.filter(c => c.type === 'pieceLock').length, 1);
+    assert.equal(unpack('Bridge.framePacked(34)').events.length, 0);
   });
 }
 
