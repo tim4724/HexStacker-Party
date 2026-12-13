@@ -85,8 +85,8 @@ class PlayerBoard {
     }
   }
 
-  isValidPosition(piece) {
-    const blocks = piece._absoluteBlocksFast();
+  isValidPosition(piece, anchorCol, anchorRow) {
+    const blocks = piece._absoluteBlocksFast(anchorCol, anchorRow);
     for (let i = 0; i < blocks.length; i++) {
       const col = blocks[i][0], row = blocks[i][1];
       if (col < 0 || col >= COLS) return false;
@@ -372,14 +372,13 @@ class PlayerBoard {
     const primaryRow = (primaryY - newColParity) >> 1;
     const fallbackRow = (fallbackY - newColParity) >> 1;
 
-    const test = piece.clone();
-    test.anchorCol = newCol;
-    test.anchorRow = primaryRow;
-    if (!this.isValidPosition(test)) {
-      test.anchorRow = fallbackRow;
-      if (!this.isValidPosition(test)) return false;
+    let row = primaryRow;
+    if (!this.isValidPosition(piece, newCol, row)) {
+      row = fallbackRow;
+      if (!this.isValidPosition(piece, newCol, row)) return false;
     }
-    this.currentPiece = test;
+    piece.anchorCol = newCol;
+    piece.anchorRow = row;
     this._resetLockTimerIfOnSurface();
     return true;
   }
@@ -401,13 +400,14 @@ class PlayerBoard {
     test._adjustAnchorRow();
 
     for (let i = 0; i < KICKS.length; i++) {
-      const kicked = test.clone();
-      kicked.anchorCol += KICKS[i][0];
-      kicked.anchorRow += KICKS[i][1];
-      if (!this.isValidPosition(kicked)) continue;
+      const col = test.anchorCol + KICKS[i][0];
+      const row = test.anchorRow + KICKS[i][1];
+      if (!this.isValidPosition(test, col, row)) continue;
       // Rotation (and any kick displacement) re-baselines the lateral up-bias.
-      kicked._resetAnchorY();
-      this.currentPiece = kicked;
+      test.anchorCol = col;
+      test.anchorRow = row;
+      test._resetAnchorY();
+      this.currentPiece = test;
       this.rotatedSinceLastDrop = true;
       this._resetLockTimerIfOnSurface();
       return true;
@@ -556,6 +556,12 @@ class PlayerBoard {
     return out;
   }
 
+  pendingLines() {
+    let total = 0;
+    for (let i = 0; i < this.pendingGarbage.length; i++) total += this.pendingGarbage[i].lines;
+    return total;
+  }
+
   // Returns snapshot for rendering. grid, nextPieces, and blocks are live references —
   // callers must treat the returned object as read-only and consume before the next tick.
   getState() {
@@ -618,7 +624,7 @@ class PlayerBoard {
       level: this.getLevel(),
       lines: this.lines,
       alive: this.alive,
-      pendingGarbage: this.pendingGarbage.reduce((sum, g) => sum + g.lines, 0),
+      pendingGarbage: this.pendingLines(),
       clearingCells: this._visibleClearingCellsCache,
       gridVersion: this.gridVersion
     };

@@ -190,10 +190,9 @@ class Piece {
   // Scratch length is normalized to this.cells.length each call so a 3-cell
   // tromino doesn't expose stale entries left over from a previous 4-cell
   // piece (callers iterate `blocks.length`).
-  _absoluteBlocksFast() {
+  _absoluteBlocksFast(ac = this.anchorCol, ar = this.anchorRow) {
     var n = this.cells.length;
     while (_absBlocksScratch.length < n) _absBlocksScratch.push([0, 0]);
-    var ac = this.anchorCol, ar = this.anchorRow;
     var aq = ac, aRr = ar - ((ac - (ac & 1)) >> 1);
     for (var i = 0; i < n; i++) {
       var cq = aq + this.cells[i].q;
@@ -243,24 +242,29 @@ class Piece {
   }
 }
 
-// Drop the piece by repeatedly incrementing anchorRow until any block would
-// leave the grid or hit a filled cell. Mutates anchorRow in place; does not
-// touch _anchorY (rendering-only, irrelevant for ghost/preview callers).
+// A vertical step advances every block by one row in the same column.
+// Project once, then shorten the shared drop distance at each obstruction.
+// Start immediately below each block so overhangs above it have no effect.
+// Only anchorRow changes. Keep the lateral movement baseline intact.
 // Shared by PlayerBoard._ghostOf and the display test harness so the gallery
 // matches in-game ghost placement.
 function dropToFloor(piece, grid, totalRows, cols) {
-  while (piece.anchorRow + 1 < totalRows) {
-    piece.anchorRow += 1;
-    var blocks = piece._absoluteBlocksFast();
-    var valid = true;
-    for (var i = 0; i < blocks.length; i++) {
-      var col = blocks[i][0], row = blocks[i][1];
-      if (col < 0 || col >= cols || row < 0 || row >= totalRows || grid[row][col] !== 0) {
-        valid = false; break;
+  var distance = totalRows - 1 - piece.anchorRow;
+  if (distance <= 0) return piece;
+  var blocks = piece._absoluteBlocksFast();
+  for (var i = 0; i < blocks.length; i++) {
+    var col = blocks[i][0], row = blocks[i][1];
+    if (col < 0 || col >= cols || row < -1 || row + 1 >= totalRows) return piece;
+    distance = Math.min(distance, totalRows - 1 - row);
+    for (var step = 1; step <= distance; step++) {
+      if (grid[row + step][col] !== 0) {
+        if (step === 1) return piece;
+        distance = step - 1;
+        break;
       }
     }
-    if (!valid) { piece.anchorRow -= 1; return piece; }
   }
+  piece.anchorRow += distance;
   return piece;
 }
 

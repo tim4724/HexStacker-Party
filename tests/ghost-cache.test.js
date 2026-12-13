@@ -9,7 +9,38 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PlayerBoard } = require('../server/PlayerBoard');
-const { Piece } = require('../server/Piece');
+const { Piece, dropToFloor } = require('../server/Piece');
+const { COLS, TOTAL_ROWS, PIECE_TYPES } = require('../server/constants');
+
+test('a single ghost projection matches stepwise descent for walls, gaps and overhangs', () => {
+  const grid = Array.from({ length: TOTAL_ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => r >= 6 && (r + 3 * c) % 7 === 0 ? 1 : 0));
+  for (const type of PIECE_TYPES) {
+    const piece = new Piece(type);
+    for (let rotation = 0; rotation < piece.cycleLength; rotation++) {
+      for (let col = 0; col < COLS; col++) {
+        for (let row = 0; row < TOTAL_ROWS; row++) {
+          piece.anchorCol = col;
+          piece.anchorRow = row;
+          const expected = piece.clone();
+          while (expected.anchorRow + 1 < TOTAL_ROWS) {
+            expected.anchorRow++;
+            if (expected.getAbsoluteBlocks().some(([x, y]) => grid[y]?.[x] !== 0)) {
+              expected.anchorRow--;
+              break;
+            }
+          }
+          const anchor = piece._anchorY;
+          dropToFloor(piece, grid, TOTAL_ROWS, COLS);
+          assert.equal(piece.anchorRow, expected.anchorRow, [type, rotation, col, row].join('/'));
+          assert.equal(piece.anchorCol, col);
+          assert.equal(piece._anchorY, anchor);
+        }
+      }
+      piece.rotateCW();
+    }
+  }
+});
 
 test('_ghostOf keys on piece type: a same-position type swap cannot return a stale ghost', () => {
   const b = new PlayerBoard('p', 42, 1);
