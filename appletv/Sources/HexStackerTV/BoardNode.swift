@@ -76,6 +76,8 @@ final class BoardNode: SKNode {
 
     private var boxSize: CGFloat { cs * 2.7 }           // miniSize * 4.5
     private var miniSize: CGFloat { cs * 0.6 }
+    private var miniRadius: CGFloat { miniSize * 0.58 }
+    private var miniHeight: CGFloat { CGFloat(3).squareRoot() * miniRadius * (1 - 0.03 * 2) }
     private var panelGap: CGFloat { cs * 0.25 }
     // Web THEME.font: cellScale.name 0.9 / minPx.name 24, cellScale.label 0.48 /
     // minPx.label 14 (public/shared/Theme.js). The name scale also sizes the
@@ -388,11 +390,14 @@ final class BoardNode: SKNode {
         wash.zPosition = 7
         effectsLayer.addChild(wash)
 
-        let label = SKLabelNode(text: tr("ko"))
+        // Select the face before assigning text so SpriteKit does not lay
+        // out the first KO with its default font and then replace it.
+        let label = SKLabelNode()
         label.name = "ko"
         label.fontName = AppFont.black
         label.fontSize = max(20, cs * 2)
         label.fontColor = SKTheme.danger
+        label.text = tr("ko")
         label.position = CGPoint(x: CGFloat(geo.boardWidth) / 2, y: CGFloat(geo.boardHeight) / 2)
         label.verticalAlignmentMode = .center
         label.horizontalAlignmentMode = .center
@@ -532,6 +537,27 @@ final class BoardNode: SKNode {
         HexStampFactory.shared.stamp(tier: tier,
                                      color: Theme.pieceColors[typeId] ?? RGB(128, 128, 128),
                                      size: CGFloat(geo.stampHeight))
+    }
+
+    /// One texture batch per type and starting tier across all boards. Build
+    /// during the countdown, before the first live snapshot needs these cells.
+    @MainActor func prepareCells(typeId: Int, tier: Theme.StyleTier) async {
+        guard let color = Theme.pieceColors[typeId] else { return }
+        let factory = HexStampFactory.shared
+        let textures = [stamp(typeId, tier),
+                        factory.stamp(tier: tier, color: color, size: miniHeight),
+                        factory.ghost(typeId: typeId, geometry: geo)]
+        await SKTexture.preload(textures)
+    }
+
+    func prepareEffects() {
+        // A fast start can bypass the lobby's background preparation.
+        _ = BoardWell(geo: geo, accent: accent).dimTexture()
+        // Two exposed lock cells emit ten sparks. The existing capped pool
+        // can grow for larger locks and overlapping clears.
+        while spareSparks.count < 10 {
+            spareSparks.append(SKSpriteNode(texture: HexStampFactory.shared.flatHex))
+        }
     }
 
     // MARK: - Clear preview / near-clear pulse / clearing glow (BoardRenderer.js)
@@ -747,8 +773,8 @@ final class BoardNode: SKNode {
     /// The hold panel uses the same layout centered on its origin (spacing 0).
     private func updateMinis(_ types: [String], tier: Theme.StyleTier, layer: SKNode,
                              sprites: inout [SKSpriteNode], spacing: CGFloat) {
-        let radius = miniSize * 0.58
-        let height = CGFloat(3).squareRoot() * radius * (1 - 0.03 * 2)
+        let radius = miniRadius
+        let height = miniHeight
         var used = 0
         for (index, type) in types.prefix(3).enumerated() {
             guard let points = Self.miniCenters[type],

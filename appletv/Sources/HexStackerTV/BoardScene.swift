@@ -160,6 +160,8 @@ final class BoardScene: SKScene {
     /// Entering GAME starts a fresh match, so force a board rebuild even if
     /// the new roster happens to match the previous one's id set.
     func showScreen(_ screen: DisplayScreen) {
+        preparation?.cancel()
+        preparation = nil
         PerfProbe.shared?.screenChanged(String(describing: screen))
         requestedScreen = screen
         lobbyBg.removeAllActions()
@@ -177,8 +179,6 @@ final class BoardScene: SKScene {
             if gameLayer.isHidden { gameLayer.alpha = 0; gameLayer.isHidden = false }
             if gameLayer.alpha < 1 { gameLayer.run(.fadeIn(withDuration: d)) }
             lobbyBg.run(.sequence([.fadeOut(withDuration: d), .hide()]))
-            preparation?.cancel()
-            preparation = nil
             lastBoardIds = []
             timerNode.isHidden = true
         }
@@ -248,6 +248,34 @@ final class BoardScene: SKScene {
         timerNode.isHidden = true
         lastTimerKey = nil
         lastSnapshot = nil
+    }
+
+    /// Wait for the first digit to settle and use small batches so the
+    /// countdown keeps animating. Starting levels can differ within a room.
+    func prepareCountdown() {
+        guard requestedScreen == .game, let players = lastSnapshot?.players else { return }
+        preparation?.cancel()
+        preparation = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            var warmed = Set<Theme.StyleTier>()
+            for player in players {
+                guard !Task.isCancelled, let board = self?.boardNodes[player.id] else { return }
+                board.prepareEffects()
+                let tier = Theme.tier(forLevel: player.level)
+                if warmed.insert(tier).inserted {
+                    for type in EngineConstants.pieceTypeToId.values {
+                        guard !Task.isCancelled else { return }
+                        await board.prepareCells(typeId: type, tier: tier)
+                        do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    }
+                }
+            }
+        }
+    }
+
+    func finishCountdown() {
+        preparation?.cancel()
+        preparation = nil
     }
 
     /// Render the shared visual-parity fixture (one board, top-left, cellSize 40)

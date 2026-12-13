@@ -181,10 +181,10 @@ view, with an `SKView` fallback if Metal is unavailable.
   SwiftUI compositing and waiting for the next drawable are outside this metric.
 * **work** measures main-thread time inside the scene update, including the
   ambient tick, engine frame through JavaScriptCore and snapshot sync.
-* **render** measures each snapshot sync, including the first board setup and
-  immediate input repaints outside the frame tick. **packet** measures handling
-  a WebRTC packet on the main thread through queuing the acknowledgment. A render can
-  fall inside either interval, so these numbers overlap.
+* **render** measures each snapshot sync, including the first board setup.
+  The TV app applies queued moves in the scene update immediately before drawing,
+  so gameplay sync time is included in **work**. **packet** measures handling
+  a WebRTC packet on the main thread through queuing the acknowledgment.
 * **screen**, **nodes** and **memoryMiB** sample the current screen, scene
   tree size and process memory footprint at report time. Compare settled
   results screens across rounds, after the outgoing boards have faded away.
@@ -192,6 +192,11 @@ view, with an `SKView` fallback if Metal is unavailable.
 * **in→frame** measures the wait from the oldest WebRTC packet on the main
   thread to the next scene update. It includes idle heartbeats and excludes
   network transit and presentation time.
+* **move→present** measures the oldest new discrete WebRTC input on the main
+  thread to the next submitted drawable's Metal presentation timestamp.
+  Heartbeats and retransmits are excluded. Blocked moves still count, so this
+  measures presentation scheduling even if the piece stays put. Phone input,
+  network transit and the TV panel's own latency are outside the measurement.
 * **fastlane** — per controller: channel state, netcode peer, packets received,
   acknowledgments queued, last applied event sequence. Compare the display's
   `ack` count with the controller's received count to check both directions.
@@ -233,7 +238,7 @@ move caused stalls on both transports. The offline demo alone missed them.
 - [x] Render profiling on real hardware (Simulator GPU numbers aren't representative).
 - [x] WebRTC fastlane handshake against the real device (found and fixed the `ps`
       decode bug in `Net/Fastlane.swift`'s `number()`).
-- [ ] One pass from an actual phone on Wi-Fi. The two above were driven from a
-      LAN browser controller, which exercises the same relay, netcode and ICE
-      code but not a handset's candidate set or radio latency.
+- [x] Physical iPhone controller over WebRTC with an Apple TV 4K. Scripted
+      moves in an isolated WKWebView exercised the controller bundle and
+      acknowledgments. Measuring actual touch-to-panel delay needs a camera.
 - [ ] Repeat the 50 Hz live match with Time Profiler to identify any remaining drops.

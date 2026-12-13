@@ -16,8 +16,8 @@ import UIKit
 /// * **gpu** measures execution of the board's command buffer.
 /// * **work** measures main-thread code in the scene update, including the
 ///   engine tick and sprite updates. Waiting for a drawable happens later.
-/// * **render**, **packet** measure snapshot sync and WebRTC handling. An
-///   immediate input repaint counts toward both.
+/// * **render**, **packet** measure snapshot sync and WebRTC handling.
+///   Gameplay sync runs inside the scene update and counts toward **work**.
 /// * **in→frame** measures the wait from WebRTC delivery on the main thread
 ///   to the next scene update, including heartbeat packets.
 final class PerfProbe {
@@ -33,6 +33,8 @@ final class PerfProbe {
     private var deltas: [Double] = []
     private var works: [Double] = []
     private var inputLatencies: [Double] = []
+    private var inputPresents: [Double] = []
+    private var pendingMove: Double?
     private var packetTimes: [Double] = []
     private var renderTimes: [Double] = []
     private var screen = "lobby"
@@ -56,6 +58,7 @@ final class PerfProbe {
     private init() {}
 
     func screenChanged(_ name: String) {
+        pendingMove = nil
         screen = name
         print("[HEXPERF] screen=\(name)")
     }
@@ -112,6 +115,12 @@ final class PerfProbe {
         if pendingInput == nil { pendingInput = CACurrentMediaTime() }
     }
 
+    /// Oldest fresh movement event before the next drawable. Excludes empty
+    /// heartbeats and retransmits. Blocked moves still count as inputs.
+    func moveArrived() {
+        if screen == "game", pendingMove == nil { pendingMove = CACurrentMediaTime() }
+    }
+
     /// One scene frame: `deltaMs` since the previous one, and the `frameStart`
     /// stamp taken before any of our per-frame code ran. Called at the END of the
     /// scene's update, so the work time is simply the span since that stamp.
@@ -133,6 +142,7 @@ final class PerfProbe {
         deltas.removeAll(keepingCapacity: true)
         works.removeAll(keepingCapacity: true)
         inputLatencies.removeAll(keepingCapacity: true)
+        inputPresents.removeAll(keepingCapacity: true)
         packetTimes.removeAll(keepingCapacity: true)
         renderTimes.removeAll(keepingCapacity: true)
         intervals.removeAll(keepingCapacity: true)
@@ -161,6 +171,9 @@ final class PerfProbe {
         if !inputLatencies.isEmpty {
             line += "  in→frame " + summary(inputLatencies) + String(format: " n=%d", inputLatencies.count)
         }
+        if !inputPresents.isEmpty {
+            line += "  move→present " + summary(inputPresents) + " n=\(inputPresents.count)"
+        }
         if let fastlane = fastlaneSummary?(), fastlane != "none" { line += "  fastlane " + fastlane }
         print(line)
     }
@@ -180,9 +193,12 @@ final class PerfProbe {
             DispatchQueue.main.async { if cost > 0 { self.gpuTimes.append(cost) } }
         }
         #if !targetEnvironment(simulator)
+        let move = pendingMove
+        pendingMove = nil
         drawable.addPresentedHandler { output in
             let now = output.presentedTime
             DispatchQueue.main.async {
+                if let move, now >= move { self.inputPresents.append((now - move) * 1000) }
                 guard now > (self.previousPresent ?? 0) else { return }
                 if let last = self.previousPresent { self.intervals.append((now - last) * 1000) }
                 self.previousPresent = now

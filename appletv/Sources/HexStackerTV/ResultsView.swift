@@ -100,16 +100,21 @@ struct ResultsView: View {
         let btnGap = W * 0.03
 
         ZStack(alignment: .top) {
-            AmbientVignette(vp: vp)
-            // The single soft winner radial (web --winner-glow at 50% 30%,
-            // radius 0.6x the farthest-corner distance).
-            Rectangle()
-                .fill(RadialGradient(
-                    colors: [glowColor, .clear],
-                    center: UnitPoint(x: 0.5, y: 0.3),
-                    startRadius: 0,
-                    endRadius: 0.6 * hypot(W * 0.5, H * 0.7)))
-                .ignoresSafeArea()
+            // Rasterize the two static gradients together once during the
+            // entrance. Keep overlay blending against the moving scene outside.
+            ZStack {
+                AmbientVignette(vp: vp)
+                // The single soft winner radial (web --winner-glow at 50% 30%,
+                // radius 0.6x the farthest-corner distance).
+                Rectangle()
+                    .fill(RadialGradient(
+                        colors: [glowColor, .clear],
+                        center: UnitPoint(x: 0.5, y: 0.3),
+                        startRadius: 0,
+                        endRadius: 0.6 * hypot(W * 0.5, H * 0.7)))
+                    .ignoresSafeArea()
+            }
+            .drawingGroup()
             // Anti-banding dither (web #results-screen::before): the low-alpha
             // radial above bands visibly on 8-bit panels; tiled grayscale noise
             // at 0.05 with overlay blending breaks the bands perceptually.

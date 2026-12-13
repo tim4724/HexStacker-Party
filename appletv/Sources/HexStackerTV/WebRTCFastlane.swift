@@ -42,7 +42,16 @@ final class WebRTCFastlane: NSObject, InputFastlane {
 
     var onInput: ((Int, [String: Any]) -> Void)? {
         get { netcode.onInput }
-        set { netcode.onInput = newValue }
+        set {
+            guard let probe = PerfProbe.shared, let handler = newValue else {
+                netcode.onInput = newValue
+                return
+            }
+            netcode.onInput = { peer, message in
+                if message["type"] as? String == MSG.input { probe.moveArrived() }
+                handler(peer, message)
+            }
+        }
     }
 
     // Per-controller WebRTC state. The netcode-side state lives in `netcode`.

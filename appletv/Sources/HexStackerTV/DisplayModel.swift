@@ -176,6 +176,8 @@ final class DisplayModel: ObservableObject {
         #endif
         // Only the live display keeps a highscore board; the gallery and tour
         // would otherwise write fixture rounds into it.
+        // BoardScene ticks on the main thread immediately before drawing. An
+        // earlier input snapshot cannot reach a separate presentation here.
         let coordinator = DisplayCoordinator(transport: relay,
                                              engineDirectory: AssetLocator.engineDirectory,
                                              output: self,
@@ -678,7 +680,11 @@ extension DisplayModel: DisplayOutput {
 
     func showCountdown(_ value: CountdownValue) {
         withAnimation(Self.fade) { state.countdown = value }
-        if case .go = value { armGoDismissal() }
+        if case .number(3) = value, !shotMode { boardScene.prepareCountdown() }
+        if case .go = value {
+            boardScene.finishCountdown()
+            armGoDismissal()
+        }
     }
 
     /// GO holds 0.4s, then the scrim fades off (web overlayTimer). Declines
