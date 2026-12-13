@@ -496,6 +496,10 @@ function resizeCanvas() {
   canvas.style.width = cachedW + 'px';
   canvas.style.height = cachedH + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // The cleared alpha:false canvas is opaque black until the next render, and
+  // a window drag shows frames in between: fill it with the page plum now.
+  ctx.fillStyle = THEME.color.bg.primary;
+  ctx.fillRect(0, 0, cachedW, cachedH);
   // Assigning canvas.width above cleared the canvas: force a repaint even if
   // the scene signature is unchanged (e.g. a resize during RESULTS, where
   // the resize handler skips calculateLayout).
