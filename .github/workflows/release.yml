@@ -102,12 +102,28 @@ jobs:
       # versionName from the tag (bare semver, shared with the web release
       # line). Like the tvOS archive below, these are pure command-line
       # overrides: the static values in build.gradle.kts stay untouched.
+      #
+      # The log is kept for the strip check below; pipefail keeps the tee from
+      # hiding a failed build.
       - name: Build release bundle (.aab)
         working-directory: android
         run: |
-          set -eu
+          set -euo pipefail
           ./gradlew :tv:bundleRelease --console=plain --stacktrace \
-            "-PhexVersionCode=$((GITHUB_RUN_NUMBER + 100))" "-PhexVersionName=$GITHUB_REF_NAME"
+            "-PhexVersionCode=$((GITHUB_RUN_NUMBER + 100))" "-PhexVersionName=$GITHUB_REF_NAME" \
+            2>&1 | tee "$RUNNER_TEMP/gradle-release.log"
+
+      # AGP strips the prebuilt .so files with the NDK pinned in
+      # android/tv/build.gradle.kts (ndkVersion), which the runner image
+      # preinstalls. If the image drops that version, AGP only warns and
+      # packages libquickjs.so with its debug info, so make the warning fatal.
+      # The fix is to move the pin to a version the image has.
+      - name: Verify the native libraries were stripped
+        run: |
+          if grep -F 'Unable to strip' "$RUNNER_TEMP/gradle-release.log"; then
+            echo "::error::AGP skipped stripping: no installed NDK matches ndkVersion in android/tv/build.gradle.kts"
+            exit 1
+          fi
 
       # The Gradle build falls back to debug signing when keystore.properties is
       # absent or unreadable, which would produce an artifact Play rejects, so

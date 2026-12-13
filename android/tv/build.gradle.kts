@@ -91,6 +91,11 @@ android {
     // Compose 1.13 (BOM 2026.11) refuses to build against plain 37; it needs 37.1+.
     compileSdk = 37
     compileSdkMinor = 2
+    // Nothing here compiles native code. The pin is for stripping the prebuilt .so
+    // files of a release build: when no installed NDK matches it, AGP only warns and
+    // packages libquickjs.so with its debug info. Keep it on a version the CI runner
+    // image preinstalls (release.yml fails the release if the strip was skipped).
+    ndkVersion = "30.0.16248370"
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
