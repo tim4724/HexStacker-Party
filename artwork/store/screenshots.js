@@ -29,7 +29,7 @@ const FRAMES = [
   ['04-four-players', 'game-4p'],
   ['05-eight-players', 'game-8p'],
   ['06-high-level', 'game-lv12'],
-  ['07-results', 'results'],
+  ['07-highscores', 'results-highscores'],
 ];
 const PLAIN = [['07-lobby-8p-plain', 'lobby-8p'], ['08-game-3p-plain', 'game-3p']];
 
