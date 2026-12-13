@@ -34,9 +34,11 @@ loudness-consistent with the source (RMS within 0.4 dB), peak -2.7 dBFS.
 ## Shipped encodes
 
 `public/shared/music/lunar-joyride.mp3` = `android/tv/src/main/res/raw/lunar_joyride.mp3`
-(byte-identical, enforced by `tests/i18n-android-parity.test.js`): libmp3lame 192 kbps
-CBR 44.1 kHz from the FLAC master. tvOS bundles the web file via its "Sync engine JS"
-build phase. MP3 kept (vs AAC/Opus) because every reference — Music.js fetch, ExoPlayer
+(byte-identical, enforced by `tests/i18n-android-parity.test.js`): libmp3lame VBR
+quality 2, mono, 44.1 kHz from the FLAC master (`-ac 1 -c:a libmp3lame -q:a 2`, tags
+kept). Mono because the master has no stereo content: its side channel averages
+-87 dB against a mid of -20 dB, so a second channel only doubles the file. tvOS
+bundles the web file via its "Sync engine JS" build phase. MP3 kept (vs AAC/Opus) because every reference — Music.js fetch, ExoPlayer
 raw resource, AVFoundation, AirConsole's smart-TV browsers, ad-clip stitch.js — works
 unchanged, and old TV webviews decode MP3 most reliably.
 
