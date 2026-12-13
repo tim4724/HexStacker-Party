@@ -337,26 +337,35 @@ function fitLobbyRow(cols, isAirConsole, landscape) {
   }
 }
 
-// Shrink-to-fit for card names: CSS has no native "auto" font-size, so
-// measure each name at its stylesheet size and scale it down only when it
-// overflows its card (narrow viewports where the grid's minmax() squeezes
-// the columns below --card-w). Names at or under the card width keep the
-// default size untouched. Below the floor the existing ellipsis takes over:
+// Shrink-to-fit for names: CSS has no native "auto" font-size, so measure
+// each name at its stylesheet size and scale it down only when it overflows
+// its card (lobby: narrow viewports where the grid's minmax() squeezes the
+// columns below --card-w; results: the room a row's stats and tag leave).
+// Names that fit keep the default size untouched. Below the floor the existing ellipsis takes over:
 // past that the name is too small to read from the couch, so truncating beats
 // shrinking further.
-// Re-run on every roster change and window resize (both funnel through
-// updatePlayerList), plus once when the webfont finishes loading since
-// fallback-font metrics under-measure Baloo 2.
+// The lobby re-runs on every roster change and window resize (both funnel
+// through updatePlayerList), results on every render, show and resize, and
+// both once when the webfont finishes loading since fallback-font metrics
+// under-measure Baloo 2.
 // Kept in sync with the controller's NAME_FIT_MIN_SCALE (ControllerGame.js) —
 // separate bundles, so the value is mirrored rather than shared.
 var NAME_FIT_MIN_SCALE = 0.5;
 function fitPlayerNames() {
-  var names = playerListEl.querySelectorAll('.identity-name');
+  fitNames(playerListEl.querySelectorAll('.identity-name'));
+}
+
+function fitResultNames() {
+  fitNames(resultsScreen.querySelectorAll('.result-name'));
+}
+
+function fitNames(names) {
   for (var i = 0; i < names.length; i++) {
     var el = names[i];
     el.style.fontSize = '';
-    // clientWidth 0 = lobby (or slot) hidden, nothing to measure; the
-    // lobby-show path calls updatePlayerList() again once visible.
+    // clientWidth 0 = screen (or slot) hidden, nothing to measure; the
+    // lobby-show path calls updatePlayerList() again once visible, and
+    // showScreen fits the results.
     if (!el.textContent || !el.clientWidth) continue;
     if (el.scrollWidth <= el.clientWidth) continue;
     var base = parseFloat(getComputedStyle(el).fontSize);
@@ -368,7 +377,7 @@ function fitPlayerNames() {
 }
 
 if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(function() { fitPlayerNames(); });
+  document.fonts.ready.then(function() { fitPlayerNames(); fitResultNames(); });
 }
 
 function updateStartButton() {
@@ -616,6 +625,7 @@ function renderResults(results) {
     row.appendChild(info);
     resultsList.appendChild(row);
   }
+  fitResultNames();
 }
 
 // --- Highscore Boards ---
@@ -712,6 +722,8 @@ function renderGlobalBoard(entries) {
   // it reads as ten. A local board only shows the names it has: a home TV
   // sees a few people, and nine empty slots would read as a contest.
   var slots = document.body.classList.contains('airconsole') ? 10 : 0;
+  // Row height is shared out in CSS from the row count, as for the round's.
+  globalBoardList.style.setProperty('--n', Math.max(entries.length, slots, 1));
   for (var r = entries.length + 1; r <= slots; r++) {
     var slot = document.createElement('li');
     slot.className = 'result-row global-board-empty';
@@ -728,6 +740,7 @@ function renderGlobalBoard(entries) {
   }
   markGlobalBoardTabs();
   resultsScreen.classList.add('has-global');
+  fitResultNames();
 }
 
 // Lobby: each board's #1 on one line, the score to beat. Same boards object

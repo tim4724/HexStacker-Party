@@ -70,6 +70,7 @@ window.addEventListener('resize', function() {
   // The hidden background catches up once when showScreen restarts it.
   if (welcomeBg && welcomeBg.running) welcomeBg.resize(window.innerWidth, window.innerHeight);
   if (currentScreen === SCREEN.LOBBY) updatePlayerList();
+  if (currentScreen === SCREEN.RESULTS) fitResultNames();
 });
 
 // --- Re-acquire Wake Lock on tab focus (browser releases it on visibility change) ---

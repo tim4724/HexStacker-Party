@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hexstacker.core.render.Theme
@@ -61,8 +64,9 @@ import kotlinx.coroutines.delay
  * Results overlay (web `renderResults` / `#results-screen`, tvOS `buildResults`).
  * Sits over the host chrome's lobby backdrop (brand fill + falling-piece ambient,
  * opaque over the frozen boards: web `#bg-canvas.over-game`) and adds only the
- * winner's radial glow. Three bands centered as a group: the HEX STACKER wordmark,
- * the standings, PLAY AGAIN + NEW GAME; the triad badge takes the lobby's corner.
+ * winner's radial glow. Three bands centered as a group (spread over the height
+ * beside the highscore board): the HEX STACKER wordmark, the standings, PLAY AGAIN +
+ * NEW GAME; the triad badge takes the lobby's corner.
  * The PLAY AGAIN primary CTA is host-tinted (web `applyHostTint`). No anti-misclick
  * gate on the TV (a couch remote, not a phone): buttons are live and focusable
  * immediately.
@@ -118,17 +122,18 @@ fun ResultsScreen(
         val n = maxOf(1, sorted.size)
         val dense = n > 4
         val compact = dense || withBoard
-        val gap = vp.hDp * if (dense) 0.011f else 0.019f
         val listH = vp.hDp * if (dense) 0.62f else 0.57f
-        // Beside the board: --col-w min(42vw, 75vh) per column, both lists in the
-        // board's 62vh, and the row capped at the regular card's proportion (col/7.9)
-        // so long names fit as they do there.
+        // Beside the board: --col-w min(42vw, 75vh) per column, and each list sizes its
+        // rows from its own count (boardRowH), with gaps of 0.14 rows.
         val colW = minOf(vp.wDp * 0.42f, vp.hDp * 0.75f)
-        val boardH = vp.hDp * 0.62f
-        val rowH = if (withBoard) {
-            minOf(vp.hDp * 0.133f, colW / 7.9f, (boardH - (n - 1) * gap) / n)
+        val gap: Float
+        val rowH: Float
+        if (withBoard) {
+            rowH = boardRowH(sorted.size, colW, vp)
+            gap = rowH * 0.14f
         } else {
-            minOf(vp.hDp * 0.133f, vp.wDp * 0.113f, (listH - (n - 1) * gap) / n)
+            gap = vp.hDp * if (dense) 0.011f else 0.019f
+            rowH = minOf(vp.hDp * 0.133f, vp.wDp * 0.113f, (listH - (n - 1) * gap) / n)
         }
         val standings: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
@@ -145,21 +150,20 @@ fun ResultsScreen(
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = vp.vwDp(16f, 3f, 32f), vertical = (vp.hDp * 0.044f).dp),
-            verticalArrangement = Arrangement.spacedBy(
-                if (compact) (vp.hDp * 0.04f).dp else vp.vhDp(24f, 7.8f, 88f),
-                Alignment.CenterVertically,
-            ),
+            verticalArrangement = when {
+                // Beside the board the bands spread over the height the lists leave.
+                withBoard -> spaceEvenlyOver((vp.hDp * 0.04f).dp)
+                compact -> Arrangement.spacedBy((vp.hDp * 0.04f).dp, Alignment.CenterVertically)
+                else -> Arrangement.spacedBy(vp.vhDp(24f, 7.8f, 88f), Alignment.CenterVertically)
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // #results-screen h1 clamp(1.6rem, 6vmin, 4.4rem), compact clamp(1.4rem, 4.5vmin, 3.3rem)
             Wordmark(mainSize = if (compact) vp.vminSp(22.4f, 4.5f, 52.8f) else vp.vminSp(25.6f, 6f, 70.4f))
 
             if (withBoard) {
-                // #results-body: the round's heading + list centred against the board.
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy((vp.wDp * 0.03f).dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // #results-body: both columns hang from the top, so the headings sit level.
+                Row(horizontalArrangement = Arrangement.spacedBy((vp.wDp * 0.03f).dp)) {
                     Column(
                         Modifier
                             .width(colW.dp)
@@ -169,7 +173,7 @@ fun ResultsScreen(
                         BoardHead(stringResource(R.string.leaderboard_round), vp)
                         standings()
                     }
-                    HighscoreBoard(highscores, standings = results.size, colW = colW, boardH = boardH, vp = vp)
+                    HighscoreBoard(highscores, standings = results.size, colW = colW, vp = vp)
                 }
             } else {
                 Box(Modifier.width(minOf(vp.wDp * 0.9f, vp.hDp * 1.05f).dp)) { standings() } // min(90vw, 105vh)
@@ -217,8 +221,8 @@ fun ResultsScreen(
         }
 
         // Triad corner badge, placed and faded exactly like the lobby's. At the TV
-        // overscan inset it sits further in than the web's, so a full round's heading
-        // beside the board (7+ players) would run under it: then it stays out.
+        // overscan inset it sits further in than the web's, so the round's heading
+        // beside a tall board or round would run under it: then it stays out.
         val overscan = Theme.Size.tvOverscan.toFloat()
         val badgeSize = vp.vminDp(40f, 6.4f, 80f)
         val badgeBottom = with(LocalDensity.current) { ((vp.hDp * overscan).dp + badgeSize).toPx() }
@@ -304,6 +308,7 @@ private fun ResultRow(res: ResultCard, index: Int, solo: Boolean, rowH: Float, v
                 style = AppType.cardName.copy(fontSize = font.sp, color = playerCol ?: Tokens.textPrimary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = fitName(font),
                 modifier = Modifier.weight(1f).alignByBaseline(),
             )
             val stats = if (res.newPlayer) {
@@ -347,17 +352,42 @@ private fun BoardHead(text: String, vp: Vp) {
     )
 }
 
+/** The web name fitter: a name that overflows its room shrinks, to 0.6 of [font]; past that the ellipsis. */
+private fun fitName(font: Float) = TextAutoSize.StepBased(minFontSize = (font * 0.6f).sp, maxFontSize = font.sp)
+
+/** CSS `justify-content: space-evenly` with a `gap`: [gap] between the children, the free height shared equally around them. */
+private fun spaceEvenlyOver(gap: Dp) = object : Arrangement.Vertical {
+    override val spacing = gap
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val g = gap.roundToPx()
+        val share = maxOf(0, totalSize - sizes.sum() - g * (sizes.size - 1)) / (sizes.size + 1)
+        var y = share
+        sizes.forEachIndexed { i, size ->
+            outPositions[i] = y
+            y += size + g + share
+        }
+    }
+}
+
+/**
+ * A list's row height beside the board (web `#results-list` / `#global-board-list`
+ * in `.has-global`): [count] rows and count-1 gaps of 0.14 rows in --board-h 62vh,
+ * capped at 13.3vh and the regular card's proportion (col/7.9) so long names fit.
+ */
+private fun boardRowH(count: Int, colW: Float, vp: Vp): Float =
+    minOf(vp.hDp * 0.133f, colW / 7.9f, vp.hDp * 0.62f / (maxOf(count, 1) * 1.14f - 0.14f))
+
 /**
  * The local highscore board (web `#global-board`): the names it holds, best first,
- * each row a tenth of [boardH]. No empty slots: those are AirConsole's.
+ * its rows sized from their count like the standings'. No empty slots: those are AirConsole's.
  *
  * It enters after the [standings] rows (web `globalBoardLead`): the heading and
  * first row a beat after the last standing, then its rows 60ms apart.
  */
 @Composable
-private fun HighscoreBoard(entries: List<HighscoreRow>, standings: Int, colW: Float, boardH: Float, vp: Vp) {
-    val gap = vp.hDp * 0.008f
-    val rowH = (boardH - 9 * gap) / 10
+private fun HighscoreBoard(entries: List<HighscoreRow>, standings: Int, colW: Float, vp: Vp) {
+    val rowH = boardRowH(entries.size, colW, vp)
+    val gap = rowH * 0.14f
     val leadMs = 200L + standings * 80L + 120L
     val reduceMotion = LocalReduceMotion.current
     val headEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
@@ -469,6 +499,7 @@ private fun HighscoreBoardRow(entry: HighscoreRow, delayMs: Long, rowH: Float, v
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = fitName(font),
                 modifier = Modifier.weight(1f).alignByBaseline(),
             )
             if (best) {

@@ -1044,15 +1044,23 @@ body.airconsole #qr-container,
   gap: 4vh;
 }
 
+/* Beside the board the bands spread over the height the lists leave, rather
+   than bunching in the middle. */
+#results-screen.has-global {
+  justify-content: space-evenly;
+}
+
 #results-screen.dense h1,
 #results-screen.has-global h1 {
   font-size: clamp(1.4rem, 4.5vmin, 3.3rem);
 }
 
-/* Below ~500px the rows hit their minimum font size, so the title has to go. */
+/* Below ~500px the rows hit their minimum font size, so the title has to go.
+   The columns beside the board then reach the top, under the corner badge. */
 @media (max-height: 500px) {
   #results-screen.dense h1,
-  #results-screen.has-global h1 {
+  #results-screen.has-global h1,
+  #results-screen.has-global .brand-badge {
     display: none;
   }
 }
@@ -1068,11 +1076,12 @@ body.airconsole #qr-container,
 
 /* Highscores: the round's standings and the top 10 (AirConsole's global
    boards or this display's own) side by side, two equal columns, each
-   under its heading. The round's heading and list are
-   centred against the board, which is usually the longer of the two.
+   under its heading. Both columns hang from the top, so the headings sit
+   level, and size their rows alike from their own row count (--n): a few
+   rows get the regular card, a full list shares --board-h.
    On AirConsole .has-global lays this out as results open, with the board
    as ten empty slots that its rows slide into when the scores arrive, so
-   nothing moves. A local board has only its rows, centred like the round's.
+   nothing moves. A local board has only its rows.
    The title shrinks and the big buttons give their height to the lists:
    the buttons shrink to a slim row. */
 #results-body {
@@ -1088,16 +1097,10 @@ body.airconsole #qr-container,
   min-height: 0;
 }
 
-/* --col-w: each column's width. --board-h: the board's ten rows, which
-   also caps the round's list. */
+/* --col-w: each column's width. --board-h: the most either list takes. */
 #results-screen.has-global {
   --col-w: min(42vw, 75vh);
   --board-h: 62vh;
-}
-
-#results-screen.has-global #round-board,
-#results-screen.has-global #global-board {
-  justify-content: center;
 }
 
 #results-screen:not(.has-global) #round-board .board-head {
@@ -1109,11 +1112,17 @@ body.airconsole #qr-container,
   width: var(--col-w);
 }
 
-/* The regular screen's card proportion (756 x 96 at 16:9) in the narrower
+/* Both lists: n rows and n-1 gaps of 0.14 rows in --board-h, capped at
+   the regular screen's card proportion (756 x 96 at 16:9) in the narrower
    column, so long names fit as they do there. */
+#results-screen.has-global #results-list,
+#global-board-list {
+  --row-h: min(13.3vh, calc(var(--col-w) / 7.9),
+               calc(var(--board-h) / (var(--n, 10) * 1.14 - 0.14)));
+  --gap: calc(var(--row-h) * 0.14);
+}
+
 #results-screen.has-global #results-list {
-  --list-h: var(--board-h);
-  --row-cap: calc(var(--col-w) / 7.9);
   width: auto;
 }
 
@@ -1143,9 +1152,8 @@ body.airconsole #qr-container,
 }
 
 /* Column headings: the round's, and "HIGHSCORES" with the two board
-   labels. The headings pad like the labels' underline, so with a full
-   round (8 players) both lists start level. Long translations push the
-   labels onto a second line. */
+   labels. The headings pad like the labels' underline, so both lists
+   start level. Long translations push the labels onto a second line. */
 .board-head {
   display: flex;
   flex-wrap: wrap;
@@ -1212,15 +1220,11 @@ body.airconsole #qr-container,
   to { width: 100%; }
 }
 
-/* Ten rows in the height the standings get, held at that height so a
-   shorter board (a young month) doesn't shift the screen as the boards
-   rotate. Rows are .result-row cards; only this round's players set
+/* Rows are .result-row cards; only this round's players set
    --player-color, so the body-level host tint must not reach the
    strangers' rows. */
 #global-board-list {
   --player-color: initial;
-  --gap: 0.8vh;
-  --row-h: calc((var(--board-h) - 9 * var(--gap)) / 10);
   display: flex;
   flex-direction: column;
   gap: var(--gap);

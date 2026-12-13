@@ -408,6 +408,8 @@ function showScreen(name) {
   if (name === SCREEN.RESULTS && prev !== SCREEN.RESULTS) {
     resultsScreen.classList.remove('results-screen--ready');
   }
+  // The rows render while the screen is still hidden, with nothing to measure.
+  if (name === SCREEN.RESULTS) fitResultNames();
   gameToolbar.classList.toggle('hidden', name === SCREEN.WELCOME);
   // Hide mute on lobby in AirConsole mode only — it would overlap with the
   // version label shown in that mode.

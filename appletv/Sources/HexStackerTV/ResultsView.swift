@@ -10,9 +10,10 @@ import HexStackerKit
 /// host-tinted (web `applyHostTint`). No anti-misclick gate on the TV (a couch
 /// remote, not a phone): the buttons are live and focusable immediately.
 ///
-/// With highscores (web `#results-screen.has-global`) the standings sit in two
-/// equal columns under headings, the round's centred against the display's top
-/// 10, and the buttons slim down to one row beneath both. There and with 5+
+/// With highscores (web `#results-screen.has-global`) the standings and the
+/// display's top 10 sit in two equal top-aligned columns under headings, the
+/// buttons slim down to one row beneath both, and the bands spread over the
+/// height. There and with 5+
 /// rows (web `.dense`) the lockup stays, compact, so the lists keep its height.
 ///
 /// The whole-screen fade is the parent's job: DisplayChromeView presents this via
@@ -150,9 +151,9 @@ extension ResultsView {
 
     /// web `#results-screen.has-global`: the compact title, then "This match"
     /// and "Highscores" as two equal columns (--col-w min(42vw, 75vh)) 3vw
-    /// apart, the board's rows at a tenth of --board-h 62vh, the round's list
-    /// capped at that height at the regular card proportion (--row-cap col/7.9),
-    /// both centred, then the slim button row, the bands 4vh apart. Only the
+    /// apart, hung from the top, each sizing its rows from its own count
+    /// (`boardRowH`), then the slim button row. The bands sit at least 4vh
+    /// apart and spread over the height left (web space-evenly). Only the
     /// names the board holds show: no empty slots (those are AirConsole's).
     ///
     /// Divergence: the corner badge sits inside the TV safe area here (on the
@@ -173,24 +174,30 @@ extension ResultsView {
         let inset = H * 0.05 * 0.4
         let badgeRight = inset + max(40, min(vp.vmin * 0.064, 80))
         let colW = min(W * 0.42, H * 0.75, (safeW - colGap) / 2 - badgeRight - inset)
-        let boardH = H * 0.62
-        let n = CGFloat(max(sorted.count, 1))
-        let rowGap = H * (sorted.count > 4 ? 0.011 : 0.019)
-        let rowH = min(H * 0.133, colW / 7.9, (boardH - (n - 1) * rowGap) / n)
-        let boardGap = H * 0.008
-        let boardRowH = (boardH - 9 * boardGap) / 10
+        // web #results-list / #global-board-list beside the board: n rows and
+        // n-1 gaps of 0.14 rows in --board-h 62vh, capped at 13.3vh and the
+        // regular card's proportion (col/7.9) so long names fit as they do there.
+        func boardRowH(_ count: Int) -> CGFloat {
+            min(H * 0.133, colW / 7.9, H * 0.62 / (CGFloat(max(count, 1)) * 1.14 - 0.14))
+        }
+        let rowH = boardRowH(sorted.count)
+        let boardRowH = boardRowH(highscores.count)
+        let bandGap = H * 0.04
         // Slim buttons: font max(0.75rem, 1.6vh) over ChromeButton's 0.32
         // font/height, padding 1.5vw, min-width 13vw.
         let slimH = max(12, H * 0.016) / 0.32
         let colors = Dictionary(sorted.compactMap { r in r.colorIndex.map { (r.playerId, $0) } },
                                 uniquingKeysWith: { a, _ in a })
 
-        return VStack(spacing: H * 0.04) {
+        // space-evenly over a 4vh gap: four equal spacers, the gap on top.
+        return VStack(spacing: 0) {
+            Spacer(minLength: 0)
             title
-            HStack(alignment: .center, spacing: colGap) {
+            Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: colGap) {
                 VStack(spacing: H * 0.016) {
                     BoardHead(text: trUpper("leaderboard_round"), vp: vp)
-                    VStack(spacing: rowGap) {
+                    VStack(spacing: rowH * 0.14) {
                         ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
                             ResultRow(res: res, index: i, solo: solo, rowW: colW, rowH: rowH, vp: vp)
                         }
@@ -204,7 +211,7 @@ extension ResultsView {
                 VStack(spacing: H * 0.016) {
                     BoardHead(text: trUpper("leaderboard_heading"), vp: vp)
                         .modifier(Entrance(dy: 10, delay: lead, duration: 0.4))
-                    VStack(spacing: boardGap) {
+                    VStack(spacing: boardRowH * 0.14) {
                         ForEach(Array(highscores.enumerated()), id: \.offset) { i, e in
                             BoardRow(entry: e, colorSlot: e.playerId.flatMap { colors[$0] },
                                      delay: lead + 0.06 * Double(i),
@@ -214,7 +221,11 @@ extension ResultsView {
                 }
                 .frame(width: colW)
             }
+            .padding(.top, bandGap)
+            Spacer(minLength: 0)
             buttons(width: nil, minWidth: W * 0.13, height: slimH, hPad: W * 0.015, gap: vp.vw(12.8, 1.5, 24))
+                .padding(.top, bandGap)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -282,6 +293,7 @@ private struct BoardRow: View {
                             color: color ?? UITheme.textPrimary(), tracking: 0.04)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .minimumScaleFactor(0.6)   // the web name fitter; then the ellipsis
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if entry.best, let color {
                     // web .global-board-best: 0.6em HUD pill in the player's colour.
@@ -374,6 +386,7 @@ private struct ResultRow: View {
                             color: playerColor ?? UITheme.textPrimary(), tracking: 0.04)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .minimumScaleFactor(0.6)   // the web name fitter; then the ellipsis
                     .padding(.vertical, -nameTrim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 stats(size: statsSize)
