@@ -21,6 +21,7 @@ import com.hexstacker.tv.ui.CountdownValue
 import com.hexstacker.tv.ui.LicenseEntry
 import com.hexstacker.tv.ui.LicensesScreen
 import com.hexstacker.tv.ui.assembleLicenseList
+import com.hexstacker.tv.ui.GlowCache
 import com.hexstacker.tv.ui.LobbyBackground
 import com.hexstacker.tv.ui.HighscoreRow
 import com.hexstacker.tv.ui.LobbyData
@@ -30,6 +31,7 @@ import com.hexstacker.tv.ui.PauseOverlay
 import com.hexstacker.tv.ui.QrRenderer
 import com.hexstacker.tv.ui.ResultCard
 import com.hexstacker.tv.ui.Tokens
+import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,6 +89,9 @@ class ComposeScreenshotTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     private fun shoot(name: String, settleMs: Long = 1_800L, content: @Composable () -> Unit) {
+        // Bake the glows inline: the virtual clock below does not wait for a bake
+        // on another thread, so the shot would race it.
+        GlowCache.bakeContext = EmptyCoroutineContext
         compose.mainClock.autoAdvance = false
         compose.setContent(content)
         // Step past the entrance animations + the results 1.5s button gate to a fixed frame.

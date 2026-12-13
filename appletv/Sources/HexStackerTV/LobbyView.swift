@@ -295,17 +295,121 @@ private struct LobbyRecord: View {
 
 /// Soft accent-red radial vignette over the falling pieces (web
 /// WelcomeBackground bakes a radial tint at 50% / 30% from the top into the
-/// backdrop canvas; diameter 1.15x the long screen edge). Lobby and results,
-/// wherever the backdrop shows.
+/// backdrop canvas; diameter 1.15x the long screen edge), wherever the
+/// backdrop shows. Results adds the winner glow (web --winner-glow at 50% 30%,
+/// radius 0.6x the farthest-corner distance) on top.
 struct AmbientVignette: View {
     let vp: Vp
+    var glow: AmbientGlow.Tint? = nil
+    @State private var baked: (key: AmbientGlow.Key, image: CGImage)?
 
     var body: some View {
-        RadialGradient(colors: [UITheme.accentPrimary.opacity(0.06), .clear],
-                       center: UnitPoint(x: 0.5, y: 0.3),
-                       startRadius: 0,
-                       endRadius: max(vp.w, vp.h) * 0.575)
-            .ignoresSafeArea()
+        let key = AmbientGlow.Key(width: Int(vp.w), height: Int(vp.h), glow: glow)
+        ZStack {
+            if let image = AmbientGlow.cached(key) ?? baked.flatMap({ $0.key == key ? $0.image : nil }) {
+                // One point per pixel, scaled up unfiltered on 4K output: filtering
+                // would average the dither away and bring the bands back.
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .interpolation(.none)
+            }
+        }
+        .ignoresSafeArea()
+        .task(id: key) {
+            guard AmbientGlow.cached(key) == nil else { return }
+            let image = await AmbientGlow.bake(key)
+            withAnimation(.easeOut(duration: 0.3)) { baked = (key, image) }
+        }
+    }
+}
+
+/// The vignette (and glow) baked into a bitmap with a one-level dither, off the
+/// main thread (a full-screen bake takes ~80 ms on an Apple TV 4K) and kept
+/// for the next time. Drawn live, these low-alpha radials span only ~15 8-bit
+/// levels across the screen and show as rings on a TV. A noise overlay on the
+/// finished image hides the rings only at an amplitude that reads as grain;
+/// noise of one level added before the rounding breaks them without any
+/// visible texture.
+@MainActor
+enum AmbientGlow {
+    struct Tint: Hashable {
+        let r: Float, g: Float, b: Float, alpha: Float
+
+        init(_ color: UIColor, alpha: CGFloat) {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+            color.getRed(&r, green: &g, blue: &b, alpha: nil)
+            self.r = Float(r); self.g = Float(g); self.b = Float(b); self.alpha = Float(alpha)
+        }
+    }
+
+    struct Key: Hashable { let width: Int, height: Int, glow: Tint? }
+
+    // Two slots, not one per winner colour: each 1080p bitmap is 8 MB.
+    private static var plain: (key: Key, image: CGImage)?
+    private static var tinted: (key: Key, image: CGImage)?
+
+    static func cached(_ key: Key) -> CGImage? {
+        guard let slot = key.glow == nil ? plain : tinted, slot.key == key else { return nil }
+        return slot.image
+    }
+
+    static func bake(_ key: Key) async -> CGImage {
+        let image = await Task.detached(priority: .userInitiated) { render(key) }.value
+        if key.glow == nil { plain = (key, image) } else { tinted = (key, image) }
+        return image
+    }
+
+    nonisolated private static func render(_ key: Key) -> CGImage {
+        let w = key.width, h = key.height
+        let fw = Float(w), fh = Float(h)
+        let accent = Tint(SKTheme.accentPrimary, alpha: 0.06)
+        // Bottom-up, composited source-over in premultiplied space (CSS
+        // gradient interpolation, which the web reference renders with).
+        var layers = [(tint: accent, radius: max(fw, fh) * 0.575)]
+        if let glow = key.glow {
+            layers.append((glow, 0.6 * (fw * 0.5 * fw * 0.5 + fh * 0.7 * fh * 0.7).squareRoot()))
+        }
+        let cx = fw * 0.5, cy = fh * 0.3
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        pixels.withUnsafeMutableBufferPointer { out in
+            for y in 0..<h {
+                let dy = Float(y) + 0.5 - cy
+                for x in 0..<w {
+                    let dx = Float(x) + 0.5 - cx
+                    let dist = (dx * dx + dy * dy).squareRoot()
+                    var r: Float = 0, g: Float = 0, b: Float = 0, a: Float = 0
+                    for layer in layers {
+                        let la = layer.tint.alpha * max(0, 1 - dist / layer.radius)
+                        r = layer.tint.r * la + r * (1 - la)
+                        g = layer.tint.g * la + g * (1 - la)
+                        b = layer.tint.b * la + b * (1 - la)
+                        a = la + a * (1 - la)
+                    }
+                    // Beyond the radials stays clear: no specks on the backdrop.
+                    guard a > 0 else { continue }
+                    // Triangular noise of +-1 level, seeded by position so
+                    // gallery captures stay byte-stable. The same offset on
+                    // every channel keeps each colour within its alpha.
+                    var hash = UInt32(truncatingIfNeeded: x &* 73_856_093 ^ y &* 19_349_663)
+                    hash ^= hash >> 16; hash &*= 0x7FEB_352D; hash ^= hash >> 15; hash &*= 0x846C_A68B; hash ^= hash >> 16
+                    let noise = Float(hash & 0xFFFF) / 65_535 + Float(hash >> 16) / 65_535 - 1
+                    let i = (y * w + x) * 4
+                    out[i] = quantize(r, noise)
+                    out[i + 1] = quantize(g, noise)
+                    out[i + 2] = quantize(b, noise)
+                    out[i + 3] = quantize(a, noise)
+                }
+            }
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    }
+
+    nonisolated private static func quantize(_ value: Float, _ noise: Float) -> UInt8 {
+        UInt8(min(max((value * 255 + noise).rounded(), 0), 255))
     }
 }
 

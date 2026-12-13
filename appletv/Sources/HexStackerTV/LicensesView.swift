@@ -325,13 +325,7 @@ private struct LicensePageScaffold<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Only the vignette bleeds full-screen; the content stays inside
             // the title-safe area (real TVs report overscan insets).
-            .background(
-                RadialGradient(colors: [UITheme.accentPrimary.opacity(0.06), .clear],
-                               center: UnitPoint(x: 0.5, y: 0.3),
-                               startRadius: 0,
-                               endRadius: max(W, H) * 0.575)
-                    .ignoresSafeArea()
-            )
+            .background(AmbientVignette(vp: vp))
         }
     }
 }

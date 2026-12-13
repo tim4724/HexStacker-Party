@@ -93,9 +93,6 @@ fun ResultsScreen(
     val winnerGlow = sorted.firstOrNull()?.colorIndex
         ?.let { playerColor(it).copy(alpha = 0.08f) }
         ?: Color(0xFFFFD700).copy(alpha = 0.06f) // default gold #ffd700 @ 0.06
-    // Baked once per size like the lobby vignette (see GlowCache): the drifting
-    // pieces beneath damage the full screen every frame.
-    val glow = remember(winnerGlow) { GlowCache(winnerGlow, stop = 0.6f) }
 
     val playAgainFocus = remember { FocusRequester() }
     // Buttons are live immediately — no anti-misclick gate on the TV. Grab D-pad
@@ -109,7 +106,9 @@ fun ResultsScreen(
     val buttonsEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
     if (!reduceMotion) LaunchedEffect(Unit) { buttonsEnter.animateTo(1f, tween(400)) }
 
-    BoxWithConstraints(modifier.fillMaxSize().drawBehind { drawGlow(glow) }) {
+    // Baked once per size like the lobby vignette (see GlowCache): the drifting
+    // pieces beneath damage the full screen every frame.
+    BoxWithConstraints(modifier.fillMaxSize().radialGlow(winnerGlow, stop = 0.6f)) {
         val vp = Vp(maxWidth.value, maxHeight.value)
         // #results-list: rows share the ~57vh the title and buttons leave, capped at
         // 13.3vh / 11.3vw so 1-4 players don't balloon; gap 1.9vh. At 5+ rows

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import HexStackerKit
 
 /// Results screen (web `renderResults` / `#results-screen`, Android
@@ -40,41 +39,18 @@ struct ResultsView: View {
     /// Winner glow color: the lowest-rank player's identity color at 0.08 (web
     /// --winner-glow), gold #FFD700 at 0.06 as the no-winner fallback (Android
     /// parity for the no-winner-color case).
-    private static func glow(for sorted: [MatchResult]) -> Color {
+    private static func glow(for sorted: [MatchResult]) -> AmbientGlow.Tint {
         if let slot = sorted.first?.colorIndex {
-            return UITheme.player(slot: slot).opacity(0.08)
+            return AmbientGlow.Tint(SKTheme.player(slot: slot), alpha: 0.08)
         }
-        return Color(red: 1, green: 0.843, blue: 0).opacity(0.06)
+        return AmbientGlow.Tint(UIColor(red: 1, green: 0.843, blue: 0, alpha: 1), alpha: 0.06)
     }
-
-    /// 180px tile of grayscale noise (the web bakes the equivalent from an SVG
-    /// feTurbulence data URI). Seeded xorshift so gallery captures stay
-    /// byte-stable across launches.
-    private static let noiseTile: UIImage = {
-        let side = 180
-        var state: UInt64 = 0x9E3779B97F4A7C15
-        var pixels = [UInt8](repeating: 0, count: side * side)
-        for i in pixels.indices {
-            state ^= state << 13
-            state ^= state >> 7
-            state ^= state << 17
-            pixels[i] = UInt8(truncatingIfNeeded: state)
-        }
-        let provider = CGDataProvider(data: Data(pixels) as CFData)!
-        let image = CGImage(width: side, height: side,
-                            bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
-                            space: CGColorSpaceCreateDeviceGray(),
-                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
-                            provider: provider, decode: nil,
-                            shouldInterpolate: false, intent: .defaultIntent)!
-        return UIImage(cgImage: image)
-    }()
 
     var body: some View {
         // Sort once per render (nil rank = late joiners, sorted last), then derive
         // the glow, solo flag and rows from it rather than re-sorting per access.
         let sorted = results.sorted { ($0.rank ?? 999) < ($1.rank ?? 999) }
-        let glowColor = Self.glow(for: sorted)
+        let glow = Self.glow(for: sorted)
         let solo = sorted.count == 1
         let W = vp.w, H = vp.h
         let margin = H * 0.05   // the lobby's edge margin, for the corner badge
@@ -100,30 +76,9 @@ struct ResultsView: View {
         let btnGap = W * 0.03
 
         ZStack(alignment: .top) {
-            // Rasterize the two static gradients together once during the
-            // entrance. Keep overlay blending against the moving scene outside.
-            ZStack {
-                AmbientVignette(vp: vp)
-                // The single soft winner radial (web --winner-glow at 50% 30%,
-                // radius 0.6x the farthest-corner distance).
-                Rectangle()
-                    .fill(RadialGradient(
-                        colors: [glowColor, .clear],
-                        center: UnitPoint(x: 0.5, y: 0.3),
-                        startRadius: 0,
-                        endRadius: 0.6 * hypot(W * 0.5, H * 0.7)))
-                    .ignoresSafeArea()
-            }
-            .drawingGroup()
-            // Anti-banding dither (web #results-screen::before): the low-alpha
-            // radial above bands visibly on 8-bit panels; tiled grayscale noise
-            // at 0.05 with overlay blending breaks the bands perceptually.
-            Image(uiImage: Self.noiseTile)
-                .resizable(resizingMode: .tile)
-                .opacity(0.05)
-                .blendMode(.overlay)
-                .allowsHitTesting(false)
-                .ignoresSafeArea()
+            // The web's #results-screen::before noise overlay is left out: the
+            // bitmap's own dither stops the banding without visible grain.
+            AmbientVignette(vp: vp, glow: glow)
 
             if !highscores.isEmpty {
                 boardBands(sorted: sorted, solo: solo)

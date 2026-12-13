@@ -30,11 +30,7 @@ struct AboutView: View {
             // BoardScene's ambient falling pieces keep rendering beneath
             // (showScreen never fires for a push). The accent vignette mirrors
             // LobbyView, so the backdrop reads identical across the swap.
-            RadialGradient(colors: [UITheme.accentPrimary.opacity(0.06), .clear],
-                           center: UnitPoint(x: 0.5, y: 0.3),
-                           startRadius: 0,
-                           endRadius: max(W, H) * 0.575)
-                .ignoresSafeArea()
+            AmbientVignette(vp: vp)
 
             // No on-screen back hint (tvOS HIG): the remote's Back/Menu button
             // navigates back implicitly, and its label differs across remote

@@ -1,6 +1,9 @@
 package com.hexstacker.tv.ui
 
 import android.graphics.Bitmap
+import androidx.annotation.VisibleForTesting
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
@@ -16,17 +19,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import com.hexstacker.core.render.HexGeometry
 import com.hexstacker.tv.render.addRoundedHex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -97,10 +105,8 @@ fun LobbyBackground(
         }
     }
 
-    val glow = remember { GlowCache(Tokens.accentPrimary.copy(alpha = 0.06f), stop = 0.55f) }
-
     Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) { drawGlow(glow) }
+        Box(Modifier.fillMaxSize().radialGlow(Tokens.accentPrimary.copy(alpha = 0.06f), stop = 0.55f))
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -118,18 +124,37 @@ private const val REF_W = 1920f
 
 /** A radial glow blitted from [GlowCache] rather than shaded per frame: the lobby's
  *  accent-red one behind the falling pieces (web `display.js`: cx 0.5, cy 0.3, alpha
- *  0.06, stop end 0.55), and the results screen's winner glow above them. */
-internal fun DrawScope.drawGlow(cache: GlowCache) {
-    val w = size.width.roundToInt()
-    val h = size.height.roundToInt()
-    val glow = cache.get(w, h) ?: return
-    drawImage(glow.bitmap, topLeft = glow.origin)
+ *  0.06, stop end 0.55), and the results screen's winner glow above them. A cached
+ *  bake shows at once; a new one is baked off the main thread and fades in. */
+internal fun Modifier.radialGlow(color: Color, stop: Float): Modifier = composed {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var glow by remember { mutableStateOf<GlowCache.Glow?>(null) }
+    val alpha = remember { Animatable(0f) }
+    val reduceMotion = LocalReduceMotion.current
+    LaunchedEffect(color, stop, size) {
+        if (size == IntSize.Zero) return@LaunchedEffect
+        val hit = GlowCache.cached(color, stop, size)
+        if (hit != null) {
+            glow = hit
+            alpha.snapTo(1f)
+            return@LaunchedEffect
+        }
+        alpha.snapTo(0f)
+        glow = withContext(GlowCache.bakeContext) { GlowCache.bake(color, stop, size) }
+        if (reduceMotion) alpha.snapTo(1f) else alpha.animateTo(1f, tween(300))
+    }
+    onSizeChanged { size = it }.drawBehind {
+        glow?.let { drawImage(it.bitmap, topLeft = it.origin, alpha = alpha.value) }
+    }
 }
 
 /**
- * A [color] radial vignette centred at (0.5w, 0.3h), fading out at [stop] of the
- * farthest-corner distance (CSS `radial-gradient` defaults), rasterised ONCE per
- * surface size instead of once per frame.
+ * [color] radial vignettes centred at (0.5w, 0.3h), fading out at a stop fraction of
+ * the farthest-corner distance (CSS `radial-gradient` defaults), rasterised ONCE per
+ * surface size instead of once per frame, and kept across matches: the lobby
+ * backdrop leaves composition during play, and a bake costs ~0.5 s on a Google TV
+ * Streamer before the JIT warms up. That is also why [radialGlow] bakes off the main
+ * thread.
  *
  * It used to be a full-screen `drawRect` with a `Brush.radialGradient`. The gradient
  * only depends on the canvas size, but the falling-piece Canvas above it invalidates
@@ -140,29 +165,42 @@ internal fun DrawScope.drawGlow(cache: GlowCache) {
  * redrawing a still image. Blitting a cached bitmap keeps the per-frame work a
  * texture fetch instead of a per-pixel radial-gradient evaluation.
  *
- * Baked 1:1 with `Paint.isDither`, NOT downsampled. An eighth-scale source upsampled
+ * Baked 1:1 with its own dither, NOT downsampled. An eighth-scale source upsampled
  * bilinearly looks like it would hide the 8-bit steps that make a low-alpha radial
  * band, but it cannot: the interpolation happens on the way into an 8-bit destination,
- * so the result re-quantises to the same levels. It measured as ~1-level steps 30-50px
- * wide — wide, smooth-edged bands, the most visible kind. Dithering has to be applied
- * at destination resolution to do anything.
+ * so the result re-quantises to the same levels. Skia's `Paint.isDither` left the
+ * same ~1-level steps on this alpha-only falloff, so each pixel is computed here and
+ * rounded with one level of triangular noise (tvOS `AmbientGlow` does the same),
+ * which breaks the steps without visible grain.
  */
-internal class GlowCache(private val color: Color, private val stop: Float) {
+internal object GlowCache {
     class Glow(val bitmap: ImageBitmap, val origin: Offset)
 
-    private var cached: Glow? = null
-    private var cachedW = 0
-    private var cachedH = 0
+    private data class Key(val color: Color, val stop: Float, val size: IntSize)
 
-    fun get(w: Int, h: Int): Glow? {
-        if (w <= 0 || h <= 0) return null
-        cached?.let { if (w == cachedW && h == cachedH) return it }
-        cachedW = w
-        cachedH = h
-        return render(w, h).also { cached = it }
+    /** Where [radialGlow] bakes. The screenshot tests bake inline: their virtual
+     *  clock does not wait for another thread. */
+    @VisibleForTesting
+    var bakeContext: CoroutineContext = Dispatchers.Default
+
+    // Two bakes, least recently used first: the lobby accent, which every results
+    // screen draws again and so keeps, and the newest winner glow. Each is up to
+    // 8 MB at 1080p.
+    private val baked = LinkedHashMap<Key, Glow>(4, 0.75f, true)
+
+    fun cached(color: Color, stop: Float, size: IntSize): Glow? =
+        synchronized(baked) { baked[Key(color, stop, size)] }
+
+    fun bake(color: Color, stop: Float, size: IntSize): Glow {
+        val glow = render(color, stop, size.width, size.height)
+        synchronized(baked) {
+            baked[Key(color, stop, size)] = glow
+            while (baked.size > 2) baked.remove(baked.keys.first())
+        }
+        return glow
     }
 
-    private fun render(sw: Int, sh: Int): Glow {
+    private fun render(color: Color, stop: Float, sw: Int, sh: Int): Glow {
         val cx = sw * 0.5f
         val cy = sh * 0.3f
         // Max distance from the (0.5w, 0.3h) center to the four corners.
@@ -171,28 +209,56 @@ internal class GlowCache(private val color: Color, private val stop: Float) {
             maxOf(hypot(cx, sh - cy), hypot(sw - cx, sh - cy)),
         )
         val radius = stop * maxCornerDistance
-        // CLAMP is fully transparent beyond the last stop. Keep the 1:1 dither,
-        // but skip allocating, uploading and blending that transparent margin.
-        // Align the origin to the dither tile so its phase stays screen-relative.
-        val left = (cx - radius).toInt().coerceAtLeast(0) and -8
-        val top = (cy - radius).toInt().coerceAtLeast(0) and -8
-        val right = ceil(cx + radius).toInt().coerceAtMost(sw)
-        val bottom = ceil(cy + radius).toInt().coerceAtMost(sh)
-        val bmp = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.isDither = true // the whole point: break the 8-bit steps at 1:1
-        paint.shader = RadialGradient(
-            cx - left, cy - top, radius,
-            // Transparent BLACK as the end stop, exactly what `Color.Transparent`
-            // gave the Compose brush — Skia interpolates gradient stops unpremultiplied,
-            // so an end stop of a different hue would tint the falloff.
-            color.toArgb(), 0x00000000,
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPaint(paint)
+        // Fully transparent beyond the radius: skip allocating, uploading and
+        // blending that margin.
+        val left = (cx - radius).toInt().coerceAtLeast(0)
+        val top = (cy - radius).toInt().coerceAtLeast(0)
+        val w = ceil(cx + radius).toInt().coerceAtMost(sw) - left
+        val h = ceil(cy + radius).toInt().coerceAtMost(sh) - top
+        // Premultiplied RGBA, ARGB_8888's memory layout. Linear falloff of the alpha
+        // under a constant hue: CSS's premultiplied interpolation. (A Skia gradient
+        // to transparent BLACK interpolates unpremultiplied, darkening the colour
+        // with the alpha into a ring darker than the backdrop near the edge.)
+        val r = color.red
+        val g = color.green
+        val b = color.blue
+        val pixels = ByteArray(w * h * 4)
+        for (y in 0 until h) {
+            val dy = top + y + 0.5f - cy
+            for (x in 0 until w) {
+                val dx = left + x + 0.5f - cx
+                val a = color.alpha * (1f - sqrt(dx * dx + dy * dy) / radius)
+                if (a <= 0f) continue
+                val noise = ditherNoise(left + x, top + y)
+                val i = (y * w + x) * 4
+                pixels[i] = quantize(r * a, noise)
+                pixels[i + 1] = quantize(g * a, noise)
+                pixels[i + 2] = quantize(b * a, noise)
+                pixels[i + 3] = quantize(a, noise)
+            }
+        }
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        // Raw bytes, not setPixels: that takes unpremultiplied colours and would
+        // re-round these low-alpha values, undoing the dither.
+        bmp.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
         return Glow(bmp.asImageBitmap(), Offset(left.toFloat(), top.toFloat()))
     }
+
+    /** Triangular noise in (-1, 1) levels, seeded by screen position so the
+     *  gallery shots stay byte-stable. Shared by all four channels so each
+     *  colour stays within its alpha. */
+    private fun ditherNoise(x: Int, y: Int): Float {
+        var hash = (x * 73_856_093) xor (y * 19_349_663)
+        hash = hash xor (hash ushr 16)
+        hash *= 0x7FEB352D
+        hash = hash xor (hash ushr 15)
+        hash *= 0x846CA68B.toInt()
+        hash = hash xor (hash ushr 16)
+        return (hash and 0xFFFF) / 65_535f + (hash ushr 16) / 65_535f - 1f
+    }
+
+    private fun quantize(value: Float, noise: Float): Byte =
+        (value * 255f + noise).roundToInt().coerceIn(0, 255).toByte()
 }
 
 /** Draw one particle's hex cells by stamping the cached pillow bitmap at each cell,
