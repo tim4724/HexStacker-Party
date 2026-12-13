@@ -202,8 +202,10 @@ jobs:
           ls screenshots
 
       # The gallery's transition clip, filmed from the app the tests just
-      # installed (HEXCLIP mode), into the same artifact.
+      # installed (HEXCLIP mode), into the same artifact. A failed recording
+      # only leaves the gallery's clip "not captured".
       - name: Record the transition clip
+        continue-on-error: true
         run: bash scripts/gallery/capture-tvos-clip.sh "$TV_UDID" appletv/screenshots/results-transition.mp4
 
       # error, not warn: a run that exports nothing must not pass, as one did

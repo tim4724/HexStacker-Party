@@ -1,5 +1,5 @@
 {
-  "$comment": "Single source of truth for the cross-platform TV screen gallery. Each scenario maps one canonical key to how every platform renders that state: `web` drives capture-web.mjs (display test harness URL params), `tvos` drives capture-tvos.sh (HEXSHOT/HEXPLAYERS env, mirrored by appletv/UITests/ScreenshotTests.swift), `android` names the Roborazzi PNG emitted by the :tv screenshot tests (collect-shots.mjs renames it to the canonical key). The DATA behind every row comes from server/GalleryFixtures.js (shipped in dist/partycore.js), so all three columns render identical rosters/boards/results; `variant` names a GalleryFixtures board variant. A platform without an entry has no equivalent for that state (e.g. focus states on non-TV web); gen-gallery.mjs renders that as an explicit gap. A `clip` entry is a 5s video (<key>.mp4) instead of a PNG, on one timeline everywhere: 1s of the boards, then the round ends into results. web: capture-web.mjs films the harness scenario; tvos: capture-tvos-clip.sh films the app's HEXCLIP mode; android: `file` names the frame directory the Roborazzi clip test writes, which collect-shots.mjs encodes.",
+  "$comment": "Single source of truth for the cross-platform TV screen gallery. Each scenario maps one canonical key to how every platform renders that state: `web` drives capture-web.mjs (display test harness URL params), `tvos` drives capture-tvos.sh (HEXSHOT/HEXPLAYERS env, mirrored by appletv/UITests/ScreenshotTests.swift), `android` names the Roborazzi PNG emitted by the :tv screenshot tests (collect-shots.mjs renames it to the canonical key). The DATA behind every row comes from server/GalleryFixtures.js (shipped in dist/partycore.js), so all three columns render identical rosters/boards/results; `variant` names a GalleryFixtures board variant. A platform without an entry has no equivalent for that state (e.g. focus states on non-TV web); gen-gallery.mjs renders that as an explicit gap. A `clip` entry is a 5s video (<key>.mp4) instead of a PNG, on one timeline everywhere: 1s of the boards, then the round ends into results. web: capture-web.mjs films the harness scenario; tvos: capture-tvos-clip.sh films the app's HEXCLIP mode; android: the Roborazzi clip test writes frames that encode-android-clip.sh turns into the mp4.",
   "scenarios": [
     {
       "key": "lobby",
@@ -195,7 +195,7 @@
       "clip": true,
       "web": { "scenario": "results-transition", "players": 4, "params": { "host": 0, "variant": "lv1" } },
       "tvos": {},
-      "android": { "file": "results_transition" }
+      "android": {}
     },
     {
       "key": "about",

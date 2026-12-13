@@ -31,8 +31,9 @@ reviewing a transition side by side. Every platform plays the same timeline: 1s
 of the boards, then the round ends into results. The web clip is filmed from the
 harness through Chrome's screencast, the tvOS one from the simulator
 (`capture-tvos-clip.sh`, the app's `HEXCLIP` mode), and Android's frame by frame
-on the Compose test clock (`ComposeScreenshotTest.resultsTransitionClip`). The
-web and Android clips need `ffmpeg`.
+on the Compose test clock (`ComposeScreenshotTest.resultsTransitionClip`), whose
+frames `encode-android-clip.sh` turns into the mp4. The web and Android clips
+need `ffmpeg`.
 
 ## Regenerate locally
 
@@ -44,6 +45,7 @@ node scripts/gallery/capture-web.mjs http://localhost:8770
 # Android TV shots (headless JVM via Robolectric/Roborazzi, no emulator)
 npm run build:core                                # :tv preBuild needs dist/partycore.js
 (cd android && ./gradlew :tv:recordRoborazziDebug)
+bash scripts/gallery/encode-android-clip.sh       # the clip's frames -> mp4
 # fresh worktrees have no android/local.properties — prefix with
 # ANDROID_HOME="$HOME/Library/Android/sdk" if the SDK isn't found
 node scripts/gallery/collect-shots.mjs android

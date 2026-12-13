@@ -1136,7 +1136,7 @@ body.airconsole #qr-container,
 }
 
 /* The heading enters with the board's first row (--board-delay, set by
-   renderGlobalBoard). */
+   renderResults). */
 #global-board .board-head {
   animation: resultRowIn 0.4s ease-out both;
   animation-delay: var(--board-delay, 0s);

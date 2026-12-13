@@ -17,6 +17,7 @@ on:
       - 'scripts/gen-room-core-golden.js'
       - 'tests/helpers/**'
       - 'tests/fixtures/**'
+      - 'scripts/gallery/encode-android-clip.sh'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/android.yml'
@@ -78,17 +79,24 @@ jobs:
         working-directory: android
         run: ./gradlew :core:jvmTest :tv:recordRoborazziDebug :tv:assembleDebug :tv:assembleRelease --continue --console=plain --stacktrace
 
+      # The gallery clip ships as one mp4, not its 157 full-HD frames. A failed
+      # encode only leaves the gallery's clip "not captured".
+      - name: Encode the transition clip
+        if: always()
+        continue-on-error: true
+        run: |
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
+          bash scripts/gallery/encode-android-clip.sh
+
       - name: Upload TV screenshots
         id: screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tv-screenshots
-          # The PNGs, plus the clip test's frames in their own directory
-          # (collect-shots.mjs encodes them).
           path: |
             android/tv/build/outputs/roborazzi/*.png
-            android/tv/build/outputs/roborazzi/results_transition/*.png
+            android/tv/build/outputs/roborazzi/*.mp4
           if-no-files-found: error
 
       # No sticky PR comment here: the TV Gallery workflow consumes this

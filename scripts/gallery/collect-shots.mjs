@@ -12,7 +12,6 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -53,21 +52,11 @@ const findFor = (s) => {
 const outDir = join(here, 'shots', platform);
 mkdirSync(outDir, { recursive: true });
 
-// Clips: tvOS ships <key>.mp4 (capture-tvos-clip.sh); Android ships the
-// clip test's frames, two 16ms frames apart (31.25 fps), encoded here.
+// Clips arrive encoded as <key>.mp4 (capture-tvos-clip.sh, encode-android-clip.sh).
 const collectClip = (s) => {
-  const out = join(outDir, `${s.key}.mp4`);
-  if (platform === 'tvos') {
-    const src = join(srcDir, `${s.key}.mp4`);
-    if (!existsSync(src)) return false;
-    copyFileSync(src, out);
-    return true;
-  }
-  const frames = join(srcDir, s.android.file);
-  if (!existsSync(frames)) return false;
-  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', '31.25', '-i', join(frames, '%03d.png'),
-    '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '23', '-movflags', '+faststart', out]);
-  if (r.status !== 0) { console.warn(`  ${s.key}: ffmpeg failed ${r.error ?? r.stderr}`); return false; }
+  const src = join(srcDir, `${s.key}.mp4`);
+  if (!existsSync(src)) return false;
+  copyFileSync(src, join(outDir, `${s.key}.mp4`));
   return true;
 };
 

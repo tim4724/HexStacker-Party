@@ -85,8 +85,7 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
-      # Encodes the clips: the web one (capture-web.mjs) and Android's frames
-      # (collect-shots.mjs).
+      # Encodes the web clip (capture-web.mjs).
       - name: Install ffmpeg
         run: command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
 

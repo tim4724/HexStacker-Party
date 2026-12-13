@@ -26,7 +26,7 @@ wait_for() { # $1 pattern, $2 file
 }
 
 xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
-# The app holds the boards for 3s after launch, then prints the switch marker.
+# The app holds the boards for 5s after launch, then prints the switch marker.
 SIMCTL_CHILD_HEXCLIP=1 xcrun simctl launch --console-pty "$DEV" "$BUNDLE" \
   -AppleLanguages "(en)" -AppleLocale en_US > "$TMP/app.log" 2>&1 &
 APP_PID=$!
@@ -43,10 +43,15 @@ kill -INT "$REC"
 wait "$REC" 2>/dev/null || true
 REC=""
 
-START=$(perl -e "printf '%.3f', ($T1 - $T0 - 1 > 0 ? $T1 - $T0 - 1 : 0)")
+# The clip needs 1s of boards on film before the switch.
+START=$(perl -e "printf '%.3f', $T1 - $T0 - 1")
+if perl -e "exit($START >= 0 ? 1 : 0)"; then
+  echo "the recorder started too late (${START}s): no clip" >&2
+  exit 1
+fi
 mkdir -p "$(dirname "$OUT")"
 # avconvert ships with macOS (the CI runner has no ffmpeg): H.264 1080p mp4.
 avconvert --source "$TMP/raw.mov" --preset Preset1920x1080 --output "$OUT" --replace \
-  --start "$START" --duration 5 >/dev/null 2>&1
+  --start "$START" --duration 5 >/dev/null
 xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
 echo "  recorded $(basename "$OUT" .mp4)"

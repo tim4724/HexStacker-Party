@@ -564,7 +564,11 @@ function renderResults(results) {
   // Row height is shared out in CSS from the row count.
   resultsList.style.setProperty('--n', sorted.length);
   resultsScreen.classList.toggle('dense', sorted.length > 4);
-  globalBoardEnterAt = performance.now() + globalBoardLead(sorted.length) * 1000;
+  // The board's heading persists across renders, so its delay is set once per
+  // round: changing it mid-animation would jump the running entrance.
+  var lead = globalBoardLead(sorted.length);
+  globalBoardEnterAt = performance.now() + lead * 1000;
+  globalBoard.style.setProperty('--board-delay', lead + 's');
 
   for (var i = 0; i < sorted.length; i++) {
     var res = sorted[i];
@@ -671,7 +675,6 @@ function markGlobalBoardTabs() {
 function renderGlobalBoard(entries) {
   globalBoardList.innerHTML = '';
   var lead = Math.max(0, (globalBoardEnterAt - performance.now()) / 1000);
-  globalBoard.style.setProperty('--board-delay', lead + 's');
   for (var i = 0; i < entries.length; i++) {
     var e = entries[i];
     var row = document.createElement('li');

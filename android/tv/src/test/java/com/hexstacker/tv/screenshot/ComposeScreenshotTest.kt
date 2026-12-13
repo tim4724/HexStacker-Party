@@ -288,7 +288,7 @@ class ComposeScreenshotTest {
     // Gallery clip (scenarios.json `results-transition`): the four boards, then 1s in
     // the round ends into results with the local board, the web and tvOS clips'
     // timeline. Filmed on the virtual clock, two 16ms frames per capture (31.25 fps)
-    // for 5s, into results_transition/NNN.png, which collect-shots.mjs encodes.
+    // for 5s, into results_transition/NNN.png (scripts/gallery/encode-android-clip.sh).
     @Test
     fun resultsTransitionClip() {
         GlowCache.bakeContext = EmptyCoroutineContext

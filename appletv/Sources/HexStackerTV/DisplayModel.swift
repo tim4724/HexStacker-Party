@@ -113,14 +113,14 @@ final class DisplayModel: ObservableObject {
         // Gallery clip (scenarios.json `results-transition`, recorded by
         // scripts/gallery/capture-tvos-clip.sh): the four boards, then the
         // round ends into results with this display's highscore board. Unlike
-        // HEXSHOT, animations run. The recorder starts filming during the 3s
+        // HEXSHOT, animations run. The recorder starts filming during the 5s
         // hold and uses the markers to cut the clip to the web and Android
         // timeline (1s of boards before the switch).
         if ProcessInfo.processInfo.environment["HEXCLIP"] != nil {
             makeCoordinator(relayBacked: false)
             applyShot("game", playerCount: 4)
             print("[HEXCLIP] game")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                 print("[HEXCLIP] results")
                 self?.applyShot("results-highscores", playerCount: 4)
             }
