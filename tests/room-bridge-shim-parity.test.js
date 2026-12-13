@@ -12,7 +12,7 @@
 // tested its own copy.
 //
 // The fix was twofold: that logic now lives in server/PartyCore.js
-// (deliverFrame/deliverSnapshot), where all hosts share it, and what remains
+// (the deliver*Packed methods), where all hosts share it, and what remains
 // here is marshalling that this gate holds token-identical end to end. Methods
 // OUTSIDE the marked blocks are platform-only and must be declared in
 // PLATFORM_ONLY below, so adding one is a deliberate, reviewed act.
@@ -24,6 +24,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const esbuild = require('esbuild');
 const { coreOptions } = require('../scripts/build.js');
+const { unpackFrame } = require('./helpers/unpack-frame');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -74,7 +75,7 @@ test('the shared blocks expose the entry points both shells rely on', () => {
   const engine = block(SWIFT, 'ENGINE-API', 'EngineBridge.swift');
   for (const method of ['create', 'processInput', 'softDropStart', 'softDropEnd',
     'pause', 'resume', 'resetFrameClock', 'rekeyPlayer', 'snapshotPacked',
-    'processInputs', 'snapshotPlayerPacked', 'snapshotInputsPacked', 'drainEventsJSON', 'framePacked',
+    'processInputs', 'snapshotInputsPacked', 'drainEventsJSON', 'framePacked',
     'isEnded']) {
     assert.ok(has(engine, method), `missing ${method}`);
   }
@@ -186,11 +187,10 @@ for (const [platform, getShim] of Object.entries(SHIMS)) {
     vm.runInContext(await bundleCore(), ctx);
     vm.runInContext(getShim(), ctx);
 
-    // Frames cross PACKED now, so unpack them with the bundle's own reference
-    // decoder — which also proves packer and unpacker agree inside the very
-    // bundle the natives load, not just in the module tests.
-    const unpack = (js) =>
-      vm.runInContext(`HexCore.PartyCore.unpackFrame(${js})`, ctx);
+    // Frames cross PACKED, so unpack them with the reference decoder. That also
+    // proves it agrees with the packer inside the very bundle the natives load,
+    // not just in the module tests.
+    const unpack = (js) => unpackFrame(vm.runInContext(js, ctx));
     const call = (js) => JSON.parse(vm.runInContext(js, ctx));
     const player = (snap, id) => snap.players.find((p) => p.id === id);
 
@@ -220,13 +220,6 @@ for (const [platform, getShim] of Object.entries(SHIMS)) {
     // An out-of-band pull always returns a snapshot (grids still stripped).
     const pulled = unpack('Bridge.snapshotPacked()').snapshot;
     assert.equal(pulled.players.length, 2);
-
-    // A single seat, the render-on-input path: only that board rides.
-    const one = unpack('Bridge.snapshotPlayerPacked(2)').snapshot;
-    assert.equal(one.players.length, 1, 'a per-seat pull must carry exactly one board');
-    assert.equal(one.players[0].id, 2);
-    assert.equal(vm.runInContext('Bridge.snapshotPlayerPacked(99)', ctx), null,
-      'an id with no board must answer null, not an empty room');
 
     // Batched input has to land in order and be indistinguishable from
     // one-at-a-time calls; it is the path every controller input takes.

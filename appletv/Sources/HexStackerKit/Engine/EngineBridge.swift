@@ -59,7 +59,7 @@ public final class EngineBridge {
     /// Grid rows last received per player, keyed by id. The JS shim strips a
     /// player's `grid` from the 60 Hz frame()/snapshot() payloads while its
     /// `gridVersion` is unchanged (the grid dominates the serialized snapshot,
-    /// and it only changes on a lock/clear/garbage insert); FrameParsing
+    /// and it only changes on a lock/clear/garbage insert); PackedFrame
     /// re-attaches these cached rows so consumers always see a full snapshot.
     private var gridCache: [Int: [[Int]]] = [:]
     // tvOS delivers its queued inputs with the next tick. Out-of-band
@@ -189,20 +189,9 @@ public final class EngineBridge {
         } catch { throw EngineError.decode("snapshotPacked: \(error)") }
     }
 
-    /// Value-copy snapshot of ONE seat — the render-on-input path. An input can
-    /// only move one board, so pulling all eight to reflect it is waste. Returns
-    /// nil when the id owns no board.
-    public func snapshotPlayer(_ playerId: Int,
-                               inputs: [(playerId: Int, action: String)] = []) throws -> GameSnapshot? {
-        let result = invoke("snapshotPlayerPacked", [playerId, Self.inputsArg(inputs)])
-        guard let packed = result?.toString(), packed != "null", !packed.isEmpty else { return nil }
-        do { return try PackedFrame.frameResult(packed, gridCache: &gridCache).snapshot }
-        catch { throw EngineError.decode("snapshotPlayerPacked: \(error)") }
-    }
-
     /// Apply a batch of inputs in arrival order through ONE bridge call. Callers that
-    /// are about to read anyway should pass the batch to `frame`/`snapshotPlayer`
-    /// instead, which applies it in the same crossing.
+    /// are about to read anyway should pass the batch to `frame` instead, which
+    /// applies it in the same crossing.
     public func processInputs(_ batch: [(playerId: Int, action: String)]) {
         guard !batch.isEmpty else { return }
         invoke("processInputs", [Self.inputsArg(batch)])
@@ -347,9 +336,10 @@ public final class EngineBridge {
     /// normalized host-effect `commands`. The blessed native integration surface.
     /// Decodes through the fast path (see `snapshot()`).
     ///
-    /// The snapshot is nil when the frame is render-identical to the last one this
-    /// bridge delivered (PartyCore's scene signature) — skip the repaint and keep
-    /// the retained snapshot. `snapshot()` is unaffected: it always returns a copy.
+    /// The snapshot is nil when no seat changed and the match clock stayed within the
+    /// same second since the previous delivery (see the delivery contract in
+    /// server/PartyCore.js). Skip the repaint and keep the retained snapshot.
+    /// `snapshot()` is unaffected: it always returns a copy.
     /// `inputs` ride along rather than crossing in their own call: they are applied
     /// before the tick, exactly as a separate `processInputs` would have been, for one
     /// boundary crossing instead of two.
@@ -376,7 +366,7 @@ public final class EngineBridge {
 
     // MARK: - Internals
 
-    /// The per-frame twin of `jsonObject`: same call + exception-drain discipline,
+    /// The per-frame twin of `decode`: same call + exception-drain discipline,
     /// but the payload IS the returned string (see PackedFrame).
     private func packedString(method: String, args: [Any] = []) throws -> String {
         let result = bridge.invokeMethod(method, withArguments: args)
@@ -414,19 +404,6 @@ public final class EngineBridge {
             throw EngineError.decode("\(method): no string returned")
         }
         do { return try decoder.decode(T.self, from: data) }
-        catch { throw EngineError.decode("\(method): \(error)") }
-    }
-
-    /// The per-frame twin of `decode`: same call + exception-drain discipline,
-    /// but returns the raw JSONSerialization tree for FrameParsing's hand-rolled
-    /// mapping instead of running it through JSONDecoder.
-    private func jsonObject(method: String, args: [Any] = []) throws -> Any {
-        let result = bridge.invokeMethod(method, withArguments: args)
-        if let e = takeException() { onEngineError?("\(method): \(e)"); throw EngineError.evalFailed("\(method): \(e)") }
-        guard let json = result?.toString(), let data = json.data(using: .utf8) else {
-            throw EngineError.decode("\(method): no string returned")
-        }
-        do { return try JSONSerialization.jsonObject(with: data) }
         catch { throw EngineError.decode("\(method): \(error)") }
     }
 
@@ -509,14 +486,6 @@ public final class EngineBridge {
         // filters still apply inside PartyCore: unchanged grids are stripped and a
         // render-identical frame carries no snapshot at all.
         snapshotPacked: function () { return gameOrThrow().deliverSnapshotPacked(); },
-        // One seat, for reflecting a single controller input: an input can only
-        // move one board, and deep-copying the other seven was the most expensive
-        // thing this bridge did per input. null when the id owns no board.
-        snapshotPlayerPacked: function (pid, batch) {
-          var c = gameOrThrow();
-          applyInputs(batch);
-          return c.deliverSnapshotPlayerPacked(pid);
-        },
         snapshotInputsPacked: function (batch) {
           var c = gameOrThrow();
           applyInputs(batch);

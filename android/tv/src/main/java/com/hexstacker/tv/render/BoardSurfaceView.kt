@@ -110,8 +110,8 @@ internal class GarbageFx(
  * wall-clock animation/pulse is running (countdown, pause, results), the thread
  * idle-skips instead of re-rendering an identical full-screen frame — see
  * [contentVersion] and the activity flag [drawFrame] returns. This covers most
- * GAMEPLAY frames too: the engine shim's scene signature (EngineBootstrap) omits
- * render-identical snapshots from frame(), so pieces sitting between discrete
+ * GAMEPLAY frames too: frame() carries no snapshot while no seat changed (see the
+ * delivery contract in server/PartyCore.js), so pieces sitting between discrete
  * grid steps push nothing here (web parity: DisplayRender's computeRenderSig).
  * Embed in Compose later via `AndroidView({ BoardSurfaceView(it) })`.
  */

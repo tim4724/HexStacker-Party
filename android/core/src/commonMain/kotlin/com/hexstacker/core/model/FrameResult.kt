@@ -6,10 +6,10 @@ import kotlinx.serialization.Serializable
  * One pull of `PartyCore.frame(nowMs)`: this frame's complete ordered event
  * record, a value-copy snapshot, and the normalized host-effect commands.
  *
- * [snapshot] is null when the frame is render-identical to the previously
- * delivered one (the Bridge shim's scene signature; see EngineBootstrap) —
- * consumers keep rendering their retained snapshot. Events/commands always
- * arrive in full.
+ * [snapshot] is null when no seat changed and the match clock stayed within the
+ * same second since the previous delivery (see the delivery contract in
+ * server/PartyCore.js). Consumers keep rendering their retained snapshot.
+ * Events/commands always arrive in full.
  */
 @Serializable
 data class FrameResult(

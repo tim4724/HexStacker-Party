@@ -275,65 +275,6 @@ test('frame() caps a large nowMs jump to MAX_FRAME_DELTA_MS', () => {
     'a 200ms jump advances elapsed by the 50ms cap, not 200ms');
 });
 
-// --- delivery filter (deliverFrame / deliverSnapshot) ------------------------
-//
-// What a native host actually pulls. Both TV ports call these instead of
-// frame()/snapshot(); the logic lives here rather than in their bootstrap shims
-// precisely because it drifted between those two copies once already.
-
-test('deliverFrame omits the snapshot while the frame is render-identical', () => {
-  const pc = newPartyCore(1);
-  pc.init();
-  assert.ok(pc.deliverFrame(0).snapshot, 'the opening frame is always delivered');
-  assert.equal('snapshot' in pc.deliverFrame(1), false,
-    'nothing moved in 1ms, so the whole snapshot is dropped from the payload');
-
-  pc.processInput('p1', 'hard_drop');
-  const locked = pc.deliverFrame(17);
-  assert.ok(locked.snapshot, 'a changed board is delivered again');
-  assert.ok(locked.commands.some((c) => c.type === 'pieceLock'),
-    'events and commands are never filtered, whatever the snapshot does');
-});
-
-test('deliverFrame strips a grid only while its gridVersion is unchanged', () => {
-  const pc = newPartyCore(1);
-  pc.init();
-  const first = pc.deliverFrame(0).snapshot;
-  assert.ok(first.players[0].grid, 'first delivery carries full grids');
-
-  pc.processInput('p1', 'hard_drop');
-  const locked = pc.deliverFrame(17).snapshot;
-  const [p1, p2] = locked.players;
-  assert.ok(p1.grid, "the locked board's rows must be re-sent");
-  assert.equal('grid' in p2, false, 'the untouched board keeps its grid stripped');
-  assert.notEqual(p1.gridVersion, first.players[0].gridVersion);
-});
-
-test('deliverSnapshot strips grids but does not consume the scene signature', () => {
-  const pc = newPartyCore(1);
-  pc.init();
-  const full = pc.deliverSnapshot();
-  assert.ok(full.players[0].grid);
-  assert.equal('grid' in pc.deliverSnapshot().players[0], false,
-    'a second pull at the same gridVersion is stripped');
-  // An out-of-band pull is not a delivered FRAME: the next frame still has to
-  // arrive, or a host that pulled a snapshot would never get its first render.
-  assert.ok(pc.deliverFrame(0).snapshot, 'the first frame is still delivered');
-});
-
-test('rekeyPlayer voids both delivery ledgers so the new id gets a full render', () => {
-  const pc = newPartyCore(1);
-  pc.init();
-  pc.deliverFrame(0);
-  assert.equal('snapshot' in pc.deliverFrame(1), false);   // steady state: nothing delivered
-
-  assert.equal(pc.rekeyPlayer('p1', 'p9'), true);
-  const after = pc.deliverFrame(2).snapshot;
-  assert.ok(after, 'the roster changed ids, so the frame must be delivered');
-  const moved = after.players.find((p) => p.id === 'p9');
-  assert.ok(moved && moved.grid, 'the moved board re-sends its grid under the new id');
-});
-
 test('the web display drives its off-screen effects through the shared mapping', () => {
   // The web used to hand-write this mapping in its engine callback, and drifted
   // from the TVs while doing it. It now dispatches the same command list they do,

@@ -11,8 +11,8 @@ import com.hexstacker.core.model.PlayerState
 import kotlinx.serialization.Serializable
 
 /**
- * Reader for the packed native wire format — a port of `PartyCore.unpackFrame`
- * (server/PartyCore.js), which is the reference implementation. Both are gated
+ * Reader for the packed native wire format, a port of the reference decoder
+ * (tests/helpers/unpack-frame.js). Both are gated
  * against `tests/fixtures/partycore-packed-golden.json`, so a layout change that
  * only lands on one side fails the build rather than the TV.
  *

@@ -186,22 +186,6 @@ class EngineBridge private constructor(
         lock.withLock { eval("processInputs", "Bridge.processInputs(${inputsJs(batch)})") }
     }
 
-    /**
-     * Value-copy snapshot of ONE seat, with `players` holding just that player.
-     * The render-on-input path: an input moves one board, and pulling all eight
-     * costs ~9ms against ~2.7ms for one. Null when the id owns no board.
-     */
-    suspend fun snapshotPlayer(
-        playerId: Int,
-        inputs: List<Pair<Int, InputAction>> = emptyList(),
-    ): GameSnapshot? = lock.withLock {
-        val packed = evalTyped<String?>(
-            "snapshotPlayerPacked",
-            "Bridge.snapshotPlayerPacked($playerId, ${inputsJs(inputs)})",
-        ) ?: return@withLock null
-        decodePacked("snapshotPlayerPacked", packed).snapshot!!
-    }
-
     /** Apply the whole burst, returning the changed scene without draining effects. */
     internal suspend fun snapshotInputs(inputs: List<Pair<Int, InputAction>>): GameSnapshot? = lock.withLock {
         val packed = evalTyped<String>("snapshotInputsPacked", "Bridge.snapshotInputsPacked(${inputsJs(inputs)})")
@@ -264,9 +248,10 @@ class EngineBridge private constructor(
      * (self-gating on paused/ended), returns this frame's events + value-copy snapshot
      * + normalized host commands.
      *
-     * The snapshot is null when the frame is render-identical to the last one this
-     * bridge delivered (the shim's scene signature) — skip the repaint and keep the
-     * retained snapshot. [snapshot] is unaffected: it always returns a full copy.
+     * The snapshot is null when no seat changed and the match clock stayed within the
+     * same second since the previous delivery (see the delivery contract in
+     * server/PartyCore.js). Skip the repaint and keep the retained snapshot.
+     * [snapshot] is unaffected: it always returns a full copy.
      *
      * @param nowMs monotonic ms; only deltas matter, origin is free.
      */
@@ -387,7 +372,7 @@ class EngineBridge private constructor(
      * undispatched coroutine and does the thread-context bookkeeping. Comparing the
      * interceptor is a reference check, and skips all of it.
      *
-     * Measured at four seats: `snapshotPlayer` 1.53ms -> 1.16ms.
+     * Measured at four seats: a one-seat pull went from 1.53ms to 1.16ms.
      */
     private suspend inline fun <T> onEngineThread(crossinline block: () -> T): T =
         if (currentCoroutineContext()[ContinuationInterceptor] === dispatcher) {
@@ -403,7 +388,7 @@ class EngineBridge private constructor(
      * [EngineException] naming the call.
      */
     private inline fun <reified T> castResult(label: String, value: Any?): T {
-        // `value is T` with a reified NULLABLE T already matches null, so `evalTyped<String?>`
+        // `value is T` with a reified NULLABLE T already matches null, so `evalTyped<Any?>`
         // of a JS null lands here and returns it. There is deliberately no null special-case
         // below: for a non-nullable T a null result is a real mismatch, and returning it as
         // `null as T` would defer the failure to an NPE somewhere with no context.

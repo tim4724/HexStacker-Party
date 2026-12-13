@@ -162,12 +162,13 @@ public struct HostCommand: Decodable, Equatable {
     public let results: [PlayerResult]? // gameEnd (raw, pre-enrichment)
 }
 
-/// The result of one `PartyCore.deliverFrame()` pull: this frame's complete event
+/// The result of one `PartyCore.deliverFrameDeltaPacked()` pull: this frame's complete event
 /// record, a value-copy snapshot, and the normalized host-effect commands.
 ///
-/// `snapshot` is nil when the frame is render-identical to the previously
-/// delivered one (PartyCore's scene signature) — keep drawing the retained
-/// snapshot; events and commands always arrive in full.
+/// `snapshot` is nil when no seat changed and the match clock stayed within the
+/// same second since the previous delivery (see the delivery contract in
+/// server/PartyCore.js). Keep drawing the retained snapshot; events and commands
+/// always arrive in full.
 public struct FrameResult: Decodable {
     public let events: [GameEvent]
     public let snapshot: GameSnapshot?

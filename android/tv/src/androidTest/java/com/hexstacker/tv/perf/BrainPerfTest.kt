@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.hexstacker.core.engine.EngineBridge
 import com.hexstacker.core.engine.InputAction
-import com.hexstacker.core.model.GameSnapshot
 import com.hexstacker.core.net.ControllerMessage
 import com.hexstacker.core.net.Msg
 import kotlinx.coroutines.CompletableDeferred
@@ -84,7 +83,6 @@ class BrainPerfTest {
             // per-seat copy and the decode both.
             var now = 0.0
             repeat(900) { now += 16.667; bridge.frame(now) }
-            var snapshot: GameSnapshot = bridge.snapshot()
 
             // 1. The inbound message, as onMessage sees it: a parsed JsonObject that still
             //    has to become a ControllerMessage before anything can dispatch on it.
@@ -106,100 +104,16 @@ class BrainPerfTest {
             }
             consumer.cancel()
 
-            // 3. The engine crossing itself: ONE call, batch fused in, packed payload,
-            //    decoded to objects. This is what render-on-input actually does.
-            //
-            // ON the engine dispatcher, which is the whole point: production runs the
-            // coordinator there too, so `withContext(dispatcher)` inside EngineBridge does
-            // not dispatch. Measuring from the instrumentation thread instead adds a full
-            // thread round trip (~0.6-1.2 ms) that the app never pays — the first version
-            // of this test did exactly that and made the call look like 2.2 ms.
+            // 3. A whole tick, for scale: what the 60 Hz loop costs beside all this.
             val batch = listOf(0 to InputAction.LEFT)
-            withContext(dispatcher) {
-                measureSuspend("bridge.snapshotPlayer(id, batch)", 300) {
-                    bridge.snapshotPlayer(0, batch)
-                }
-                // The same crossing with no input to apply, so the batch's share shows.
-                measureSuspend("bridge.snapshotPlayer(id, empty)", 300) {
-                    bridge.snapshotPlayer(0, emptyList())
-                }
-            }
-            // For contrast: the same call made from OFF the engine thread, i.e. what the
-            // pre-game-thread split shape paid on every input.
-            measureSuspend("bridge.snapshotPlayer, off-thread caller", 200) {
-                bridge.snapshotPlayer(0, batch)
-            }
-
-            // 4. The merge handleInput does on the way out: rebuild the retained room with
-            //    the one moved seat swapped in. Allocates a players list per input.
-            val pulled = bridge.snapshotPlayer(0, emptyList())!!
-            val moved = pulled.players.first()
-            measure("merge moved seat into retained room", 400) {
-                snapshot.copy(
-                    players = snapshot.players.map { if (it.id == moved.id) moved else it },
-                    elapsed = pulled.elapsed,
-                )
-            }
-
-            // 5. A whole tick, for scale: what the 60 Hz loop costs beside all this.
             withContext(dispatcher) {
                 measureSuspend("bridge.frame(now, batch) [the tick]", 300) {
                     now += 16.667
                     bridge.frame(now, batch)
                 }
             }
-            snapshot = bridge.snapshot()
         }
         bridge.close()
-        exec.shutdown()
-    }
-
-    /**
-     * Contrast the full room read, the single-seat value copy and the native
-     * path. Production packs a single live seat directly. Compare the length
-     * and payload variants to isolate string transfer.
-     */
-    @Test
-    fun whereTheSeatPullTimeGoes() = runBlocking {
-        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        val bundleJs = ctx.assets.open("partycore.js").bufferedReader().use { it.readText() }
-        val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "seat-pull") }
-        val dispatcher = exec.asCoroutineDispatcher()
-
-        withContext(dispatcher) {
-            val qjs = app.cash.zipline.QuickJs.create()
-            try {
-                qjs.evaluate(bundleJs, "partycore.js")
-                qjs.evaluate(SEAT_SHIM, "shim.js")
-                for (players in intArrayOf(2, 8)) {
-                    header("one seat pull, $players player(s)")
-                    qjs.evaluate(
-                        "S.create(${(0 until players).joinToString(",", "[", "]") { "[$it,1]" }}, 12345)",
-                        "call.js",
-                    )
-                    var t = 0.0
-                    repeat(900) { t += 16.667; qjs.evaluate("S.frame($t)", "call.js") }
-                    qjs.evaluate("S.deliverPlayerLen(0)", "call.js") // prime the strip ledger
-
-                    measure("js: game.getSnapshot() [live refs]", 300) {
-                        qjs.evaluate("S.getSnapLen()", "call.js")
-                    }
-                    measure("js: snapshotPlayer() [copyPlayer]", 300) {
-                        qjs.evaluate("S.snapPlayerLen(0)", "call.js")
-                    }
-                    measure("js: live seat packed, length only", 300) {
-                        qjs.evaluate("S.deliverPlayerLen(0)", "call.js")
-                    }
-                    measure("js: same, payload crosses to Kotlin", 300) {
-                        qjs.evaluate("S.deliverPlayer(0)", "call.js")
-                    }
-                    val payload = qjs.evaluate("S.deliverPlayer(0)", "call.js") as String
-                    Log.i(TAG, "  packed seat payload: ${payload.length} chars")
-                }
-            } finally {
-                qjs.close()
-            }
-        }
         exec.shutdown()
     }
 
@@ -244,31 +158,5 @@ class BrainPerfTest {
     private companion object {
         const val TAG = "HexPerf"
         const val SEED = 12345L
-
-        /**
-         * Drives PartyCore's per-seat pull directly, one stage per entry point, so the
-         * ~2 ms can be attributed rather than subtracted. `*Len` variants return a length
-         * instead of the payload, so the boundary crossing can be isolated from the work.
-         *
-         */
-        val SEAT_SHIM = """
-        globalThis.S = (function () {
-          var PartyCore = HexCore.PartyCore;
-          var core = null;
-          return {
-            create: function (specs, seed) {
-              var m = new Map();
-              for (var i = 0; i < specs.length; i++) m.set(specs[i][0], { startLevel: specs[i][1] });
-              core = new PartyCore(m, seed >>> 0);
-              core.init();
-            },
-            frame: function (now) { return core.frame(now).snapshot.players.length; },
-            getSnapLen: function () { return core.game.getSnapshot().players.length; },
-            snapPlayerLen: function (pid) { var s = core.snapshotPlayer(pid); return s ? s.players.length : 0; },
-            deliverPlayerLen: function (pid) { var s = core.deliverSnapshotPlayerPacked(pid); return s ? s.length : 0; },
-            deliverPlayer: function (pid) { return core.deliverSnapshotPlayerPacked(pid); },
-          };
-        })();
-        """
     }
 }

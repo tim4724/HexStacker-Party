@@ -1,12 +1,12 @@
 'use strict';
 
-// Packed native wire format (PartyCore.packFrame / unpackFrame).
+// Packed native wire format (PartyCore.packFrame / tests/helpers/unpack-frame.js).
 //
 // The format exists because the JS<->native boundary, not the simulation, is what
 // costs a frame: at eight boards the physics is ~0.5ms while JSON.stringify plus
 // the native decode is ~11ms. See the packing notes in server/PartyCore.js.
 //
-// unpackFrame is the REFERENCE decoder — the Kotlin (PackedFrame.kt) and Swift
+// unpackFrame is the REFERENCE decoder: the Kotlin (PackedFrame.kt) and Swift
 // (PackedFrame.swift) readers are ports of it. This file gates the JS pair against
 // each other over a driven corpus; the native ports are gated against the fixture
 // this writes (tests/fixtures/partycore-packed-golden.json).
@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { PartyCore } = require('../server/PartyCore');
+const { unpackFrame } = require('./helpers/unpack-frame');
 const { buildTimeline, PLAYER_IDS, SEED } = require('./helpers/engine-golden-script');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'partycore-packed-golden.json');
@@ -30,7 +31,7 @@ function normalize(frame) {
 }
 
 function decoded(packed) {
-  const back = JSON.parse(JSON.stringify(PartyCore.unpackFrame(packed)));
+  const back = JSON.parse(JSON.stringify(unpackFrame(packed)));
   if (back.snapshot === null) delete back.snapshot;
   return back;
 }
@@ -60,12 +61,12 @@ function verifyMatchDeltas(previewInputs) {
         assert.deepEqual(preview.events, []);
         assert.deepEqual(preview.commands, []);
         for (const p of preview.snapshot?.players || []) players[p.id] = hydrate(p);
-        assert.deepEqual(players[id], normalize({ snapshot: full.snapshotPlayer(id) }).snapshot.players[0]);
+        assert.deepEqual(players[id], normalize({ snapshot: full.snapshot() }).snapshot.players[id]);
       } else {
         // Explicit reads advance grid delivery but must not consume tick deltas.
-        const pull = decoded(sparse.deliverSnapshotPlayerPacked(id)).snapshot;
-        const expected = normalize({ snapshot: full.snapshotPlayer(id) }).snapshot;
-        assert.deepEqual(hydrate(pull.players[0]), expected.players[0]);
+        const pull = decoded(sparse.deliverSnapshotPacked()).snapshot;
+        const expected = normalize({ snapshot: full.snapshot() }).snapshot;
+        assert.deepEqual(pull.players.map(hydrate), expected.players);
       }
     } else if (op === 'garbage') {
       for (const core of [full, sparse]) {
@@ -111,42 +112,75 @@ test('eight-seat delta delivery reads only changed boards and resets after a cla
   core.game.elapsed = 1000;
   assert.deepEqual(tick(3), { elapsed: 1000, players: [] });
   assert.ok(core.rekeyPlayer(4, 17));
-  assert.deepEqual(tick(4).players.map(p => p.id), [0, 1, 2, 3, 17, 5, 6, 7]);
+  const claimed = tick(4).players;
+  assert.deepEqual(claimed.map(p => p.id), [0, 1, 2, 3, 17, 5, 6, 7]);
+  assert.ok(claimed[4].grid, 'the moved board re-sends its grid under the new id');
+  assert.equal('grid' in claimed[0], false, 'an untouched board keeps its grid stripped');
 });
 
-/** Drive a match hard enough to reach locks, line clears and KOs. */
+test('a full pull sends every seat, strips grids the host holds and leaves the tick baseline alone', () => {
+  const core = new PartyCore(new Map([[0, {}], [1, {}]]), 7);
+  core.init();
+  const pull = () => decoded(core.deliverSnapshotPacked()).snapshot.players;
+  assert.ok(pull().every(p => p.grid), 'the first pull carries full grids');
+  assert.ok(pull().every(p => !('grid' in p)), 'a second pull at the same gridVersion is stripped');
+  assert.equal(decoded(core.deliverFrameDeltaPacked(0)).snapshot.players.length, 2,
+    'a pull is not a delivered frame: the opening tick still sends every seat');
+});
+
+/**
+ * Drive a match hard enough to reach locks, line clears and KOs, through the
+ * delivery the TVs pull every tick. onFrame gets each packed payload plus the
+ * frame() of an identically driven twin, the reference for events and commands.
+ */
 function driveMatch(players, frames, onFrame) {
   const roster = new Map();
   for (let i = 1; i <= players; i++) roster.set(i, { startLevel: 1 });
   const core = new PartyCore(roster, 0xC0FFEE);
+  const twin = new PartyCore(roster, 0xC0FFEE);
   core.init();
+  twin.init();
   let t = 0;
   for (let i = 0; i < frames; i++) {
     t += 16.667;
     const pid = 1 + (i % players);
-    // Stack fast: hard-drop most frames, shuffling columns so rows actually fill.
-    if (i % 3 === 0) core.processInput(pid, ['left', 'right', 'rotate_cw'][i % 3]);
-    if (i % 4 === 0) core.processInput(pid, 'hard_drop');
-    if (i % 97 === 0) core.processInput(pid, 'hold');
-    onFrame(core.deliverFrame(t), i);
+    for (const c of [core, twin]) {
+      // Stack fast: hard-drop most frames, shuffling columns so rows actually fill.
+      if (i % 3 === 0) c.processInput(pid, ['left', 'right', 'rotate_cw'][i % 3]);
+      if (i % 4 === 0) c.processInput(pid, 'hard_drop');
+      if (i % 97 === 0) c.processInput(pid, 'hold');
+    }
+    onFrame(core.deliverFrameDeltaPacked(t), i, twin.frame(t));
   }
 }
 
 test('pack -> unpack round-trips every delivered frame', () => {
   const seen = { grids: 0, clearing: 0, hold: 0, events: 0, omitted: 0, ghost: 0 };
   for (const players of [1, 2, 8]) {
-    driveMatch(players, 1200, (frame, i) => {
-      const packed = PartyCore.packFrame(frame);
-      assert.deepStrictEqual(decoded(packed), normalize(frame),
+    // What the host holds after merging each delivery: seats by id, with the
+    // last grid it was sent re-attached wherever the wire stripped one.
+    const seats = new Map();
+    const grids = new Map();
+    driveMatch(players, 1200, (packed, i, twinFrame) => {
+      const frame = decoded(packed);
+      assert.equal(PartyCore.packFrame(frame), packed,
         players + 'p: packed frame ' + i + ' did not survive the round trip');
-      if (!frame.snapshot) { seen.omitted++; return; }
-      if (frame.events.length) seen.events++;
-      for (const p of frame.snapshot.players) {
-        if (p.grid) seen.grids++;
-        if (p.clearingCells) seen.clearing++;
-        if (p.holdPiece) seen.hold++;
-        if (p.ghost) seen.ghost++;
+      if (frame.snapshot) {
+        if (frame.events.length) seen.events++;
+        for (const p of frame.snapshot.players) {
+          if (p.grid) seen.grids++;
+          if (p.clearingCells) seen.clearing++;
+          if (p.holdPiece) seen.hold++;
+          if (p.ghost) seen.ghost++;
+          if (p.grid) grids.set(p.id, p.grid);
+          else p.grid = grids.get(p.id);
+          seats.set(p.id, p);
+        }
+      } else {
+        seen.omitted++;
       }
+      const want = normalize(twinFrame).snapshot.players;
+      assert.deepEqual(want.map(p => seats.get(p.id)), want, players + 'p: boards at frame ' + i);
     });
   }
   // A round-trip test that never exercised a branch proves nothing about it.
@@ -238,8 +272,7 @@ test('payload never contains a NUL, at any board state', () => {
   // frame — and 0 is the most common raw value in this data (every empty cell).
   // This is the invariant the +1 bias exists for.
   for (const players of [1, 8]) {
-    driveMatch(players, 900, (frame, i) => {
-      const packed = PartyCore.packFrame(frame);
+    driveMatch(players, 900, (packed, i) => {
       assert.equal(packed.indexOf('\u0000'), -1,
         players + 'p: frame ' + i + ' packed a NUL, which truncates on both bridges');
     });
@@ -259,7 +292,7 @@ test('a match crossing every elapsed boundary never packs a NUL', () => {
       const frame = { events: [], snapshot: { players: [player({})], elapsed: e }, commands: [] };
       const packed = PartyCore.packFrame(frame);
       assert.equal(packed.indexOf('\u0000'), -1, 'elapsed=' + e + ' packed a NUL');
-      assert.equal(PartyCore.unpackFrame(packed).snapshot.elapsed, e,
+      assert.equal(unpackFrame(packed).snapshot.elapsed, e,
         'elapsed=' + e + ' did not survive the round trip');
     }
   }
@@ -296,9 +329,9 @@ test('a value outside the wire range is refused, not silently wrapped', () => {
 test('packed frames are substantially smaller than JSON', () => {
   let packedTotal = 0;
   let jsonTotal = 0;
-  driveMatch(8, 600, (frame) => {
-    packedTotal += PartyCore.packFrame(frame).length;
-    jsonTotal += JSON.stringify(frame).length;
+  driveMatch(8, 600, (packed) => {
+    packedTotal += packed.length;
+    jsonTotal += JSON.stringify(decoded(packed)).length;
   });
   assert.ok(packedTotal * 2 < jsonTotal,
     'expected packed to be well under half of JSON, got packed=' + packedTotal + ' json=' + jsonTotal);
@@ -306,12 +339,12 @@ test('packed frames are substantially smaller than JSON', () => {
 
 test('a foreign layout version is rejected, not misread', () => {
   const bumped = String.fromCharCode(99) + PartyCore.packFrame({ events: [], commands: [] }).slice(1);
-  assert.throws(() => PartyCore.unpackFrame(bumped), /version/);
+  assert.throws(() => unpackFrame(bumped), /version/);
 });
 
 test('an omitted snapshot round-trips as no snapshot at all', () => {
   const packed = PartyCore.packFrame({ events: [], commands: [] });
-  const back = PartyCore.unpackFrame(packed);
+  const back = unpackFrame(packed);
   assert.equal(back.snapshot, null);
   assert.deepStrictEqual(back.events, []);
   assert.deepStrictEqual(back.commands, []);
@@ -319,9 +352,9 @@ test('an omitted snapshot round-trips as no snapshot at all', () => {
 
 test('events and commands survive verbatim alongside a packed snapshot', () => {
   let checked = 0;
-  driveMatch(4, 900, (frame) => {
+  driveMatch(4, 900, (packed, i, frame) => {
     if (!frame.events.length && !frame.commands.length) return;
-    const back = PartyCore.unpackFrame(PartyCore.packFrame(frame));
+    const back = unpackFrame(packed);
     assert.deepStrictEqual(back.events, frame.events);
     assert.deepStrictEqual(back.commands, frame.commands);
     checked++;
@@ -335,9 +368,12 @@ test('events and commands survive verbatim alongside a packed snapshot', () => {
 //   RECORD_PACKED_GOLDEN=1 node --test tests/partycore-packed.test.js
 function recordGolden() {
   const steps = [];
-  driveMatch(4, 400, (frame, i) => {
-    if (i % 8 !== 0) return; // sample, so the fixture stays reviewable
-    steps.push({ packed: PartyCore.packFrame(frame), frame: normalize(frame) });
+  // Eight seats sampled every fourth frame: the delta delivery sends changed
+  // seats only, and this is the sample that still records a re-sent grid beside
+  // stripped seats, boards KO'd by play and non-empty grids to re-attach.
+  driveMatch(8, 200, (packed, i) => {
+    if (i % 4 !== 0) return; // sample, so the fixture stays reviewable
+    steps.push({ packed, frame: decoded(packed) });
   });
   // The hand-built EDGE_CASES ride along too: the driven corpus never reaches
   // some of the shapes the format has to carry (clearing cells, absent

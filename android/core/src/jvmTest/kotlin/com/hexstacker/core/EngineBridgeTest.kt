@@ -219,7 +219,8 @@ class EngineBridgeTest {
         try {
             b.createGame(listOf(PlayerSpec(4), PlayerSpec(0), PlayerSpec(2)), seed = 7)
             val initial = assertNotNull(b.frame(0.0).snapshot)
-            b.snapshotPlayer(4, listOf(4 to InputAction.LEFT))
+            b.processInputs(listOf(4 to InputAction.LEFT))
+            b.snapshot()
             val batch = listOf(4 to InputAction.RIGHT, 0 to InputAction.HARD_DROP)
             val moved = assertNotNull(b.frame(16.0, batch).snapshot)
             assertEquals(initial.players.first(), moved.players.first())

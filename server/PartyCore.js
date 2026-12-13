@@ -41,18 +41,10 @@ function clone(x) {
 // host that retains a snapshot across frames MUST copy every such ref. Scalars
 // are copied by value. cells {q,r} objects are deep-copied (like blocks) so a host
 // writing into a retained snapshot can never reach the engine's live Piece.
-// [skipGrid] omits the grid entirely rather than copying it — for a delivery caller that
-// already knows this seat's gridVersion is unchanged and would strip it straight back off.
-// The field is ABSENT, not empty, which is exactly what _stripUnchangedGrids leaves behind,
-// so both paths produce the same shape on the wire.
-function copyPlayer(s, skipGrid) {
-  var out = {
+function copyPlayer(s) {
+  return {
     id: s.id,
-    // Built in place, then removed when unwanted, rather than appended at the end:
-    // the frame golden hashes JSON.stringify(player), so moving `grid` would drift the
-    // fixture for a change that alters no value. `delete` is what _stripUnchangedGrids
-    // does to the same field anyway.
-    grid: skipGrid ? null : s.grid.map(function(row) { return row.slice(); }),
+    grid: s.grid.map(function(row) { return row.slice(); }),
     currentPiece: s.currentPiece ? {
       type: s.currentPiece.type,
       typeId: s.currentPiece.typeId,
@@ -81,18 +73,15 @@ function copyPlayer(s, skipGrid) {
       : null,
     gridVersion: s.gridVersion
   };
-  if (skipGrid) delete out.grid;
-  return out;
 }
 
 function PartyCore(players, seed) {
   var self = this;
   this._buf = [];
   this._prevNowMs = null;
-  // Delivery ledgers — see deliverFrame/deliverSnapshot. Per-instance, so a new
-  // match starts with both cleared and neither can leak across games.
+  // Delivery ledgers, see the native display delivery contract below. Per-instance,
+  // so a new match starts with them cleared and none can leak across games.
   this._sentGridVersions = {};
-  this._lastSceneSig = null;
   this._displayedSeats = new Map();
   this._displayedSecond = -1;
   this._wireBuffer = [];
@@ -139,10 +128,9 @@ PartyCore.prototype.rekeyPlayer = function(oldId, newId) {
   if (ok) {
     // The board moved ids, so both delivery ledgers are stale: forget the sent
     // grid versions (the next delivery re-sends full rows under the new id) and
-    // void the scene signature (it keys on player ids).
+    // the display baseline (it keys on player ids).
     delete this._sentGridVersions[oldId];
     delete this._sentGridVersions[newId];
-    this._lastSceneSig = null;
     this._displayedSeats.clear();
   }
   return ok;
@@ -162,38 +150,15 @@ PartyCore.prototype.drainEvents = function() {
 };
 
 // VALUE-COPY snapshot (deep-clones the live refs getSnapshot returns) so a host
-// can retain it across frames. Native calls this only on gridVersion change; web
-// keeps the zero-copy live-ref getSnapshot path for its within-frame render.
+// can retain it across frames. The reference the goldens and GalleryFixtures read:
+// the TVs pull the packed deliveries below, and web keeps the zero-copy live-ref
+// getSnapshot path for its within-frame render.
 PartyCore.prototype.snapshot = function() {
   var snap = this.game.getSnapshot();
   return {
-    // NOT `.map(copyPlayer)`: map passes (element, index, array), and the index would
-    // land on copyPlayer's skipGrid parameter — dropping the grid for every seat but
-    // the first.
-    players: snap.players.map(function(p) { return copyPlayer(p); }),
+    players: snap.players.map(copyPlayer),
     elapsed: snap.elapsed
   };
-};
-
-// Value-copy snapshot of ONE seat, same shape as snapshot() with `players`
-// narrowed to that player. A controller input moves exactly one board, so a host
-// reflecting it does not need the whole room deep-copied: on an 8-player TV that
-// pull is ~9ms (copy + stringify + native decode) against ~2.7ms for one seat,
-// which at 60Hz is the difference between fitting in the frame and not.
-// Returns null when the id owns no board (a spectator, or a stale peer index).
-//
-// [sentGridVersions] is optional and is the delivery caller's grid ledger: when given, a
-// seat whose gridVersion it already holds is copied WITHOUT its grid, so the 135 cells are
-// never duplicated only for _stripUnchangedGrids to delete them a moment later. Callers
-// that want a complete value-copy (a host retaining a snapshot) pass nothing and get one.
-PartyCore.prototype.snapshotPlayer = function(playerId, sentGridVersions) {
-  // getPlayerState, not getSnapshot: the whole point is to touch ONE board, and
-  // getSnapshot builds every seat's state (ghost solve and all) before this could
-  // pick one out of it.
-  var live = this.game.getPlayerState(playerId);
-  if (!live) return null;
-  var skipGrid = !!sentGridVersions && sentGridVersions[live.id] === live.gridVersion;
-  return { players: [copyPlayer(live, skipGrid)], elapsed: this.game.elapsed };
 };
 
 // =====================================================================
@@ -229,9 +194,9 @@ PartyCore.prototype.snapshotPlayer = function(playerId, sentGridVersions) {
 //     are biased by COORD_BIAS before that.
 //
 // Lossy in exactly one place, on purpose: `elapsed` is delivered at whole-ms
-// precision. Its only consumers floor it to seconds (the match timer, and
-// sceneSig), so the fraction has no reader — and spending two more code units per
-// frame to carry it would be pure overhead.
+// precision. Its only consumer floors it to seconds (the match timer), so the
+// fraction has no reader, and spending two more code units per frame to carry it
+// would be pure overhead.
 //
 // Layout (values shown pre-bias):
 //   [0] PACK_VERSION
@@ -239,9 +204,9 @@ PartyCore.prototype.snapshotPlayer = function(playerId, sentGridVersions) {
 //   when present: [2] count>>15, [3] count & 0x7fff, then `count` values
 //   then the JSON tail, {events, commands}, as plain ASCII
 //
-// unpackFrame below is the REFERENCE decoder: the Kotlin and Swift readers are
-// ports of it, and tests/partycore-packed.test.js gates pack->unpack round trips
-// over the whole frame-golden corpus.
+// tests/helpers/unpack-frame.js is the REFERENCE decoder: the Kotlin and Swift
+// readers are ports of it, and tests/partycore-packed.test.js gates pack->unpack
+// round trips over a driven corpus.
 // =====================================================================
 
 var PACK_VERSION = 2;
@@ -259,7 +224,6 @@ var MAX_WIRE = 0xd7fe;
 // 12 days of `elapsed` in ms and far past any reachable lines/gridVersion count.
 var SPLIT_SHIFT = 15;
 var SPLIT_MASK = 0x7fff;
-var PIECE_TYPES = GameConstants.PIECE_TYPES;
 var PIECE_TYPE_TO_ID = GameConstants.PIECE_TYPE_TO_ID;
 
 // Push a value too wide for one code unit as two 15-bit halves, high first.
@@ -286,8 +250,8 @@ function packPlayer(out, p) {
   packSplit(out, p.lines);
   out.push(p.alive ? 1 : 0, p.pendingGarbage);
   packSplit(out, p.gridVersion);
-  // Absent whenever _stripUnchangedGrids dropped it; dimensions ride along so a
-  // reader never has to assume the board size.
+  // Absent while the host already holds this gridVersion (see _wirePlayer);
+  // dimensions ride along so a reader never has to assume the board size.
   if (p.grid) {
     out.push(1, p.grid.length, p.grid.length ? p.grid[0].length : 0);
     for (var r = 0; r < p.grid.length; r++) {
@@ -381,103 +345,6 @@ function packInto(out, frame) {
   return encodeInts(out) + tail;
 }
 
-/** Reference decoder — the contract the Kotlin and Swift readers reproduce. */
-PartyCore.unpackFrame = function(packed) {
-  var at = 0;
-  function next() { return packed.charCodeAt(at++) - 1; }
-  var version = next();
-  if (version !== PACK_VERSION) throw new Error('unpackFrame: version ' + version);
-  var snapshot = null;
-  if (next() === 1) {
-    var count = readSplit(next);
-    var bodyStart = at;
-    snapshot = unpackSnapshot(next);
-    // The reader must land exactly on the tail; anything else is a layout bug,
-    // and silently trusting `count` would hide it behind a JSON parse error.
-    if (at !== bodyStart + count) {
-      throw new Error('unpackFrame: read ' + (at - bodyStart) + ' of ' + count);
-    }
-  }
-  var tail = JSON.parse(packed.slice(at));
-  return { events: tail.events, snapshot: snapshot, commands: tail.commands };
-};
-
-/** Reassemble a value the packer split into two 15-bit halves, high first. */
-function readSplit(next) {
-  var hi = next();
-  return (hi << SPLIT_SHIFT) | next();
-}
-
-function unpackCells(next) {
-  var out = [];
-  for (var i = next(); i > 0; i--) out.push([next() - COORD_BIAS, next() - COORD_BIAS]);
-  return out;
-}
-
-function unpackSnapshot(next) {
-  var elapsed = readSplit(next);
-  var players = [];
-  for (var i = next(); i > 0; i--) players.push(unpackPlayer(next));
-  return { players: players, elapsed: elapsed };
-}
-
-function unpackPlayer(next) {
-  var p = {
-    id: next(),
-    level: next(),
-    lines: readSplit(next),
-    alive: next() === 1,
-    pendingGarbage: next(),
-    gridVersion: readSplit(next)
-  };
-  if (next() === 1) {
-    var rows = next(), cols = next(), grid = [];
-    for (var r = 0; r < rows; r++) {
-      var row = [];
-      for (var c = 0; c < cols; c++) row.push(next());
-      grid.push(row);
-    }
-    p.grid = grid;
-  }
-  if (next() === 1) {
-    var typeId = next();
-    var cp = {
-      type: PIECE_TYPES[typeId - 1],
-      typeId: typeId,
-      anchorCol: next() - COORD_BIAS,
-      anchorRow: next() - COORD_BIAS,
-      cells: []
-    };
-    for (var ci = next(); ci > 0; ci--) cp.cells.push({ q: next() - COORD_BIAS, r: next() - COORD_BIAS });
-    cp.blocks = unpackCells(next);
-    p.currentPiece = cp;
-  } else {
-    p.currentPiece = null;
-  }
-  if (next() === 1) {
-    var gt = next();
-    p.ghost = {
-      typeId: gt === 0 ? null : gt,
-      anchorCol: next() - COORD_BIAS,
-      anchorRow: next() - COORD_BIAS,
-      blocks: unpackCells(next)
-    };
-  } else {
-    p.ghost = null;
-  }
-  var hold = next();
-  p.holdPiece = hold === 0 ? null : PIECE_TYPES[hold - 1];
-  p.nextPieces = [];
-  for (var ni = next(); ni > 0; ni--) p.nextPieces.push(PIECE_TYPES[next() - 1]);
-  p.clearingCells = next() === 1 ? unpackCells(next) : null;
-  return p;
-}
-
-/** deliverFrame, packed. Identical filtering; only the boundary payload differs. */
-PartyCore.prototype.deliverFramePacked = function(nowMs) {
-  return PartyCore.packFrame(this.deliverFrame(nowMs));
-};
-
 // Pack synchronously from the live state. getPlayerState creates fresh wrappers
 // around shared block/grid arrays, so only change the wrappers here. Nothing
 // retained by the native host can alias the board once the string is built.
@@ -491,8 +358,12 @@ PartyCore.prototype._wirePlayer = function(id) {
 };
 
 // Compare exact scalars before projecting a live board. Gravity and rotation
-// can mutate a piece in place, so never retain a reference to it. Keep this
-// equivalent to sceneSig and also watch the preview queue revision.
+// can mutate a piece in place, so never retain a reference to it. A seat
+// whose key is unchanged paints the same picture: the ghost follows the current
+// piece and gridVersion, clearingCells only change alongside a gridVersion bump,
+// and cells[0] uniquely identifies rotation for every hex piece type. Time-driven
+// visuals (near-clear pulse, clearing glow, effects) are deliberately excluded:
+// hosts keep animating those without new snapshots.
 function seatChanged(key, board, pending) {
   var p = board.currentPiece;
   var level = board.getLevel();
@@ -523,7 +394,8 @@ function seatChanged(key, board, pending) {
 // Opening and rekey send every seat in roster order. Later updates send
 // changed seats in that order. Merge by ID and reattach stripped grids.
 // An empty players list updates the clock alone. An absent snapshot retains
-// the previous scene. Explicit snapshot reads never move this baseline.
+// the previous scene. Explicit snapshot reads (deliverSnapshotPacked) send
+// every seat and never move this baseline.
 // Only ticks drain events and commands. A preview checks the seats that
 // moved, so effects on other seats (incoming garbage) arrive on the next tick.
 PartyCore.prototype.deliverFrameDeltaPacked = function(nowMs) {
@@ -579,22 +451,12 @@ PartyCore.prototype._packChanges = function(events, ids) {
   });
 };
 
-/** deliverSnapshot, packed (the out-of-band full pull). */
+/** The out-of-band full pull: every seat in roster order. */
 PartyCore.prototype.deliverSnapshotPacked = function() {
-  return PartyCore.packFrame({ events: [], snapshot: this.deliverSnapshot(), commands: [] });
-};
-
-/** One seat, packed — the render-on-input path. null when the id owns no board. */
-// Consults the grid ledger BEFORE copying rather than after. A render-on-input pull
-// happens between locks, so the seat's gridVersion has almost always not moved and
-// _stripUnchangedGrids would delete the grid again immediately — the old order
-// deep-copied 135 cells per input to throw them straight away. Measured on a Google TV
-// Streamer: ~0.13ms of every pull at two seats, ~0.08ms at eight.
-PartyCore.prototype.deliverSnapshotPlayerPacked = function(playerId) {
-  var p = this._wirePlayer(playerId);
-  if (!p) return null;
-  var snap = { players: [p], elapsed: this.game.elapsed };
-  return packInto(this._wireBuffer, { events: [], snapshot: snap, commands: [] });
+  var players = [];
+  for (var id of this.game.playerIds) players.push(this._wirePlayer(id));
+  var snapshot = { elapsed: this.game.elapsed, players: players };
+  return packInto(this._wireBuffer, { events: [], snapshot: snapshot, commands: [] });
 };
 
 // Mirror DisplayRender prevFrameTime=0 on pause/results entry: the next frame()
@@ -616,8 +478,8 @@ PartyCore.prototype.frame = function(nowMs) {
   return { events: events, snapshot: snapshot, commands: commands };
 };
 
-// The clock advance and event drain shared by frame() and deliverFrame(). Split out
-// so deliverFrame can decide whether a value copy is needed at all. It is the copy,
+// The clock advance and event drain shared by frame() and deliverFrameDeltaPacked().
+// Split out so the delivery never pays for frame()'s value copy. It is the copy,
 // not the tick, that costs (~1.8ms of a 3.7ms eight-seat frame on a Google TV Streamer).
 PartyCore.prototype._advance = function(nowMs) {
   // Clamp to [0, cap]: Math.max guards a backward nowMs (a native clock reset or
@@ -628,92 +490,6 @@ PartyCore.prototype._advance = function(nowMs) {
   this._prevNowMs = nowMs;
   if (deltaMs > 0) this.game.update(deltaMs);
   return this.drainEvents();
-};
-
-// =====================================================================
-// Full-roster delivery API for callers that retain complete snapshots.
-// The packed TV path above checks each board before building its snapshot.
-// These helpers instead compare complete snapshots via sceneSig.
-// =====================================================================
-
-// Signature of everything a renderer draws FROM A SNAPSHOT. Two frames with the
-// same signature paint the same picture, so the second needn't be delivered.
-// PURE (no instance state), so a host can call it on any snapshot.
-//
-// Derived values are covered by their sources: ghost and nextPieces follow the
-// current piece and gridVersion, and clearingCells only change alongside a
-// gridVersion bump. cells[0] uniquely identifies rotation for every hex piece
-// type (the same invariant the web clear-preview cache relies on). Time-driven
-// visuals (near-clear pulse, clearing glow, effects) are deliberately EXCLUDED:
-// hosts treat those as "must animate" and keep drawing without new snapshots.
-// The elapsed term repaints the match timer once per second.
-PartyCore.sceneSig = function(snapshot) {
-  var sig = '' + Math.floor(snapshot.elapsed / 1000);
-  for (var i = 0; i < snapshot.players.length; i++) {
-    var p = snapshot.players[i];
-    sig += '|' + p.id + ':' + (p.alive ? 1 : 0) + ':' + p.lines + ':' + p.level
-      + ':' + p.pendingGarbage + ':' + p.gridVersion + ':' + (p.holdPiece || '');
-    var cp = p.currentPiece;
-    if (cp) sig += ':' + cp.typeId + ':' + cp.anchorCol + ':' + cp.anchorRow
-      + ':' + cp.cells[0].q + ':' + cp.cells[0].r;
-  }
-  return sig;
-};
-
-// Drop each player's `grid` while its gridVersion is unchanged since the last
-// delivery, and remember what was delivered. Hosts re-attach the rows they
-// cached (EngineBridge on both native platforms). Safe to delete: the snapshot
-// is already a value copy, so nothing engine-side is aliased.
-PartyCore.prototype._stripUnchangedGrids = function(snapshot) {
-  for (var i = 0; i < snapshot.players.length; i++) {
-    var p = snapshot.players[i];
-    if (this._sentGridVersions[p.id] === p.gridVersion) delete p.grid;
-    else this._sentGridVersions[p.id] = p.gridVersion;
-  }
-  return snapshot;
-};
-
-// snapshot() for delivery: grid-stripped, ledger updated. Does NOT touch the
-// scene signature — an out-of-band pull is not a delivered frame, and the next
-// frame must still be judged against the last one the host actually rendered.
-PartyCore.prototype.deliverSnapshot = function() {
-  return this._stripUnchangedGrids(this.snapshot());
-};
-
-// frame() for delivery. Events and commands always ride in full; the snapshot is
-// OMITTED (the key is absent) when this frame is render-identical to the last
-// delivered one, and grid-stripped otherwise. On omission both ledgers are left
-// untouched: the host never saw this snapshot, so the next delivered one must
-// still strip against what it did see.
-// Deliberately does NOT go through frame(): that returns a value copy of every seat,
-// and this discards it on the ~74% of eight-seat frames whose signature matches. Both
-// sceneSig and toCommands read only scalars (never `grid`), which is why the web can
-// already hand toCommands its zero-copy live snapshot, so both run on the live refs
-// here too and the copy is made only on a frame that is actually delivered.
-PartyCore.prototype.deliverFrame = function(nowMs) {
-  var events = this._advance(nowMs);
-  var live = this.game.getSnapshot();
-  var commands = PartyCore.toCommands(events, live);
-  var sig = PartyCore.sceneSig(live);
-  if (sig === this._lastSceneSig) return { events: events, commands: commands };
-  this._lastSceneSig = sig;
-  // Consults the grid ledger BEFORE copying rather than after, so a seat whose
-  // gridVersion has not moved never duplicates its 135 cells only for
-  // _stripUnchangedGrids to delete them again. Same order fix, and the same
-  // resulting shape (copyPlayer's skipGrid leaves the field ABSENT), as
-  // deliverSnapshotPlayerPacked already carries on the per-seat path.
-  var players = [];
-  for (var i = 0; i < live.players.length; i++) {
-    var p = live.players[i];
-    var skipGrid = this._sentGridVersions[p.id] === p.gridVersion;
-    if (!skipGrid) this._sentGridVersions[p.id] = p.gridVersion;
-    players.push(copyPlayer(p, skipGrid));
-  }
-  return {
-    events: events,
-    snapshot: { players: players, elapsed: live.elapsed },
-    commands: commands
-  };
 };
 
 // Normalize a frame's events + snapshot into a serializable host-effect list:

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Reader for the packed native wire format — a port of `PartyCore.unpackFrame`
-/// (server/PartyCore.js), which is the reference implementation. Both are gated
+/// Reader for the packed native wire format, a port of the reference decoder
+/// (tests/helpers/unpack-frame.js). Both are gated
 /// against `tests/fixtures/partycore-packed-golden.json`, so a layout change that
 /// lands on only one side fails the build instead of the TV.
 ///
@@ -40,7 +40,7 @@ enum PackedFrame {
 
     /// Decode a packed frame. `snapshot` is nil when the frame was render-identical
     /// to the last delivered one (PartyCore omits it). Grid stripping is undone
-    /// from `gridCache`, exactly as `FrameParsing` does for the JSON path.
+    /// from `gridCache`.
     static func frameResult(_ packed: String, gridCache: inout [Int: [[Int]]]) throws -> FrameResult {
         // One pass to UTF-16 units: `String` indexing is O(n) per access, so
         // walking the payload through it directly would be quadratic.

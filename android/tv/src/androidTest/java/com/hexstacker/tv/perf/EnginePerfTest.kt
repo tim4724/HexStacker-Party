@@ -92,7 +92,7 @@ class EnginePerfTest {
         for (players in PLAYER_COUNTS) {
             header("input path, $players player(s)")
             bridge.createGame((0 until players).map { EngineBridge.PlayerSpec(it, 1) }, SEED)
-            // Prime the grid cache + scene signature with one real frame.
+            // Prime the grid cache and the display baseline with one real frame.
             bridge.frame(0.0)
 
             measure("processInput (eval + 1 hop)", 50, 300) { i ->
@@ -246,13 +246,6 @@ class EnginePerfTest {
         exec.shutdown()
     }
 
-    // Two A/Bs used to live here — `proposedFixes` (the per-seat pull, input batching and
-    // the signalled render thread, against the shapes they replaced) and
-    // `inputPathBeforeAfter` (old per-input shape vs shipped). Both are gone: all three
-    // changes shipped, and `BrainPerfTest` now measures `snapshotPlayer` better — ON the
-    // engine thread, where production calls it, rather than through a hop that inflated it by
-    // ~0.6ms. A benchmark that cannot catch a regression is just device time.
-
     // ── 4. what a coroutine hop costs on this CPU ────────────────────────────
 
     /**
@@ -316,21 +309,6 @@ class EnginePerfTest {
           var PartyCore = HexCore.PartyCore;
           var core = null;
           var sent = {};
-          var prevNow = null, lastSig = null, skipped = 0;
-          // Verbatim copy of the shipping shim's signature (EngineBootstrap), so the
-          // signature-first variant below skips exactly the frames the real one skips.
-          function sceneSig(snap) {
-            var sig = '' + Math.floor(snap.elapsed / 1000);
-            for (var i = 0; i < snap.players.length; i++) {
-              var p = snap.players[i];
-              sig += '|' + p.id + ':' + (p.alive ? 1 : 0) + ':' + p.lines + ':' + p.level
-                + ':' + p.pendingGarbage + ':' + p.gridVersion + ':' + (p.holdPiece || '');
-              var cp = p.currentPiece;
-              if (cp) sig += ':' + cp.typeId + ':' + cp.anchorCol + ':' + cp.anchorRow
-                + ':' + cp.cells[0].q + ':' + cp.cells[0].r;
-            }
-            return sig;
-          }
           function strip(snap) {
             for (var i = 0; i < snap.players.length; i++) {
               var p = snap.players[i];
@@ -345,7 +323,7 @@ class EnginePerfTest {
               for (var i = 0; i < specs.length; i++) m.set(specs[i][0], { startLevel: specs[i][1] });
               core = new PartyCore(m, seed >>> 0);
               core.init();
-              sent = {}; prevNow = null; lastSig = null; skipped = 0;
+              sent = {};
             },
             processInput: function (p, a) { core.processInput(p, a); },
             snapNoJson: function () { return core.snapshot().players.length; },

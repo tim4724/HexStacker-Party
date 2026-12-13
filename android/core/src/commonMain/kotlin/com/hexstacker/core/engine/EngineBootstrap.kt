@@ -80,14 +80,6 @@ internal object EngineBootstrap {
         // filters still apply inside PartyCore: unchanged grids are stripped and a
         // render-identical frame carries no snapshot at all.
         snapshotPacked: function () { return gameOrThrow().deliverSnapshotPacked(); },
-        // One seat, for reflecting a single controller input: an input can only
-        // move one board, and deep-copying the other seven was the most expensive
-        // thing this bridge did per input. null when the id owns no board.
-        snapshotPlayerPacked: function (pid, batch) {
-          var c = gameOrThrow();
-          applyInputs(batch);
-          return c.deliverSnapshotPlayerPacked(pid);
-        },
         snapshotInputsPacked: function (batch) {
           var c = gameOrThrow();
           applyInputs(batch);

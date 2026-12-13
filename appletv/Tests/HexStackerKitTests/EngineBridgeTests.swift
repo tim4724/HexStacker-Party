@@ -24,7 +24,8 @@ import Foundation
         let engine = try makeBridge()
         try engine.createGame(players: [(4, 1), (0, 1), (2, 1)], seed: 7)
         let initial = try #require(try engine.frame(nowMs: 0).snapshot)
-        _ = try engine.snapshotPlayer(4, inputs: [(4, "left")])
+        engine.processInputs([(4, "left")])
+        _ = try engine.snapshot()
         let frame = try engine.frame(nowMs: 16, inputs: [(4, "right"), (0, "hard_drop")])
         let moved = try #require(frame.snapshot)
         #expect(moved.players.first == initial.players.first)
@@ -149,7 +150,7 @@ import Foundation
     }
 
     /// PartyCore delivers a snapshot only when the frame would look different
-    /// (`deliverFrame` / `sceneSig`), so an idle 60 Hz tick costs no serialize,
+    /// (`deliverFrameDeltaPacked`), so an idle 60 Hz tick costs no serialize,
     /// no decode and no repaint. Events and commands are never filtered.
     @Test func renderIdenticalFrameArrivesWithoutASnapshot() throws {
         let engine = try makeBridge()
