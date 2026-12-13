@@ -20,31 +20,36 @@ var _NO_SHAKE = Object.freeze({ x: 0, y: 0 });
 // time-driven effect is animating, the repaint is skipped entirely.
 // null = unknown/stale (always repaint next frame).
 var lastRenderSig = null;
+var retainedFrame = null;
 
 // Called whenever the canvas content is externally invalidated (layout
 // recalculation, canvas resize; assigning canvas.width clears the canvas).
 function invalidateRenderSig() {
   lastRenderSig = null;
+  retainedFrame = null;
 }
 
 // Everything renderFrame draws must be reflected here; a missed input means
 // a skipped repaint after that input changes. Time-driven visuals (near-clear
 // pulse, clearing glow, sparkles, garbage effects) are excluded on purpose:
 // renderLoop treats those as "must animate" and bypasses the signature check.
-// Per-player render inputs as a signature fragment, shared between the
-// whole-frame signature (computeRenderSig) and the per-board tile cache
-// (paintBoardTile) so the two can't drift apart.
+// Include the well and HUD in both signatures. Moving cells only affect the
+// frame signature because they are normally painted on the display itself.
 // Rejoin-QR state: 0 = connected, 1 = disconnected (QR still generating),
 // 2 = QR ready; the async QR arrival must trigger a repaint.
 function qrSig(id) {
   return disconnectedQRs.has(id) ? (disconnectedQRs.get(id) ? 2 : 1) : 0;
 }
 
-function playerRenderSig(p, pInfo) {
+function playerTileSig(p, pInfo) {
   var qr = qrSig(p.id);
-  var sig = p.id + ':' + (p.alive ? 1 : 0) + ':' + p.lines + ':' + p.level
+  return p.id + ':' + (p.alive ? 1 : 0) + ':' + p.lines + ':' + p.level
     + ':' + p.pendingGarbage + ':' + p.gridVersion + ':' + (p.holdPiece || '')
+    + ':' + (p.nextPieces ? p.nextPieces.join(',') : '')
     + ':' + qr + ':' + (pInfo ? pInfo.playerName + ':' + pInfo.playerIndex : '');
+}
+
+function withPieceSig(sig, p) {
   var cp = p.currentPiece;
   // cells[0] uniquely identifies rotation for every hex piece type (same
   // invariant the clear-preview cache in BoardRenderer relies on).
@@ -75,7 +80,7 @@ function computeRenderSig() {
   var ps = gameState.players;
   if (ps) {
     for (var j = 0; j < ps.length; j++) {
-      sig += '|' + playerRenderSig(ps[j], players.get(ps[j].id));
+      sig += '|' + withPieceSig(playerTileSig(ps[j], players.get(ps[j].id)), ps[j]);
     }
   }
   return sig;
@@ -218,8 +223,8 @@ function getBoardTile(br) {
   var rect = br.tileRect;
   var px0 = Math.floor(rect.x * dpr);
   var py0 = Math.floor(rect.y * dpr);
-  var pw = Math.ceil((rect.x + rect.w) * dpr) - px0;
-  var ph = Math.ceil((rect.y + rect.h) * dpr) - py0;
+  var pw = (rect.neighborRight ? Math.floor : Math.ceil)(rect.right * dpr) - px0;
+  var ph = (rect.neighborBelow ? Math.floor : Math.ceil)(rect.bottom * dpr) - py0;
   var tile = br._tile;
   if (!tile || tile.dpr !== dpr || tile.px0 !== px0 || tile.py0 !== py0 ||
       tile.pw !== pw || tile.ph !== ph) {
@@ -238,74 +243,90 @@ function getBoardTile(br) {
   return tile;
 }
 
-// Render-or-blit one board. On a painted frame the board re-renders into its
-// tile only when its signature changed or `animating` says board-local pixels
-// are time-driven (clearing glow, near-clear pulse, garbage meter flashes,
-// shake); otherwise the cached tile is blitted back. Animated renders bake a
-// clock-dependent alpha into the tile, so their signature is not stored: the
-// first painted frame after the effect ends re-renders a clean tile.
-function paintBoardTile(j, playerData, timestamp, shake, sig, animating) {
+// A changed offscreen canvas can require a synchronous raster when copied
+// to the display. Keep moving pieces and clock-driven effects off the tile,
+// even when all eight boards are in motion. QR and KO overlays need the
+// complete board underneath, so they retain the original drawing order.
+function paintBoardTile(j, playerData, timestamp, shake, sig, forceDirty, livePieces) {
   var br = boardRenderers[j];
   var ui = uiRenderers[j];
   var tile = getBoardTile(br);
-  if (animating || tile.sig !== sig) {
+  if (!forceDirty && (shake.x || shake.y)) {
+    // Translate the drawing commands, never resample the cached text. Clip
+    // in device pixels just as the tile would. The main canvas is already
+    // cleared, and the previous tile remains usable after the shake.
+    ctx.save();
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(tile.px0, tile.py0, tile.pw, tile.ph);
+      ctx.clip();
+      ctx.setTransform(tile.dpr, 0, 0, tile.dpr, 0, 0);
+      ctx.translate(shake.x, shake.y);
+      br.render(playerData, timestamp);
+      ui.render(playerData, timestamp);
+      drawBoardOverlays(j, playerData);
+    } finally {
+      ctx.restore();
+    }
+    return;
+  }
+  if (forceDirty || tile.sig !== sig) {
     var tctx = tile.ctx;
-    // Opaque pre-fill in device space (a fractional-edge fill under the DPR
-    // transform would leave partial coverage against alpha:false).
     tctx.setTransform(1, 0, 0, 1, 0, 0);
     tctx.fillStyle = THEME.color.bg.primary;
     tctx.fillRect(0, 0, tile.pw, tile.ph);
-    // Same device-pixel coordinates as a direct draw on the main canvas: the
-    // DPR transform shifted by the tile's snapped origin.
     tctx.setTransform(tile.dpr, 0, 0, tile.dpr, -tile.px0, -tile.py0);
-    if (shake.x !== 0 || shake.y !== 0) tctx.translate(shake.x, shake.y);
-    // The renderers draw through this.ctx; point them at the tile for this pass.
-    br.ctx = tctx;
-    ui.ctx = tctx;
-    br.render(playerData, timestamp);
-    ui.render(playerData, timestamp);
-
-    // Test-only: draw extra ghost pieces if set
-    if (window.__TEST__ && window.__TEST__._extraGhosts && window.__TEST__._extraGhosts[j]) {
-      var extras = window.__TEST__._extraGhosts[j];
-      for (var eg = 0; eg < extras.length; eg++) {
-        var ghost = extras[eg];
-        var gc = GHOST_COLORS[ghost.typeId] || { outline: 'rgba(255,255,255,0.12)', fill: 'rgba(255,255,255,0.06)' };
-        if (ghost.blocks) {
-          for (var bl = 0; bl < ghost.blocks.length; bl++) {
-            var gbx = ghost.blocks[bl][0];
-            var gby = ghost.blocks[bl][1];
-            var drawCol = ghost.x + gbx;
-            var drawRow = ghost.ghostY + gby;
-            br.drawGhostBlock(drawCol, drawRow, gc);
-          }
-        }
+    if (shake.x || shake.y) tctx.translate(shake.x, shake.y);
+    br.ctx = ui.ctx = tctx;
+    tile.sig = null;
+    try {
+      if (livePieces) {
+        br.renderBase(playerData);
+        ui.renderBase(playerData);
+      } else {
+        br.render(playerData, timestamp);
+        ui.render(playerData, timestamp);
+        drawBoardOverlays(j, playerData);
       }
+    } finally {
+      br.ctx = ui.ctx = ctx;
     }
-
-    // Draw QR overlay for disconnected players, countdown boards included (qr
-    // state is in both signatures)
-    if (disconnectedQRs.has(playerData.id)) {
-      ui.drawDisconnectedOverlay(
-        disconnectedQRs.get(playerData.id),
-        playerData.playerColor
-      );
-    }
-
-    br.ctx = ctx;
-    ui.ctx = ctx;
-    tile.sig = animating ? null : sig;
+    if (!forceDirty) tile.sig = sig;
   }
   ctx.drawImage(tile.canvas, 0, 0, tile.pw, tile.ph,
     tile.px0 / tile.dpr, tile.py0 / tile.dpr, tile.pw / tile.dpr, tile.ph / tile.dpr);
+  if (livePieces) {
+    br.renderPieces(playerData, timestamp);
+    ui.renderEffects(playerData, timestamp);
+  }
+}
+
+function drawBoardOverlays(j, playerData) {
+  var br = boardRenderers[j];
+  // Test-only: draw extra ghost pieces if set
+  if (window.__TEST__ && window.__TEST__._extraGhosts && window.__TEST__._extraGhosts[j]) {
+    var extras = window.__TEST__._extraGhosts[j];
+    for (var eg = 0; eg < extras.length; eg++) {
+      var ghost = extras[eg];
+      var gc = GHOST_COLORS[ghost.typeId] || { outline: 'rgba(255,255,255,0.12)', fill: 'rgba(255,255,255,0.06)' };
+      if (ghost.blocks) {
+        for (var bl = 0; bl < ghost.blocks.length; bl++) {
+          var gbx = ghost.blocks[bl][0];
+          var gby = ghost.blocks[bl][1];
+          var drawCol = ghost.x + gbx;
+          var drawRow = ghost.ghostY + gby;
+          br.drawGhostBlock(drawCol, drawRow, gc);
+        }
+      }
+    }
+  }
+  if (disconnectedQRs.has(playerData.id)) {
+    uiRenderers[j].drawDisconnectedOverlay(disconnectedQRs.get(playerData.id), playerData.playerColor);
+  }
 }
 
 function renderFrame(timestamp) {
-  var w = cachedW;
-  var h = cachedH;
-  ctx.fillStyle = THEME.color.bg.primary;
-  ctx.fillRect(0, 0, w, h);
-
   // e2e/gallery harness helpers inject render inputs the signatures don't
   // track, so every tile re-renders on every painted frame (mirrors the
   // whole-frame skip's __TEST__ escape in renderLoop).
@@ -313,6 +334,18 @@ function renderFrame(timestamp) {
   // Font families flip when the webfonts finish loading; part of every tile
   // signature for the same reason they're in computeRenderSig.
   var fontSig = getDisplayFont() + '|' + getBrandFont();
+  // Particles and popups cross tile boundaries. Always start with a clean
+  // screen during those animations and once more after their final frame.
+  var frameKey = !forceDirty && gameState && gameState.players && !(animations && animations.active.length)
+    ? fontSig + '|' + gameState.players.length + '|' + (gameState.elapsed == null ? -1 : Math.floor(gameState.elapsed / 1000))
+    : null;
+  var partial = frameKey !== null && retainedFrame === frameKey;
+  var repainted = 0;
+  retainedFrame = null;
+  if (!partial) {
+    ctx.fillStyle = THEME.color.bg.primary;
+    ctx.fillRect(0, 0, cachedW, cachedH);
+  }
 
   if (!gameState) {
     for (var i = 0; i < playerOrder.length; i++) {
@@ -328,7 +361,7 @@ function renderFrame(timestamp) {
         playerColor: PLAYER_COLORS[pInfo?.playerIndex ?? i]
       };
       var emptySig = fontSig + '|empty|' + emptyPlayerSig(playerOrder[i], pInfo);
-      paintBoardTile(i, empty, timestamp, _NO_SHAKE, emptySig, forceDirty);
+      paintBoardTile(i, empty, timestamp, _NO_SHAKE, emptySig, forceDirty, false);
     }
     return;
   }
@@ -352,25 +385,18 @@ function renderFrame(timestamp) {
       playerData.playerName = pInfo?.playerName || PLAYER_NAMES[j];
       playerData.playerColor = PLAYER_COLORS[pInfo?.playerIndex ?? j];
 
-      // Per-board signature: the shared per-player fragment plus the fonts.
-      // Decides which boards re-render on a painted frame.
-      var sig = fontSig + '|' + playerRenderSig(playerData, pInfo);
-
-      // Board-local time-driven pixels force a re-render even on an unchanged
-      // signature. The near-clear read reuses the renderer's cached cells from
-      // its previous render (same trick as the renderLoop mustAnimate check:
-      // they stay valid while gridVersion is unchanged, and a gridVersion
-      // change dirties the signature anyway). Shake re-renders with the
-      // offset baked in as a translate, keeping path rasterization identical
-      // to the pre-tile code instead of resampling a shifted blit.
-      var animating = forceDirty
-        || (playerData.clearingCells && playerData.clearingCells.length > 0)
-        || boardRenderers[j]._cachedNcCells.length > 0
-        || activeGarbageIndicatorEffects.length > 0
-        || activeGarbageDefenceEffects.length > 0
-        || shake.x !== 0 || shake.y !== 0;
-
-      paintBoardTile(j, playerData, timestamp, shake, sig, animating);
+      var livePieces = !forceDirty && playerData.alive && !disconnectedQRs.has(playerData.id);
+      var baseSig = fontSig + '|' + playerTileSig(playerData, pInfo);
+      var sig = withPieceSig(baseSig, playerData);
+      var br = boardRenderers[j];
+      var animated = activeGarbageIndicatorEffects.length > 0
+        || activeGarbageDefenceEffects.length > 0 || br._cachedNcCells.length > 0
+        || (playerData.clearingCells && playerData.clearingCells.length > 0);
+      if (partial && !animated && br._displayed === sig) continue;
+      paintBoardTile(j, playerData, timestamp, shake, livePieces ? baseSig : sig,
+        forceDirty || (!livePieces && animated), livePieces);
+      br._displayed = animated ? null : sig;
+      repainted |= 1 << j;
     }
   }
 
@@ -380,6 +406,25 @@ function renderFrame(timestamp) {
   }
 
   if (gameState.elapsed != null) {
-    drawTimer(gameState.elapsed);
+    // The timer straddles the top tiles. Only redraw its erased portion so
+    // its translucent glyphs never accumulate on an untouched neighbor.
+    if (!partial || repainted === (1 << gameState.players.length) - 1) {
+      drawTimer(gameState.elapsed);
+    } else if (repainted) {
+      ctx.save();
+      try {
+        ctx.beginPath();
+        for (var k = 0; k < boardRenderers.length; k++) {
+          if (!(repainted & (1 << k))) continue;
+          var tile = boardRenderers[k]._tile;
+          ctx.rect(tile.px0 / tile.dpr, tile.py0 / tile.dpr, tile.pw / tile.dpr, tile.ph / tile.dpr);
+        }
+        ctx.clip();
+        drawTimer(gameState.elapsed);
+      } finally {
+        ctx.restore();
+      }
+    }
   }
+  retainedFrame = frameKey;
 }

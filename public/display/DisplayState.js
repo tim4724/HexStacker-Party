@@ -475,8 +475,7 @@ function showScreen(name) {
 function initCanvas() {
   canvas = document.getElementById('game-canvas');
   // alpha:false lets the browser skip the alpha blend on composite to screen.
-  // Safe because renderFrame starts every frame with an opaque bg.primary
-  // fillRect, so the canvas has no reason to be translucent.
+  // Full repaints clear to bg.primary and partial repaints replace opaque tiles.
   ctx = canvas.getContext('2d', { alpha: false });
   resizeCanvas();
 }

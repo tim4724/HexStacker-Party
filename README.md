@@ -133,6 +133,13 @@ all three per the frame-golden conformance tests.
 
 ### Profiling a full game
 
+Run `npm run build && SERVE_BUNDLES=1 node scripts/profile-web.js` to profile
+eight boards in Chromium at 1080p with 4× CPU throttling. The script runs
+one moving piece, simultaneous movement, near-clear pulses and staggered
+hard drops. Compare the render loop's p50 and p95 in milliseconds alongside
+the number of animation frame intervals over 25 ms. Browser scheduling and
+deferred drawing can cause missed frames even when JavaScript finishes early.
+
 On a dedicated Android TV test installation, run the two benchmarks below
 from `android/` and read the `HexPerf` logcat tag. Compare alternating builds
 on the same device after warmup.
@@ -150,6 +157,10 @@ substitute `visibleAt60Hz` to include the actual SurfaceView render thread
 and display buffer queue. Use `visibleStaggeredAt60Hz` to spread seven
 peers' movements across refreshes and check for backpressure. All three
 exclude network transit, composition and scanout. Compare them separately from the tests that sleep after each tick.
+
+On [Apple TV](appletv/README.md#profiling-on-real-hardware), compare
+`HEXPERF` presentation intervals during gameplay and the results transition
+separately. Use the same player count, resolution and refresh rate.
 
 ### Pointing a TV app at a branch preview
 

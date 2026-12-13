@@ -74,3 +74,93 @@ test('only the current host can start the next round', async ({ page }) => {
   });
   expect(states).toEqual(['results', 'countdown']);
 });
+
+test('moving one piece leaves the other seven boards and the HUD intact', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 1197, height: 773 }, deviceScaleFactor: 1.25 });
+  try {
+    await page.goto('/?test=1&seed=7');
+    const result = await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.__TEST__.adclip = true; // production frame and tile caches
+      window.__TEST__.bootLocalGame({
+        seed: 7,
+        playerInfo: Array.from({ length: 8 }, (_, i) => ({ id: String(i), name: 'Seat ' + i })),
+      });
+      window.stopRenderLoop();
+      const game = window.displayGame;
+      game.update(2600);
+      const paint = () => {
+        window.gameState = game.getSnapshot();
+        window.renderFrame(2800);
+      };
+      const pixels = () => window.ctx.getImageData(0, 0, window.canvas.width, window.canvas.height).data;
+      paint();
+      const initial = pixels();
+      const boards = [], hud = [];
+      for (const [i, br] of window.boardRenderers.entries()) {
+        const pieces = br.renderPieces.bind(br);
+        br.renderPieces = (...args) => { boards.push(i); pieces(...args); };
+        const ui = window.uiRenderers[i];
+        const base = ui.renderBase.bind(ui);
+        ui.renderBase = (...args) => { hud.push(i); base(...args); };
+      }
+      // Move a board that straddles the timer at a fractional tile boundary.
+      game.processInput('2', 'left');
+      paint();
+      const moved = pixels();
+      const changed = moved.some((value, i) => value !== initial[i]);
+      const firstPass = { boards: boards.slice(), hud: hud.slice() };
+      game.processInput('1', 'hold');
+      paint();
+      const rebuilt = hud.slice();
+      const partial = pixels();
+      window.__TEST__.adclip = false;
+      paint(); // same snapshot through a full redraw
+      const reference = pixels();
+      // A clipped glyph edge can round differently. A stale board, meter
+      // or timer changes pixels by much more than eight channel levels.
+      const drift = partial.some((v, i) => Math.abs(v - reference[i]) > 8);
+      return { changed, firstPass, rebuilt, drift };
+    });
+    expect(result).toEqual({ changed: true, firstPass: { boards: [2], hud: [] }, rebuilt: [1], drift: false });
+  } finally {
+    await page.close();
+  }
+});
+
+test('pulses and garbage flashes animate without rebuilding the well or leaving a stale overlay', async ({ page }) => {
+  await page.goto('/?test=1&seed=7');
+  const facts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({ seed: 7, playerInfo: [{ id: 'a', name: 'A' }] });
+    window.stopRenderLoop();
+    const board = window.displayGame.boards.get('a');
+    board.grid.at(-1).fill(1);
+    board.grid.at(-1)[2] = 0;
+    board.gridVersion++;
+    window.gameState = window.displayGame.getSnapshot();
+    const br = window.boardRenderers[0];
+    let wells = 0;
+    const base = br.renderBase.bind(br);
+    br.renderBase = state => { wells++; base(state); };
+    const pixels = t => {
+      window.renderFrame(t);
+      return window.ctx.getImageData(0, 0, window.canvas.width, window.canvas.height).data;
+    };
+    const a = pixels(600);
+    const pulse = pixels(750);
+    window.garbageIndicatorEffects.set('a', [{
+      startTime: 800, duration: 1000, rowStart: 12, lines: 3, color: '#ff0044',
+    }]);
+    const flash = pixels(1200);
+    const clean = pixels(2400); // same pulse phase as 600, effect expired
+    return {
+      wells,
+      pulseChanges: pulse.some((v, i) => v !== a[i]),
+      flashChanges: flash.some((v, i) => v !== a[i]),
+      clean: clean.every((v, i) => v === a[i]),
+    };
+  });
+  expect(facts).toEqual({ wells: 1, pulseChanges: true, flashChanges: true, clean: true });
+});

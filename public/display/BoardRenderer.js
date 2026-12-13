@@ -251,8 +251,12 @@ class BoardRenderer {
   }
 
   render(playerState, timestamp) {
+    this.renderBase(playerState);
+    this.renderPieces(playerState, timestamp);
+  }
+
+  renderBase(playerState) {
     var ctx = this.ctx;
-    var hs = this.hexSize;
     var newTier = getStyleTier(playerState.level || 1);
     this._styleTier = newTier;
     var sCell = this._sCell;
@@ -291,6 +295,12 @@ class BoardRenderer {
           this.x, this.y, Math.ceil(this.boardWidth), Math.ceil(this.boardHeight));
       }
     }
+  }
+
+  renderPieces(playerState, timestamp) {
+    var ctx = this.ctx;
+    var hs = this.hexSize;
+    var sCell = this._sCell;
 
     // Ghost piece — batch all cells into a single compound path so fill+stroke
     // run once instead of per-hex.

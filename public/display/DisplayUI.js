@@ -188,14 +188,15 @@ function calculateLayout() {
     var br = new BoardRenderer(ctx, boardX, boardY, cellSize, playerIndex);
     // Per-board dirty-render tile (see DisplayRender.js): this board's
     // exclusive slice of the canvas, the grid cell plus half the surrounding
-    // padding on each side. Tiles are adjacent without overlap, and their
-    // boundaries run through empty background padding, so blitting one can't
-    // clobber a neighbor's content.
+    // padding on each side. Adjacent tiles share a device-pixel boundary.
+    // The later tile owns the shared edge, as in a full row-major repaint.
     br.tileRect = {
       x: padding / 2 + col * (cellAreaW + padding),
       y: padding / 2 + row * (cellAreaH + padding),
-      w: cellAreaW + padding,
-      h: cellAreaH + padding
+      right: padding / 2 + (col + 1) * (cellAreaW + padding),
+      bottom: padding / 2 + (row + 1) * (cellAreaH + padding),
+      neighborRight: col + 1 < gridCols && i + 1 < n,
+      neighborBelow: i + gridCols < n
     };
     boardRenderers.push(br);
     uiRenderers.push(new UIRenderer(ctx, boardX, boardY, cellSize, boardWidthPx, boardHeightPx, playerIndex));

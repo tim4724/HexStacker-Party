@@ -144,6 +144,12 @@ class UIRenderer {
   }
 
   render(playerState, timestamp) {
+    this.renderBase(playerState);
+    this.renderEffects(playerState, timestamp);
+    if (playerState.alive === false) this.drawKOOverlay();
+  }
+
+  renderBase(playerState) {
     this._styleTier = getStyleTier(playerState.level || 1);
     if (this._cachedChromeTier !== this._styleTier) {
       this._holdChromeCache = null;
@@ -159,14 +165,14 @@ class UIRenderer {
     if (playerState.pendingGarbage > 0) {
       this.drawGarbageMeter(playerState.pendingGarbage);
     }
+  }
+
+  renderEffects(playerState, timestamp) {
     if (playerState.garbageIndicatorEffects && playerState.garbageIndicatorEffects.length > 0) {
       this.drawGarbageIndicatorEffects(playerState.garbageIndicatorEffects, timestamp);
     }
     if (playerState.garbageDefenceEffects && playerState.garbageDefenceEffects.length > 0) {
       this.drawGarbageDefenceEffects(playerState.garbageDefenceEffects, timestamp);
-    }
-    if (playerState.alive === false) {
-      this.drawKOOverlay();
     }
   }
 
