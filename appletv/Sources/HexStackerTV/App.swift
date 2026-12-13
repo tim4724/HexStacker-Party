@@ -45,7 +45,28 @@ final class PressHostController: UIViewController {
         host.view.backgroundColor = SKTheme.bgPrimary
         view.addSubview(host.view)
         host.didMove(toParent: self)
+
+        // Unplugging HDMI (or a TV renegotiating it) resigns the scene without
+        // backgrounding it, and once it reactivates SwiftUI never advances an
+        // animation again: every fade, join drop and pop stays at its first
+        // frame until a background/foreground cycle. Moving the hosting view
+        // through the window restarts it, in-flight animations included.
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.resignedInForeground = true
+        }
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.resignedInForeground = false
+        }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self, weak host] _ in
+            guard let self, let host, self.resignedInForeground else { return }
+            self.resignedInForeground = false
+            host.view.removeFromSuperview()
+            self.view.addSubview(host.view)
+        }
     }
+
+    private var resignedInForeground = false
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         guard !model.galleryMode else {
