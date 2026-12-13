@@ -5,13 +5,22 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import androidx.annotation.MainThread
+import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
 import com.hexstacker.tv.R
 
 /**
@@ -20,6 +29,7 @@ import com.hexstacker.tv.R
  * first decoder and releasing it can both block for several frames on a TV.
  */
 @MainThread
+@OptIn(UnstableApi::class)
 class MusicPlayer(context: Context) {
     private val appContext = context.applicationContext
     private val thread = HandlerThread("hex-audio").apply { start() }
@@ -43,8 +53,17 @@ class MusicPlayer(context: Context) {
     private val beeps = lazy(LazyThreadSafetyMode.NONE) { BeepSynth() }
     private val player = lazy(LazyThreadSafetyMode.NONE) {
         val uri = "android.resource://${appContext.packageName}/${R.raw.lunar_joyride}".toUri()
+        // Named factories instead of the defaults, which reference every extractor and
+        // renderer Media3 has and so keep all of them through R8. The one track is an MP3.
+        val renderers = RenderersFactory { handler, _, audioListener, _, _ ->
+            arrayOf(MediaCodecAudioRenderer(appContext, MediaCodecSelector.DEFAULT, handler, audioListener))
+        }
+        val source = ProgressiveMediaSource.Factory(
+            DefaultDataSource.Factory(appContext),
+            ExtractorsFactory { arrayOf(Mp3Extractor()) },
+        )
         // Constructed here so ExoPlayer binds to the audio thread’s looper.
-        ExoPlayer.Builder(appContext)
+        ExoPlayer.Builder(appContext, renderers, source)
             .setHandleAudioBecomingNoisy(false)
             .build()
             .apply {
