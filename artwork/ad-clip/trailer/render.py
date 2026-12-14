@@ -484,18 +484,21 @@ def soundtrack(gestures, path, *, qr):
     mix.astype('<f4').tofile(path)
 
 
-def encoder(movie, sound):
+def encoder(movie, sound, *, tags):
+    # setparams, not just the output flags: the scale filter's frames would
+    # otherwise leave transfer and primaries unspecified (as in stitch.js).
     cmd = ['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24',
            '-s', '1920x1080', '-r', str(FPS), '-i', '-',
            '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(sound),
-           '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+           '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,'
+                  'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
            '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
            '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-level:v', '4.2',
-           '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart',
-           '-metadata', 'title=HexStacker Party',
-           '-metadata', 'comment=Lunar Joyride v0.8 by FoxSynergy, CC BY 3.0, restored and edited. https://opengameart.org/content/lunar-joyride-8-bit',
-           str(movie)]
-    return sp.Popen(cmd, stdin=sp.PIPE)
+           '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart']
+    if tags:
+        cmd += ['-metadata', 'title=HexStacker Party',
+                '-metadata', 'comment=Lunar Joyride v0.8 by FoxSynergy, CC BY 3.0, restored and edited. https://opengameart.org/content/lunar-joyride-8-bit']
+    return sp.Popen(cmd + [str(movie)], stdin=sp.PIPE)
 
 
 def main():
@@ -506,7 +509,8 @@ def main():
         normal, qr = tmp/AIRCONSOLE, tmp/YOUTUBE
         soundtrack(gestures, tmp/'normal.f32', qr=False)
         soundtrack(gestures, tmp/'qr.f32', qr=True)
-        with encoder(normal, tmp/'normal.f32') as ac, encoder(qr, tmp/'qr.f32') as yt:
+        # AirConsole's trailer upload accepted this cut only without them (see README).
+        with encoder(normal, tmp/'normal.f32', tags=False) as ac, encoder(qr, tmp/'qr.f32', tags=True) as yt:
             for n, (frame, other) in enumerate(sequence(gestures), 1):
                 data = frame.tobytes()
                 ac.stdin.write(data)

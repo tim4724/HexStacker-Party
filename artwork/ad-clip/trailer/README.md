@@ -15,6 +15,13 @@ a different code for each room. Only the QR cut's end card shows the
 website address. The welcome screen uses a byte-for-byte copy of the QR
 cut at `public/artwork/trailer.mp4`. AirConsole has no welcome screen.
 
+AirConsole's trailer upload showed only "Failed" for this cut while it carried
+title and comment metadata and lacked bt709 transfer and primaries tags. It
+accepted the same streams without the title and comment and tagged bt709;
+which of the two mattered was not isolated. So the AirConsole cut carries no
+title or comment, and every cut is tagged bt709 through `setparams`, as in
+`stitch.js`. The YouTube cut keeps the music credit in its metadata.
+
 ## Regenerate the trailers
 
 Run `npm run ad:trailer` from the repository root. This updates both trailers
