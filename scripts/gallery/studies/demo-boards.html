@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Welcome preview</title>
+<link rel="stylesheet" href="../../../public/shared/fonts/outfit.css">
+<link rel="stylesheet" href="../../../public/shared/theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;background:#080e1d;color:var(--text-primary);font:500 16px var(--font-brand);display:flex;flex-direction:column}
+button,select{cursor:pointer;font:inherit;color:inherit}
+header,nav,.tools{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}
+header{position:relative;gap:8px 32px;padding:12px;font-size:clamp(13px,1.15vw,18px)}
+header button,select{border:none;background:none;border-radius:22px;padding:.52em 1em;color:var(--text-secondary)}
+select,header button:hover{background:#1d2944}
+header button[aria-pressed=true],#back{background:var(--text-primary);color:var(--bg-primary)}
+.tools button{min-width:5em}
+.tools svg{width:1em;vertical-align:-.1em;margin-right:.32em;fill:currentColor}
+main{flex:1;min-height:0;position:relative;overflow:hidden}
+section{position:absolute;top:50%;left:50%;width:1440px;height:810px;transform:translate(-50%,-50%) scale(var(--fit,1));background:var(--bg-primary);overflow:hidden}
+canvas{position:absolute;width:100%;height:100%;inset:0}
+article{position:absolute;left:0;top:0;width:900px;height:750px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:26px}
+h1.brand-lockup{font-size:133px;margin:0}
+.hint,.actions,.trailer,footer,footer div{display:flex;align-items:center}
+.hint{font-size:26px;color:var(--text-secondary);gap:10px}
+.hint i{display:block;width:4px;height:4px;background:#627290;border-radius:50%;margin:0 6px}
+.actions{gap:32px;margin-top:8px}
+.new{background:var(--coral);color:var(--bg-primary);border-radius:100px;font-weight:750;font-size:32px;line-height:80px;text-align:center;width:330px;border:0;padding:0;transition:filter .15s,transform .15s}
+.new:enabled:hover{filter:brightness(1.09)}
+.new:enabled:active{transform:scale(.96)}
+.new:disabled{cursor:default}
+.new:focus-visible{outline:4px solid var(--text-primary);outline-offset:6px}
+.lobby{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.show-lobby .lobby{opacity:1}
+#return{display:none}
+.show-lobby #return{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:20px}
+.show-lobby header>:not(#return){visibility:hidden}
+@media(prefers-reduced-motion:no-preference){.show-lobby .lobby{transition:opacity .22s ease-out}}
+.trailer{font-weight:550;font-size:21px;color:var(--text-secondary);gap:10px;padding:14px;border:none;background:none;border-radius:50px}
+.trailer:hover{background:var(--bg-card)}
+footer{position:absolute;bottom:32px;left:58px;right:58px;justify-content:space-between;font-size:14px;color:var(--text-secondary);letter-spacing:.015em}
+footer div{gap:18px}
+footer img{height:45px}
+small{position:absolute;right:32px;top:24px;color:var(--text-secondary);opacity:.56;letter-spacing:.14em}
+.close article,.duel article{width:770px}
+.close h1,.duel h1{font-size:118px}
+.close footer{width:770px;left:0;flex-direction:column;gap:15px;bottom:27px}
+.close small{left:32px}
+.close .actions,.straight .actions{flex-direction:column;gap:9px}
+.close article,.straight article{height:715px}
+.straight article{width:925px}
+.straight h1{font-size:143px}
+.duel .actions{gap:16px}
+.duel .new{width:290px}
+.duel .hint{font-size:24px}
+dialog{background:var(--bg-primary);border:0;border-radius:16px;padding:0;width:min(90vw,132vh)}
+dialog::backdrop{background:#050a16ea}
+dialog button{position:absolute;right:10px;top:10px;background:#141c33;color:white;border:0;border-radius:50%;font-size:24px;width:42px;height:42px}
+video{width:100%;display:block}
+@media(max-width:600px){header{padding:6px}header button,select{padding:.5em .6em}}
+</style>
+<header>
+<div id="return">Lobby preview<button id="back">← Back to welcome</button></div>
+<nav aria-label="Layout">
+  <button data-layout="welcome">Welcome</button>
+  <button data-layout="tilt">Tilted</button>
+  <button data-layout="close">Close-up</button>
+  <button data-layout="straight">Upright</button>
+  <button data-layout="duel">Versus</button>
+</nav>
+<div class="tools">
+  <select id="style" aria-label="Tile style">
+    <option value="normal">Normal</option>
+    <option value="pillow">Pillow</option>
+    <option value="neonFlat">Neon</option>
+  </select>
+  <button id="motion"></button>
+  <button id="reset">Replay</button>
+</div>
+</header>
+<main>
+<section>
+<canvas aria-hidden="true"></canvas>
+<small>4.10.34</small>
+<article>
+  <h1 class="brand-lockup"><span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span></h1>
+  <div class="hint">
+    <svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 20a7 6 0 0 1 14 0M16 3a4 4 0 0 1 0 8m2 3q5 1 5 6"/></svg>1–8 players<i></i>
+    <svg width="17" height="24" viewBox="0 0 17 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="2" y="2" width="13" height="20" rx="3"/><path d="M7 18.5h3"/></svg>Use your phone to play
+  </div>
+  <div class="actions">
+    <button class="new" type="button">New game</button>
+    <button class="trailer"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3v18l15-9z"/></svg>Watch trailer</button>
+  </div>
+</article>
+<footer>
+  <div><img src="../../../public/artwork/badges/apple-tv-en.svg" alt="Apple TV"><img src="../../../public/artwork/badges/google-play-en.png" alt="Google Play"></div>
+  <span>Stacked by Tim · Music by FoxSynergy (CC-BY 3.0) · Privacy · Imprint</span>
+</footer>
+<img class="lobby" alt="Sample lobby waiting for players" aria-hidden="true" src="demo-lobby.png">
+</section>
+</main>
+<dialog><video controls preload="none" src="../../../public/artwork/trailer.mp4"></video><button aria-label="Close">×</button></dialog>
+<script src="../../../public/shared/CanvasUtils.js"></script>
+<script src="../../../public/shared/theme.js"></script>
+<script src="../../../server/constants.js"></script>
+<script src="../../../server/Piece.js"></script>
+<script src="../../../server/Randomizer.js"></script>
+<script src="../../../server/PlayerBoard.js"></script>
+<script src="../../../public/shared/i18n.js"></script>
+<script src="../../../public/display/BoardRenderer.js"></script>
+<script src="../../../public/display/Animations.js"></script>
+<script src="demo-boards.js"></script>
+</html>

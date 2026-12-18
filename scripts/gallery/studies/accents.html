@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Button colors</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(96vw, max(920px, (100dvh - 179px)*16/9));background:#f6f5f0;color:#242531;font:15px/1.35 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header,nav,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header{margin:16px 0;justify-content:space-between}
+h1{font-size:20px;letter-spacing:-.6px;margin:0}
+h1 span,footer{font-weight:450;color:#62646c}
+button{color:inherit;background:transparent;border:none;cursor:pointer;font:inherit;font-weight:550;padding:8px 11px;border-radius:8px}
+nav button:hover{background:#e8e7e1}
+nav button[aria-pressed=true]{color:white;background:#1a2134}
+main{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 20px}
+main.phone{grid-template-columns:repeat(4,1fr)}
+main button{padding:0;text-align:left;cursor:zoom-in}
+main button:hover img{outline:2px solid #83899b;outline-offset:2px}
+img{display:block;width:100%;border-radius:8px}
+strong{display:flex;gap:8px;align-items:center;font-size:16px;margin-bottom:6px}
+i{border-radius:50%;width:17px;height:17px;box-shadow:inset 0 0 0 1px #0001}
+small{font-size:12px;color:#686a75;font-weight:500}
+footer{justify-content:space-between;font-size:13px;margin:14px 0}
+dialog{background:#f6f5f0;border:0;border-radius:12px;padding:12px;max-width:100vw;max-height:100dvh}
+dialog img{max-height:calc(100dvh - 87px);width:auto;max-width:100%;margin:auto}
+dialog nav{justify-content:center;margin-top:8px}
+dialog::backdrop{background:#0b1128c9}
+@media(max-width:930px){body{width:96vw}header{justify-content:center}h1{text-align:center;width:100%}}
+@media(max-width:660px){nav{justify-content:center}main{grid-template-columns:1fr}main.phone{grid-template-columns:repeat(2,1fr)}button{padding:6px;font-size:14px}}
+</style>
+<header><h1>HexStacker <span>/ Button colors</span></h1><nav id="screen" aria-label="Screen"></nav></header>
+<main></main>
+<footer><span>Fixed colors for comparison. The game uses coral until a player or host is assigned.</span><span>Use ← and → to compare colors.</span></footer>
+<dialog aria-label="Enlarged preview"><img alt=""><nav aria-label="Colors"></nav></dialog>
+<script>
+/*DATA*/
+const grid=document.querySelector('main'),dialog=document.querySelector('dialog'),tabs=document.querySelector('#screen');
+const choices=Object.keys(colors);
+let scene='Welcome',current='Cream';
+function render(){
+  tabs.innerHTML=Object.keys(shots).map(name=>'<button aria-pressed="'+(scene===name)+'">'+name+'</button>').join('');
+  grid.classList.toggle('phone',scene==='Phone');
+  grid.innerHTML=choices.map(c=>'<button data-color="'+c+'"><strong><i style="background:'+colors[c]+'"></i>'+c+'<small>'+colors[c].toUpperCase()+'</small></strong><img alt="'+scene+' in '+c+'" src="'+shots[scene][c]+'"></button>').join('');
+}
+function enlarge(c){
+  current=c;
+  const img=dialog.querySelector('img');
+  img.src=shots[scene][c];
+  img.alt=scene+' in '+c;
+  dialog.querySelector('nav').innerHTML=choices.map(key=>'<button aria-pressed="'+(c===key)+'">'+key+'</button>').join('')+'<button>Close</button>';
+  if(!dialog.open)dialog.showModal();
+}
+tabs.onclick=e=>{if(e.target.matches('button')){scene=e.target.textContent;render();}};
+grid.onclick=e=>{const b=e.target.closest('button');if(b)enlarge(b.dataset.color);};
+dialog.onclick=e=>{if(e.target.matches('button'))e.target.textContent==='Close'?dialog.close():enlarge(e.target.textContent);};
+document.onkeydown=e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault();
+    enlarge(choices[(choices.indexOf(current)+(e.key==='ArrowRight'?1:-1)+choices.length)%choices.length]);
+  }
+};
+render();
+</script>
+</html>

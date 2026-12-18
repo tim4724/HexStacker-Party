@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Pocket</title>
+<style>
+/*license*/
+@font-face{font-family:Baloo;src:url(data:font/woff2;base64,FONT_DATA);font-weight:400 800}
+*{box-sizing:border-box}
+body{margin:0 auto;width:min(96vw, max(920px, (100dvh - 163px)*16/9));background:#f5f4f0;color:#242531;font:15px/1.35 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header,nav,footer{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+header{margin:16px 0;justify-content:space-between;gap:10px}
+h1{font-size:21px;letter-spacing:-.7px;margin:0 10px 0 0}
+h1 span{font-weight:450;color:#646570}
+button{color:inherit;background:transparent;border:none;cursor:pointer;font:inherit;font-weight:550;padding:8px 11px;border-radius:7px}
+button:hover{background:#e8e7e1}
+button[aria-pressed=true],#action{color:white;background:#202328}
+#action{padding:10px 18px;min-width:119px}
+#action:hover{background:#484966}
+#stage{border-radius:11px;overflow:hidden}
+svg{display:block;width:100%;height:auto}
+footer{margin:14px 0;gap:15px}
+footer[hidden]{display:none}
+#explain{flex:1;min-width:220px}
+@media(max-width:1240px){body{width:96vw}header{justify-content:center}h1{text-align:center;width:100%}}
+@media(max-width:700px){body{font-size:14px}button{padding:6px}nav{justify-content:center}header{gap:6px}footer{justify-content:center}}
+</style>
+<header><h1>HexStacker <span>/ Pocket</span></h1>
+<nav id="views" aria-label="Screen"></nav>
+<nav aria-label="Style"><button data-art="stickers">Stickers</button><button data-art="marks">Symbols</button><button data-art="click">Original Click</button></nav>
+</header>
+<main id="stage"></main>
+<footer id="demo"><button id="action"></button><span aria-live="polite" id="explain"></span></footer>
+<script>
+/*studies*/
+</script>
+</html>

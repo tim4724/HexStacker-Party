@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Midnight preview</title>
+<style>
+/*license*/
+/*extraFaces*/
+@font-face{font-family:Baloo;src:url(data:font/woff2;base64,FONT_DATA);font-weight:400 800}
+*{box-sizing:border-box}
+body{margin:0 auto;width:96vw;max-width:1800px;background:#f6f5f0;color:#242531;font:15px/1.35 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header,nav,footer{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+header{margin:15px 0;justify-content:space-between;gap:8px}
+h1{font-size:20px;letter-spacing:-.6px;margin:0}
+h1 span{font-weight:450;color:#646570}
+button{color:inherit;background:transparent;border:none;cursor:pointer;font:inherit;font-weight:550;padding:8px 11px;border-radius:8px}
+button:hover{background:#e8e7e1}
+button[aria-pressed=true],#run{color:#fff;background:#1a2134}
+#icons,select{border:1px solid #d5d4ce;margin-left:5px}
+select{max-width:145px;font:inherit;font-weight:550;padding:7px;border-radius:8px;color:inherit;background:#fff}
+#design{max-width:100%;justify-content:center}
+#run:hover{background:#434e63}
+#stage{margin:auto;width:min(100%,max(770px,(100dvh - 162px)*16/9));border-radius:14px;overflow:hidden;background:#141c33}
+svg{display:block;width:100%;height:auto}
+footer{margin:14px 0;gap:9px}
+footer button,#pause{border:1px solid #d5d4ce}
+#hint{flex:1;min-width:215px;color:#565864;margin-left:10px}
+[data-goto]{cursor:pointer;transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:no-preference) {
+  [data-goto]{transition:transform 90ms ease}
+  [data-goto]:active{transform:scale(.965)}
+}
+[data-goto]:hover{filter:brightness(1.08)}
+@media(max-width:1480px){body{width:96vw}header{justify-content:center}h1{text-align:center;width:100%}}
+@media(max-width:740px){body{font-size:14px}button{padding:7px}nav{justify-content:center}header{gap:6px}footer{justify-content:center}#hint{min-width:100%;text-align:center;margin:5px 0}}
+</style>
+<header><h1>HexStacker <span>/ Preview</span></h1>
+<nav id="views" aria-label="Screen"></nav>
+<nav id="design" aria-label="Design"><button data-style="midnight">Midnight</button><button data-style="ink">Ink</button><select aria-label="Midnight typeface" id="font">
+<option value="outfit">Outfit</option><option value="space-grotesk">Space Grotesk</option><option value="Baloo">Baloo 2</option>
+</select><select id="frame" aria-label="Player layout">
+<option value="single">One panel</option><option value="focus">Board first</option><option value="grouped">Hold + Next</option><option value="board">Board frame</option><option value="player">Player frame</option><option value="open">Open board</option>
+</select><button id="icons">Icons off</button></nav>
+</header>
+<main id="stage"></main>
+<footer><button id="run">Play sequence</button>
+<button id="hold">Hold ↑</button><button id="drop">Drop ↓</button><button id="clear">Triple clear</button><button id="incoming">Incoming rows</button>
+<button id="finish">Finish</button><button id="reset">Reset</button>
+<span id="hint" role="status"></span>
+<button id="pause">Motion on</button></footer>
+<script>
+/*studies*/
+</script>
+</html>

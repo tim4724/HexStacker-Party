@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Welcome preview</title>
+<link rel="stylesheet" href="../../../public/shared/fonts/outfit.css">
+<link rel="stylesheet" href="../../../public/shared/theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;background:#080e1d;color:var(--text-primary);font:500 16px var(--font-brand);display:flex;flex-direction:column}
+button{cursor:pointer;font:inherit;color:inherit}
+header,nav{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}
+header{position:relative;gap:8px 32px;padding:12px;font-size:clamp(13px,1.15vw,18px)}
+header button{border:none;background:none;border-radius:22px;padding:.52em 1em;color:var(--text-secondary)}
+header button:hover{background:#1d2944}
+header button[aria-pressed=true],#back{background:var(--text-primary);color:var(--bg-primary)}
+main{flex:1;min-height:0;position:relative;overflow:hidden}
+section{position:absolute;top:50%;left:50%;width:1440px;height:810px;transform:translate(-50%,-50%) scale(var(--fit,1));background:var(--bg-primary);overflow:hidden}
+
+article{position:absolute;left:0;top:0;width:900px;height:750px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:26px}
+h1.brand-lockup{font-size:133px;margin:0}
+.hint,.actions,.trailer,footer,footer div{display:flex;align-items:center}
+.hint{font-size:26px;font-weight:600;gap:.92em}
+.hint>span{display:flex;align-items:center;gap:.42em}
+.hint svg{height:1.12em;width:auto}
+.hint span+span svg{transform:rotate(9deg)}
+.hint span+span:before{content:'';width:.09em;height:.9em;background:#627290;margin-right:.5em}
+.actions{gap:32px;margin-top:8px}
+.new{background:var(--coral);color:var(--bg-primary);border-radius:100px;font-weight:750;font-size:32px;line-height:80px;text-align:center;width:330px;border:0;padding:0;transition:filter .15s,transform .15s}
+.new:enabled:hover{filter:brightness(1.09)}
+.new:enabled:active{transform:scale(.96)}
+.new:disabled{cursor:default}
+.new:focus-visible{outline:4px solid var(--text-primary);outline-offset:6px}
+.lobby{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.show-lobby .lobby{opacity:1}
+#return{display:none}
+.show-lobby #return{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:20px}
+.show-lobby header>:not(#return){visibility:hidden}
+.trailer{font-weight:550;font-size:21px;color:var(--text-secondary);gap:10px;padding:14px;border:none;background:none;border-radius:50px}
+.trailer:hover{background:var(--bg-card)}
+footer{position:absolute;bottom:32px;left:58px;right:58px;justify-content:space-between;font-size:14px;color:var(--text-secondary);letter-spacing:.015em}
+footer div{gap:18px}
+footer img{height:45px}
+small{position:absolute;right:32px;top:24px;color:var(--text-secondary);opacity:.56;letter-spacing:.14em}
+.actions{flex-direction:column;gap:8px;margin-top:8px}
+article{width:848px;height:726px}
+h1.brand-lockup{font-size:132px}
+:is(.ribbons,.pieces,.corners,.scatter) article{width:1440px;height:748px;gap:21px}
+:is(.ribbons,.pieces,.corners,.scatter) h1{font-size:163px}
+:is(.ribbons,.pieces,.corners,.scatter) .hint{font-size:24px}
+:is(.ribbons,.pieces,.corners,.scatter) .new{width:365px}
+.scatter article{height:721px;gap:16px}
+.scatter h1{font-size:144px}
+.scatter .brand-lockup__text{padding-bottom:.63em}
+.scatter .actions{margin-top:5px}
+.poster article{width:812px;height:705px}
+.poster h1{font-size:127px}
+.poster footer{width:812px;left:0;flex-direction:column;gap:13px;bottom:30px}
+.poster small{right:auto;left:30px}
+#art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#art .phone-name{font:800 40px Outfit;letter-spacing:-.7px;fill:var(--bg-primary)}
+.show-lobby #art{visibility:hidden}
+@media (prefers-reduced-motion:no-preference){
+ .leaving .phone-a{transform-origin:998px 333px;animation:cheer .32s ease-in both}
+ .leaving .phone-b{transform-origin:1208px 417px;animation:cheer .32s .03s ease-in both}
+ .leaving .heart-shape{transform-origin:1118px 368px;animation:beat .34s ease both}
+ .leaving .festive{transform-origin:720px 370px;animation:pop .34s ease both}
+ .leaving .poster-shape{animation:shift .34s ease both}
+ @keyframes cheer{40%{transform:translateY(-28px) rotate(4deg)}to{transform:translateY(12px)}}
+ @keyframes beat{40%{transform:scale(1.11)}to{transform:scale(.97)}}
+ @keyframes pop{40%{transform:scale(.95)}to{transform:scale(1.19)}}
+ @keyframes shift{40%{transform:translateX(-22px)}to{transform:translateX(42px)}}
+ .leaving section{animation:fade .16s .21s ease both}
+ @keyframes fade{to{opacity:0}}
+ .show-lobby section{animation:enter .2s ease both}
+ @keyframes enter{from{opacity:0}}
+}
+dialog{background:var(--bg-primary);border:0;border-radius:16px;padding:0;width:min(90vw,132vh)}
+dialog::backdrop{background:#050a16ea}
+dialog button{position:absolute;right:10px;top:10px;background:#141c33;color:white;border:0;border-radius:50%;font-size:24px;width:42px;height:42px}
+video{width:100%;display:block}
+@media(max-width:600px){header{padding:6px}header button{padding:.5em .6em}}
+</style>
+<header>
+<div id="return">Lobby preview<button id="back">← Back to welcome</button></div>
+<nav aria-label="Welcome artwork">
+  <button data-art="pieces">Pieces</button>
+  <button data-art="corners">Oversized</button>
+  <button data-art="scatter">Scatter</button>
+  <button data-art="ribbons">Streamers</button>
+  <button data-art="phones">Phones</button>
+  <button data-art="heart">Tile heart</button>
+  <button data-art="poster">Close-up</button>
+</nav>
+</header>
+<main>
+<section>
+<svg id="art" viewBox="0 0 1440 810" aria-hidden="true"></svg>
+<small>4.10.34</small>
+<article>
+  <h1 class="brand-lockup"><span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span></h1>
+  <div class="hint">
+        <span>
+          <svg width="32" height="26" viewBox="0 0 32 26" fill="var(--sun)" aria-hidden="true">
+            <circle cx="11" cy="7" r="5.6"/><circle cx="23" cy="8" r="4.6" opacity=".8"/>
+            <path d="M1 22a10 8 0 0 1 20 0q0 2-2 2H3q-2 0-2-2Z"/>
+            <path d="M20 15a9 8 0 0 1 11 7q0 2-2 2h-6q1-5-3-9Z" opacity=".8"/>
+          </svg>
+          1–8 players
+        </span>
+        <span>
+          <svg width="19" height="26" viewBox="0 0 19 26" aria-hidden="true">
+            <rect x="1" width="17" height="26" rx="4" fill="#40dfc7"/>
+            <rect x="3.5" y="3" width="12" height="17" rx="1.5" fill="var(--bg-primary)"/>
+            <path d="M7.5 23h4" stroke="var(--bg-primary)" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          Play with your phone
+        </span>
+        </div>
+  <div class="actions">
+    <button class="new" type="button">New game</button>
+    <button class="trailer"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3v18l15-9z"/></svg>Watch trailer</button>
+  </div>
+</article>
+<footer>
+  <div><img src="../../../public/artwork/badges/apple-tv-en.svg" alt="Apple TV"><img src="../../../public/artwork/badges/google-play-en.png" alt="Google Play"></div>
+  <span>Stacked by Tim · Music by FoxSynergy (CC-BY 3.0) · Privacy · Imprint</span>
+</footer>
+<img class="lobby" alt="Sample lobby waiting for players" aria-hidden="true" src="demo-lobby.png">
+</section>
+</main>
+<dialog><video controls preload="none" src="../../../public/artwork/trailer.mp4"></video><button aria-label="Close">×</button></dialog>
+<script src="../../../public/shared/theme.js"></script>
+<script src="../../../public/shared/HexArt.js"></script>
+<script src="../../../server/constants.js"></script>
+<script src="../../../server/Piece.js"></script>
+<script src="welcome-art.js"></script>
+</html>

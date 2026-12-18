@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Screen studies</title>
+<style>
+/*license*/
+@font-face{font-family:Baloo;src:url(data:font/woff2;base64,FONT_DATA);font-weight:400 800}
+*{box-sizing:border-box}
+body{background:#f5f4f0;color:#212328;margin:0 auto;padding:26px 2.4vw 32px;font:15px/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header,nav,footer,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:19px;border-bottom:1px solid #d5d4ce}
+h1,h2,p{margin:0}
+h1{font-size:21px;letter-spacing:-.7px} h2{font-size:23px;letter-spacing:-.7px}
+h1 span,footer,p{color:#626261;font-weight:400}
+nav{margin:22px 0}
+button{color:inherit;background:transparent;border:none;cursor:pointer;font:inherit;font-weight:550;padding:8px 13px;border-radius:7px}
+button:hover{background:#e8e7e1}button[aria-pressed=true]{color:white;background:#202328}
+.tools button,header button{border:1px solid #cccac3}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.55vw}
+section{min-width:0}
+p{margin-top:7px;max-width:52ch}
+.preview{display:block;width:100%;padding:0;cursor:zoom-in;margin:13px 0 0;overflow:hidden}
+.preview:hover{outline:3px solid #8a8a85;outline-offset:3px}
+svg{display:block;width:100%;height:auto}
+footer{justify-content:space-between;margin-top:27px;font-size:13px}
+dialog{background:#f5f4f0;color:inherit;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0}
+dialog::backdrop{background:#161617}
+dialog[open]{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+#large{width:min(100vw, (100dvh - 88px)*16/9)}
+#which{min-width:190px;text-align:center}
+body:has(dialog[open]){overflow:hidden}
+@media(max-width:980px){
+  main{grid-template-columns:1fr;gap:32px}
+  header{gap:14px}nav{gap:3px}button{padding:7px 9px}
+  body{padding:18px 4vw}footer span{display:none}
+}
+@media(max-width:555px){#which{width:100%;font-size:14px}.tools{justify-content:center}#large{width:min(100vw,(100dvh - 135px)*16/9)}}
+@page{size:1600px 900px;margin:0}
+@media print{body{padding:0}header,nav,main,footer,dialog{display:none}article{padding:40px 38px;break-after:page}article:last-child{break-after:auto}article>div{display:grid;grid-template-columns:repeat(3,1fr);gap:21px}article svg{margin:15px 0}article h1{margin-bottom:20px}article h2{margin-bottom:12px}}
+</style>
+<header><h1>HexStacker Party <span> / Screen studies</span></h1><button id="enlarge">View large ↗</button></header>
+<nav aria-label="Screen"></nav>
+<main></main>
+<footer>Concepts only · Select any preview to enlarge it.<span>← → Change style &nbsp; · &nbsp; ↑ ↓ Change screen &nbsp; · &nbsp; Esc Close</span></footer>
+<dialog aria-label="Enlarged preview">
+<div id="large"></div>
+<div class="tools">
+<strong id="which"></strong>
+<button id="prev" aria-label="Previous style">←</button><button id="next" aria-label="Next style">→</button>
+<button id="up" aria-label="Previous screen">↑</button><button id="down" aria-label="Next screen">↓</button>
+<button id="close">Close</button>
+</div></dialog>
+<script>
+/*studies*/
+</script>
+</html>
