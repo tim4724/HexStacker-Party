@@ -1,4 +1,4 @@
-// Vendored: qrcode-generator v1.4.4 (https://github.com/kazuhikoarase/qrcode-generator)
+// Vendored: qrcode-generator v2.0.4 (https://github.com/kazuhikoarase/qrcode-generator)
 // MIT-licensed (full notice below). Exposes a global `qrcode(typeNumber, ecLevel)`
 // factory used by the display to build the lobby/rejoin QR matrix in-browser — see
 // buildQRMatrix() in DisplayConnection.js. The trailing UMD block is inert in the
@@ -737,7 +737,7 @@ var qrcode = function() {
       for (var row = 0; row < length; row++) {
         for (var col = 0; col < length; col++) {
           context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
-          context.fillRect(row * cellSize, col * cellSize, cellSize, cellSize);
+          context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
         }
       }
     }
