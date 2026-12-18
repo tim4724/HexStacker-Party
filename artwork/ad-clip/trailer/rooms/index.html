@@ -3,19 +3,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Living rooms · HexStacker Party</title>
+<link rel="stylesheet" href="../../../../public/shared/fonts/outfit.css">
+<link rel="stylesheet" href="../../../../public/shared/theme.css">
 <style>
-@font-face{font-family:Baloo;src:url(../../../../public/shared/fonts/Baloo2-latin.woff2)}
 *{box-sizing:border-box}
-body{margin:0;background:#181522;color:#f7f1e8;font:17px/1.35 Baloo,system-ui,sans-serif}
+body{margin:0;background:var(--bg-primary);color:var(--text-primary);font:17px/1.35 var(--font-brand)}
 main{width:min(94vw,1250px,145vh);margin:24px auto 70px}
 header,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header{margin-bottom:18px;justify-content:space-between}
 h1{margin:0;font-size:clamp(23px,3vw,34px);line-height:1.04}
-h1:before{content:"";background:url(../../../../public/shared/brand-mark.svg) center/contain no-repeat;display:inline-block;width:36px;height:34px;margin-right:12px;vertical-align:middle}
 button{color:inherit;border:0;cursor:pointer;background:transparent;font:inherit;font-weight:650}
-.tabs{gap:4px;padding:4px;border-radius:12px;background:#282337}
+.tabs{gap:4px;padding:4px;border-radius:12px;background:var(--bg-card)}
 .tabs button{padding:7px 15px;border-radius:9px}
-.tabs [aria-pressed=true]{color:#1e1a2b;background:#ffdd79}
+.tabs [aria-pressed=true]{color:var(--btn-primary-text);background:var(--coral)}
 .screen{position:relative;overflow:hidden;border-radius:16px;box-shadow:0 12px 30px #0003}
 img{width:100%;aspect-ratio:16/9;display:block}
 #scene{position:absolute;inset:0}
@@ -25,7 +25,7 @@ img{width:100%;aspect-ratio:16/9;display:block}
 .rooms img{border-radius:8px;margin-bottom:9px}
 .rooms [aria-pressed=true] img{outline:3px solid #53d2c7;outline-offset:3px}
 .rooms [aria-pressed=true]{color:#61ded1}
-.rooms small{color:#c1b6cf;margin-right:9px;font-weight:500}
+.rooms small{color:var(--text-secondary);margin-right:9px;font-weight:500}
 button:focus-visible{outline:2px solid #ffdc72;outline-offset:5px}
 button:hover{color:#72ddd2}
 @media(max-width:720px){body{font-size:15px}.rooms{grid-template-columns:repeat(3,1fr);gap:15px}.rooms small{display:none}.tabs button{padding:6px 9px}main{margin-top:15px}}

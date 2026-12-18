@@ -17,10 +17,10 @@ cut at `public/artwork/trailer.mp4`. AirConsole has no welcome screen.
 
 AirConsole's trailer upload showed only "Failed" for this cut while it carried
 title and comment metadata and lacked bt709 transfer and primaries tags. It
-accepted the same streams without the title and comment and tagged bt709;
-which of the two mattered was not isolated. So the AirConsole cut carries no
-title or comment, and every cut is tagged bt709 through `setparams`, as in
-`stitch.js`. The YouTube cut keeps the music credit in its metadata.
+accepted the same streams with bt709 tags and no title or comment. We
+couldn't isolate the cause, so the AirConsole cut omits both metadata
+fields. Every cut uses `setparams` to tag bt709, as in `stitch.js`. The
+YouTube cut keeps the music credit in its metadata.
 
 ## Regenerate the trailers
 
@@ -61,9 +61,13 @@ the music alone. Both trailers use the same music level.
 
 ## Capture details
 
-The command captures the two-, four- and eight-player matches and the logo
-card at double resolution. The two- and four-player shots record the boards
-and clean phone screens together. The capture log in `meta.json` includes
+Chromium captures the two-, four- and eight-player matches at double
+resolution. `artwork.js` captures the web controller for each color and
+records the touchpad bounds. It also renders the Outfit captions and
+extracts the wordmark, floating pieces and stack from
+[`airconsole-cover.html`](../../airconsole-cover.html) for the animated ending.
+
+The capture log in `meta.json` includes
 the first and last successful move of each gesture and the number of
 columns traveled.
 `align_moves()` estimates the capture delay from hard drops and checks the
@@ -72,13 +76,12 @@ pad. Downward flicks end as the piece lands.
 
 * Edit `room.svg` or the matching SVG in `rooms/` for the wide shots. The TV screen spans (384, 92) to
   (1536, 740) in 1920 × 1080 coordinates. Chromium renders it on each run.
-* Gameplay frames, move logs and the six pillow-style tiles from the game
-  renderer are cached under `artwork/ad-clip/output/raw/trailer`. Set
-  `AD_FORCE_RECAPTURE=1` to refresh them after game changes.
+* Gameplay frames and move logs are cached under
+  `artwork/ad-clip/output/raw/trailer`. Set `AD_FORCE_RECAPTURE=1` after
+  game changes. The lobby, controllers and cover are refreshed every run.
 * The music uses the restored [Lunar Joyride master](../../music/README.md).
-  The font comes from the Android TV project.
-* If the clip lengths or layout change, check the source frames and logo
-  crop in `sequence()` before regenerating the trailer.
+* If the clip lengths or layout change, check the source frames in
+  `sequence()` and board bounds in `align_moves()` before rendering.
 * `npm run ad` renders the Apple TV preview from its own captures under
   `artwork/ad-clip/output/raw`. Set `AD_MAX=1` for a 4K source.
 

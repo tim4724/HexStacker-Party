@@ -25,6 +25,7 @@ const PHONE_NAMES = ['Emma', 'Jake', 'Sofia', 'Liam', 'Mia', 'Noah', 'Ava', 'Leo
 
 document.body.classList.add(`aspect-${ASPECT}`);
 document.body.classList.add(`clip-${CLIP}`);
+document.body.classList.toggle('trailer', params.get('trailer') === '1');
 
 const displayIframe = document.getElementById('display-iframe');
 const phonesEl = document.getElementById('phones');

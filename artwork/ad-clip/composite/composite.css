@@ -159,7 +159,7 @@ body.aspect-16x9 .phone[data-slot="1"] { right: 930px; }
 body.aspect-16x9 .phone[data-slot="2"] { right: 450px; }
 body.aspect-16x9 .phone[data-slot="3"] { right: 30px; }
 
-/* Hide slots 4–7 by default. The duel layout brings back slot 4. */
+/* Only the first four phones appear in the store capture. */
 body .phone--extra { display: none; }
 
 /* Phones step out for clips that don't use them: chaos8p (full-bleed
@@ -235,8 +235,16 @@ body.clip-logo .title-card__brand-mark {
   color: #fff3c2;
 }
 
-/* The living-room shot uses the three screens as separate textures.
-   Capture them together so touch feedback and the TV share a clock. */
+/* The trailer composites full-resolution phone screens separately, with
+   touches timed to the recorded moves. Leave clear space for each phone
+   at the lower right of its board. The store preview keeps its own layout. */
+body.trailer .phones { display: none; }
+body.trailer.aspect-16x9:is(.clip-normal4p, .clip-pillow4p, .clip-neon4p) .display-frame {
+  height: 870px;
+  top: 26px;
+  left: -36px;
+}
+
 body.aspect-16x9.clip-duel .display-frame {
   position: absolute;
   inset: 0 auto auto 0;
@@ -244,17 +252,3 @@ body.aspect-16x9.clip-duel .display-frame {
   height: 720px;
   border-radius: 0;
 }
-body.clip-duel .phones .phone { display: none; }
-body.clip-duel .phones .phone:is([data-slot="0"], [data-slot="4"]) {
-  display: block;
-  top: 0;
-  right: 320px;
-  width: 320px;
-  height: 640px;
-  padding: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-body.clip-duel .phones .phone[data-slot="4"] { right: 0; }
-body.clip-duel .phone__screen { border-radius: 0; }
-body.clip-duel .phone__notch { display: none; }

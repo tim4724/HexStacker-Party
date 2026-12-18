@@ -122,6 +122,8 @@ const HEARTBEAT_CLIPS = new Set(['logo']);
 // Output frame rate. Native screencast emits at ~95 fps at 1080p, so 60 fps
 // output gets near-1:1 nearest-neighbour copies (rare duplicates).
 const FPS = 60;
+// Bump when the trailer board framing changes so earlier frames are recaptured.
+const TRAILER_LAYOUT = 2;
 // Tail buffer captured past the clip's `durationMs` so the closing animation
 // frame lands fully inside the captured timeline. Mirrors the trailing
 // wait(120) at the end of composite.js's run().
@@ -142,10 +144,10 @@ const ASPECTS = [
 
 async function main() {
   const variants = getVariants();
-  // The trailer adds its own touch animation to clean controller pads.
-  // Keep these frames separate from captures with in-game feedback baked in.
+  // The trailer composites separate phone screens and an animated cover.
+  // Keep the clean boards separate from the store preview's baked-in phones.
   const clips = TRAILER
-    ? [{ name: 'duel', durationMs: 7600 }, ...getCaptureClips(variants)]
+    ? [{ name: 'duel', durationMs: 7600 }, ...getCaptureClips(variants).filter(clip => clip.name !== 'logo')]
     : getCaptureClips(variants);
   console.log(TRAILER ? 'Trailer — synchronized phone shots' : describeVariants(variants));
   if (variants.length > 1) {
@@ -181,8 +183,7 @@ async function main() {
       if (!force && fs.existsSync(metaPath)) {
         try {
           const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-          const hasInputs = !TRAILER || clip.name === 'logo' || (meta.gestures?.length &&
-            (clip.name !== 'duel' || fs.existsSync(path.join(dir, 'tiles.png'))));
+          const hasInputs = !TRAILER || (meta.gestures?.length && meta.trailerLayout === TRAILER_LAYOUT);
           if (hasInputs && isReusableCapture(meta, aspect, clip)) {
             reused.push(`${clip.name}-${aspect.name}`);
             continue;
@@ -225,6 +226,7 @@ async function main() {
       await room.screenshot({ path: path.join(OUTPUT_RAW, 'room.png'), scale: 'css' });
       await room.close();
       await captureLobby(browser);
+      await require('./trailer/artwork')(browser, BASE_URL, OUTPUT_RAW);
     }
     for (const { aspect, clip } of toCapture) {
       await captureWithRetry(browser, aspect, clip);
@@ -243,25 +245,28 @@ async function captureLobby(browser) {
     viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2, locale: 'en-US',
   });
   try {
+    // Install before navigation so the faint falling pieces share the clock
+    // with the join animations throughout the entire six-beat shot.
+    const start = new Date('2026-01-01T00:00:00Z');
+    await page.clock.install({ time: start });
     await page.goto(`${BASE_URL}/?scenario=lobby&players=0&adclip=1&seed=42`);
     await page.locator('#qr-code').waitFor({ state: 'visible', timeout: 5000 });
     await page.addStyleTag({ content: '#relay-status-bar { display: none !important }' });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(800);
-    await page.screenshot({ path: path.join(OUTPUT_RAW, 'lobby.png') });
 
     // The drop lands on a JS timer. Step that timer and the browser's
     // animation timeline together, including the overlapping second join.
-    const start = new Date('2026-01-01T00:00:00Z');
-    await page.clock.install({ time: start });
-    await page.clock.pauseAt(new Date(start.getTime() + 1000));
+    await page.clock.pauseAt(new Date(start.getTime() + 10000));
+    const beat = 60 / 132;
+    const dropFrame = n => Math.round((n * beat - 0.2) * FPS);
     const players = [
-      { frame: 0, name: 'Emma', slot: 0 },
-      { frame: Math.round(FPS * 60 / 132), name: 'Mia', slot: 4 },
+      { frame: dropFrame(3), name: 'Emma', slot: 0 },
+      { frame: dropFrame(4), name: 'Mia', slot: 4 },
     ];
     const dir = path.join(OUTPUT_RAW, 'joins');
     fs.mkdirSync(dir, { recursive: true });
-    const frameCount = players[1].frame + Math.ceil(FPS * 0.75);
+    const frameCount = Math.round(6 * beat * FPS);
     for (let frame = 0; frame < frameCount; frame++) {
       const ms = Math.round(frame * 1000 / FPS);
       if (frame) await page.clock.runFor(ms - Math.round((frame - 1) * 1000 / FPS));
@@ -354,24 +359,6 @@ async function captureOne(browser, aspect, clip, opts) {
   try {
     await page.goto(url, { timeout: 10000 });
     await page.waitForFunction(() => window.__AD_CLIP_READY__ === true, null, { timeout: 15000 });
-
-    if (TRAILER && clip.name === 'duel') {
-      // Render the same six blocks as BoardRenderer into a transparent atlas.
-      const display = page.frames().find(frame => frame.url().includes('adclip=1'));
-      const atlas = await display.evaluate(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 6 * 320;
-        canvas.height = 288;
-        const ctx = canvas.getContext('2d');
-        for (let i = 0; i < 6; i++) {
-          const tile = getHexStamp(STYLE_TIERS.PILLOW, TILE_COLORS[i + 1], 114);
-          const w = 2 * tile.cssW, h = 2 * tile.cssH;
-          ctx.drawImage(tile, 320 * i + (320 - w) / 2, (288 - h) / 2, w, h);
-        }
-        return canvas.toDataURL().split(',')[1];
-      });
-      fs.writeFileSync(path.join(targetDir, 'tiles.png'), Buffer.from(atlas, 'base64'));
-    }
 
     // Set the gate BEFORE the screencast start so we never drop a frame
     // that arrives in the resolve-microtask of cdp.send.
@@ -491,6 +478,7 @@ async function captureOne(browser, aspect, clip, opts) {
 
   fs.writeFileSync(path.join(targetDir, 'meta.json'), JSON.stringify({
     frameCount: writeIdx,
+    trailerLayout: TRAILER ? TRAILER_LAYOUT : undefined,
     gestures,
     fps: FPS,
     durationMs: clip.durationMs,

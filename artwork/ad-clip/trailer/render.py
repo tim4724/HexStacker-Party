@@ -9,7 +9,7 @@ import tempfile
 
 import cv2 as cv
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -27,13 +27,21 @@ W, H, FPS = 1920, 1080, 60
 BEAT = 60 / 132  # Lunar Joyride
 LENGTH = round(64 * BEAT * FPS)
 JOIN_TIMES = (3*BEAT, 4*BEAT)  # Landing chimes, 200 ms after the drop starts
-DROP_FRAME = round((JOIN_TIMES[0]-.2)*FPS)
 MATCH_FRAME = round(6*BEAT*FPS)
-CORAL, TEAL = (107, 107, 255), (196, 205, 78)  # BGR
-GOLD = (102, 224, 255)
-DUO = (('Emma', CORAL), ('Mia', TEAL))
-FOUR = (DUO[0], ('Jake', (66,140,255)), ('Sofia', GOLD), ('Liam', (111,237,123)))
-INK = (43, 26, 30)
+try:
+    LAYOUT = json.loads((RAW/'layout.json').read_text())
+except FileNotFoundError:
+    raise SystemExit('Missing trailer layout. Run npm run ad:trailer to capture it.') from None
+INK = tuple(map(int, LAYOUT['ink'].split(',')))[::-1]
+DUO, FOUR = (0, 4), (0, 1, 2, 3)  # Controller color slots
+
+
+def bgr(color):
+    return tuple(bytes.fromhex(color[1:])[::-1])
+
+
+WIPE = [bgr(color) for color in LAYOUT['wipe']] + [INK]
+COLORS = [bgr(phone['color']) for phone in LAYOUT['phones']]
 cv.setNumThreads(4)
 
 
@@ -47,14 +55,10 @@ def pop(x):
     return 1 + x*x*(2.25*x + 1.25)
 
 
-@lru_cache(maxsize=32)
-def title(copy, size, color):
-    font = ImageFont.truetype(str(ROOT / 'android/tv/src/main/res/font/baloo2.ttf'), size)
-    font.set_variation_by_axes([800])
-    layer = Image.new('RGBA', (W, size*3))
-    ImageDraw.Draw(layer).text((W//2, size*1.5), copy, font=font, anchor='mm',
-                               fill=color[::-1], stroke_width=3, stroke_fill=INK[::-1])
-    return cv.cvtColor(np.array(layer.crop(layer.getbbox())), cv.COLOR_RGBA2BGRA)
+def sprite(name):
+    """The web cover and caption layers are captured at double resolution."""
+    src = cv.imread(str(RAW/f'{name}.png'), cv.IMREAD_UNCHANGED)
+    return cv.resize(src, None, fx=.5, fy=.5, interpolation=cv.INTER_AREA)
 
 
 def over(dst, src, x, y, opacity=1):
@@ -99,19 +103,15 @@ def handset(color):
     return cv.cvtColor(np.array(shell), cv.COLOR_RGBA2BGRA), np.array(mask)
 
 
-def phone_name(page, player):
-    # Keep the header fixed when the join confirmation becomes the touchpad.
-    # The captured touchpad starts 20 pixels from the left on the 2x page.
-    name, color = player
-    label = title(name, 94, color)
-    over(page, label, 20 + label.shape[1]/2, 124)
+@lru_cache(maxsize=5)
+def controller_screen(slot):
+    return cv.imread(str(RAW/f'phone-{slot}.png'))
 
 
-def controller(pad, players, i, n, gestures):
-    page = np.full((1280,640,3), INK, np.uint8)
-    phone_name(page, players[i])
-    page[200:1236] = cv.resize(pad, (640,1036), interpolation=cv.INTER_AREA)
-    touch(page[200:1236], i, n, gestures, players[i][1])
+def controller(slot, player, n, gestures):
+    page = controller_screen(slot).copy()
+    l, t, r, b = LAYOUT['phones'][slot]['pad']
+    touch(page[t:b, l:r], player, n, gestures, COLORS[slot])
     return page
 
 
@@ -128,9 +128,9 @@ def align_moves(folder, duel=False):
     meta = json.loads((folder/'meta.json').read_text())
     if meta['scale'] != 2 or meta['fps'] != FPS or not meta.get('gestures'):
         raise ValueError(f'Run npm run ad:trailer to capture {folder.name} at 2x')
-    # Board interiors on the 1/4 JPEG decode. Exclude the phone overlays.
+    # Board interiors on the 1/4 JPEG decode, before projecting the phones.
     boxes = ([(79, 26, 234, 350), (402, 26, 554, 350)] if duel else
-             [(52+240*i, 97, 190+240*i, 331) for i in range(4)])
+             [(24+240*i, 125, 180+240*i, 423) for i in range(4)])
     motion = np.zeros((meta['frameCount'], len(boxes)))
     for n in range(len(motion)):
         thumb = cv.imread(str(folder/f'frame-{n:04}.jpg'), cv.IMREAD_REDUCED_COLOR_4)
@@ -200,14 +200,12 @@ def touch(pad, player, n, events, color):
         break  # Only the newest contact can be active on this pad.
 
 
-def phone(frame, shell, screen, i, t, gestures, zoom, *, enter=None):
+def phone(frame, shell, screen, i, t, zoom, *, enter=None):
     side = i*2 - 1
     start = .05+i*BEAT*.65 if enter is None else enter
     rise = pop((t-start)/.55)
     if rise <= 0 or zoom >= .9:
         return
-    if gestures is not None:
-        screen = controller(screen[104:1258], DUO, i, round(t*FPS), gestures)
     case = mount_screen(shell, screen)
 
     # Project the four corners as the device rises, banks and floats.
@@ -275,55 +273,61 @@ def hexagon(frame, x, y, radius, color):
 
 def wipe(frame, t):
     # Three palette colors followed by the dark background fill.
-    for i, color in enumerate((TEAL, GOLD, CORAL, INK)):
-        r = 1300*ease((t-i*.068)/.42)
+    for i, color in enumerate(WIPE):
+        r = 1360*ease((t-i*.068)/.42)
         if r > 0:
             hexagon(frame, 960, 470, r, color)
 
 
-def end_cards(logo, link, tiles, t):
-    """Return the AirConsole and YouTube / Google Play frames, in encoder order."""
-    frame = np.full((H, W, 3), logo[0, 0], np.uint8)
-    # Keep the actual lockup, including the original word spacing and mark.
-    scale = pop(t/.55)
+def end_cards(logo, link, pieces, tiles, t):
+    """Assemble the social cover on the beat, keeping the URL off AirConsole."""
+    frame = np.full((H, W, 3), INK, np.uint8)
+    # Each column lands from the bottom up, starting at the outer edges.
+    columns = LAYOUT['columns']
+    pitch = W / (len(columns)-1)
+    step = pitch * 2 / math.sqrt(3)
+    for col, stack in enumerate(columns):
+        for row, tile in enumerate(stack):
+            delay = .04 * min(col, len(columns)-1-col) + .11 * row
+            amount = pop((t-delay)/.42)
+            if amount > 0:
+                target = H-(row + .5*(col % 2))*step
+                y = target + (1-amount)*(H + step - target)
+                over(frame, tiles[int(tile)-1], pitch*col, y)
+
+    # The five pieces settle above the wordmark and float on the last bars.
+    for i, piece in enumerate(pieces):
+        progress = pop((t-.18-abs(i-2)*.08)/.55)
+        if progress > 0:
+            y = piece.shape[0]/2 + 9*math.sin(3*t + i*1.7)
+            over(frame, piece, (i+.5)*W/len(pieces), y-(1-progress)*310)
+
+    scale = pop((t-.06)/.52)
     if scale > .005:
-        h, w = round(520*scale), round(940*scale)
-        y = 425-h//2+round(90*(1-scale))
-        frame[y:y+h, 960-w//2:960-w//2+w] = cv.resize(logo, (w, h))
-    # Loose falling hexes settle into two stacks outside the type.
-    for side in (-1, 1):
-        for col, height in enumerate([5, 4, 2, 1]):
-            for row in range(height):
-                x = 960+side*(916-102*col)
-                target = H-22-(row+.5*(col % 2))*118
-                dt = t-.12-.25*row-.13*col-.09*side
-                if dt < 0:
-                    continue
-                y = min(target, -84+1480*dt*dt)
-                if y == target:
-                    y -= 18*math.sin(math.pi*min(1, (dt-math.sqrt((target+84)/1480))/.19))
-                tile = tiles[(row*2+col*5+side) % len(tiles)]
-                over(frame, tile, x, y)
-    # Keep the AirConsole card free of the website call to action.
-    a = ease((t-.52)/.36)
+        w, h = round(logo.shape[1]*scale), round(logo.shape[0]*scale)
+        brand = logo if scale == 1 else cv.resize(logo, (w,h))
+        over(frame, brand, 960, 490+70*(1-scale))
+    a = ease((t-.69)/.36)
     if not a:
         return frame, frame
     youtube = frame.copy()
-    over(youtube, link, 960, 822+36*(1-a), a)
+    over(youtube, link, 960, 750+30*(1-a), a)
     return frame, youtube
 
 
 def joined(i, t):
     page = np.full((1280,640,3), INK, np.uint8)
     p = pop((t-JOIN_TIMES[i]+.07)/.30)
-    color = DUO[i][1]
+    slot = DUO[i]
+    color = COLORS[slot]
     if p < 1:
         cv.circle(page, (320,694), 141, tuple(c//2 for c in color), 8, cv.LINE_AA)
     if p > 0:
         cv.circle(page, (320,694), int(142*p), color, -1, cv.LINE_AA)
         pts = np.int32([320,694] + p*np.array([[-64,0], [-13,48], [70,-48]]))
         cv.polylines(page, [pts], False, INK, 24, cv.LINE_AA)
-    phone_name(page, DUO[i])
+    header = LAYOUT['phones'][slot]['header']
+    page[:header] = controller_screen(slot)[:header]
     return page
 
 
@@ -335,24 +339,22 @@ def duel_frame(room, shells, gestures, n, shade, captions, zoom=0):
         for label, amount in captions:
             caption(frame, label, amount, shade)
         for i, shell in enumerate(shells):
-            screen = raw[:1280,2560+i*640:3200+i*640]
-            phone(frame, shell, screen, i, n/FPS, gestures, zoom)
+            screen = controller(DUO[i], i, n, gestures)
+            phone(frame, shell, screen, i, n/FPS, zoom)
     return frame
 
 
 def qr_intro(room, shells, shade, control, gestures):
-    lobby = cv.imread(str(RAW/'lobby.png'))
-    drops = sorted((RAW/'joins').glob('frame-*.png'), key=lambda p: int(p.stem.split('-')[1]))
-    if len(drops) < 70:
-        raise ValueError('Missing join animation frames. Run npm run ad:trailer.')
-    label = title('Just scan the QR code to play', 70, (232,241,247))
+    label = sprite('scan')
     for n in range(MATCH_FRAME):
         t = n/FPS
-        tv = lobby if n < DROP_FRAME else cv.imread(str(drops[min(n-DROP_FRAME, len(drops)-1)]))
+        tv = cv.imread(str(RAW/'joins'/f'frame-{n}.png'))
+        if tv is None:
+            raise ValueError('Missing lobby animation. Run npm run ad:trailer.')
         frame = living_room(room, tv, 0)
         caption(frame, label, ease(t/.19)*(1-ease((t-2.51)/.2)), shade)
         for i, shell in enumerate(shells):
-            phone(frame, shell, joined(i, t), i, t, None, 0, enter=JOIN_TIMES[i]-.37)
+            phone(frame, shell, joined(i, t), i, t, 0, enter=JOIN_TIMES[i]-.37)
         yield frame
 
     # Fade in the same controller caption before rejoining the normal cut.
@@ -363,15 +365,10 @@ def qr_intro(room, shells, shade, control, gestures):
 
 def four_player_frame(folder, shells, n, events):
     frame = cv.imread(str(folder/f'frame-{n:04}.jpg'), cv.IMREAD_REDUCED_COLOR_2)
-    # Match the 204px CSS frames in composite.css. The last is inset
-    # an extra 60px to keep its right edge inside the picture.
-    for i, (shell, right) in enumerate(zip(shells, (1410, 930, 450, 30))):
-        x = W - right - 102
-        # Sample only the touchpad and reuse the original frame's shadow.
-        pad = frame[734:1029, x-85:x+85]
-        screen = controller(pad, FOUR, i, n, events)
-        device = cv.resize(mount_screen(shell, screen), (216,394), interpolation=cv.INTER_AREA)
-        over(frame, device, x, 865)
+    for i, shell in enumerate(shells):
+        screen = controller(FOUR[i], i, n, events)
+        device = cv.resize(mount_screen(shell, screen), (162,315), interpolation=cv.INTER_AREA)
+        over(frame, device, 388+480*i, 899)
     return frame
 
 
@@ -379,15 +376,13 @@ def sequence(gestures):
     room = cv.imread(str(RAW/'room.png'))
     if room is None or room.shape[:2] != (1620, 2880):
         raise ValueError('Expected a 2880 × 1620 room render')
-    atlas = cv.imread(str(DUEL/'tiles.png'), cv.IMREAD_UNCHANGED)
-    tiles = np.hsplit(cv.resize(atlas, (960, 144), interpolation=cv.INTER_AREA), 6)
-    shells = [handset(color) for _, color in DUO]
+    tiles = np.hsplit(sprite('tiles'), 6)
+    pieces = np.hsplit(sprite('cover')[:300], 5)
+    logo = sprite('brand')
+    shells = [handset(COLORS[slot]) for slot in DUO]
     shade = (np.clip((np.arange(725,H)-725)/142, 0, 1)*.86).astype('float32')[:,None,None]
-    play = title('Play on your TV', 90, (235,244,255))
-    control = title('Control it with your phone', 77, (235,244,255))
+    play, control, group, link = map(sprite, ('play', 'control', 'group', 'link'))
     alternate = qr_intro(room, shells, shade, control, gestures)
-    group = title('Up to 8 players', 96, (235,244,255))
-    link = title('hexstacker.com', 64, CORAL)
     # Music has four beats per bar. Round absolute cuts to avoid drift.
     def cut(beat):
         return round(beat*BEAT*FPS)
@@ -403,7 +398,7 @@ def sequence(gestures):
         yield frame, next(alternate, frame)
 
     # All four pads share the board's source frame number even at a cut.
-    small_shells = [handset(color) for _, color in FOUR]
+    small_shells = [handset(COLORS[slot]) for slot in FOUR]
     for beat, name, first in SHOTS:
         folder = RAW/f'clip-{name}-16x9'
         events = align_moves(folder)
@@ -411,8 +406,8 @@ def sequence(gestures):
             frame = four_player_frame(folder, small_shells, n, events)
             yield frame, frame
 
-    # Eight-player gameplay from source frame 24, then the settled logo card.
-    last = cut(53)
+    # Eight-player gameplay from source frame 24, then the wipe into the animated cover.
+    last = cut(53)  # First wipe color already fills the frame.
     for n, tv in enumerate(footage('chaos8p', 24, last-cut(40)), cut(40)):
         beat = n/FPS/BEAT
         if beat < 46:
@@ -424,15 +419,14 @@ def sequence(gestures):
             wipe(frame, (beat-52)*BEAT)
         yield frame, frame
 
-    logo, = footage('logo', 98, 1)
     for n in range(last, LENGTH):
         t = n/FPS-52*BEAT
         if t < .63:
-            frame = np.full((H, W, 3), TEAL, np.uint8)
+            frame = np.full((H, W, 3), WIPE[0], np.uint8)
             wipe(frame, t)
             yield frame, frame
         else:
-            yield end_cards(logo[178:698,490:1430], link, tiles, t-.63)
+            yield end_cards(logo, link, pieces, tiles, t-.63)
 
 
 def soundtrack(gestures, path, *, qr):
