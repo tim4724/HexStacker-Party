@@ -177,9 +177,10 @@ function getHexStamp(tier, color, size) {
 
 function createHexStamp(tier, color, size, dpr) {
   var cr = size / _SQRT3;  // circumradius for hex path
-  // Pad enough for the widest stroke any tier draws (NEON_FLAT bw = size*0.08,
-  // half-stroke bleeds outside the path). +1 extra for sub-pixel safety.
-  var pad = Math.max(2, Math.ceil(size * 0.04) + 1);
+  // The neon halo is painted once into the stamp, including the space
+  // outside the tube. Other styles only need the antialiasing margin.
+  var pad = tier === STYLE_TIERS.NEON_FLAT ? Math.ceil(size * .25) + 1
+    : Math.max(2, Math.ceil(size * .04) + 1);
   var w = Math.ceil(2 * cr) + pad * 2;
   var h = Math.ceil(size) + pad * 2;
   var pw = Math.ceil(w * dpr);
@@ -191,9 +192,16 @@ function createHexStamp(tier, color, size, dpr) {
   oc.cssH = h;
   var c = oc.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  var cx = cr + pad, cy = h / 2;
+  var cx = w / 2, cy = h / 2;
 
-  if (tier === STYLE_TIERS.PILLOW) {
+  if (tier === 'ghost') {
+    hexPathRounded(c, cx, cy, cr, cr * 0.32);
+    c.fillStyle = rgbaFromHex(color, 0.22);
+    c.fill();
+    c.strokeStyle = color;
+    c.lineWidth = Math.max(1, size * 0.035);
+    c.stroke();
+  } else if (tier === STYLE_TIERS.PILLOW) {
     _stampHexPillow(c, cx, cy, cr, size, color);
   } else if (tier === STYLE_TIERS.NEON_FLAT) {
     _stampHexNeonFlat(c, cx, cy, cr, size, color);
@@ -205,71 +213,85 @@ function createHexStamp(tier, color, size, dpr) {
 }
 
 function _stampHexNormal(c, cx, cy, cr, size, color) {
-  // cr = circumradius (for hex path), size = drawn height (for proportions)
-  hexPath(c, cx, cy, cr);
-  c.save();
-  c.clip();
-  var ng = c.createLinearGradient(cx, cy - cr, cx, cy + cr);
-  ng.addColorStop(0, lightenColor(color, 15));
-  ng.addColorStop(1, darkenColor(color, 10));
-  c.fillStyle = ng;
+  // Bake the side wall and raised face into one reusable stamp.
+  hexPathRounded(c, cx, cy, cr, cr * 0.32);
+  c.fillStyle = darkenColor(color, 27);
   c.fill();
-  // Highlight/shine in warm cream (247,241,232 = text.primary) rather than
-  // pure white — cool flashes read as chrome against the warm plum surfaces.
-  c.fillStyle = 'rgba(247,241,232,' + THEME.opacity.highlight + ')';
-  c.fillRect(cx - cr * 0.5, cy - cr * 0.88, cr, size * 0.08);
-  c.fillStyle = 'rgba(0,0,0,' + THEME.opacity.shadow + ')';
-  c.fillRect(cx - cr * 0.5, cy + cr * 0.76, cr, size * 0.08);
-  c.fillStyle = 'rgba(247,241,232,' + THEME.opacity.subtle + ')';
-  var sh = size * 0.35;
-  c.fillRect(cx - cr * 0.35, cy - cr * 0.5, sh, sh * 0.36);
-  c.restore();
-}
-
-function _stampHexPillow(c, cx, cy, cr, size, color) {
-  var cornerR = cr * 0.15;
-  var lineInset = cornerR / _SQRT3;  // pull shadow line inside the rounded corner
-  hexPathRounded(c, cx, cy, cr, cornerR);
+  hexPathRounded(c, cx, cy - cr * 0.085, cr * 0.92, cr * 0.29);
   c.fillStyle = color;
   c.fill();
-  hexPathRounded(c, cx, cy, cr, cornerR);
   c.save();
   c.clip();
-  var g = c.createRadialGradient(cx - cr * 0.05, cy - cr * 0.1, 0, cx, cy, cr * 1.1);
-  g.addColorStop(0, 'rgba(255,255,255,0.3)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g;
-  c.fill();
-  c.restore();
-  c.lineWidth = Math.max(0.5, size * 0.04);
-  c.strokeStyle = 'rgba(0,0,0,0.25)';
-  c.beginPath();
-  c.moveTo(cx + cr * HEX_UNIT_VERTICES[2] - lineInset, cy + cr * HEX_UNIT_VERTICES[3]);
-  c.lineTo(cx + cr * HEX_UNIT_VERTICES[4] + lineInset, cy + cr * HEX_UNIT_VERTICES[5]);
+  hexPathRounded(c, cx, cy + cr * 0.055, cr * 0.95, cr * 0.3);
+  c.strokeStyle = 'rgba(255,255,255,.42)';
+  c.lineWidth = cr * 0.17;
   c.stroke();
+  c.restore();
 }
 
-function _stampHexNeonFlat(c, cx, cy, cr, size, color) {
-  var rgb = hexToRgb(color);
-  if (!rgb) return;
-  var darkFill = 'rgb(' + (rgb.r * 0.3 | 0) + ',' + (rgb.g * 0.3 | 0) + ',' + (rgb.b * 0.3 | 0) + ')';
-  hexPath(c, cx, cy, cr);
-  c.fillStyle = darkFill;
-  c.fill();
-  var bw = Math.max(1, size * 0.08);
-  c.strokeStyle = color;
-  c.lineWidth = bw;
-  hexPath(c, cx, cy, cr);
-  c.stroke();
-  var insetScale = 1 - bw / cr;
-  c.globalAlpha = 0.45;
+// A single curved cushion. All six sides bow out, including the flats.
+function _stampHexPillow(c, cx, cy, cr, size, color) {
+  c.save();
+  c.translate(cx, cy);
+  c.scale(cr, cr);
   c.beginPath();
-  c.moveTo(cx + cr * insetScale * HEX_UNIT_VERTICES[8], cy + cr * insetScale * HEX_UNIT_VERTICES[9]);
-  c.lineTo(cx + cr * insetScale * HEX_UNIT_VERTICES[10], cy + cr * insetScale * HEX_UNIT_VERTICES[11]);
-  c.strokeStyle = lightenColor(color, 20);
-  c.lineWidth = Math.max(0.5, size * 0.032);
+  c.moveTo(0, -.87);
+  for (var i = 0; i < 6; i++) {
+    c.bezierCurveTo(.43, -.87, .54, -.8, .75344, -.435);
+    c.rotate(Math.PI / 3);
+  }
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  c.clip();
+
+  var dome = c.createRadialGradient(-.26, -.4, 0, 0, -.10, 1);
+  for (const [offset, paint, opacity] of PILLOW_STOPS) {
+    dome.addColorStop(offset, rgbaFromHex(paint, opacity));
+  }
+  c.fillStyle = dome;
+  c.fillRect(-1,-1,2,2);
+  c.strokeStyle = 'rgba(255,255,255,.71)';
+  c.lineWidth = .135;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(-.55,-.39);
+  c.quadraticCurveTo(-.42,-.64,-.13,-.64);
   c.stroke();
-  c.globalAlpha = 1;
+  c.fillStyle = 'rgba(255,255,255,.84)';
+  c.beginPath();
+  c.arc(.09,-.63,.068,0,Math.PI*2);
+  c.fill();
+  c.restore();
+}
+
+// Build the light in layers instead of blurring each tile during gameplay.
+// The dark centre keeps adjacent tubes distinct even on a dense stack.
+function _stampHexNeonFlat(c, cx, cy, cr, size, color) {
+  var light = neonColor(color);
+  var halo = c.createRadialGradient(cx, cy, cr*.62, cx, cy, cr*1.36);
+  halo.addColorStop(0, light);
+  halo.addColorStop(.38, rgbaFromHex(light,.5));
+  halo.addColorStop(.7, rgbaFromHex(light,.12));
+  halo.addColorStop(1, rgbaFromHex(light,0));
+  c.fillStyle = halo;
+  c.fillRect(cx-cr*1.36, cy-cr*1.36, 2.72*cr, 2.72*cr);
+
+  hexPathRounded(c, cx, cy, cr*.83, cr*.12);
+  c.fillStyle = '#09091b';
+  c.fill();
+  var inside = c.createRadialGradient(cx, cy, 0, cx, cy, cr*.78);
+  inside.addColorStop(0, rgbaFromHex(light,.13));
+  inside.addColorStop(.56, rgbaFromHex(light,.28));
+  inside.addColorStop(1, rgbaFromHex(light,.93));
+  c.fillStyle = inside;
+  c.fill();
+  c.strokeStyle = light;
+  c.lineWidth = size*.145;
+  c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.89)';
+  c.lineWidth = Math.max(.85, size*.053);
+  c.stroke();
 }
 
 // Flat-fill hex stamp for effect hexes (sparkles, clear flash, clearing
@@ -303,31 +325,10 @@ function getFlatHexStamp(color, r) {
   return oc;
 }
 
-// Shared font detection — returns the preferred family string for each voice.
-// HUD (Orbitron) is the numeric/scoreboard face; brand (Baloo 2) is the
-// identity face used for player names. Each falls back until its font loads,
-// re-checking on every font load event.
-var _fontLoaded = false;
+// Switching the family string invalidates retained board tiles when the
+// font arrives. Only Latin needs to finish loading for the common path.
 var _brandFontLoaded = false;
-if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener) {
-  document.fonts.addEventListener('loadingdone', function() {
-    if (!_fontLoaded) {
-      _fontLoaded = document.fonts?.check?.('700 12px Orbitron') ?? false;
-    }
-    if (!_brandFontLoaded) {
-      _brandFontLoaded = document.fonts?.check?.('700 12px "Baloo 2"') ?? false;
-    }
-  });
-}
-function getDisplayFont() {
-  if (!_fontLoaded) {
-    _fontLoaded = document.fonts?.check?.('700 12px Orbitron') ?? false;
-  }
-  return _fontLoaded ? 'Orbitron' : '"Courier New", monospace';
-}
 function getBrandFont() {
-  if (!_brandFontLoaded) {
-    _brandFontLoaded = document.fonts?.check?.('700 12px "Baloo 2"') ?? false;
-  }
-  return _brandFontLoaded ? '"Baloo 2"' : 'system-ui, -apple-system, sans-serif';
+  if (!_brandFontLoaded) _brandFontLoaded = document.fonts?.check?.('700 12px Outfit') ?? false;
+  return _brandFontLoaded ? 'Outfit, system-ui, sans-serif' : 'system-ui, sans-serif';
 }

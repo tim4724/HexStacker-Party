@@ -2,8 +2,8 @@
 const { test, expect } = require('@playwright/test');
 
 /**
- * WelcomeBackground repaints only the boxes its pieces cover (_pieceBox),
- * under a clip, instead of the whole canvas each frame. That is only correct
+ * WelcomeBackground restores the boxes its pieces cover (_pieceBox)
+ * instead of the whole canvas each frame. That is only correct
  * while _pieceBox bounds everything _drawPiece paints: if a piece ever draws
  * outside it, the partial repaint leaves trails. Two instances fed the same
  * pieces and random stream, one forced to repaint fully every frame, must end
@@ -13,8 +13,8 @@ const { test, expect } = require('@playwright/test');
  * the canvas, so neither the loop nor the gradient bake may run under it.
  */
 
-// Runs in the page: steps both copies 600 frames and returns the diff.
-function compareRepaints() {
+// Runs in the page: steps both copies and returns the diff.
+function compareRepaints({frames = 600, seed = 0} = {}) {
   /* global welcomeBg, WelcomeBackground */
   welcomeBg.stop();
   const mk = () => {
@@ -26,19 +26,24 @@ function compareRepaints() {
   };
   const partial = mk();
   const full = mk();
-  // Identical pools, pulled into view so every piece is on screen from frame one.
-  partial.pool = welcomeBg.pool.map((p) => ({ ...p, y: Math.abs(p.y) % welcomeBg.h, box: undefined, ext: undefined }));
-  full.pool = partial.pool.map((p) => ({ ...p }));
-  partial._cols = full._cols = welcomeBg._cols;
-  partial._nextCol = full._nextCol = 0;
-
   const realRaf = window.requestAnimationFrame;
   const realRandom = Math.random;
   window.requestAnimationFrame = () => 0; // frames are driven by hand below
   // Same seed per call site on both copies: recycled and spawned shapes match.
   const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   try {
-    for (let f = 0; f < 600; f++) {
+    if (seed) {
+      Math.random = seeded(seed);
+      partial.pool = [];
+      partial._initPool();
+    }
+    // Pull both copies into view with identical starting positions.
+    const initial = seed ? partial.pool : welcomeBg.pool;
+    partial.pool = initial.map(p => ({ ...p, y: Math.abs(p.y) % welcomeBg.h, box: undefined, ext: undefined }));
+    full.pool = partial.pool.map(p => ({ ...p }));
+    partial._cols = full._cols = welcomeBg._cols;
+    partial._nextCol = full._nextCol = 0;
+    for (let f = 0; f < frames; f++) {
       const t = 1000 + f * 16.7 + (f % 7) * 3; // uneven frame times
       for (const bg of [partial, full]) {
         if (f === 100) bg.setPointer(300, 300);
@@ -65,6 +70,54 @@ function compareRepaints() {
 }
 
 test.describe('Welcome background', () => {
+  test('Scatter rests between clicks, drifts in the lobby and stops behind results', async ({ page }) => {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto('/?test=1&bg=1');
+    const result = await page.evaluate(() => {
+      const bg = window.welcomeBg;
+      const idle = !bg.rafId;
+      bg.spawnAt(20, 20);
+      const active = !!bg.rafId;
+      bg.pool.at(-1).y = bg.h + 250;
+      const finished = () => !bg.rafId && bg.extras === 0;
+      return new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rested = finished();
+          window.showScreen(window.SCREEN.LOBBY);
+          const lobby = !!bg.rafId;
+          window.showScreen(window.SCREEN.RESULTS);
+          const resultsStopped = !bg.rafId && !bg.running && bg.canvas.classList.contains('hidden');
+          window.showScreen(window.SCREEN.WELCOME);
+          resolve({idle, active, rested, lobby, resultsStopped, back: !bg.rafId});
+        }));
+      });
+    });
+    expect(result).toEqual({idle:true, active:true, rested:true, lobby:true, resultsStopped:true, back:true});
+  });
+
+  test('lobby pieces fall immediately and clicks only add pieces on the backdrop', async ({ page }) => {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto('/?test=1&bg=1&scenario=lobby&players=4');
+    await page.waitForFunction(() => window.welcomeBg.pool.some(p => p.box));
+    const first = await page.evaluate(() => window.welcomeBg.pool[0].y);
+    await page.waitForFunction(y => window.welcomeBg.pool[0].y > y, first);
+    await page.locator('#qr-code').click();
+    await page.locator('.player-card').first().click();
+    expect(await page.evaluate(() => window.welcomeBg.extras)).toBe(0);
+    await page.mouse.click(35, 75);
+    await page.waitForFunction(() => window.welcomeBg.pool.some(p => p.extra && p.box && p.x === 35 && p.y > 75));
+    expect(await page.evaluate(() => window.welcomeBg.extras)).toBe(1);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expect(page.locator('#bg-canvas')).toBeHidden();
+    await page.mouse.click(35, 75);
+    expect(await page.evaluate(() => [window.welcomeBg.extras, !!window.welcomeBg.rafId])).toEqual([1,false]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await expect(page.locator('#bg-canvas')).toBeVisible();
+    await page.evaluate(() => window.__TEST__.injectCountdownGo());
+    await expect(page.locator('#bg-canvas')).toBeHidden();
+    expect(await page.evaluate(() => window.welcomeBg.running)).toBe(false);
+  });
+
   test('recycling background pieces does not grow the board stamp cache', async ({ page }) => {
     await page.goto('/?test=1&bg=1');
     const sizes = await page.evaluate(() => {
@@ -85,7 +138,8 @@ test.describe('Welcome background', () => {
   });
 
   test('offscreen pieces leave no trails and do no further painting until visible', async ({ page }) => {
-    await page.goto('/?test=1&bg=1');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto('/?test=1&bg=1&scenario=lobby');
     await page.waitForFunction(() => window.welcomeBg?.gradientBitmap);
     const frames = await page.evaluate(() => {
       const bg = window.welcomeBg;
@@ -128,6 +182,10 @@ test.describe('Welcome background', () => {
     test('controller: partial repaint on a transparent canvas matches a full repaint', async ({ page }) => {
       await page.goto('/GALLERY?test=1&bg=1&scenario=lobby-host');
       await page.waitForFunction(() => typeof welcomeBg !== 'undefined' && welcomeBg && welcomeBg.w > 0);
+      // This exact arrangement exposed a clip-dependent edge colour at DPR 2.625.
+      const edges = await page.evaluate(compareRepaints, {seed:56, frames:5});
+      expect(edges.diff).toBe(0);
+      expect(edges.ink).toBeGreaterThan(1000);
       const r = await page.evaluate(compareRepaints);
       expect(r.ink).toBeGreaterThan(1000);
       expect(r.diff).toBe(0);
@@ -144,7 +202,7 @@ test.describe('Welcome background', () => {
 
       await page.locator('#device-choice-continue').click();
       await expect(page.locator('#device-choice')).toBeHidden();
-      await expect.poll(state).toEqual({ running: true, ticking: true, baked: true });
+      await expect.poll(state).toEqual({ running: true, ticking: false, baked: true });
 
       await page.goBack();
       await expect(page.locator('#device-choice')).toBeVisible();

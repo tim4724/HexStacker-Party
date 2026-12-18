@@ -4,9 +4,8 @@
 // Design Tokens — single source of truth for the visual layer
 // ============================================================
 
-// --- Party Palette — 8 slots, single source of truth for pieces, players,
-// and UI accents. Garbage (#808080) is intentionally off-palette to keep
-// its "not yours / threatening" read.
+// --- Party Palette — 8 slots, single source of truth for players
+// and UI accents.
 // Slots 1/2/3 (red/teal/honey) also color the brand-mark triad
 // (shared/brand-mark.svg); the artwork generators (artwork/builder.html)
 // still mirror the full 8-slot spectrum. If you tweak a slot, sync both.
@@ -21,23 +20,39 @@ const PARTY_PALETTE = Object.freeze([
   '#FF8C42'  // 8 Tangerine  ← UI accent (secondary)
 ]);
 
-// --- Piece colors (1=I3, 2=V3, 3=T3, 4=o, 5=d, 6=b, 9=garbage) ---
-// The 6-piece casual bag uses palette slots 0-5; slots 6 (Indigo) and 7
-// (Tangerine) are unused and available for future pieces or accents.
-// The near-clear pulse uses warm cream (extending the "cream =
-// clear-related" vocabulary of the clear preview and clear glow).
-const PIECE_COLORS = {
-  0: '#000000',             // empty
-  1: PARTY_PALETTE[0],      // I3 - red
-  2: PARTY_PALETTE[1],      // V3 - teal
-  3: PARTY_PALETTE[2],      // T3 - honey
-  4: PARTY_PALETTE[3],      // o  - violet
-  5: PARTY_PALETTE[4],      // d  - mint
-  6: PARTY_PALETTE[5],      // b  - magenta
-  9: '#808080'              // garbage - neutral gray (intentionally off-palette)
-};
+// Shared piece IDs and base colors used by the native ports and parity checks.
+// Keep player identity separate from the web renderer's tile treatments.
+const PIECE_COLORS = Object.freeze({
+  0: '#000000', 1: PARTY_PALETTE[0], 2: PARTY_PALETTE[1], 3: PARTY_PALETTE[2],
+  4: PARTY_PALETTE[3], 5: PARTY_PALETTE[4], 6: PARTY_PALETTE[5], 9: '#808080'
+});
 
-// Ghost piece colors — computed from PIECE_COLORS via ghostColor() (CanvasUtils.js).
+// The web board, menu pieces and artwork share these face colors.
+const TILE_COLORS = Object.freeze({
+  0: PIECE_COLORS[0], 1: '#FF7666', 2: '#40DFC7', 3: '#FFCF55',
+  4: '#AC95FF', 5: '#A2E66C', 6: '#FF91C9', 9: '#8995AE'
+});
+
+// Shared by the canvas tiles and SVG colour picker. Fade through the
+// base colour into a soft shadow, without a second highlight at the foot.
+const PILLOW_STOPS = Object.freeze([
+  [0, '#ffffff', .56], [.34, '#ffffff', .26], [.62, '#ffffff', 0],
+  [.62, '#081126', 0], [.80, '#081126', .08], [1, '#081126', .29]
+]);
+
+// Only the lit tubes use the saturated palette. The type-to-colour
+// mapping and neutral garbage remain recognisable across levels.
+const NEON_COLORS = Object.freeze({
+  [TILE_COLORS[1]]: '#FF2441', [TILE_COLORS[2]]: '#00FFE1',
+  [TILE_COLORS[3]]: '#FFCD00', [TILE_COLORS[4]]: '#9853FF',
+  [TILE_COLORS[5]]: '#83FF00', [TILE_COLORS[6]]: '#FF129A'
+});
+
+function neonColor(color) {
+  return NEON_COLORS[color] || color;
+}
+
+// Ghost piece colors — computed from TILE_COLORS via ghostColor() (CanvasUtils.js).
 // Silently skipped when CanvasUtils.js isn't loaded: the controller doesn't
 // render ghost pieces so it intentionally omits CanvasUtils. If a display
 // renderer that needs GHOST_COLORS runs without CanvasUtils loaded, it will
@@ -45,7 +60,7 @@ const PIECE_COLORS = {
 var GHOST_COLORS = {};
 if (typeof ghostColor === 'function') {
   for (var _i = 1; _i <= 9; _i++) {
-    if (PIECE_COLORS[_i]) GHOST_COLORS[_i] = ghostColor(PIECE_COLORS[_i]);
+    if (TILE_COLORS[_i]) GHOST_COLORS[_i] = ghostColor(TILE_COLORS[_i]);
   }
 }
 
@@ -83,15 +98,17 @@ const THEME = Object.freeze({
   // ---- Colors ----
   color: Object.freeze({
     bg: Object.freeze({
-      primary:   '#1E1A2B',    // Cocoa plum-dark
-      board:     '#15121F',    // deeper plum for board canvas
-      secondary: '#181421',
-      card:      '#2A2540',    // Cocoa surface
-      cardSoft:  '#342E4D',
+      primary:   '#141C33',    // Midnight blue
+      board:     '#090F20',    // deep navy for board canvas
+      neonBoard: '#000000',
+      neonGrid:  '#1E2739',
+      secondary: '#0B1326',
+      card:      '#233050',    // slate blue
+      cardSoft:  '#344667',
     }),
     text: Object.freeze({
-      primary:   '#F7F1E8',    // warm cream
-      secondary: 'rgba(247, 241, 232, 0.65)',
+      primary:   '#FFF5DF',    // warm cream
+      secondary: '#B7C4DF',
       white:     '#ffffff',
     }),
     accent: Object.freeze({
@@ -104,58 +121,34 @@ const THEME = Object.freeze({
     // Warm-paper hairline for socket rims and ring strokes — mirrors the
     // rgba(255,248,236,X) --border family in theme.css.
     hairline: '#FFF8EC',
-    nearClear: '#F7F1E8',     // Cream outline pulse — extends the "cream = clear-related" vocabulary shared with the clear preview (cream fill) and clear glow. Outline-only + animated keeps it distinct from the static preview.
+    nearClear: '#FFF5DF',     // Cream outline pulse — extends the "cream = clear-related" vocabulary shared with the clear preview (cream fill) and clear glow. Outline-only + animated keeps it distinct from the static preview.
     ko: Object.freeze({
       text: '#ff4444',
       glow: 'rgba(255, 50, 50, 0.6)',
     }),
     btn: Object.freeze({
-      primaryText: '#1E1A2B',  // mirrors --btn-primary-text in theme.css
+      primaryText: '#080E1B',  // mirrors --btn-primary-text in theme.css
     }),
     // Animation-specific named colors (palette-aligned). Triple is the top
     // celebration tier with the casual bag (quad is unreachable, see Piece.js).
     triple:  '#FFE066',        // palette slot 3 Honey
   }),
 
-  // ---- Opacities ----
-  opacity: Object.freeze({
-    faint:     0.04,  // noise textures, barely-there tints
-    tint:      0.06,  // player color surface tints
-    boardTint: 0.12,  // board-card player tint (bolder than generic tint)
-    subtle:    0.08,  // ghost fills, inner shines, scanlines
-    muted:     0.10,  // dot patterns
-    grid:      0.18,  // grid lines
-    soft:      0.15,  // borders, soft accents
-    hairline:  0.12,  // socket-rim hairline strokes (× color.hairline)
-    highlight: 0.16,  // block top highlight
-    shadow:    0.25,  // block bottom shadow
-    label:     0.6,   // panel labels, toolbar text
-    wall:      0.5,   // board wall stroke (player color)
-    overlay:   0.75,  // dark overlays
-    panel:     0.9,   // card/panel backgrounds
-  }),
-
-  // ---- Border Radii (functions of cell/block size) ----
-  radius: Object.freeze({
-    block: (size) => size * 0.12,
-    panel: (size) => size * 0.2,
-  }),
+  opacity: Object.freeze({ overlay: 0.75 }),
 
   // ---- Stroke Widths (× cellSize) ----
   stroke: Object.freeze({
     grid:   0.03,
-    border: 0.04,
-    ghost:  0.05,
+    neonGrid: 0.08, // fraction of tile height
   }),
 
   // ---- Animation Timing (ms) ----
   timing: Object.freeze({
-    lineClear:    600,
-    garbageShake: 180,
-    textPopup:    1200,
+    textPopup:    650,
   }),
 
-  // ---- Font Size Multipliers (× cellSize) with minimum px floors ----
+  // The TV ports still share these base metrics (font-scale-parity.test.js).
+  // Web player headers fit the available tray width in UIRenderer.
   font: Object.freeze({
     cellScale: Object.freeze({
       name:  0.9,
@@ -170,9 +163,6 @@ const THEME = Object.freeze({
 
   // ---- Sizing Constants ----
   size: Object.freeze({
-    panelWidth:  4.5,   // cellSize multiplier for panel width
-    panelGap:    0.25,  // panel-to-board gap (× cellSize)
-    canvasPad:   5,     // canvas edge padding px
     blockGap:    0.03,  // half-gap between blocks (× cellSize)
   }),
 });
@@ -205,12 +195,12 @@ if (typeof module !== 'undefined' && module.exports) {
     };
   };
   for (var _k = 1; _k <= 9; _k++) {
-    if (PIECE_COLORS[_k] && !GHOST_COLORS[_k]) GHOST_COLORS[_k] = _gc(PIECE_COLORS[_k]);
+    if (TILE_COLORS[_k] && !GHOST_COLORS[_k]) GHOST_COLORS[_k] = _gc(TILE_COLORS[_k]);
   }
   module.exports = {
     THEME,
     PARTY_PALETTE,
-    PIECE_COLORS, GHOST_COLORS,
+    PIECE_COLORS, TILE_COLORS, GHOST_COLORS,
     STYLE_TIERS, getStyleTier, PLAYER_COLORS, PLAYER_NAMES,
     rgbaFromHex
   };

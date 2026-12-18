@@ -82,6 +82,7 @@ var VARIANTS = {
   'lv1':  { players: 4, levels: [1, 1, 1, 1],     elapsed: 75000 },
   'lv8':  { players: 4, levels: [8, 8, 8, 8],     elapsed: 75000 },
   'lv12': { players: 4, levels: [12, 12, 12, 12], elapsed: 75000 },
+  'tiers': { players: 3, levels: [1, 8, 12],       elapsed: 75000, fallMs: 1350 },
   '2p':   { players: 2, levels: [3, 5],           garbage: { 1: 3 }, elapsed: 83000 },
   '3p':   { players: 3, levels: [1, 8, 4],        elapsed: 47000 },
   '4p':   { players: 4, levels: [3, 9, 1, 7],     elapsed: 132000 },
@@ -155,7 +156,7 @@ function _depositStack(grid, rnd, rows) {
 }
 
 // Build one deterministic mid-game snapshot for a variant spec:
-//   { players, levels?|level?, ko?, garbage?, elapsed? }
+//   { players, levels?|level?, ko?, garbage?, elapsed?, fallMs? }
 // Each board gets a deposited stack (see _depositStack), then a few real
 // engine drops settle on top so the crest, hold slot and piece queues come
 // from actual play. All boards run at startLevel 1 (identical gravity) and
@@ -201,6 +202,9 @@ function gameSnapshot(spec) {
     }
     step(pc, clock, 400);
   }
+
+  // Let the active pieces enter the visible rows for the tier comparison.
+  if (spec.fallMs) step(pc, clock, spec.fallMs);
 
   // Top out KO'd boards: hard-drop onto the near-full deposited stack until
   // the spawn area is blocked.

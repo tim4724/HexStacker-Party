@@ -88,10 +88,38 @@ function dropIntoSocket(card, color, onLand) {
 }
 
 // --- Layout Calculation ---
-// Grid rows of the current board layout, cached for drawTimer: two-row grids
-// leave no free band above the top boards, so the clock shrinks to share the
-// name-label band instead of overlapping the board frames.
-var cachedGridRows = 1;
+// Each mode is measured in tile diameters. Reserve the toolbar, both
+// preview trays, name/stats and the incoming-row warning before fitting
+// the grid. A late attack never moves the well or changes the tile size.
+function boardLayout(w, h, count) {
+  var band = Math.min(92, Math.max(54, h * 0.073));
+  // Only a small edge inset below the row warning. Connection controls
+  // overlay the game and never affect board size or position.
+  var usable = Math.max(1, h - band - 4);
+  var gridH = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
+  var well = gridH.boardHeight / (2 * gridH.hexSize);
+  var best;
+  function fit(cols, mode, width, above, below, threshold = 1) {
+    var rows = Math.ceil(count / cols);
+    var height = above + well + below;
+    var diameter = Math.min(w / cols / width, usable / rows / height);
+    if (!best || diameter > best.diameter * threshold) {
+      best = { cols, rows, mode, diameter, above, below, band, usable };
+    }
+  }
+  // Solo has no incoming rows. A small edge margin is enough.
+  var below = count === 1 ? .63 : 1.16;
+  if (count <= 2) fit(count, 'side', 14.3, 1.82, below);
+  for (var rows = 1; rows <= Math.min(count, 4); rows++) {
+    var cols = Math.ceil(count / rows);
+    if (cols >= 5) fit(cols, 'compact', 8, 7.12, 1.93);
+    if (cols <= 5) fit(cols, 'top', 8.35, 3.98, below);
+  }
+  // Prefer two rows of four with wide headers when the tiles remain
+  // within 10% of the single row. Ultrawide screens still use one row.
+  if (count >= 7) fit(4, 'split', 14.5, 2.25, 1.75, best.mode === 'compact' ? .9 : 1);
+  return best;
+}
 
 function calculateLayout() {
   if (!ctx || playerOrder.length === 0) return;
@@ -108,59 +136,11 @@ function calculateLayout() {
   var n = playerOrder.length;
   var w = window.innerWidth;
   var h = window.innerHeight;
-  var padding = THEME.size.canvasPad;
-  var boardCols = GameConstants.COLS;
-  var hexRows = GameConstants.VISIBLE_ROWS;
-  var boardRows = GameConstants.computeHexGeometry(boardCols, hexRows, 1).boardHeight;
-  var totalCellsWide = boardCols + 3 + 3;
-  // Gaps scale with cellSize to stay proportional at all zoom levels
-  function nameGap(cs) { return cs * 0.6; }
-  var font = getDisplayFont();
-
-  var _measureCache = {};
-  function measureHeight(weight, size) {
-    var key = weight + '_' + size;
-    if (_measureCache[key] != null) return _measureCache[key];
-    ctx.font = weight + ' ' + size + 'px ' + font;
-    var m = ctx.measureText('Mg');
-    var h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-    _measureCache[key] = h;
-    return h;
-  }
-
-  function textHeight(cs) {
-    var nameSize = Math.max(THEME.font.minPx.name, cs * THEME.font.cellScale.name);
-    return measureHeight(700, nameSize) + nameGap(cs);
-  }
-
-  function cellSizeFor(cols, rows) {
-    var aw = (w - padding * (cols + 1)) / cols;
-    var ah = (h - padding * (rows + 1)) / rows;
-    var cs = Math.floor(Math.min(aw / totalCellsWide, ah / boardRows));
-    while (cs > 1 && cs * boardRows + textHeight(cs) > ah) cs--;
-    return cs;
-  }
-
-  var gridCols, gridRows, cellSize;
-  if (n === 1) { gridCols = 1; gridRows = 1; }
-  else if (n === 2) { gridCols = 2; gridRows = 1; }
-  else if (n === 3) { gridCols = 3; gridRows = 1; }
-  else if (n <= 4) {
-    var cs4x1 = cellSizeFor(4, 1), cs2x2 = cellSizeFor(2, 2);
-    if (cs4x1 >= cs2x2) { gridCols = 4; gridRows = 1; cellSize = cs4x1; }
-    else { gridCols = 2; gridRows = 2; cellSize = cs2x2; }
-  } else if (n <= 6) {
-    var csN = cellSizeFor(n, 1), cs3x2 = cellSizeFor(3, 2);
-    if (csN >= cs3x2) { gridCols = n; gridRows = 1; cellSize = csN; }
-    else { gridCols = 3; gridRows = 2; cellSize = cs3x2; }
-  } else {
-    var csNw = cellSizeFor(n, 1), cs4x2 = cellSizeFor(4, 2);
-    if (csNw >= cs4x2) { gridCols = n; gridRows = 1; cellSize = csNw; }
-    else { gridCols = 4; gridRows = 2; cellSize = cs4x2; }
-  }
-  if (!cellSize) cellSize = cellSizeFor(gridCols, gridRows);
-  cachedGridRows = gridRows;
-  var geo = GameConstants.computeHexGeometry(boardCols, hexRows, cellSize);
+  var layout = boardLayout(w, h, n);
+  var gridCols = layout.cols, gridRows = layout.rows;
+  var unit = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
+  var cellSize = layout.diameter / (2 * unit.hexSize);
+  var geo = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, cellSize);
   var boardWidthPx = geo.boardWidth;
   var boardHeightPx = geo.boardHeight;
 
@@ -172,43 +152,55 @@ function calculateLayout() {
     animations.active = [];
   }
 
-  var maxSlots = gridCols * gridRows;
-  var cellAreaW = (w - padding * (gridCols + 1)) / gridCols;
-  var cellAreaH = (h - padding * (gridRows + 1)) / gridRows;
-  var nameSize = Math.max(THEME.font.minPx.name, cellSize * THEME.font.cellScale.name);
-  var nameArea = measureHeight(700, nameSize) + nameGap(cellSize);
-  var totalContentH = boardHeightPx + textHeight(cellSize);
-
-  for (var i = 0; i < n && i < maxSlots; i++) {
+  var cellAreaW = w / gridCols;
+  var cellAreaH = layout.usable / gridRows;
+  var totalContentH = boardHeightPx + (layout.above + layout.below) * layout.diameter;
+  for (var i = 0; i < n; i++) {
     var col = i % gridCols;
     var row = Math.floor(i / gridCols);
-    var boardX = padding + col * (cellAreaW + padding) + (cellAreaW - boardWidthPx) / 2;
-    var boardY = padding + row * (cellAreaH + padding) + (cellAreaH - totalContentH) / 2 + nameArea;
+    var boardX = (col + 0.5) * cellAreaW - boardWidthPx / 2;
+    var boardY = layout.band + row * cellAreaH + (cellAreaH - totalContentH) / 2 + layout.above * layout.diameter;
     var playerIndex = players.get(playerOrder[i])?.playerIndex ?? i;
     var br = new BoardRenderer(ctx, boardX, boardY, cellSize, playerIndex);
     // Per-board dirty-render tile (see DisplayRender.js): this board's
-    // exclusive slice of the canvas, the grid cell plus half the surrounding
-    // padding on each side. Adjacent tiles share a device-pixel boundary.
+    // exclusive slice of the canvas. Adjacent tiles share a device-pixel boundary.
     // The later tile owns the shared edge, as in a full row-major repaint.
     br.tileRect = {
-      x: padding / 2 + col * (cellAreaW + padding),
-      y: padding / 2 + row * (cellAreaH + padding),
-      right: padding / 2 + (col + 1) * (cellAreaW + padding),
-      bottom: padding / 2 + (row + 1) * (cellAreaH + padding),
+      x: col * cellAreaW,
+      y: layout.band + row * cellAreaH,
+      right: (col + 1) * cellAreaW,
+      bottom: layout.band + (row + 1) * cellAreaH,
       neighborRight: col + 1 < gridCols && i + 1 < n,
       neighborBelow: i + gridCols < n
     };
     boardRenderers.push(br);
-    uiRenderers.push(new UIRenderer(ctx, boardX, boardY, cellSize, boardWidthPx, boardHeightPx, playerIndex));
+    uiRenderers.push(new UIRenderer(ctx, br, layout.mode));
   }
 }
 
 // --- Lobby UI ---
+// One silhouette per player colour, so roster compaction keeps the art
+// with its owner. Two rotated pieces complete the six-shape set.
+const LOBBY_PIECES = [
+  ['d',0], ['o',0], ['V3',0], ['T3',0],
+  ['b',0], ['I3',0], ['V3',3], ['I3',2]
+];
+
+function updateCardPiece(card, index) {
+  if (card.dataset.piece === String(index)) return;
+  const [type, rotation] = LOBBY_PIECES[index];
+  const cells = PieceModule.PIECE_ROTATIONS[type][rotation].map(({q,r}) => [q,r]);
+  const art = centeredPieceArt(cells,252,180);
+  art.classList.add('card-piece');
+  const old = card.querySelector('.card-piece');
+  if (old) old.replaceWith(art);
+  else card.appendChild(art);
+  card.dataset.piece = index;
+}
+
 function updatePlayerList() {
-  // Ensure we have enough slot elements. Every card carries all three
-  // pieces (name half, level half, socket opening); CSS shows the halves
-  // on filled cards and the opening on .empty sockets, so filling or
-  // emptying a slot is a class toggle, not a DOM rebuild.
+  // Build each slot once. CSS switches between the empty socket and
+  // the player's name, level and decorative piece when the roster changes.
   while (playerListEl.children.length < GameConstants.MAX_PLAYERS) {
     var slot = document.createElement('div');
     slot.className = 'player-slot';
@@ -238,19 +230,15 @@ function updatePlayerList() {
   // joins. Empty sockets past the roster stay visible as "seats free".
   var visibleSlots = sortedPlayers.length > 4 ? GameConstants.MAX_PLAYERS : 4;
 
-  // Grid column count, fed to the CSS via --cols. AirConsole hides empty
-  // slots and packs the visible cards into one row (up to 4, no QR means
-  // there's room); the web lobby is a 2-column grid, going 4-wide in
-  // landscape once the grid opens to 8 so it stays wide-and-short next to
-  // the QR. Portrait stays 2-wide either way: the QR stacks above, so the
-  // grid has height to spend but no width.
+  // The QR-free lobby centres a solo player and uses a 2×2 grid up to
+  // four. Larger groups use two rows of four on landscape displays.
   var isAirConsole = document.body.classList.contains('airconsole');
   var landscape = window.innerWidth > window.innerHeight;
-  var cols = isAirConsole
-    ? Math.min(Math.max(players.size, 1), 4)
-    : (visibleSlots > 4 && landscape ? 4 : 2);
+  var cols = visibleSlots > 4 && landscape ? 4 : 2;
+  if (isAirConsole && players.size < 2) cols = 1;
+  playerListEl.classList.toggle('three-players', isAirConsole && players.size === 3);
   playerListEl.style.setProperty('--cols', cols);
-  fitLobbyRow(cols, isAirConsole, landscape);
+  lobbyScreen.classList.toggle('full-roster', visibleSlots > 4);
 
   for (var j = 0; j < GameConstants.MAX_PLAYERS; j++) {
     var slot = playerListEl.children[j];
@@ -274,6 +262,7 @@ function updatePlayerList() {
       var color = PLAYER_COLORS[info.playerIndex] || '#fff';
       var lvl = info.startLevel || 1;
       card.style.setProperty('--player-color', color);
+      updateCardPiece(card, info.playerIndex);
       nameEl.textContent = info.playerName || PLAYER_NAMES[info.playerIndex] || t('player');
       card.dataset.playerId = playerId;
       slot.dataset.playerId = playerId;
@@ -311,32 +300,6 @@ function updatePlayerList() {
   fitPlayerNames();
 }
 
-// Proportional row fit, mirroring the tvOS/Android TV lobbies: when the
-// widest row (QR + a 4-wide roster) would overflow #lobby-main, scale
-// --card-w down so the QR (calc(--card-w + 40px)) and the cards shrink
-// TOGETHER, instead of the grid's minmax() crushing only the card columns
-// beside a full-size QR. The clamps mirror display.css: --card-w
-// clamp(150px, 36vmin, 350px), grid gap clamp(8px, 1.5vmin, 18px),
-// #lobby-main gap clamp(1rem, 3vmin, 2.5rem).
-function fitLobbyRow(cols, isAirConsole, landscape) {
-  var lobbyMain = document.getElementById('lobby-main');
-  if (!lobbyMain || !lobbyMain.clientWidth) return;
-  var vmin = Math.min(window.innerWidth, window.innerHeight);
-  var cardW = Math.max(150, Math.min(0.36 * vmin, 350));
-  var gap = Math.max(8, Math.min(0.015 * vmin, 18));
-  // The QR shares the row only in landscape (portrait stacks it above the
-  // grid) and never on AirConsole (no QR at all).
-  var hasQr = !isAirConsole && landscape;
-  var avail = lobbyMain.clientWidth - (cols - 1) * gap;
-  if (hasQr) avail -= Math.max(16, Math.min(0.03 * vmin, 40)) + 40;
-  var fitted = Math.min(cardW, avail / (cols + (hasQr ? 1 : 0)));
-  if (fitted < cardW) {
-    lobbyMain.style.setProperty('--card-w', fitted.toFixed(2) + 'px');
-  } else {
-    lobbyMain.style.removeProperty('--card-w');
-  }
-}
-
 // Shrink-to-fit for names: CSS has no native "auto" font-size, so measure
 // each name at its stylesheet size and scale it down only when it overflows
 // its card (lobby: narrow viewports where the grid's minmax() squeezes the
@@ -347,12 +310,19 @@ function fitLobbyRow(cols, isAirConsole, landscape) {
 // The lobby re-runs on every roster change and window resize (both funnel
 // through updatePlayerList), results on every render, show and resize, and
 // both once when the webfont finishes loading since fallback-font metrics
-// under-measure Baloo 2.
+// under-measure Outfit.
 // Kept in sync with the controller's NAME_FIT_MIN_SCALE (ControllerGame.js) —
 // separate bundles, so the value is mirrored rather than shared.
 var NAME_FIT_MIN_SCALE = 0.5;
 function fitPlayerNames() {
-  fitNames(playerListEl.querySelectorAll('.identity-name'));
+  var names = playerListEl.querySelectorAll('.identity-name');
+  fitNames(names);
+  // The larger silhouette starts 57% across the card. Leave a gap
+  // after the name's 8% inset or use the smaller mark below the name.
+  for (const name of names) {
+    const card = name.closest('.player-card');
+    card.classList.toggle('roomy', name.offsetWidth < card.clientWidth * .45);
+  }
 }
 
 function fitResultNames() {
@@ -384,27 +354,18 @@ function updateStartButton() {
   var hasPlayers = players.size > 0;
   startBtn.disabled = !hasPlayers;
   startBtn.textContent = hasPlayers
-    ? t('start_n_players', { count: players.size })
+    ? t('lobby_start')
     : t('waiting_for_players');
   applyHostTint();
 }
 
-// Tint primary CTAs (lobby start + pause/reconnect/results overlays) with the
-// current host's identity color. Setting on <body> lets every tinted button in
-// theme.css inherit without per-button wiring. Shared rule reads
-// --player-color, falling back to --accent-primary when unset. Called both
-// from the lobby flow (updateStartButton) and from publishRoomState so a
-// mid-game host handoff (AirConsole master_changed, player leaving during
-// RESULTS) refreshes the tint on the pause/results/reconnect overlays too.
+// Resolve the effective host, including temporary hosts during disconnects.
+// Keep the action colour separate from the accents on cards and score rows.
 function applyHostTint() {
-  var hostId = getHostPeerIndex();
-  var hostPlayer = hostId != null ? players.get(hostId) : null;
-  var hostColor = hostPlayer ? PLAYER_COLORS[hostPlayer.playerIndex] : null;
-  if (hostColor) {
-    document.body.style.setProperty('--player-color', hostColor);
-  } else {
-    document.body.style.removeProperty('--player-color');
-  }
+  var host = players.get(getHostPeerIndex());
+  var color = host && PLAYER_COLORS[host.playerIndex];
+  if (color) document.body.style.setProperty('--action-color', color);
+  else document.body.style.removeProperty('--action-color');
 }
 
 // --- Relay Region Chip ---
@@ -564,7 +525,10 @@ function renderResults(results) {
   if (winner) {
     var wInfo = players.get(winner.playerId);
     var winnerColor = (wInfo && PLAYER_COLORS[wInfo.playerIndex]) || '#ffd700';
-    resultsScreen.style.setProperty('--winner-glow', rgbaFromHex(winnerColor, 0.08));
+    var title = document.getElementById('round-winner');
+    title.style.color = winnerColor;
+    var winnerName = winner.playerName || wInfo?.playerName || t('player');
+    title.textContent = sorted.length === 1 ? winnerName : t('round_winner', {name:winnerName});
   }
 
   // A late joiner counts toward the row total, so a 1-player game with one
@@ -739,6 +703,8 @@ function renderGlobalBoard(entries) {
     globalBoardList.appendChild(slot);
   }
   markGlobalBoardTabs();
+  globalBoard.querySelector('h2').textContent = t(window.airconsole || document.body.classList.contains('airconsole')
+    ? 'leaderboard_heading' : 'local_scores');
   resultsScreen.classList.add('has-global');
   fitResultNames();
 }
@@ -794,47 +760,10 @@ function drawTimer(elapsedMs) {
   var seconds = totalSeconds % 60;
   var timeStr = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
 
-  var font = getDisplayFont();
-  // Fixed size relative to screen height, not cell size, so the clock reads the
-  // same regardless of board count and matches the tvOS/Android renderers.
-  var timerSize = Math.max(24, Math.min(cachedH * 0.04, 60));
-  // Two board rows (7-8 players) leave no free band above the top boards, so
-  // shrink the clock to sit inside the name-label band instead of overlapping
-  // the board frames.
-  if (cachedGridRows > 1) timerSize *= 0.6;
-
-  var labelSize = Math.round(timerSize);
-  var digitAdvance = labelSize * 0.92;
-  var colonAdvance = labelSize * 0.52;
-  var advances = [];
-  var timerWidth = 0;
-  for (var i = 0; i < timeStr.length; i++) {
-    var advance = timeStr[i] === ':' ? colonAdvance : digitAdvance;
-    advances.push(advance);
-    timerWidth += advance;
-  }
-  // With odd board counts the centre board's stats text overlaps a centred timer,
-  // so anchor the timer to the left edge of the screen instead.
-  var n = boardRenderers.length;
-  var startX;
-  if (n > 0 && n % 2 === 1) {
-    startX = THEME.size.canvasPad + timerSize * 0.3;
-  } else {
-    startX = cachedW / 2 - timerWidth / 2;
-  }
-  var btnTop = timerSize * 0.6;
-  var y = btnTop;
-
-  ctx.fillStyle = 'rgba(247, 241, 232, ' + THEME.opacity.label + ')';
-  ctx.font = '700 ' + labelSize + 'px ' + font;
+  var size = Math.min(54, Math.max(22, cachedH * 0.044));
+  ctx.fillStyle = THEME.color.text.primary;
+  ctx.font = '760 ' + size + 'px ' + getBrandFont();
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.letterSpacing = '0.15em';
-  var cursorX = startX;
-  for (var k = 0; k < timeStr.length; k++) {
-    var charX = cursorX + advances[k] / 2;
-    ctx.fillText(timeStr[k], charX, y);
-    cursorX += advances[k];
-  }
-  ctx.letterSpacing = '0px';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(timeStr, cachedW / 2, Math.min(70, Math.max(29, cachedH * 0.055)));
 }

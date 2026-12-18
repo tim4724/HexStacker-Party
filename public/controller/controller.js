@@ -526,7 +526,7 @@ function drawSensitivityPreview() {
     // Step counter: chevron + number, top-centered, only when stepped.
     if (steps !== 0) {
       var absSteps = Math.abs(steps);
-      ctx.font = '900 22px Orbitron, sans-serif';
+      ctx.font = '800 22px Outfit, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       var numW = ctx.measureText(String(absSteps)).width;
@@ -871,9 +871,10 @@ if (hadStoredId || rejoinToken || legacyRejoinId || skipNameScreen) {
 syncViewportLayout();
 
 // Show join URL hint on lobby screen
-var joinUrlHint = location.origin + '/' + roomCode;
 var lobbyJoinUrl = document.getElementById('lobby-join-url');
-if (lobbyJoinUrl) lobbyJoinUrl.textContent = joinUrlHint;
+if (lobbyJoinUrl) resolveJoinBaseUrl(function(base) {
+  lobbyJoinUrl.textContent = base + '/' + roomCode;
+});
 
 if (isScenario && typeof loadTestHarness === 'function') loadTestHarness(document.currentScript);
 

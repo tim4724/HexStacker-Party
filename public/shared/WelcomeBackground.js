@@ -15,7 +15,7 @@ class WelcomeBackground {
   static SHAPE_COLOR_INDEX = null;
   static _synced = false;
 
-  // Pointer toy (display welcome/lobby, wired in display.js): pieces within
+  // Pointer toy (display welcome and lobby, wired in display.js): pieces within
   // NUDGE_REACH × canvas width of the pointer get pushed sideways, up to
   // NUDGE_PUSH px/s² at the pointer, and the push decays at NUDGE_DECAY /s.
   // Clicks add up to MAX_EXTRAS one-shot pieces on top of the pool; a new
@@ -95,7 +95,7 @@ class WelcomeBackground {
   //   alpha — peak tint weight at center (0–1)
   // When set, the render loop draws a pre-baked dithered gradient each frame
   // instead of clearing to transparent. Baked once per resize.
-  constructor(canvas, poolSize = 15, gradient = null) {
+  constructor(canvas, poolSize = 15, gradient = null, startInView = false) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', gradient ? { alpha: false } : undefined);
     this.poolSize = poolSize;
@@ -107,6 +107,7 @@ class WelcomeBackground {
     this.rafId = null;
     this._fullRedraw = true;
     this.running = false;
+    this.ambient = true;
     this.occluded = false;
     this.lastTime = null;
     this.pointer = null;
@@ -117,7 +118,7 @@ class WelcomeBackground {
       WelcomeBackground._synced = true;
     }
 
-    this._initPool();
+    this._initPool(startInView);
   }
 
   // --- Public API ---
@@ -159,8 +160,19 @@ class WelcomeBackground {
     }
   }
 
-  start() {
+  // The display welcome screen has fixed artwork. Keep click-spawned
+  // pieces interactive there, with no animation loop while idle.
+  start(ambient = this.ambient) {
     this.running = true;
+    if (this.ambient !== ambient) {
+      this.ambient = ambient;
+      this._fullRedraw = true;
+      if (!ambient) {
+        for (const p of this.pool) if (!p.extra) p.box = null;
+        if (!this.occluded) this._paint(null);
+      }
+    }
+    if (!ambient && !this.extras) { this._halt(); return; }
     if (this.rafId || this.occluded) return;
     this.lastTime = null;
     this._fullRedraw = true;
@@ -200,38 +212,7 @@ class WelcomeBackground {
     shape.calmUntil = performance.now() + WelcomeBackground.SPAWN_CALM_MS;
     this.pool.push(shape);
     this.extras++;
-  }
-
-  // Freeze the animation and render one deterministic frame from GalleryFixtures
-  // ambient placements (scripts/gallery: the same frozen pieces the tvOS and
-  // Android TV gallery shots draw). Placements live in a 1920x1080 y-down
-  // reference space; scale to this canvas. Gallery-shot only — production
-  // keeps the live loop.
-  renderStatic(placements) {
-    this.stop();
-    this._ensureGradient();
-    const ctx = this.ctx;
-    if (this.gradientBitmap) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(this.gradientBitmap, 0, 0, this.w, this.h);
-      ctx.imageSmoothingEnabled = true;
-    } else {
-      ctx.clearRect(0, 0, this.w, this.h);
-    }
-    const sx = this.w / 1920;
-    const sy = this.h / 1080;
-    for (const pl of placements) {
-      const color = typeof PIECE_COLORS !== 'undefined' ? PIECE_COLORS[pl.typeId] : '#4444ff';
-      ctx.globalAlpha = pl.opacity;
-      this._drawPiece(ctx, {
-        cells: pl.cells,
-        blockSize: pl.size * sy,
-        color: color,
-        x: pl.x * sx,
-        y: pl.y * sy,
-      });
-      ctx.globalAlpha = 1;
-    }
+    if (this.running && !this.rafId) this.start();
   }
 
   // --- Internals ---
@@ -260,9 +241,10 @@ class WelcomeBackground {
     this.lastTime = null;
   }
 
-  _initPool() {
+  _initPool(startInView = false) {
     // Distribute pieces across a grid with jitter for blue-noise-like spacing.
-    // Grid: columns across width, rows across 1.5x height (pieces start above screen).
+    // On the display, start partway through the fall so the first lobby
+    // frame has pieces in view. The controller starts above the screen.
     const cols = Math.ceil(Math.sqrt(this.poolSize * 1.5));
     const rows = Math.ceil(this.poolSize / cols);
     const w = this.w || window.innerWidth;
@@ -275,7 +257,7 @@ class WelcomeBackground {
         const shape = this._makeShape();
         // Place within grid cell with jitter (±40% of cell size)
         shape.x = cellW * (c + 0.1 + Math.random() * 0.8);
-        shape.y = -(cellH * (r + 0.1 + Math.random() * 0.8));
+        shape.y = (startInView ? h : 0) - cellH * (r + 0.1 + Math.random() * 0.8);
         this.pool.push(shape);
         idx++;
       }
@@ -294,7 +276,7 @@ class WelcomeBackground {
     const speed = 15 + (32 - blockSize) / 20 * 25;
 
     const colorIdx = WelcomeBackground.SHAPE_COLOR_INDEX[key];
-    const color = typeof PIECE_COLORS !== 'undefined' ? PIECE_COLORS[colorIdx] : '#4444ff';
+    const color = typeof TILE_COLORS !== 'undefined' ? TILE_COLORS[colorIdx] : '#4444ff';
 
     const boost = WelcomeBackground._opacityBoost(color);
     const opacity = 0.14 + Math.random() * 0.08 + boost;
@@ -430,6 +412,7 @@ class WelcomeBackground {
 
     for (let i = 0; i < this.pool.length; i++) {
       const p = this.pool[i];
+      if (!this.ambient && !p.extra) continue;
       if (ptr && !(p.calmUntil > timestamp)) {
         const dx = p.x - ptr.x;
         const d = Math.hypot(dx, p.y - ptr.y);
@@ -466,37 +449,30 @@ class WelcomeBackground {
 
     if (this._fullRedraw || dirty.length) this._paint(this._fullRedraw ? null : dirty);
     this._fullRedraw = false;
+    if (!this.ambient && !this.extras) this._halt();
   };
 
-  // Repaint the backdrop and every piece, limited to `rects` (device-pixel
-  // [x0, y0, x1, y1]) or the whole canvas when null. Pieces drift well under
-  // a pixel per frame and cover a few percent of the viewport, so repainting
-  // only their boxes skips almost all of the full-canvas clear/blit that
-  // dominated each frame's cost. The clip makes a partial repaint
-  // pixel-identical to a full one: inside it the backdrop and every
-  // overlapping piece are redrawn in order, outside it nothing changed.
+  // Restore only the dirty backdrop rectangles in device pixels. Every
+  // visible piece contributes its full padded box on each frame, so the
+  // stamps can then be drawn normally. Clipping them to a compound path
+  // changes how Chromium samples translucent edges at fractional DPR.
   _paint(rects) {
     const ctx = this.ctx;
     const cw = this.canvas.width, ch = this.canvas.height;
     const bmp = this.gradientBitmap;
     ctx.save();
-    // Backdrop and clip in device pixels: the clip keeps its device-space
-    // shape when the CSS-pixel transform is restored for the pieces.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Nearest-neighbor blit — any bilinear filtering smears the 1px Bayer
     // pattern back into visible bands.
     ctx.imageSmoothingEnabled = false;
     if (rects) {
-      ctx.beginPath();
       for (let i = 0; i < rects.length; i++) {
         const x0 = Math.max(0, rects[i][0]), y0 = Math.max(0, rects[i][1]);
         const x1 = Math.min(cw, rects[i][2]), y1 = Math.min(ch, rects[i][3]);
         if (x1 <= x0 || y1 <= y0) continue;
-        ctx.rect(x0, y0, x1 - x0, y1 - y0);
         if (bmp) ctx.drawImage(bmp, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
         else ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
       }
-      ctx.clip();
     } else if (bmp) {
       ctx.drawImage(bmp, 0, 0, cw, ch);
     } else {
@@ -517,7 +493,7 @@ class WelcomeBackground {
   // drops it instead of filling the board cache with old background sizes.
   _pieceStamp(p) {
     if (!p.stamp) {
-      p.stamp = createHexStamp(STYLE_TIERS.PILLOW, p.color, _SQRT3 * (p.blockSize * 0.94), this._prevDpr);
+      p.stamp = createHexStamp(STYLE_TIERS.NORMAL, p.color, _SQRT3 * (p.blockSize * 0.94), this._prevDpr);
     }
     return p.stamp;
   }

@@ -175,9 +175,7 @@ function onSetColor(fromId, msg) {
   var res = roomCore.setColor(fromId, msg.colorIndex);
   if (!res.changed) return;
   updatePlayerList();
-  // Retint the host-tinted CTAs in the same paint as the roster card. The
-  // publish below applies the tint too, but on the throttled path that can be
-  // up to 500ms later, long enough to see the card recolor without the button.
+  // Colour changes can be throttled on the network. Update the UI now.
   applyHostTint();
   publishAs(res.publish);
 }

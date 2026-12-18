@@ -168,7 +168,7 @@
     section.className = 'rot-piece';
 
     var typeId = PIECE_TYPE_TO_ID[type];
-    var color = PIECE_COLORS[typeId];
+    var color = TILE_COLORS[typeId];
 
     var head = document.createElement('div');
     head.className = 'rot-piece-head';

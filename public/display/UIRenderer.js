@@ -6,8 +6,6 @@
 
 var HEX_MINI_PIECES = PieceModule.PIECES;
 var HEX_TYPE_TO_ID = GameConstants.PIECE_TYPE_TO_ID;
-var _getIndicatorColor = function(e) { return e.color; };
-var _getDefenceColor = function() { return THEME.color.text.primary; };
 
 // Disconnected-overlay fallback tints (used when a player color is not
 // provided). Derived once from the theme secondary-accent token so the
@@ -63,218 +61,185 @@ var HEX_MINI_BOUNDS = {};
   }
 })();
 
-// L and J pieces occupy 3 offset rows in default orientation, so each
-// next-slot needs extra vertical room. 3.5 * miniSize gives a comfortable
-// gap without shrinking the pieces.
-var NEXT_PIECE_SPACING_UNITS = 3.5;
-
+// Trays and text are part of the retained tile. Only the warning at
+// the bottom of the well changes while the garbage clock is running.
 class UIRenderer {
-  constructor(ctx, boardX, boardY, cellSize, boardWidthPx, boardHeightPx, playerIndex) {
+  constructor(ctx, board, mode) {
     this.ctx = ctx;
-    this.boardX = boardX;
-    this.boardY = boardY;
-    this.cellSize = cellSize;
-    this.boardWidth = boardWidthPx;
-    this.boardHeight = boardHeightPx;
-    this.playerIndex = playerIndex;
-    this.accentColor = PLAYER_COLORS[playerIndex] || PLAYER_COLORS[0];
-    this._accentRgb = hexToRgb(this.accentColor);
-    this.panelWidth = cellSize * THEME.size.panelWidth;
-    this.miniSize = cellSize * THEME.font.cellScale.mini;
-    this.panelGap = cellSize * THEME.size.panelGap;
-    this._styleTier = STYLE_TIERS.NORMAL;
-
-    // Cached color strings for panel drawing. The tonal fill is the canvas
-    // (srgb) approximation of the tonal-card recipe from theme.css —
-    // color-mix(in oklab, player-color 20%, bg-card) — so hold/next read as
-    // the same borderless tonal cards as the lobby. The rim stroke survives
-    // only for the neon tier, where the black fill can't carry identity.
-    var rgb = this._accentRgb;
-    var cardRgb = hexToRgb(THEME.color.bg.card);
-    this._panelFill = rgb
-      ? 'rgb(' + Math.round(rgb.r * 0.2 + cardRgb.r * 0.8) + ',' +
-                 Math.round(rgb.g * 0.2 + cardRgb.g * 0.8) + ',' +
-                 Math.round(rgb.b * 0.2 + cardRgb.b * 0.8) + ')'
-      : THEME.color.bg.card;
-    this._panelStroke = rgb ? 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',' + THEME.opacity.soft + ')' : 'rgba(255, 255, 255, ' + THEME.opacity.tint + ')';
-
-    // Offscreen caches for hold/next chrome (header label + panel rect).
-    // Built lazily on first render; invalidated when fonts change or when
-    // _styleTier flips into/out of NEON_FLAT (neon swaps the panel fill to
-    // pure black to match the neon board well).
-    this._holdChromeCache = null;
-    this._nextChromeCache = null;
-    this._nextChromeCacheBoxH = 0;
-    this._cachedChromeTier = null;
-
-    // Cached font strings
-    this._updateCachedFonts();
-
-    // Hex geometry (shared with BoardRenderer and DisplayUI)
-    var geo = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, cellSize);
-    this._hexSize = geo.hexSize;
-    this._hexH = geo.hexH;
-    this._colW = geo.colW;
-    // Pre-compute stable meter/cell values
-    this._sCell = geo.hexSize - cellSize * THEME.size.blockGap * 2 / _SQRT3;
-    this._gridLineWidth = _SQRT3 * this._sCell * THEME.stroke.grid;
-    this._meterX = boardX - cellSize * 1.07;
+    this.mode = mode;
+    this.holdEnd = this.queueEnd = 0;
+    this.boardX = board.x;
+    this.boardY = board.y;
+    this.boardWidth = board.boardWidth;
+    this.boardHeight = board.boardHeight;
+    this.cellSize = board.cellSize;
+    this._hexSize = board.hexSize;
+    this._hexH = board.hexH;
+    this._colW = board.colW;
+    this.playerIndex = board.playerIndex;
+    this.accentColor = board.accentColor;
+    this.d = board.hexW;
+    this.width = board.boardWidth + 2 * board.pad;
+    this.left = board.x - board.pad;
+    this.top = board.y - board.pad;
+    this.bottom = board.y + board.boardHeight + board.pad;
+    this.compact = mode === 'compact';
+    this.split = mode === 'split';
+    this.side = mode === 'side' || this.split;
+    this.headerWidth = this.width + (this.split ? this.d * 6.08 : 0);
   }
 
-  _updateCachedFonts() {
-    var font = getDisplayFont();
-    var brandFont = getBrandFont();
-    var labelSize = Math.max(THEME.font.minPx.label, this.cellSize * THEME.font.cellScale.label);
-    var valueSize = Math.max(THEME.font.minPx.label, this.cellSize * THEME.font.cellScale.label * 1.3);
-    this._labelSize = labelSize;
-    this._valueSize = valueSize;
-    this._rowHeight = labelSize + valueSize + this.cellSize * 0.4;
-    // Player name is the identity voice (brand face); numeric HUD stays Orbitron.
-    this._fontName = '700 ' + Math.max(THEME.font.minPx.name, this.cellSize * THEME.font.cellScale.name) + 'px ' + brandFont;
-    this._fontLabel = '700 ' + labelSize + 'px ' + font;
-    this._fontValue = '700 ' + valueSize + 'px ' + font;
-    this._fontKO = '900 ' + Math.max(20, this.cellSize * 2) + 'px ' + font;
-    this._fontDisconnect = '600 ' + Math.max(10, this.cellSize * THEME.font.cellScale.name) + 'px ' + font;
-    this._cachedFontFamily = font;
-    this._cachedBrandFamily = brandFont;
-    // Panel chrome caches embed the label font — rebuild so the next frame
-    // picks up Orbitron after it finishes loading.
-    this._holdChromeCache = null;
-    this._nextChromeCache = null;
+  render(p, timestamp) {
+    this.renderBase(p);
+    this.renderEffects(p, timestamp);
+    if (p.alive === false) this.drawKOOverlay();
   }
 
-  render(playerState, timestamp) {
-    this.renderBase(playerState);
-    this.renderEffects(playerState, timestamp);
-    if (playerState.alive === false) this.drawKOOverlay();
-  }
-
-  renderBase(playerState) {
-    this._styleTier = getStyleTier(playerState.level || 1);
-    if (this._cachedChromeTier !== this._styleTier) {
-      this._holdChromeCache = null;
-      this._nextChromeCache = null;
-      this._cachedChromeTier = this._styleTier;
-    }
-    if (getDisplayFont() !== this._cachedFontFamily || getBrandFont() !== this._cachedBrandFamily) this._updateCachedFonts();
-    var nextLayout = this._nextPanelLayout(playerState);
-    this.drawPlayerName(playerState);
-    this.drawHoldPanel(playerState);
-    this.drawNextPanel(playerState, nextLayout);
-    this.drawLevelLines(playerState, nextLayout);
-    if (playerState.pendingGarbage > 0) {
-      this.drawGarbageMeter(playerState.pendingGarbage);
-    }
-  }
-
-  renderEffects(playerState, timestamp) {
-    if (playerState.garbageIndicatorEffects && playerState.garbageIndicatorEffects.length > 0) {
-      this.drawGarbageIndicatorEffects(playerState.garbageIndicatorEffects, timestamp);
-    }
-    if (playerState.garbageDefenceEffects && playerState.garbageDefenceEffects.length > 0) {
-      this.drawGarbageDefenceEffects(playerState.garbageDefenceEffects, timestamp);
-    }
-  }
-
-  drawPlayerName(playerState) {
+  text(value, x, y, size, width, color, weight, align = 'center') {
     var ctx = this.ctx;
-    var name = playerState.playerName || PLAYER_NAMES[this.playerIndex] || ('Player ' + (this.playerIndex + 1));
-    var nameY = this.boardY - this.cellSize * 0.13;
-    ctx.fillStyle = playerState.playerColor || THEME.color.text.primary;
-    ctx.font = this._fontName;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(name, this.boardX + this.cellSize * 0.07, nameY - this.cellSize * 0.07);
+    ctx.fillStyle = color;
+    ctx.font = weight + ' ' + size + 'px ' + getBrandFont();
+    ctx.textAlign = align;
+    ctx.textBaseline = 'alphabetic';
+    if (width == null) ctx.fillText(value, x, y + size * 0.335);
+    else ctx.fillText(value, x, y + size * 0.335, width);
   }
 
-  drawHoldPanel(playerState) {
-    var panelY = this.boardY;
-    var boxSize = this.miniSize * THEME.size.panelWidth;
-    var panelX = this.boardX - this.panelGap - boxSize;
+  // Canvas fillText(maxWidth) compresses wide glyphs horizontally. Fit the
+  // header at its natural aspect ratio and give the name any unused space.
+  headerMetrics(name, stats) {
+    const font = getBrandFont();
+    const cached = this._header;
+    if (cached && cached.name === name && cached.stats === stats && cached.font === font) return cached;
+    const statsSize = this.d * (this.compact ? .84 : this.split ? .76 : .52);
+    const nameSize = this.d * (this.compact ? 1.46 : this.split ? 1.24 : 1.02);
+    this.ctx.font = '550 ' + statsSize + 'px ' + font;
+    const measuredStats = this.ctx.measureText(stats).width;
+    const statsWidth = Math.min(measuredStats, this.headerWidth * (this.compact ? 1 : .47));
+    const available = this.compact ? this.width : this.headerWidth - statsWidth - this.d * .25;
+    this.ctx.font = '820 ' + nameSize + 'px ' + font;
+    this._header = {
+      name, stats, font,
+      nameSize: nameSize * Math.min(1, available / Math.max(1, this.ctx.measureText(name).width)),
+      statsSize: statsSize * Math.min(1, statsWidth / Math.max(1, measuredStats))
+    };
+    return this._header;
+  }
 
-    if (!this._holdChromeCache) {
-      this._holdChromeCache = this._buildPanelChromeCache(boxSize, boxSize, t('hold'));
+  renderBase(p) {
+    this._styleTier = getStyleTier(p.level || 1);
+    this._fontKO = '800 ' + this.d * 1.65 + 'px ' + getBrandFont();
+    this._fontDisconnect = '650 ' + this.d * 0.85 + 'px ' + getBrandFont();
+    var d = this.d;
+    var name = p.playerName || PLAYER_NAMES[this.playerIndex] || t('player');
+    var color = p.playerColor || this.accentColor;
+    var stats = t('hud_level', {level:p.level || 1}) + '  ·  ' + t('n_lines', {count:p.lines || 0});
+    var nameY = this.top - d * (this.split ? .98 : this.side ? 0.78 : this.compact ? 5.8 : 3.03);
+    var mid = this.left + this.width / 2;
+    var header = this.headerMetrics(name, stats);
+    this.text(name, this.compact ? mid : mid - this.headerWidth/2, nameY, header.nameSize, null,
+      color, 820, this.compact ? 'center' : 'left');
+    this.text(stats, this.compact ? mid : mid + this.headerWidth/2,
+      nameY + d * (this.compact ? 1.73 : 0.08), header.statsSize, null,
+      THEME.color.text.secondary, 550, this.compact ? 'center' : 'right');
+    if (p.alive === false) return;
+    this.drawTray(p, true);
+    this.drawTray(p, false);
+  }
+
+  // PlayerBoard reuses nextPieces until the queue advances. Keep the
+  // settled previews on the tile, moving only the tray that changed.
+  trackPreviews(p, now) {
+    if (this.lastQueue && p.alive && !reducedMotion.matches) {
+      if (this.lastHold !== p.holdPiece) this.holdEnd = now + 180;
+      if (this.lastQueue !== p.nextPieces) this.queueEnd = now + 180;
     }
-    this._blitChromeCache(this._holdChromeCache, panelX, panelY);
+    this.lastHold = p.holdPiece;
+    this.lastQueue = p.nextPieces;
+    this.moving = p.alive && (this.holdEnd > now || this.queueEnd > now);
+  }
 
-    if (playerState.holdPiece) {
-      var boxY = panelY + this._labelSize + this.cellSize * 0.2;
-      this.drawMiniPiece(panelX + boxSize / 2, boxY + boxSize / 2, playerState.holdPiece, this.miniSize);
+  drawTray(p, hold, shift = 0) {
+    var ctx = this.ctx, d = this.d;
+    var side = this.side, small = this.compact;
+    var gap = d * (side ? 0.21 : 0.24);
+    var holdWidth = d * (side ? 2.83 : 2.15);
+    var width = hold || side ? holdWidth : this.width - holdWidth - gap;
+    var height = d * (side ? (hold ? 3.04 : 6.75) : small ? 2.83 : 2.02);
+    var x = this.left + (side ? (hold ? -gap-width : this.width+gap) : hold ? 0 : holdWidth+gap);
+    var y = side ? this.top : this.top - gap - height;
+    var radius = d * (small ? 0.5 : 0.4);
+    ctx.beginPath();
+    _addRoundRectSubPath(ctx, x, y, width, height, radius);
+    ctx.fillStyle = THEME.color.bg.card;
+    ctx.fill();
+    ctx.fillStyle = rgbaFromHex(p.playerColor || this.accentColor, 0.043);
+    ctx.fill();
+    var cx = x + width / 2;
+    this.text(t(hold ? 'hud_hold' : 'hud_next'), cx, y + d * (side ? 0.625 : small ? 0.71 : 0.47),
+      d * (this.split ? .68 : side ? .55 : small ? .72 : .49), width * .88, THEME.color.text.primary, 660);
+    var cy = y + d * (side || small ? 1.92 : 1.30);
+    var size = d * (side ? 0.81 : small ? 0.65 : 0.60);
+    if (hold) {
+      if (p.holdPiece) this.drawMiniPiece(cx, cy - shift, p.holdPiece, size);
+      else this.text(t('hud_empty'), cx, cy, d * (small || this.split ? .53 : .42), width * .86, THEME.color.text.secondary, 540);
+      return;
     }
+    for (var j = 0; j < Math.min(3, p.nextPieces?.length || 0); j++) {
+      // The trailing piece has the least room to move at the tray edge.
+      var offset = shift * (1 - 0.42 * j);
+      var dx = side ? 0 : (j-1) * width/3 + (2-j) * size * 0.15 + offset;
+      var dy = side ? j*d*1.85 + offset : 0;
+      ctx.globalAlpha = j === 0 ? 1 : j === 1 ? 0.76 : 0.55;
+      this.drawMiniPiece(cx+dx, cy+dy, p.nextPieces[j],
+        size * (j === 0 ? 1.05 : j === 1 ? 0.86 : 0.78));
+    }
+    ctx.globalAlpha = 1;
   }
 
-  _nextPanelLayout(playerState) {
-    var nextCount = playerState.nextPieces ? Math.min(playerState.nextPieces.length, 3) : 0;
-    if (this._cachedNextLayout && this._cachedNextCount === nextCount) return this._cachedNextLayout;
-    var pieceSpacing = this.miniSize * NEXT_PIECE_SPACING_UNITS;
-    var startY = this.boardY + this._labelSize + this.cellSize * 0.2;
-    // 3 = minimum visible slot count
-    var boxHeight = pieceSpacing * Math.max(nextCount, 3);
-    this._cachedNextCount = nextCount;
-    this._cachedNextLayout = { startY: startY, boxHeight: boxHeight, pieceSpacing: pieceSpacing };
-    return this._cachedNextLayout;
-  }
-
-  drawNextPanel(playerState, layout) {
+  renderEffects(p, timestamp) {
+    if (p.alive === false) return;
+    var d = this.d;
+    if (this.holdEnd > timestamp) this.drawTray(p, true, d * 0.13 * ((this.holdEnd-timestamp)/180)**2);
+    if (this.queueEnd > timestamp) this.drawTray(p, false, d * 0.24 * ((this.queueEnd-timestamp)/180)**2);
+    var cx = this.left + this.width/2;
+    var half = this.width/2 - d * 0.45;
+    var y = this.bottom;
     var ctx = this.ctx;
-    var panelX = this.boardX + this.boardWidth + this.panelGap;
-    var panelY = this.boardY;
-    var boxWidth = this.miniSize * THEME.size.panelWidth;
-
-    // Rebuild chrome if boxHeight changed (nextCount transitioning 0→3 on game start).
-    if (!this._nextChromeCache || this._nextChromeCacheBoxH !== layout.boxHeight) {
-      this._nextChromeCache = this._buildPanelChromeCache(boxWidth, layout.boxHeight, t('next'));
-      this._nextChromeCacheBoxH = layout.boxHeight;
+    var delay = p.garbageDelay || 0;
+    var color = delay ? THEME.color.triple : '#ff826c';
+    var thickness = d * (this.compact ? 0.22 : 0.14);
+    function bar(scale, paint) {
+      ctx.fillStyle = paint;
+      ctx.beginPath();
+      _addRoundRectSubPath(ctx, cx-half*scale, y-thickness/2, half*scale*2, thickness, thickness/2);
+      ctx.fill();
     }
-    this._blitChromeCache(this._nextChromeCache, panelX, panelY);
-
-    if (playerState.nextPieces) {
-      for (var i = 0; i < Math.min(playerState.nextPieces.length, 3); i++) {
-        var py = layout.startY + i * layout.pieceSpacing + layout.pieceSpacing / 2;
-        var alpha = i === 0 ? 1.0 : 0.7 - i * 0.06;
-        ctx.globalAlpha = alpha;
-        this.drawMiniPiece(panelX + boxWidth / 2, py, playerState.nextPieces[i], this.miniSize);
-        ctx.globalAlpha = 1.0;
-      }
+    if (p.pendingGarbage) {
+      if (delay) bar(1, '#45404b');
+      bar(delay ? delay / GameConstants.GARBAGE_DELAY_MS : 1, color);
+      var textY = y + d * (this.compact || this.split ? .91 : .47);
+      var size = d * (this.compact || this.split ? .76 : .52);
+      var detail = delay ? (Math.ceil(delay/100)/10).toFixed(1)+'s' : t('hud_lock');
+      var rows = t('hud_rows', {count:p.garbageBatch});
+      if (p.garbageBatch < p.pendingGarbage) rows += ' (+' + (p.pendingGarbage-p.garbageBatch) + ')';
+      this.text(rows, cx-half, textY, size, half*0.98, color, 760, 'left');
+      this.text(detail, cx+half, textY, size, half*0.98, color, 680, 'right');
     }
-  }
-
-  drawLevelLines(playerState, layout) {
-    var ctx = this.ctx;
-    var panelX = this.boardX + this.boardWidth + this.panelGap;
-    var belowNextY = layout.startY + layout.boxHeight + this.cellSize * 0.5;
-
-    var lines = playerState.lines || 0;
-    var level = playerState.level || 1;
-    var lvlSize = this._labelSize;
-    var linesY = belowNextY + this._rowHeight;
-    var valueYOffset = lvlSize + this.cellSize * 0.1;
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-
-    // Labels share letterSpacing + font + fillStyle — emit both before the
-    // values so we only toggle letterSpacing/font once per frame.
-    ctx.fillStyle = 'rgba(247, 241, 232, ' + THEME.opacity.label + ')';
-    ctx.font = this._fontLabel;
-    ctx.letterSpacing = '0.2em';
-    ctx.fillText(t('level'), panelX, belowNextY);
-    ctx.fillText(t('lines'), panelX, linesY);
-    ctx.letterSpacing = '0px';
-
-    // Values — plain font, no letterSpacing.
-    ctx.fillStyle = THEME.color.text.primary;
-    ctx.font = this._fontValue;
-    ctx.fillText('' + level, panelX, belowNextY + valueYOffset);
-    ctx.fillText('' + lines, panelX, linesY + valueYOffset);
+    // A defence or a new attack briefly flashes the same baseline.
+    var effects = p.garbageDefenceEffects?.length ? p.garbageDefenceEffects : p.garbageIndicatorEffects;
+    if (effects?.length) {
+      var last = effects[effects.length-1];
+      ctx.globalAlpha = Math.min(1, Math.max(0, 1-(timestamp-last.startTime)/last.duration));
+      bar(1, last.color || THEME.color.text.primary);
+      ctx.globalAlpha = 1;
+    }
   }
 
   drawKOOverlay() {
     var ctx = this.ctx;
     ctx.save();
     this._clipBoardArea();
-    // Brand-plum dim (never black/red-black washes) with the danger red on
-    // top — same overlay family as --overlay-bg in theme.css.
     this._fillBoardArea(_BOARD_OVERLAY_FILL);
     ctx.fillStyle = THEME.color.ko.text;
     ctx.font = this._fontKO;
@@ -314,7 +279,7 @@ class UIRenderer {
 
     ctx.fillStyle = THEME.color.text.white;
     ctx.beginPath();
-    ctx.roundRect(outerX, groupY, outerSize, outerSize, qrRadius);
+    _addRoundRectSubPath(ctx, outerX, groupY, outerSize, outerSize, qrRadius);
     ctx.fill();
 
     ctx.strokeStyle = _DISCONNECT_QR_BORDER;
@@ -323,7 +288,7 @@ class UIRenderer {
 
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(outerX + pad, groupY + pad, qrSize, qrSize, Math.max(1, qrRadius - pad));
+    _addRoundRectSubPath(ctx, outerX + pad, groupY + pad, qrSize, qrSize, Math.max(1, qrRadius - pad));
     ctx.clip();
     ctx.drawImage(qrImg, outerX + pad, groupY + pad, qrSize, qrSize);
     ctx.restore();
@@ -333,190 +298,6 @@ class UIRenderer {
     ctx.textBaseline = 'top';
     ctx.fillText(t('scan_to_rejoin'), bx + bw / 2, groupY + outerSize + labelGap, bw * 0.9);
     ctx.letterSpacing = '0px';
-  }
-
-  // Tonal panel recipe — mirrors the .player-card primitive: one flat
-  // player-mixed fill, borderless (neon tier keeps a rim stroke, see
-  // _paintPanelChrome). Build an offscreen canvas containing the header label
-  // plus the rounded panel chrome. Blitted each frame via drawImage; rebuilt
-  // only on font/layout change. `pad` leaves room for the neon rim stroke,
-  // which bleeds half a lineWidth outside the rounded rect.
-  _buildPanelChromeCache(boxW, boxH, labelText) {
-    var dpr = window.devicePixelRatio || 1;
-    var labelSize = this._labelSize;
-    var labelGap = this.cellSize * 0.2;
-    // Rim stroke width is cellSize * THEME.stroke.border * 0.6; pad covers
-    // half that (outer edge) + 1px for anti-alias bleed. Matches the pad
-    // formula used for the board bg cache so larger cellSizes stay safe.
-    var pad = Math.max(2, Math.ceil(this.cellSize * THEME.stroke.border * 0.3) + 1);
-    var cssW = boxW + pad * 2;
-    var cssH = labelSize + labelGap + boxH + pad * 2;
-    var pw = Math.ceil(cssW * dpr);
-    var ph = Math.ceil(cssH * dpr);
-
-    var oc;
-    if (typeof OffscreenCanvas !== 'undefined') oc = new OffscreenCanvas(pw, ph);
-    else { oc = document.createElement('canvas'); oc.width = pw; oc.height = ph; }
-    oc.cssW = cssW;
-    oc.cssH = cssH;
-    oc.pad = pad;
-
-    // alpha:false — the main canvas is opaque with bg.primary everywhere the
-    // panel blits land, so the cache can be opaque too. Pre-fill with
-    // bg.primary so corners (outside the rounded rect) and the label strip
-    // blend identically to the main canvas.
-    var c = oc.getContext('2d', { alpha: false });
-    // Fill in device-pixel space first: boxW = miniSize * 4.5 is fractional,
-    // so cssW*dpr rarely lands on a pixel boundary. Filling under the DPR
-    // transform would leave partial coverage at the right/bottom edge, which
-    // reads as a near-black halo against alpha:false — the 1px black line.
-    c.fillStyle = THEME.color.bg.primary;
-    c.fillRect(0, 0, pw, ph);
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // Header label at top of cache — quiet uppercase metadata: cream at
-    // label alpha with the wide 0.2em tracking of .card-level__heading.
-    c.fillStyle = 'rgba(247, 241, 232, ' + THEME.opacity.label + ')';
-    c.font = this._fontLabel;
-    c.textAlign = 'center';
-    c.textBaseline = 'top';
-    c.letterSpacing = '0.2em';
-    c.fillText(labelText, pad + boxW / 2, pad, boxW);
-    c.letterSpacing = '0px';
-
-    // Panel rect below label
-    this._paintPanelChrome(c, pad, pad + labelSize + labelGap, boxW, boxH);
-    return oc;
-  }
-
-  // Blit a chrome cache so its label-origin aligns with (panelX, panelY) on
-  // the main canvas. The cache is `pad` wider/taller on each side to hold the
-  // rim stroke, so the blit offsets back by pad.
-  _blitChromeCache(cache, panelX, panelY) {
-    this.ctx.drawImage(cache, 0, 0, cache.width, cache.height,
-      panelX - cache.pad, panelY - cache.pad, cache.cssW, cache.cssH);
-  }
-
-  // Paint the panel chrome to any 2d context at (x, y, w, h). Pure function
-  // of cellSize + cached styles, so the same routine renders to an
-  // OffscreenCanvas for caching. Flat tonal card (A2 recipe): a single
-  // player-mixed fill, no gradient, no bevel, no border.
-  _paintPanelChrome(c, x, y, w, h) {
-    var r = THEME.radius.panel(this.cellSize);
-    var cellSize = this.cellSize;
-
-    c.beginPath();
-    _addRoundRectSubPath(c, x, y, w, h, r);
-    if (this._styleTier === STYLE_TIERS.NEON_FLAT) {
-      // Neon tier: pure black fill to match the black board well. The black
-      // fill can't carry identity, so keep the thin player-tinted rim stroke
-      // (mirrors the neon board's bright wall).
-      c.fillStyle = '#000';
-      c.fill();
-      c.strokeStyle = this._panelStroke;
-      c.lineWidth = Math.max(1, cellSize * THEME.stroke.border * 0.6);
-      c.beginPath();
-      _addRoundRectSubPath(c, x, y, w, h, r);
-      c.stroke();
-    } else {
-      // Tonal fill — 20% player color mixed into the card surface carries
-      // identity on its own (same as .player-card in theme.css).
-      c.fillStyle = this._panelFill;
-      c.fill();
-    }
-  }
-
-  drawGarbageMeter(pendingGarbage) {
-    var sCell = this._sCell;
-    var lines = Math.min(pendingGarbage, GameConstants.VISIBLE_ROWS);
-    if (lines === 0) return;
-
-    var ctx = this.ctx;
-    var mx = this._meterX;
-    var hexH = this._hexH;
-    var baseY = this.boardY;
-
-    // Single-pass: build compound path, then stroke + fill
-    ctx.beginPath();
-    for (var i = 0; i < lines; i++) {
-      var row = GameConstants.VISIBLE_ROWS - 1 - i;
-      var cy = baseY + hexH * row + hexH / 2;
-      ctx.moveTo(mx + sCell * HEX_UNIT_VERTICES[0], cy + sCell * HEX_UNIT_VERTICES[1]);
-      for (var vi = 2; vi < 12; vi += 2) {
-        ctx.lineTo(mx + sCell * HEX_UNIT_VERTICES[vi], cy + sCell * HEX_UNIT_VERTICES[vi + 1]);
-      }
-      ctx.closePath();
-    }
-    ctx.strokeStyle = 'rgba(247, 241, 232, ' + THEME.opacity.label + ')';
-    ctx.lineWidth = this._gridLineWidth;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(247, 241, 232, ' + THEME.opacity.muted + ')';
-    ctx.fill();
-  }
-
-  _drawGarbageEffects(effects, timestamp, getColor, highlightAlpha) {
-    if (!Array.isArray(effects) || effects.length === 0) return;
-    if (highlightAlpha == null) highlightAlpha = 0;
-    var sCell = this._sCell;
-    var ctx = this.ctx;
-    var mx = this._meterX;
-    var hexH = this._hexH;
-    var baseY = this.boardY;
-    var now = timestamp || performance.now();
-
-    // Highlight stripe sized/positioned to match a top-edge bevel, anchored
-    // to the hex's flat-top vertex (hCy - sCell*√3/2) rather than the cell
-    // boundary so it stays inside the drawn hex if gap constants change.
-    var stripeInset = sCell * 0.05;
-    var stripeH = sCell * 0.06;
-    var halfStripeW = sCell / 2;
-    var topEdgeOffset = sCell * _SQRT3 / 2;
-
-    try {
-      for (var ei = 0; ei < effects.length; ei++) {
-        var effect = effects[ei];
-        var elapsed = now - effect.startTime;
-        if (elapsed < 0 || elapsed >= effect.duration) continue;
-        ctx.globalAlpha = (1 - elapsed / effect.duration) * (effect.maxAlpha || 0.9);
-        ctx.fillStyle = getColor(effect);
-
-        // Batch all rows of this effect into one fill call.
-        // `effect.rowStart` is already in top-down grid coords (row 0 = top of
-        // board) per DisplayGame.onGarbageCancelled, so use `row` directly —
-        // matching drawGarbageMeter, which positions cells via the same
-        // top-down row index.
-        ctx.beginPath();
-        for (var row = effect.rowStart; row < effect.rowStart + effect.lines; row++) {
-          if (row < 0 || row >= GameConstants.VISIBLE_ROWS) continue;
-          var cy = baseY + hexH * row + hexH / 2;
-          ctx.moveTo(mx + sCell * HEX_UNIT_VERTICES[0], cy + sCell * HEX_UNIT_VERTICES[1]);
-          for (var vi = 2; vi < 12; vi += 2) {
-            ctx.lineTo(mx + sCell * HEX_UNIT_VERTICES[vi], cy + sCell * HEX_UNIT_VERTICES[vi + 1]);
-          }
-          ctx.closePath();
-        }
-        ctx.fill();
-
-        // Batched highlight stripe along each hex's top flat edge
-        ctx.fillStyle = 'rgba(247, 241, 232, ' + highlightAlpha + ')';
-        for (var hRow = effect.rowStart; hRow < effect.rowStart + effect.lines; hRow++) {
-          if (hRow < 0 || hRow >= GameConstants.VISIBLE_ROWS) continue;
-          var hCy = baseY + hexH * hRow + hexH / 2;
-          var topY = hCy - topEdgeOffset + stripeInset;
-          ctx.fillRect(mx - halfStripeW, topY, sCell, stripeH);
-        }
-      }
-    } finally {
-      ctx.globalAlpha = 1.0;
-    }
-  }
-
-  drawGarbageIndicatorEffects(effects, timestamp) {
-    this._drawGarbageEffects(effects, timestamp, _getIndicatorColor, 0.2);
-  }
-
-  drawGarbageDefenceEffects(effects, timestamp) {
-    this._drawGarbageEffects(effects, timestamp, _getDefenceColor, 0.3);
   }
 
   // Trace the hex board outline as a closed path (matching the zigzag walls)
@@ -544,9 +325,9 @@ class UIRenderer {
     var bounds = HEX_MINI_BOUNDS[pieceType];
     if (!bounds) return;
     var typeId = HEX_TYPE_TO_ID[pieceType];
-    var color = PIECE_COLORS[typeId] || '#ffffff';
+    var color = TILE_COLORS[typeId] || '#ffffff';
 
-    var hexS = size * 0.58;
+    var hexS = size / 2;
     var drawS = hexS * (1 - THEME.size.blockGap * 2);
     var hexH = _SQRT3 * hexS;   // height of flat-top hex (layout spacing)
     var colW = 1.5 * hexS;            // column spacing

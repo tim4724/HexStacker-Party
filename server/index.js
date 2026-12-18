@@ -228,7 +228,7 @@ const server = http.createServer((req, res) => {
 
   // Base URL endpoint — returns the LAN-accessible origin for join URLs/QR codes
   if (urlPath === '/api/baseurl') {
-    const baseUrl = process.env.BASE_URL || `http://${getLocalIP()}:${PORT}`;
+    const baseUrl = process.env.BASE_URL || `http://${getLocalIP()}:${req.socket.localPort}`;
     sendJson(res, 200, { baseUrl });
     return;
   }

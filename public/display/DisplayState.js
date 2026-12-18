@@ -144,7 +144,7 @@ var garbageIndicatorEffects = new Map();
 var garbageDefenceEffects = new Map();
 var welcomeBg = null;
 var displayGame = null;
-var baseUrlOverride = null;    // LAN base URL from server (fetched on init)
+var joinBaseUrl = null;    // resolved LAN or hosted URL for phones
 
 // Countdown state (display manages countdown since server no longer does)
 var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, overlayTimer: null, beepPending: false };
@@ -203,6 +203,7 @@ function resetRoomData() {
   // reason, and the room state back to lobby. Mute survives (a device
   // preference, not room state).
   roomCore.reset();
+  document.body.style.removeProperty('--action-color');
   // Idempotent after reset(); called for the toolbar chrome it also drives.
   clearPause();
   gameState = null;
@@ -218,7 +219,7 @@ var popstateNavigating = false;
 var suppressPopstate = false;
 
 // Pre-created room state (ready before user clicks "New Game")
-var preCreatedRoom = null;  // { roomCode, joinUrl }
+var preCreatedRoom = null;  // room code, independent of LAN address discovery
 
 // Mute. The room core holds it (the snapshot carries displayMuted); localStorage is
 // this shell's business, so the persisted value is read here and pushed in.
@@ -289,6 +290,7 @@ var reconnectHeading = document.getElementById('reconnect-heading');
 var reconnectStatus = document.getElementById('reconnect-status');
 var reconnectBtn = document.getElementById('reconnect-btn');
 var muteBtn = document.getElementById('mute-btn');
+var relayStatusBar = document.getElementById('relay-status-bar');
 var relayChip = document.getElementById('relay-chip');
 var relayChipRegion = document.getElementById('relay-chip-region');
 var relayChipDot = document.getElementById('relay-chip-dot');
@@ -344,6 +346,7 @@ var SCREEN_EXIT_MS = 180; // mirrors the .closing fadeOut in display.css
 function showScreen(name) {
   var prev = currentScreen;
   currentScreen = name;
+  relayStatusBar.classList.toggle('in-game', name === SCREEN.GAME);
   // Suppress the mobile-hint overlay once the user is past the welcome
   // screen. Without this, narrowing a desktop browser during an active
   // lobby/game/results session would re-fire the size-based media query
@@ -445,31 +448,19 @@ function showScreen(name) {
   if (name === SCREEN.LOBBY) {
     updatePlayerList();
   }
-  if (welcomeBg) {
-    var bgCanvasEl = document.getElementById('bg-canvas');
-    if (name === SCREEN.WELCOME || name === SCREEN.LOBBY || name === SCREEN.RESULTS) {
-      cancelFadeHide(bgCanvasEl);
-      bgCanvasEl.classList.remove('hidden');
-      // Results sit over the frozen boards: lift the drift above the game
-      // screen (display.css .over-game) so it backs the standings there.
-      bgCanvasEl.classList.toggle('over-game', name === SCREEN.RESULTS);
-      welcomeBg.resize(window.innerWidth, window.innerHeight);
-      welcomeBg.start();
-    } else if (prev === SCREEN.RESULTS) {
-      // PLAY AGAIN: the lifted drift fades out with the results layer.
-      fadeHide(bgCanvasEl, 300, function() { welcomeBg.stop(); });
-    } else if (bgCanvasEl && !bgCanvasEl.classList.contains('hidden')) {
-      // Deferred past the exit + entrance fades so the hex drift stays
-      // beneath the cross-fading screens instead of popping off on frame
-      // one. Re-checked at fire time: a quick return to welcome/lobby must
-      // keep its restarted canvas. Hiding the canvas also drops the
-      // full-viewport layer from the GPU during gameplay.
-      setTimeout(function() {
-        if (currentScreen !== SCREEN.GAME) return;
-        welcomeBg.stop();
-        bgCanvasEl.classList.add('hidden');
-      }, SCREEN_EXIT_MS + 320);
-    }
+  syncDisplayBackground();
+}
+
+function syncDisplayBackground() {
+  if (!welcomeBg) return;
+  const welcome = currentScreen === SCREEN.WELCOME;
+  const lobby = currentScreen === SCREEN.LOBBY && !reducedMotion.matches;
+  welcomeBg.canvas.classList.toggle('hidden', !welcome && !lobby);
+  if (welcome || lobby) {
+    welcomeBg.resize(window.innerWidth, window.innerHeight);
+    welcomeBg.start(lobby);
+  } else {
+    welcomeBg.stop();
   }
 }
 

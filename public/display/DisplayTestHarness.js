@@ -333,6 +333,7 @@ function _stageNearClear(player, rows) {
       bump();
     },
     collapse: function() {
+      player.clearingCells = null;
       grid.splice(HV - rows, rows);
       for (var i = 0; i < rows; i++) {
         var empty = [];
@@ -342,6 +343,7 @@ function _stageNearClear(player, rows) {
       bump();
     },
     reset: function() {
+      player.clearingCells = null;
       for (var r = 0; r < HV; r++) {
         for (var c = 0; c < HC; c++) grid[r][c] = template[r][c];
       }
@@ -416,16 +418,8 @@ function _fireLineClear(playerIdx, lines) {
   for (var r = 0; r < rowCount; r++) {
     for (var c = 0; c < HC; c++) cells.push([c, HV - 1 - r]);
   }
+  gameState.players[playerIdx].clearingCells = cells;
   animations.addHexCellClear(boardRenderers[playerIdx], cells, rowCount);
-}
-
-// Replace the live falling-piece background with the frozen GalleryFixtures
-// frame so the welcome/lobby gallery shots show the same ambient pieces as the
-// tvOS / Android TV columns (the live animation freezes at a different moment
-// on every platform and every run).
-function _freezeWelcomeBg() {
-  if (typeof welcomeBg === 'undefined' || !welcomeBg) return;
-  welcomeBg.renderStatic(GameEngine.GalleryFixtures.ambientPieces());
 }
 
 function _fakeLobbyQR() {
@@ -497,26 +491,17 @@ function initScenario(opts) {
   // Welcome: no players, stay on welcome screen.
   if (scenario === 'welcome') {
     showScreen(SCREEN.WELCOME);
-    _freezeWelcomeBg();
     return;
   }
 
-  // Lobby: populate players and show lobby screen. `hint=1` freezes the
-  // join line on its scan-hint phase (the live cycle never runs under the
-  // harness, so this is the only way to review the hint deterministically).
   if (scenario === 'lobby') {
     window.__TEST__.addPlayers(_buildDebugPlayers(playerCount, level, hostSlot, longNames));
     _fakeLobbyQR();
-    if (new URLSearchParams(location.search).get('hint') === '1') {
-      var joinLine = document.getElementById('join-line');
-      if (joinLine) joinLine.classList.add('show-hint');
-    }
     // highscores=1: this display's own board has scores, so its #1 shows.
     if (new URLSearchParams(location.search).get('highscores') === '1') {
       showLobbyRecords({ all: GameEngine.GalleryFixtures.localBoard(playerCount, longNames) });
     }
     showScreen(SCREEN.LOBBY);
-    _freezeWelcomeBg();
     return;
   }
 
@@ -531,7 +516,6 @@ function initScenario(opts) {
       month: GameEngine.GalleryFixtures.globalBoard(playerCount, longNames, 'month')
     });
     showScreen(SCREEN.LOBBY);
-    _freezeWelcomeBg();
     return;
   }
 
@@ -543,7 +527,6 @@ function initScenario(opts) {
   // Mirrors DisplayConnection's onClose create-failure path.
   if (scenario === 'create-error' || scenario === 'create-error-retry') {
     showScreen(SCREEN.LOBBY);
-    _freezeWelcomeBg();
     reconnectOverlay.classList.remove('hidden');
     if (scenario === 'create-error-retry') {
       reconnectHeading.textContent = t('reconnecting');
@@ -969,7 +952,6 @@ function initScenario(opts) {
       // highscores=1: this display's own board beside the standings.
       renderGlobalBoard(_galleryLocalBoard(playerCount, longNames));
     }
-    _freezeWelcomeBg();
     return;
   }
   // 'playing' is the default — already handled by injectGameState above.

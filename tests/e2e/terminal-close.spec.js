@@ -46,10 +46,10 @@ test.describe('Terminal relay closes', () => {
     await page.waitForSelector('#welcome-screen:not(.hidden)', { timeout: 10000 });
     await expect.poll(() => state.sockets, { timeout: 10000 }).toBeGreaterThan(1);
 
-    // And the display is genuinely usable again, on a different room. Waiting
-    // for the code to CHANGE rather than to be non-empty: the element keeps the
-    // dead room's text until the replacement `created` lands, so a non-empty
-    // check passes instantly on the stale value and asserts nothing.
+    // The dead room must disappear immediately, even while the next
+    // connection is pending. The replacement code should be different.
+    await expect(page.locator('#join-url')).toBeEmpty();
+    await expect(page.locator('#qr-code')).not.toHaveAttribute('data-qr-sig', /.+/);
     await page.click('#new-game-btn');
     await page.waitForSelector('#lobby-screen:not(.hidden)', { timeout: 10000 });
     await page.waitForFunction((old) => {

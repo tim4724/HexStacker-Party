@@ -5,6 +5,20 @@
 
 var LOCALES = {
   en: {
+    // Web display
+    hud_hold: 'Hold',
+    hud_next: 'Next',
+    hud_empty: 'Empty',
+    hud_level: 'Lv {level}',
+    hud_lock: 'On lock',
+    hud_rows: { one: '+{count} row', other: '+{count} rows' },
+    lobby_scan: 'Scan to join',
+    lobby_count: { one: '{count} player', other: '{count} players' },
+    round_winner: '{name} wins!',
+    local_scores: 'Local highscores',
+    welcome_players: '1–8 players',
+    welcome_phone: 'Play with your phone',
+    lobby_start: 'Start game',
     // Canvas UI labels
     hold: 'HOLD',
     next: 'NEXT',
@@ -23,7 +37,6 @@ var LOCALES = {
     start: 'START',
 
     // Buttons
-    start_new_game: 'START NEW GAME',
     watch_trailer: 'Watch trailer',
     trailer_dialog_title: 'Game trailer',
     // Store badge link labels: each locale repeats the text on its badge image
@@ -53,10 +66,6 @@ var LOCALES = {
     room_not_found: 'Room Not Found',
     game_ended: 'Game ended',
     game_full: 'Room is Full',
-    chip_players: '1–8', chip_players_sub: 'Players',
-    chip_browser: 'Browser', chip_browser_sub: 'or TV app',
-    chip_controller: 'Phone', chip_controller_sub: 'As controller',
-    chip_rounds: '3 min', chip_rounds_sub: 'Per match',
     banner_open_large: 'Open on a large screen',
     device_choice_continue: 'Continue on this device',
     // App offer (controller name screen)
@@ -135,13 +144,27 @@ var LOCALES = {
   },
 
   de: {
+    // Web display
+    hud_hold: 'Halten',
+    hud_next: 'Danach',
+    hud_empty: 'Leer',
+    hud_level: 'Lv {level}',
+    hud_lock: 'Beim Ablegen',
+    hud_rows: { one: '+{count} Reihe', other: '+{count} Reihen' },
+    lobby_scan: 'Zum Beitreten scannen',
+    lobby_count: '{count} Spieler',
+    round_winner: '{name} gewinnt!',
+    local_scores: 'Lokale Bestleistungen',
+    welcome_players: '1–8 Spieler',
+    welcome_phone: 'Spiele mit deinem Handy',
+    lobby_start: 'Spiel starten',
     hold: 'HOLD', next: 'NEXT', level: 'LEVEL', lines: 'ZEILEN',
     ko: 'K.O.', go: 'LOS', scan_to_rejoin: 'SCANNEN',
     triple: 'TRIPLE!', double: 'DOUBLE',
     scan_hint: 'Code mit dem Handy scannen',
     waiting_for_players: 'Warte auf Spieler',
     start_n_players: { one: 'START ({count} Spieler)', other: 'START ({count} Spieler)' },
-    start: 'START', start_new_game: 'NEUES SPIEL', watch_trailer: 'Trailer ansehen', trailer_dialog_title: 'Spieltrailer', close: 'Schließen',
+    start: 'START', watch_trailer: 'Trailer ansehen', trailer_dialog_title: 'Spieltrailer', close: 'Schließen',
     badge_apple_tv: 'Laden bei Apple TV', badge_google_play: 'Jetzt bei Google Play',
     play_again: 'Nochmal',
     new_game: 'Neues Spiel',
@@ -159,10 +182,6 @@ var LOCALES = {
     relay_server_status_label: 'Relay-Server-Status',
     paused: 'PAUSIERT', room_not_found: 'Raum nicht gefunden', game_full: 'Raum ist voll',
     game_ended: 'Spiel beendet',
-    chip_players: '1–8', chip_players_sub: 'Spieler',
-    chip_browser: 'Browser', chip_browser_sub: 'oder TV-App',
-    chip_controller: 'Handy', chip_controller_sub: 'Als Controller',
-    chip_rounds: '3 Min', chip_rounds_sub: 'Pro Runde',
     banner_open_large: 'Auf großem Bildschirm öffnen',
     device_choice_continue: 'Auf diesem Gerät fortfahren',
     app_offer_title: 'Am besten in der App',
@@ -201,13 +220,27 @@ var LOCALES = {
   },
 
   fr: {
+    // Web display
+    hud_hold: 'Réserve',
+    hud_next: 'Suite',
+    hud_empty: 'Vide',
+    hud_level: 'Niv. {level}',
+    hud_lock: 'À la pose',
+    hud_rows: { one: '+{count} ligne', other: '+{count} lignes' },
+    lobby_scan: 'Scanner pour jouer',
+    lobby_count: { one: '{count} joueur', other: '{count} joueurs' },
+    round_winner: '{name} gagne !',
+    local_scores: 'Records locaux',
+    welcome_players: '1–8 joueurs',
+    welcome_phone: 'Jouez avec votre téléphone',
+    lobby_start: 'Lancer la partie',
     hold: 'HOLD', next: 'SUIVANT', level: 'NIVEAU', lines: 'LIGNES',
     ko: 'K.O.', go: 'GO', scan_to_rejoin: 'SCANNER',
     triple: 'TRIPLE !', double: 'DOUBLE',
     scan_hint: 'Scanne le code avec ton téléphone',
     waiting_for_players: 'En attente de joueurs',
     start_n_players: { one: 'LANCER ({count} joueur)', other: 'LANCER ({count} joueurs)' },
-    start: 'LANCER', start_new_game: 'NOUVELLE PARTIE', watch_trailer: 'Voir la bande-annonce', trailer_dialog_title: 'Bande-annonce du jeu', close: 'Fermer',
+    start: 'LANCER', watch_trailer: 'Voir la bande-annonce', trailer_dialog_title: 'Bande-annonce du jeu', close: 'Fermer',
     badge_apple_tv: 'Télécharger sur Apple TV', badge_google_play: 'Disponible sur Google Play',
     play_again: 'Rejouer',
     new_game: 'Nouvelle partie',
@@ -225,10 +258,6 @@ var LOCALES = {
     relay_server_status_label: 'État du serveur relais',
     paused: 'EN PAUSE', room_not_found: 'Salle introuvable', game_full: 'Salle pleine',
     game_ended: 'Partie terminée',
-    chip_players: '1–8', chip_players_sub: 'Joueurs',
-    chip_browser: 'Navigateur', chip_browser_sub: 'ou app TV',
-    chip_controller: 'Téléphone', chip_controller_sub: 'Comme manette',
-    chip_rounds: '3 min', chip_rounds_sub: 'Par partie',
     banner_open_large: 'Ouvre sur un grand écran',
     device_choice_continue: 'Continuer sur cet appareil',
     app_offer_title: 'Encore mieux dans l\'app',
@@ -267,13 +296,27 @@ var LOCALES = {
   },
 
   pt: {
+    // Web display
+    hud_hold: 'Guardar',
+    hud_next: 'Próxima',
+    hud_empty: 'Vazio',
+    hud_level: 'Nv. {level}',
+    hud_lock: 'Ao fixar',
+    hud_rows: { one: '+{count} linha', other: '+{count} linhas' },
+    lobby_scan: 'Escaneie para jogar',
+    lobby_count: { one: '{count} jogador', other: '{count} jogadores' },
+    round_winner: '{name} venceu!',
+    local_scores: 'Recordes locais',
+    welcome_players: '1–8 jogadores',
+    welcome_phone: 'Jogue com o celular',
+    lobby_start: 'Iniciar partida',
     hold: 'HOLD', next: 'NEXT', level: 'NÍVEL', lines: 'LINHAS',
     ko: 'K.O.', go: 'JÁ!', scan_to_rejoin: 'ESCANEIA',
     triple: 'TRIPLE!', double: 'DOUBLE',
     scan_hint: 'Escaneia o código com o celular',
     waiting_for_players: 'Aguardando jogadores',
     start_n_players: { one: 'INICIAR ({count} jogador)', other: 'INICIAR ({count} jogadores)' },
-    start: 'INICIAR', start_new_game: 'NOVO JOGO', watch_trailer: 'Ver trailer', trailer_dialog_title: 'Trailer do jogo', close: 'Fechar',
+    start: 'INICIAR', watch_trailer: 'Ver trailer', trailer_dialog_title: 'Trailer do jogo', close: 'Fechar',
     badge_apple_tv: 'Baixar na Apple TV', badge_google_play: 'Disponível no Google Play',
     play_again: 'Jogar novamente',
     new_game: 'Novo jogo',
@@ -291,10 +334,6 @@ var LOCALES = {
     relay_server_status_label: 'Status do servidor relay',
     paused: 'PAUSADO', room_not_found: 'Sala não encontrada', game_full: 'Sala cheia',
     game_ended: 'Jogo encerrado',
-    chip_players: '1–8', chip_players_sub: 'Jogadores',
-    chip_browser: 'Navegador', chip_browser_sub: 'ou app de TV',
-    chip_controller: 'Telefone', chip_controller_sub: 'Como controlo',
-    chip_rounds: '3 min', chip_rounds_sub: 'Por partida',
     banner_open_large: 'Abre numa tela maior',
     device_choice_continue: 'Continuar neste aparelho',
     app_offer_title: 'Melhor no app',
@@ -333,13 +372,27 @@ var LOCALES = {
   },
 
   es: {
+    // Web display
+    hud_hold: 'Reserva',
+    hud_next: 'Siguiente',
+    hud_empty: 'Vacío',
+    hud_level: 'Nv. {level}',
+    hud_lock: 'Al fijar',
+    hud_rows: { one: '+{count} fila', other: '+{count} filas' },
+    lobby_scan: 'Escanea para jugar',
+    lobby_count: { one: '{count} jugador', other: '{count} jugadores' },
+    round_winner: '¡Gana {name}!',
+    local_scores: 'Récords locales',
+    welcome_players: '1–8 jugadores',
+    welcome_phone: 'Juega con tu móvil',
+    lobby_start: 'Empezar partida',
     hold: 'HOLD', next: 'NEXT', level: 'NIVEL', lines: 'LÍNEAS',
     ko: 'K.O.', go: '¡YA!', scan_to_rejoin: 'ESCANEA',
     triple: '¡TRIPLE!', double: 'DOBLE',
     scan_hint: 'Escanea el código con tu móvil',
     waiting_for_players: 'Esperando jugadores',
     start_n_players: { one: 'INICIAR ({count} jugador)', other: 'INICIAR ({count} jugadores)' },
-    start: 'INICIAR', start_new_game: 'NUEVA PARTIDA', watch_trailer: 'Ver tráiler', trailer_dialog_title: 'Tráiler del juego', close: 'Cerrar',
+    start: 'INICIAR', watch_trailer: 'Ver tráiler', trailer_dialog_title: 'Tráiler del juego', close: 'Cerrar',
     badge_apple_tv: 'Consíguelo en Apple TV', badge_google_play: 'Disponible en Google Play',
     play_again: 'Jugar de nuevo',
     new_game: 'Nueva partida',
@@ -357,10 +410,6 @@ var LOCALES = {
     relay_server_status_label: 'Estado del servidor relay',
     paused: 'PAUSA', room_not_found: 'Sala no encontrada', game_full: 'Sala llena',
     game_ended: 'Partida finalizada',
-    chip_players: '1–8', chip_players_sub: 'Jugadores',
-    chip_browser: 'Navegador', chip_browser_sub: 'o app de TV',
-    chip_controller: 'Móvil', chip_controller_sub: 'Como mando',
-    chip_rounds: '3 min', chip_rounds_sub: 'Por partida',
     banner_open_large: 'Abre en pantalla grande',
     device_choice_continue: 'Continuar en este dispositivo',
     app_offer_title: 'Mejor en la app',
@@ -399,13 +448,27 @@ var LOCALES = {
   },
 
   zh: {
+    // Web display
+    hud_hold: '暂存',
+    hud_next: '下一个',
+    hud_empty: '空',
+    hud_level: '等级 {level}',
+    hud_lock: '落定时',
+    hud_rows: '+{count} 行',
+    lobby_scan: '扫码加入',
+    lobby_count: '{count} 位玩家',
+    round_winner: '{name} 获胜！',
+    local_scores: '本地高分',
+    welcome_players: '1–8 位玩家',
+    welcome_phone: '用手机玩',
+    lobby_start: '开始游戏',
     hold: '暂存', next: '下一个', level: '等级', lines: '行数',
     ko: 'K.O.', go: '开始', scan_to_rejoin: '扫码',
     triple: '三连消!', double: '二连消',
     scan_hint: '用手机扫描二维码',
     waiting_for_players: '等待玩家加入',
     start_n_players: { other: '开始 ({count} 位玩家)' },
-    start: '开始', start_new_game: '开始新游戏', watch_trailer: '观看预告片', trailer_dialog_title: '游戏预告片', close: '关闭',
+    start: '开始', watch_trailer: '观看预告片', trailer_dialog_title: '游戏预告片', close: '关闭',
     badge_apple_tv: 'Apple TV 下载', badge_google_play: '去商店下载 Google Play',
     play_again: '再来一局',
     new_game: '新游戏',
@@ -423,10 +486,6 @@ var LOCALES = {
     relay_server_status_label: '中继服务器状态',
     paused: '已暂停', room_not_found: '房间未找到', game_full: '房间已满',
     game_ended: '游戏已结束',
-    chip_players: '1–8', chip_players_sub: '玩家',
-    chip_browser: '浏览器', chip_browser_sub: '或电视应用',
-    chip_controller: '手机', chip_controller_sub: '当控制器',
-    chip_rounds: '3 分钟', chip_rounds_sub: '每局',
     banner_open_large: '在大屏幕上打开',
     device_choice_continue: '在本设备继续',
     app_offer_title: '在 App 中体验更佳',
@@ -464,13 +523,27 @@ var LOCALES = {
   },
 
   ja: {
+    // Web display
+    hud_hold: 'ホールド',
+    hud_next: '次',
+    hud_empty: '空',
+    hud_level: 'Lv {level}',
+    hud_lock: '固定時',
+    hud_rows: '+{count} 行',
+    lobby_scan: 'スキャンして参加',
+    lobby_count: '{count} 人',
+    round_winner: '{name} の勝ち！',
+    local_scores: 'ローカル記録',
+    welcome_players: '1～8人',
+    welcome_phone: 'スマホでプレイ',
+    lobby_start: 'ゲーム開始',
     hold: 'ホールド', next: 'ネクスト', level: 'レベル', lines: 'ライン',
     ko: 'K.O.', go: 'GO', scan_to_rejoin: 'スキャン',
     triple: '3ライン!', double: '2ライン',
     scan_hint: 'スマホでコードをスキャン',
     waiting_for_players: 'プレイヤー待ってる',
     start_n_players: { other: 'スタート ({count}人)' },
-    start: 'スタート', start_new_game: '新しいゲームを開始', watch_trailer: '予告編を見る', trailer_dialog_title: 'ゲーム予告編', close: '閉じる',
+    start: 'スタート', watch_trailer: '予告編を見る', trailer_dialog_title: 'ゲーム予告編', close: '閉じる',
     badge_apple_tv: 'Apple TV からダウンロード', badge_google_play: 'Google Play で手に入れよう',
     play_again: 'もう一度',
     new_game: '新しいゲーム',
@@ -488,10 +561,6 @@ var LOCALES = {
     relay_server_status_label: 'リレーサーバーの状態',
     paused: '一時停止', room_not_found: 'ルームが見つからない', game_full: 'ルームが満員',
     game_ended: 'ゲーム終了',
-    chip_players: '1〜8', chip_players_sub: 'プレイヤー',
-    chip_browser: 'ブラウザ', chip_browser_sub: 'またはテレビアプリ',
-    chip_controller: 'スマホ', chip_controller_sub: 'でプレイ',
-    chip_rounds: '3分', chip_rounds_sub: '1ラウンド',
     banner_open_large: '大きな画面で開く',
     device_choice_continue: 'この端末で続ける',
     app_offer_title: 'アプリならもっと快適',
@@ -530,13 +599,27 @@ var LOCALES = {
   },
 
   ko: {
+    // Web display
+    hud_hold: '보관',
+    hud_next: '다음',
+    hud_empty: '비어 있음',
+    hud_level: 'Lv {level}',
+    hud_lock: '고정 시',
+    hud_rows: '+{count}줄',
+    lobby_scan: '스캔하여 참가',
+    lobby_count: '{count}명',
+    round_winner: '{name} 승리!',
+    local_scores: '로컬 최고 점수',
+    welcome_players: '1~8명',
+    welcome_phone: '휴대폰으로 플레이',
+    lobby_start: '게임 시작',
     hold: '홀드', next: '다음', level: '레벨', lines: '줄',
     ko: 'K.O.', go: 'GO', scan_to_rejoin: '스캔',
     triple: '3줄!', double: '2줄',
     scan_hint: '휴대폰으로 코드를 스캔',
     waiting_for_players: '플레이어를 기다리는 중',
     start_n_players: { other: '시작 ({count}명)' },
-    start: '시작', start_new_game: '새 게임 시작', watch_trailer: '예고편 보기', trailer_dialog_title: '게임 예고편', close: '닫기',
+    start: '시작', watch_trailer: '예고편 보기', trailer_dialog_title: '게임 예고편', close: '닫기',
     badge_apple_tv: 'Apple TV에서 다운로드 하기', badge_google_play: 'Google Play에서 다운로드',
     play_again: '다시 하기',
     new_game: '새 게임',
@@ -554,10 +637,6 @@ var LOCALES = {
     relay_server_status_label: '릴레이 서버 상태',
     paused: '일시정지', room_not_found: '방을 찾을 수 없어', game_full: '방이 가득 찼어',
     game_ended: '게임 끝',
-    chip_players: '1~8', chip_players_sub: '플레이어',
-    chip_browser: '브라우저', chip_browser_sub: '또는 TV 앱',
-    chip_controller: '폰', chip_controller_sub: '컨트롤러로',
-    chip_rounds: '3분', chip_rounds_sub: '한 판',
     banner_open_large: '큰 화면에서 열기',
     device_choice_continue: '이 기기에서 계속',
     app_offer_title: '앱에서 더 재밌어',
@@ -595,6 +674,20 @@ var LOCALES = {
   },
 
   ru: {
+    // Web display
+    hud_hold: 'Запас',
+    hud_next: 'Далее',
+    hud_empty: 'Пусто',
+    hud_level: 'Ур. {level}',
+    hud_lock: 'При фиксации',
+    hud_rows: { one: '+{count} ряд', few: '+{count} ряда', many: '+{count} рядов', other: '+{count} ряда' },
+    lobby_scan: 'Сканируйте для входа',
+    lobby_count: { one: '{count} игрок', few: '{count} игрока', many: '{count} игроков', other: '{count} игрока' },
+    round_winner: 'Победа — {name}!',
+    local_scores: 'Местные рекорды',
+    welcome_players: '1–8 игроков',
+    welcome_phone: 'Играйте с телефона',
+    lobby_start: 'Начать игру',
     hold: 'ХОЛД', next: 'ДАЛЕЕ', level: 'УРОВЕНЬ', lines: 'ЛИНИИ',
     ko: 'K.O.', go: 'СТАРТ', scan_to_rejoin: 'СКАНИРУЙ',
     triple: 'TRIPLE!', double: 'DOUBLE',
@@ -604,7 +697,7 @@ var LOCALES = {
       one: 'СТАРТ ({count} игрок)', few: 'СТАРТ ({count} игрока)',
       many: 'СТАРТ ({count} игроков)', other: 'СТАРТ ({count} игроков)'
     },
-    start: 'СТАРТ', start_new_game: 'НОВАЯ ИГРА', watch_trailer: 'Смотреть трейлер', trailer_dialog_title: 'Трейлер игры', close: 'Закрыть',
+    start: 'СТАРТ', watch_trailer: 'Смотреть трейлер', trailer_dialog_title: 'Трейлер игры', close: 'Закрыть',
     badge_apple_tv: 'Загрузите на Apple TV', badge_google_play: 'Скачать из Google Play',
     play_again: 'Играть снова',
     new_game: 'Новая игра',
@@ -622,10 +715,6 @@ var LOCALES = {
     relay_server_status_label: 'Состояние сервера ретрансляции',
     paused: 'ПАУЗА', room_not_found: 'Комната не найдена', game_full: 'Комната заполнена',
     game_ended: 'Игра окончена',
-    chip_players: '1–8', chip_players_sub: 'Игроков',
-    chip_browser: 'Браузер', chip_browser_sub: 'или ТВ-приложение',
-    chip_controller: 'Телефон', chip_controller_sub: 'Как геймпад',
-    chip_rounds: '3 мин', chip_rounds_sub: 'На матч',
     banner_open_large: 'Открой на большом экране',
     device_choice_continue: 'Продолжить на этом устройстве',
     app_offer_title: 'Лучше в приложении',
@@ -667,13 +756,27 @@ var LOCALES = {
   },
 
   it: {
+    // Web display
+    hud_hold: 'Riserva',
+    hud_next: 'Prossimo',
+    hud_empty: 'Vuoto',
+    hud_level: 'Liv. {level}',
+    hud_lock: 'Al blocco',
+    hud_rows: { one: '+{count} riga', other: '+{count} righe' },
+    lobby_scan: 'Scansiona per giocare',
+    lobby_count: { one: '{count} giocatore', other: '{count} giocatori' },
+    round_winner: 'Vince {name}!',
+    local_scores: 'Record locali',
+    welcome_players: '1–8 giocatori',
+    welcome_phone: 'Gioca con il telefono',
+    lobby_start: 'Inizia partita',
     hold: 'HOLD', next: 'NEXT', level: 'LIVELLO', lines: 'LINEE',
     ko: 'K.O.', go: 'VIA!', scan_to_rejoin: 'SCANSIONA',
     triple: 'TRIPLE!', double: 'DOUBLE',
     scan_hint: 'Scansiona il codice con il telefono',
     waiting_for_players: 'In attesa di giocatori',
     start_n_players: { one: 'AVVIA ({count} giocatore)', other: 'AVVIA ({count} giocatori)' },
-    start: 'AVVIA', start_new_game: 'NUOVA PARTITA', watch_trailer: 'Guarda il trailer', trailer_dialog_title: 'Trailer del gioco', close: 'Chiudi',
+    start: 'AVVIA', watch_trailer: 'Guarda il trailer', trailer_dialog_title: 'Trailer del gioco', close: 'Chiudi',
     badge_apple_tv: 'Scarica su Apple TV', badge_google_play: 'Disponibile su Google Play',
     play_again: 'Gioca ancora',
     new_game: 'Nuova partita',
@@ -691,10 +794,6 @@ var LOCALES = {
     relay_server_status_label: 'Stato del server relay',
     paused: 'IN PAUSA', room_not_found: 'Stanza non trovata', game_full: 'Stanza piena',
     game_ended: 'Partita terminata',
-    chip_players: '1–8', chip_players_sub: 'Giocatori',
-    chip_browser: 'Browser', chip_browser_sub: 'o app TV',
-    chip_controller: 'Telefono', chip_controller_sub: 'Come controller',
-    chip_rounds: '3 min', chip_rounds_sub: 'A partita',
     banner_open_large: 'Apri su schermo grande',
     device_choice_continue: 'Continua su questo dispositivo',
     app_offer_title: 'Meglio nell\'app',
@@ -733,13 +832,27 @@ var LOCALES = {
   },
 
   tr: {
+    // Web display
+    hud_hold: 'Sakla',
+    hud_next: 'Sıradaki',
+    hud_empty: 'Boş',
+    hud_level: 'Sv. {level}',
+    hud_lock: 'Kilitlenince',
+    hud_rows: '+{count} satır',
+    lobby_scan: 'Katılmak için tara',
+    lobby_count: '{count} oyuncu',
+    round_winner: '{name} kazandı!',
+    local_scores: 'Yerel rekorlar',
+    welcome_players: '1–8 oyuncu',
+    welcome_phone: 'Telefonunla oyna',
+    lobby_start: 'Oyunu başlat',
     hold: 'HOLD', next: 'NEXT', level: 'SEVİYE', lines: 'SATIR',
     ko: 'K.O.', go: 'BAŞLA!', scan_to_rejoin: 'TARA',
     triple: 'ÜÇLÜ!', double: 'İKİLİ',
     scan_hint: 'Kodu telefonunla tara',
     waiting_for_players: 'Oyuncular bekleniyor',
     start_n_players: { one: 'BAŞLAT ({count} oyuncu)', other: 'BAŞLAT ({count} oyuncu)' },
-    start: 'BAŞLAT', start_new_game: 'YENİ OYUN BAŞLAT', watch_trailer: 'Fragmanı izle', trailer_dialog_title: 'Oyun fragmanı', close: 'Kapat',
+    start: 'BAŞLAT', watch_trailer: 'Fragmanı izle', trailer_dialog_title: 'Oyun fragmanı', close: 'Kapat',
     badge_apple_tv: 'Apple TV\'den İndirin', badge_google_play: 'Google Play\'den İndirin',
     play_again: 'Tekrar oyna',
     new_game: 'Yeni oyun',
@@ -757,10 +870,6 @@ var LOCALES = {
     relay_server_status_label: 'Aktarıcı sunucu durumu',
     paused: 'DURAKLATILDI', room_not_found: 'Oda bulunamadı', game_full: 'Oda dolu',
     game_ended: 'Oyun sona erdi',
-    chip_players: '1–8', chip_players_sub: 'Oyuncu',
-    chip_browser: 'Tarayıcı', chip_browser_sub: 'veya TV uygulaması',
-    chip_controller: 'Telefon', chip_controller_sub: 'Kumanda olarak',
-    chip_rounds: '3 dk', chip_rounds_sub: 'Maç başına',
     banner_open_large: 'Büyük ekranda aç',
     device_choice_continue: 'Bu cihazda devam et',
     app_offer_title: 'Uygulamada daha iyi',
@@ -814,6 +923,26 @@ function _initRules() {
   }
 }
 
+// The TV catalogues share the original labels. Apply casing once for
+// the web, before interpolation, so names and acronyms keep their spelling.
+function webLabels(locale) {
+  var labels = Object.assign({}, LOCALES[locale]);
+  for (var key of ['join', 'reconnect', 'connecting', 'reconnecting', 'disconnected',
+                   'paused', 'settings_title', 'settings_done', 'scan_to_rejoin']) {
+    var text = labels[key];
+    if (text && text !== 'OK') labels[key] = text[0] + text.slice(1).toLocaleLowerCase(locale);
+  }
+  if (locale === 'en') {
+    Object.assign(labels, {
+      new_game: 'New game', play_again: 'Play again', leave_game: 'Leave game',
+      game_in_progress: 'Game in progress. Please wait for the next round.',
+      bad_connection: 'Bad connection', room_not_found: 'Room not found', game_full: 'Room is full',
+      settings_game_music: 'Game music', settings_touch_sounds: 'Touch sounds'
+    });
+  }
+  return labels;
+}
+
 /**
  * Set the active locale. Falls back to 'en' if the locale is unknown.
  * @param {string} lang - Language code (e.g. 'en', 'de', 'fr-CA')
@@ -822,7 +951,7 @@ function setLocale(lang) {
   var code = (lang || 'en').toLowerCase().split('-')[0];
   if (!LOCALES[code]) code = 'en';
   _locale = code;
-  _strings = LOCALES[code];
+  _strings = webLabels(code);
   _initRules();
 }
 

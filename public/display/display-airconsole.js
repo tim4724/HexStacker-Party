@@ -18,6 +18,14 @@ var airconsole = new AirConsole({
   silence_inactive_players: false
 });
 
+// Use the same external link handler as the controller inside AirConsole.
+document.querySelectorAll('#lobby-footer a').forEach(function (link) {
+  link.onclick = function (event) {
+    event.preventDefault();
+    airconsole.openExternalUrl(link.href);
+  };
+});
+
 // The display reads/writes no allowlisted keys (muted is reset above), so the
 // shim installs with an empty allowlist purely to no-op incidental
 // localStorage calls inside the AC iframe storage partition.

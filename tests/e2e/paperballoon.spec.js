@@ -111,7 +111,7 @@ test.describe('Paper Balloon shell contract', () => {
     // The launcher's leave button is an X, labelled as leaving.
     await expect(controller.locator('#lobby-leave-btn .leave-btn__close')).toBeVisible();
     await expect(controller.locator('#lobby-leave-btn .leave-btn__back')).toBeHidden();
-    await expect(controller.locator('#lobby-leave-btn')).toHaveAttribute('aria-label', 'Leave Game');
+    await expect(controller.locator('#lobby-leave-btn')).toHaveAttribute('aria-label', 'Leave game');
 
     // Haptics go to the launcher as primitives: the X is a 'button' effect
     // (click 0.7) at the default Medium tier (x0.75). The X closes the web
@@ -202,9 +202,12 @@ test.describe('Paper Balloon shell contract', () => {
     await controller.routeWebSocket(/ws\.hexstacker\.com/, () => {});
     await controller.goto('/ZZZZ?test=1');
 
-    await expect(controller.locator('#name-join-btn')).toHaveText('CONNECTING');
+    await expect(controller.locator('#name-join-btn')).toHaveText('Connecting');
+    await expect(controller.locator('#name-input')).toBeVisible();
+    await expect(controller.locator('#name-input')).toHaveValue('Ada');
+    await expect(controller.locator('#name-input')).toBeDisabled();
     await expect(controller.locator('#name-leave-btn .leave-btn__close')).toBeVisible();
-    await expect(controller.locator('#name-leave-btn')).toHaveAttribute('aria-label', 'Leave Game');
+    await expect(controller.locator('#name-leave-btn')).toHaveAttribute('aria-label', 'Leave game');
     await controller.click('#name-leave-btn');
     expect((await pb(controller)).left).toBe(1);
   });

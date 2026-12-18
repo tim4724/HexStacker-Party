@@ -8,6 +8,20 @@ var RELAY_URL = 'wss://ws.hexstacker.com';
 // peers can find each other when host candidates aren't reachable.
 var STUN_URL = 'stun:stun.hexstacker.com:3478';
 
+// On the dev host a phone cannot follow the display's loopback address.
+// The dev server knows the LAN address. Hosted games keep their own origin.
+function resolveJoinBaseUrl(ready) {
+  if (window.airconsole || !['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(location.hostname)) {
+    ready(location.origin);
+    return;
+  }
+  fetch('/api/baseurl', { cache: 'no-store' })
+    .then(function(response) { return response.json(); })
+    .then(function(data) { return data.baseUrl.replace(/\/+$/, ''); })
+    .catch(function() { return location.origin; })
+    .then(ready);
+}
+
 // Message types for game communication (inside Party-Server data field)
 var MSG = {
   // Controller -> Display

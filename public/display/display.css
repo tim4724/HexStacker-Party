@@ -10,7 +10,7 @@ html, body {
   overflow: hidden;
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-brand);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -50,6 +50,7 @@ html, body {
    Welcome Screen
    ============================================ */
 #bg-canvas {
+  opacity: .24;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -61,21 +62,17 @@ html, body {
    RAF is already stopped, this drops the GPU layer too. */
 #bg-canvas.hidden { display: none; }
 
-/* Results: the drift rises above the frozen boards, just under the results
-   layer (20), and fades with it in both directions. */
-#bg-canvas.over-game {
-  z-index: 19;
-  animation: fadeIn 0.5s ease both;
-}
-
-#bg-canvas.over-game.closing {
-  animation: fadeOut 0.3s ease both;
-}
-
 #welcome-screen {
-  gap: clamp(2rem, 5vh, 4rem);
-  padding-bottom: clamp(2.7rem, 6vh, 4rem);
+  gap: 3vh;
+  padding-bottom: 10vh;
   position: relative;
+}
+
+.welcome-scatter {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
 }
 
 #welcome-version-label,
@@ -89,7 +86,6 @@ html, body {
   letter-spacing: 0.14em;
   color: var(--text-secondary);
   opacity: 0.55;
-  text-transform: uppercase;
   animation: fadeIn 0.6s 0.3s ease-out both;
 }
 
@@ -97,17 +93,55 @@ html, body {
 body.airconsole #lobby-version-label { display: block; }
 
 #welcome-screen h1 {
-  font-size: clamp(2.5rem, 7vh, 6rem);
-  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));
+  font-size: min(9.4vw, 16.7vh);
   animation: fadeDown 0.6s ease-out both;
+}
+
+#welcome-screen .brand-lockup__text { padding-bottom: .63em; }
+
+.welcome-hint {
+  display: flex;
+  align-items: center;
+  gap: .92em;
+  margin-bottom: 2.2vh;
+  font: 550 min(1.9vw, 2.96vh)/1.2 var(--font-brand);
+  color: var(--text-secondary);
   text-align: center;
+}
+.welcome-hint > span { display: flex; align-items: center; gap: .42em; }
+.welcome-hint svg { height: 1.12em; width: auto; }
+.welcome-hint > span + span::before {
+  content: '';
+  width: .09em;
+  height: .9em;
+  margin-right: .5em;
+  border-radius: .1em;
+  background: var(--text-secondary);
+  opacity: .35;
+}
+
+.menu-piece {
+  position: absolute;
+  pointer-events: none;
+  max-width: 46vh;
+  transform: translate(-50%, -50%) rotate(var(--angle));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #welcome-screen.closing .welcome-scatter {
+    animation: scatterOut .18s ease-out both;
+  }
+  @keyframes scatterOut {
+    35% { transform: scale(.96); }
+    to { transform: scale(1.14); }
+  }
 }
 
 #welcome-actions {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0.9rem, 2vh, 1.4rem);
+  gap: 1vh;
   animation: fadeUp 0.6s 0.3s ease-out backwards;
 }
 
@@ -115,14 +149,13 @@ body.airconsole #lobby-version-label { display: block; }
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 1rem;
+  padding: .67em 1em;
   background: transparent;
   border: none;
   color: var(--text-secondary);
   font-family: var(--font-brand);
-  font-size: clamp(13px, 1.6vh, 16px);
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-size: clamp(13px, 2.59vh, 2vw);
+  font-weight: 550;
   cursor: pointer;
   border-radius: 999px;
   transition: color var(--transition-normal), background var(--transition-normal);
@@ -137,6 +170,8 @@ body.airconsole #lobby-version-label { display: block; }
 
 .watch-trailer-btn__icon {
   flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
 }
 
 .trailer-modal {
@@ -206,11 +241,12 @@ body.airconsole #lobby-version-label { display: block; }
 }
 
 #welcome-footer {
-  --store-badge-h: clamp(40px, 5.5vh, 48px);
+  --store-badge-h: clamp(40px, 5.55vh, 64px);
+  width: 92vw;
   position: absolute;
-  bottom: clamp(1.2rem, 3vh, 2.5rem);
+  bottom: 4vh;
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   align-items: center;
   gap: calc(var(--store-badge-h) / 3);
   animation: fadeUp 0.6s 0.6s ease-out both;
@@ -243,10 +279,23 @@ body.airconsole #lobby-version-label { display: block; }
   outline-offset: 3px;
 }
 
+@media (max-width: 950px), (max-aspect-ratio: 1/1) {
+  #welcome-footer { flex-direction: column; bottom: 2.5vh; gap: 1.25vh; }
+  .welcome-scatter { bottom: 8vh; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .scatter-top { margin-top: -10vh; }
+  #welcome-screen h1 { font-size: min(15vw, 11vh); }
+  .welcome-hint { font-size: min(3.4vw, 3vh); }
+  .watch-trailer-btn { font-size: 3.6vw; }
+  .welcome-scatter { top: 3vh; bottom: 6vh; }
+}
+
 /* Short landscape screens (where phones get the device-choice overlay
    instead): no room under the CTA. */
 @media (max-height: 500px) {
   #welcome-footer .store-badges { display: none; }
+  #welcome-footer { justify-content: center; bottom: 2vh; }
 }
 
 .footer-row {
@@ -262,7 +311,8 @@ body.airconsole #lobby-version-label { display: block; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 /* Shared footer text shape — welcome/lobby links + version label. */
@@ -284,6 +334,11 @@ body.airconsole #lobby-version-label { display: block; }
 #lobby-footer a:active {
   color: var(--text-primary);
 }
+#welcome-footer a,
+#lobby-footer a {
+  font-size: clamp(12px, 1.73vh, 1.2vw);
+  letter-spacing: .015em;
+}
 
 .footer-dot {
   color: var(--text-secondary);
@@ -303,25 +358,43 @@ body.airconsole #lobby-version-label { display: block; }
   gap: 8px;
 }
 
-/* Relay status bar — pinned to the viewport's bottom-right (conventional
-   status-indicator corner). Lives outside any single screen so it persists
-   across lobby → game → results, giving the host a steady relay-quality
-   signal during play. Hidden on welcome via the html.in-session toggle.
-   The chip reveals only after the relay's `created` message lands, then
-   stays visible across reconnects. Stacked column with chip on top and the
-   report button (when revealed) directly below, both centered. */
+/* Keep the region in the bottom-right corner on every shared screen. */
 #relay-status-bar {
   position: fixed;
-  bottom: max(env(safe-area-inset-bottom), 16px);
-  right: max(env(safe-area-inset-right), 16px);
+  bottom: max(env(safe-area-inset-bottom), 1vh, 6px);
+  right: max(env(safe-area-inset-right), 1.6vw, 10px);
   display: flex;
-  flex-direction: column;
+  flex-direction: row-reverse;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   pointer-events: auto;
   z-index: 25;
 }
 html:not(.in-session) #relay-status-bar { display: none; }
+
+#relay-status-bar.in-game {
+  bottom: max(env(safe-area-inset-bottom), 3px);
+  right: max(env(safe-area-inset-right), 5px);
+  transition: opacity var(--transition-normal);
+}
+.cursor-hidden #relay-status-bar.in-game:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+#relay-status-bar.in-game .relay-chip {
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0;
+}
+#relay-status-bar.in-game .relay-chip.obstructed { display: none; }
+/* A translated report button can be much wider than the chip. Put it
+   opposite the game toolbar, outside the row warnings. */
+#relay-status-bar.in-game .relay-report-btn {
+  position: fixed;
+  top: max(env(safe-area-inset-top), 10px);
+  left: max(env(safe-area-inset-left), 10px);
+  max-width: 35vw;
+}
 
 .relay-chip {
   position: relative;
@@ -400,171 +473,112 @@ html:not(.in-session) #relay-status-bar { display: none; }
 .relay-report-btn.hidden { display: none; }
 
 
-/* ============================================
-   Lobby Screen — single fluid layout.
-   Every size uses clamp() with `vmin` (the smaller of viewport width or
-   height), so the layout reads the same on a phone, a tablet, or a 4K
-   display — only proportionally larger or smaller. The only conditional
-   rule is orientation: portrait stacks (QR above cards), landscape splits
-   (QR beside cards).
-   ============================================ */
-
-/* `space-around` puts a half-gap above the title and below the button and
-   a full gap between every pair of elements — gives breathing room at
-   the edges while keeping the title near the top and button near the
-   bottom, instead of the harsh "stuck to the edges" look space-between
-   produces on tall viewports. */
+/* The QR card and two rows of players share a baseline. Start spans
+   both columns, so its centre stays fixed as the roster grows. */
 #lobby-screen {
-  justify-content: space-evenly;
-  padding: clamp(1rem, 3vmin, 2rem) clamp(1rem, 3vmin, 2rem);
+  padding-top: 9vh;
   position: relative;
   overflow: hidden;
 }
 
 #lobby-screen h1 {
-  position: relative;
-  z-index: 5;
-  font-size: clamp(1.6rem, 7vmin, 5rem);
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.4));
-  animation: fadeDown 0.6s ease-out both;
+  position: absolute;
+  top: 6vh;
+  font-size: min(9vw, 7.9vh);
+  animation: fadeDown .55s ease-out both;
+}
+
+#lobby-main {
+  --card-w: min(43vh, 29vw);
+  --card-gap: min(2.2vh, 1.4vw);
+  --roster-h: min(44vh, 30vw);
+  --card-h: calc((var(--roster-h) - var(--card-gap)) / 2);
+  /* Each label is 16% of the code width. */
+  --qr-w: calc(var(--roster-h) / 1.32);
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-items: center;
+  align-items: center;
+  column-gap: min(3.6vh, 2.4vw);
+  row-gap: min(4.5vh, 3vw);
+  animation: fadeUp .55s .12s backwards;
+}
+
+.full-roster #lobby-main {
+  --card-w: min(37vh, 16.4vw);
+  --roster-h: min(41vh, 24vw);
+}
+
+#start-btn {
+  grid-column: 1 / -1;
+  height: min(9.4vh, 8vw);
+  min-width: min(47vh, 41vw);
+  font-size: min(3.55vh, 3.2vw);
+  padding: 0 1.65em;
   text-align: center;
 }
 
-/* Triad corner badge — the mark's spot now that the h1 is the pure
-   wordmark. Mirrors #lobby-version-label's edge spacing on the left;
-   ~46px on a 720p viewport, scaling with vmin like the rest of the lobby. */
-.brand-badge {
-  position: absolute;
-  top: clamp(1rem, 2.5vh, 1.5rem);
-  left: clamp(1rem, 2vw, 2rem);
-  width: clamp(40px, 6.4vmin, 80px);
-  height: auto;
-  z-index: 5;
-  animation: fadeIn 0.6s 0.3s ease-out both;
-}
-
-/* Body column: the QR + cards row with the join/hint line tucked close
-   beneath it (the line belongs to the join section, not to START). */
-#lobby-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(10px, 2.2vmin, 22px);
-  width: 100%;
-  max-width: 1400px;
-  /* Shrink-to-fit so #lobby-screen's space-evenly distribution keeps the
-     four bands (title, body, START, edges) evenly spaced even when the
-     QR + cards content would otherwise claim its full intrinsic height
-     and squeeze the gaps. min-height: 0 lets nested overflow clip behind
-     the z-indexed START rather than expanding the body box. */
-  flex: 0 1 auto;
-  min-height: 0;
-  animation: fadeUp 0.6s 0.15s ease-out both;
-}
-
-/* QR + player cards — column on portrait, row on landscape.
-   --card-w fits a 16-char name (the platform-wide cap, see the controller
-   input's maxlength) at full name font size on a 1080p display; the QR
-   below and the player grid both size from it. */
-#lobby-main {
-  --card-w: clamp(150px, 36vmin, 350px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(1rem, 3vmin, 2.5rem);
-  width: 100%;
-  min-height: 0;
-}
-
-/* Load fade (tvOS/Android parity): a QR or join-line repaint with DIFFERENT
-   content while the lobby is up (a display rejoin that landed in a fresh
-   room) fades in instead of popping. The first paint stays instant by
-   design — the lobby is revealed with its QR painted and the entrance
-   stagger carries it. Applied by renderQR / renderJoinUrl. */
-.qr-swap,
-#join-url.qr-swap {   /* outweigh #join-url's own fadeUp entrance */
-  animation: fadeIn 0.3s ease;
-}
-
-/* Frameless join block — no card, no label: the white code floats with a
-   soft shadow. The join URL lives in #lobby-cta above the START button. */
 #qr-container {
-  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr var(--qr-w) 1fr;
+  justify-items: center;
+  width: var(--qr-w);
+  height: var(--roster-h);
+  container-type: inline-size;
+  background: white;
+  color: var(--bg-primary);
+  border-radius: calc(var(--card-w) * .07);
+}
+/* Reserve the card's space until the join address is ready. */
+#qr-container:has(.join-url__host:empty):has(.join-url__code:empty) { visibility: hidden; }
+#qr-container h2 {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(8px, 1.6vmin, 14px);
-  /* Always taller than the two-card column beside it (2.5:1 cards stack
-     to 0.8 x --card-w + the grid gap). */
-  width: calc(var(--card-w) + 40px);
-  max-width: 90vw;
+  justify-content: center;
+  align-items: flex-end;
+  text-align: center;
+  width: 100%;
+  font: 750 min(2vw, 3.2vh)/1.08 var(--font-brand);
+  font-size: min(3.6vh, 8cqw);
+  padding: .7em 4% 0;
+}
+/* The Cyrillic fallback is wider than Outfit. */
+#qr-container h2:lang(ru) { font-size: 7cqw; }
+/* AirConsole joins through its own app and has no QR column. */
+body.airconsole #lobby-main,
+#lobby-screen.no-qr #lobby-main {
+  grid-template-columns: max-content;
+  --card-h: calc(var(--card-w) * .457);
+}
+body.airconsole #lobby-main {
+  --card-w: min(41vh, 41vw);
+  --card-gap: min(2.4vh, 1.5vw);
+  row-gap: 3.2vh;
+}
+body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
+#player-list.three-players .player-slot:nth-child(3) {
+  position: relative;
+  left: calc((var(--card-w) + var(--card-gap)) / 2);
 }
 
 #qr-code {
   width: 100%;
-  aspect-ratio: 1 / 1;
   height: auto;
-  /* Radius scales with the block (22px at the 390px cap, same 0.057
-     ratio as the player cards) so the QR and cards keep one corner
-     character at every size. */
-  border-radius: calc((var(--card-w) + 40px) * 0.057);
-  background: #fff;
-  /* Quiet zone lives in the CSS padding (white covers the padding box);
-     slightly wider than before since there's no card behind it anymore. */
-  padding: clamp(6px, 1.2vmin, 14px);
-  display: block;
-  box-shadow: var(--shadow-sm);
+  aspect-ratio: 1;
+  background: white;
+  padding: 5%;
 }
 
-/* Join line — crossfades between the URL and the localized "scan to
-   join" hint every few seconds (.show-hint toggled by DisplayConnection).
-   The hint overlays the URL absolutely so the line's box never moves. */
 #join-line {
-  position: relative;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
-  max-width: 100%;
+  min-width: 0;
+  width: 100%;
 }
 
-#join-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* Same HUD face and scale as the URL it swaps with, so the crossfade
-     reads as one line changing content, not two different elements. */
-  font-family: var(--font-hud);
-  font-weight: 600;
-  font-size: clamp(1.05rem, 2.6vmin, 1.75rem);
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.45s ease;
-}
+.qr-swap, #join-url.qr-swap { animation: fadeIn .3s ease; }
 
-#join-url .join-url__host,
-#join-url .join-url__code {
-  transition: opacity 0.45s ease;
-}
-
-#join-line.show-hint .join-url__host,
-#join-line.show-hint .join-url__code {
-  opacity: 0;
-}
-
-#join-line.show-hint #join-hint {
-  opacity: 1;
-}
-
-/* Join URL — host + code on one line. Click to copy the full URL;
-   shows a brief toast via #join-url[data-copied]. Transparent at rest
-   (frameless block); a faint recessed fill appears on hover as the
-   click-to-copy affordance. */
 #join-url {
   display: flex;
   flex-direction: row;
@@ -574,7 +588,9 @@ html:not(.in-session) #relay-status-bar { display: none; }
   font-family: var(--font-hud);
   line-height: 1.2;
   max-width: 100%;
-  padding: clamp(4px, 1vmin, 8px) clamp(10px, 2vmin, 18px);
+  padding: .15em .38em;
+  font-size: min(1.55vw, 2.45vh);
+  font-size: min(7.6cqw, 156cqw / var(--join-length, 1));
   border-radius: var(--radius-md);
   cursor: pointer;
   position: relative;
@@ -583,12 +599,12 @@ html:not(.in-session) #relay-status-bar { display: none; }
   animation: fadeUp 0.5s 0.4s ease-out backwards;
 }
 
-#join-url:hover {
-  background: rgba(21, 18, 31, 0.35);
+#join-url:hover, #join-url:focus-visible {
+  background: rgba(20, 28, 51, .08);
 }
 
 #join-url:active {
-  background: rgba(21, 18, 31, 0.5);
+  background: rgba(20, 28, 51, .15);
 }
 
 #join-url::after {
@@ -607,7 +623,6 @@ html:not(.in-session) #relay-status-bar { display: none; }
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   border-radius: var(--radius-pill);
   opacity: 0;
   pointer-events: none;
@@ -621,78 +636,106 @@ html:not(.in-session) #relay-status-bar { display: none; }
 }
 
 .join-url__host {
-  font-size: clamp(1.05rem, 2.6vmin, 1.75rem);
   font-weight: 600;
-  color: var(--text-secondary);
-  letter-spacing: 0.04em;
+  color: var(--bg-primary);
   text-transform: lowercase;
-  max-width: 100%;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .join-url__code {
-  font-size: clamp(1.05rem, 2.6vmin, 1.75rem);
-  font-weight: 900;
-  color: var(--accent-secondary);
-  letter-spacing: 0.18em;
+  font-weight: 850;
+  color: #BF382D;
 }
 
-/* Player cards. Column count comes from updatePlayerList() via --cols
-   (2 default, 4 for big landscape rosters, player count on AirConsole).
-   Columns are --card-w wide (see #lobby-main). When QR + cards would
-   exceed the row, updatePlayerList() scales --card-w down so the QR and
-   cards shrink together (TV-parity proportional fit) and the name fitter
-   scales the text to match; minmax(0,) stays as a subpixel backstop.
-   `width: max-content` stops the grid from stretching to fill the flex
-   row and leaving a trough between the QR and the cards. */
 #player-list {
   display: grid;
-  grid-template-columns: repeat(var(--cols, 2), minmax(0, var(--card-w)));
-  gap: clamp(8px, 1.5vmin, 18px);
-  width: max-content;
-  max-width: 100%;
-  min-width: 0;
-  animation: fadeIn 0.4s 0.3s ease-out both;
+  grid-template-columns: repeat(var(--cols, 2), var(--card-w));
+  gap: var(--card-gap);
 }
 
 .player-card {
-  /* Layout (flex column) lives in theme.css. Display-only: the theme's
-     2:1 aspect is a controller concern (touch halves + level stepper);
-     with just a name and a quiet pill the lobby card carries less, so a
-     flatter 2.5:1 keeps the whitespace between them from ballooning.
-     min-width: 0 lets the card shrink inside the grid's min-content
-     track; name + pill collapse to content height and space-evenly
-     balances the whitespace above, between, and below them. The corner
-     radius scales with the card (20px at the 350px cap, same ratio as
-     the QR) so shrunken grids keep the same corner character instead of
-     looking rounder; theme.css keeps the fixed 20px for the controller's
-     fixed-size card. */
-  aspect-ratio: 2.5 / 1;
-  border-radius: calc(var(--card-w) * 0.057);
-  font-size: clamp(0.85rem, 1.8vmin, 1.4rem);
+  height: var(--card-h);
+  aspect-ratio: auto;
+  border-radius: calc(var(--card-w) * .07);
+  font-size: calc(var(--card-w) * .067);
   min-width: 0;
-  justify-content: space-evenly;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  letter-spacing: 0;
 }
 
+.card-piece {
+  position: absolute;
+  right: 5%;
+  bottom: 5%;
+  width: 25%;
+  height: auto;
+  opacity: .18;
+  pointer-events: none;
+}
+.player-card.roomy .card-piece {
+  width: 38%;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+.player-card.empty .card-piece { display: none; }
 #player-list .player-card__top,
 #player-list .card-level {
-  flex: 0 0 auto;
+  flex: none;
+  padding: 0 8%;
+  justify-content: flex-start;
+  z-index: 1;
 }
-
-/* --- Landscape: split QR | cards horizontally. --- */
-@media (orientation: landscape) {
-  #lobby-main { flex-direction: row; }
+#player-list .card-level__pill {
+  background: none;
+  padding: 0;
+  margin-top: .48em;
+  gap: .3em;
 }
+#player-list .identity-name { font-size: 2em; letter-spacing: -.025em; }
+#player-list .card-level__heading,
+#player-list .card-level__value { font: 600 1em var(--font-brand); }
 
-/* --- AirConsole / no-QR overrides: hide QR + join URL; player list sizing
-   is class-driven. (The URL used to live inside #qr-container, so no-qr
-   hid it implicitly — keep that behavior now that it sits in #lobby-cta.) --- */
 body.airconsole #qr-container,
-#lobby-screen.no-qr #qr-container,
-#lobby-screen.no-qr #join-line {
-  display: none;
+#lobby-screen.no-qr #qr-container { display: none; }
+
+@media (orientation: landscape) {
+  body.airconsole #lobby-screen { padding-top: 13.2vh; }
+  body.airconsole #start-btn { height: 10vh; min-width: min(60vw, 41vh); }
+}
+
+@media (orientation: portrait) {
+  #lobby-main, .full-roster #lobby-main {
+    --card-w: min(25vh, 43vw);
+    --card-h: calc(var(--card-w) * .457);
+    --card-gap: 1.4vh;
+    --qr-w: min(23vh, 52vw);
+    grid-template-columns: max-content;
+    row-gap: 1vh;
+  }
+  .full-roster #lobby-main { --card-w: min(17vh, 43vw); --qr-w: min(20vh, 48vw); }
+  #qr-container {
+    height: calc(var(--qr-w) * 1.32);
+    margin-bottom: 1vh;
+    border-radius: calc(var(--qr-w) * .065);
+  }
+  #lobby-screen h1 { position: relative; top: auto; font-size: min(10vw, 6vh); }
+  #lobby-screen { padding-block: max(56px, 7vh) max(67px, 11vh); justify-content: space-evenly; }
+  #lobby-screen #lobby-records {
+    flex-wrap: wrap;
+    gap: .35em;
+    font-size: min(3.2vw, 1.7vh);
+    left: 3vw;
+    right: 3vw;
+  }
+  #lobby-screen .lobby-record { max-width: 94vw; }
+  body.airconsole #lobby-main { --card-w: min(34vh, 42vw); row-gap: 1vh; }
+  body.airconsole #lobby-screen.full-roster #lobby-main { --card-w: min(24vh, 42vw); }
+  body.airconsole #lobby-screen { padding-bottom: max(105px, 16vh); }
+  #lobby-screen.full-roster h1 { font-size: min(8vw, 4.5vh); }
+  #lobby-main #start-btn { height: auto; min-width: min(60vw, 41vh); padding: .6em 1.6em; font-size: min(5vw, 2.5vh); }
 }
 
 /* Socket styling for .player-card.empty lives in theme.css. Display only
@@ -700,12 +743,6 @@ body.airconsole #qr-container,
 .player-card__opening svg {
   width: clamp(28px, 5.5vmin, 56px);
   height: auto;
-}
-
-/* Display-specific name size — scales the name up for 10-foot viewing
-   (the theme.css clamp is tuned for the phone). */
-.player-card .identity-name {
-  font-size: clamp(1.5rem, 4.5vmin, 2.4rem);
 }
 
 /* Join pop: a single back-out overshoot (peaks ~1.07 just past halfway),
@@ -747,42 +784,22 @@ body.airconsole #qr-container,
   min-width: 0;
 }
 
-/* Layout for .card-level and the pill chip live in theme.css. Display only
-   adds the heading + value typography — nested classes are unique to the
-   display lobby's static pill (controller renders +/- buttons + a value
-   span and uses different selectors). Deliberately quiet: the level is
-   metadata under the colored name. */
-.card-level__heading {
-  font-size: clamp(0.75rem, 2vmin, 1.15rem);
-  font-weight: 700;
-  color: var(--text-secondary);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+#new-game-btn {
+  font-size: min(5.5vw, 3.95vh);
+  font-weight: 750;
+  min-width: min(64vw, 45vh);
+  padding: 0 1.3em;
+  line-height: 2.5;
 }
 
-.card-level__value {
-  font-family: var(--font-hud);
-  font-size: clamp(0.75rem, 2vmin, 1.15rem);
-  font-weight: 700;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Shared sizing for welcome + lobby primary CTAs. Vertical padding + font match
-   the overlay action buttons so every button is the same height across screens;
-   the wider horizontal padding keeps the lobby CTA a roomy pill. */
-#new-game-btn,
-#start-btn {
-  padding: clamp(0.9rem, 2vh, 1.7rem) clamp(2rem, 4vw, 6rem);
-  font-size: clamp(1.1rem, 2.4vh, 1.7rem);
-  letter-spacing: 0.08em;
-  text-align: center;
-}
-
-#start-btn {
-  position: relative;
-  z-index: 5;
-  animation: fadeUp 0.5s 0.45s ease-out backwards;
+@media (prefers-reduced-motion: no-preference) {
+  .player-card.join-pop .identity-name { animation: nameLand .34s .12s both; }
+  @keyframes nameLand {
+    0% { transform: translateY(-18%); }
+    45% { transform: translateY(3%) scale(1.05,.91); }
+    73% { transform: translateY(-5%) scale(.98,1.04); }
+    100% { transform: none; }
+  }
 }
 
 /* ============================================
@@ -848,21 +865,6 @@ body.airconsole #qr-container,
 
 #countdown-overlay.paused #countdown-number {
   animation-play-state: paused;
-}
-
-/* SVG-noise overlay to dither the radial gradient below. CSS gradients at
-   very low alpha band visibly on 8-bit displays; adding a tiled grayscale
-   noise pattern on top breaks the bands perceptually. Pointer-transparent
-   and cached by the browser. (Countdown lost its gradient with the flat
-   scrim above, so only the results screen still needs the dither.) */
-#results-screen::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 width=%27180%27 height=%27180%27><filter id=%27n%27><feTurbulence type=%27fractalNoise%27 baseFrequency=%270.9%27 numOctaves=%272%27 stitchTiles=%27stitch%27/></filter><rect width=%27100%25%27 height=%27100%25%27 filter=%27url(%23n)%27/></svg>");
-  opacity: 0.05;
-  mix-blend-mode: overlay;
 }
 
 @keyframes countdownBeat {
@@ -982,26 +984,27 @@ body.airconsole #qr-container,
   cursor: none !important;
 }
 
+.winner-burst {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+}
+
 /* ============================================
    Results Overlay
    ============================================ */
-/* Title, standings and buttons as three spaced bands. Without the falling-
-   piece backdrop (test harness without bg=1) the plum scrim over the frozen
-   boards stays as the fallback. */
+/* Title, standings and actions occupy separate bands. */
 #results-screen {
   position: fixed;
   inset: 0;
   z-index: 20;
   gap: clamp(1.5rem, 7.8vh, 5.5rem);
   padding: 4.4vh clamp(1rem, 3vw, 2rem);
-  background: radial-gradient(ellipse at 50% 30%, var(--winner-glow, rgba(255, 215, 0, 0.06)) 0%, transparent 60%),
-              var(--overlay-bg);
+  background: var(--bg-primary);
   animation: fadeIn 0.5s ease both;
-}
-
-/* The backdrop canvas is opaque, so only the winner glow stays on top. */
-#bg-canvas.over-game ~ #results-screen {
-  background: radial-gradient(ellipse at 50% 30%, var(--winner-glow, rgba(255, 215, 0, 0.06)) 0%, transparent 60%);
 }
 
 /* Leaving results (fadeHide): PLAY AGAIN fades results out while the
@@ -1012,10 +1015,26 @@ body.airconsole #qr-container,
   pointer-events: none;
 }
 
+/* Leave room for Outfit's descenders inside the ellipsis clipping box.
+   The matching margins preserve the existing title and row spacing. */
+#results-screen h1,
+#results-screen .result-name,
+.lobby-record__name {
+  padding-block: .12em;
+  margin-block: -.12em;
+}
+
 #results-screen h1 {
+  flex: none;
   font-size: clamp(1.6rem, 6vmin, 4.4rem);
   text-align: center;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.4));
+  font-family: var(--font-brand);
+  font-weight: 820;
+  line-height: 1.12;
+  max-width: 89vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Rows share the height the title and buttons leave (--list-h), capped so
@@ -1052,15 +1071,13 @@ body.airconsole #qr-container,
 
 #results-screen.dense h1,
 #results-screen.has-global h1 {
-  font-size: clamp(1.4rem, 4.5vmin, 3.3rem);
+  font-size: min(7vw, 7.8vh);
 }
 
-/* Below ~500px the rows hit their minimum font size, so the title has to go.
-   The columns beside the board then reach the top, under the corner badge. */
+/* Leave room for the rows at short heights. */
 @media (max-height: 500px) {
   #results-screen.dense h1,
-  #results-screen.has-global h1,
-  #results-screen.has-global .brand-badge {
+  #results-screen.has-global h1 {
     display: none;
   }
 }
@@ -1100,7 +1117,7 @@ body.airconsole #qr-container,
 /* --col-w: each column's width. --board-h: the most either list takes. */
 #results-screen.has-global {
   --col-w: min(42vw, 75vh);
-  --board-h: 62vh;
+  --board-h: 54vh;
 }
 
 #results-screen:not(.has-global) #round-board .board-head {
@@ -1128,9 +1145,9 @@ body.airconsole #qr-container,
 
 #results-screen.has-global #play-again-btn,
 #results-screen.has-global #new-game-results-btn {
-  min-width: 13vw;
-  padding: 1.4vh 1.5vw;
-  font-size: max(0.75rem, 1.6vh);
+  min-width: 16vw;
+  padding: 1.7vh 2vw;
+  font-size: max(0.75rem, 2.9vh);
 }
 
 /* Laid out only beside the highscores. */
@@ -1162,9 +1179,9 @@ body.airconsole #qr-container,
   white-space: nowrap;
   font-family: var(--font-hud);
   font-weight: 700;
-  font-size: max(0.8rem, 2vh);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: max(.85rem, 3.25vh);
+  padding-bottom: .35em;
+  border-bottom: 2px solid var(--bg-card);
   color: var(--text-secondary);
 }
 
@@ -1220,9 +1237,7 @@ body.airconsole #qr-container,
   to { width: 100%; }
 }
 
-/* Rows are .result-row cards; only this round's players set
-   --player-color, so the body-level host tint must not reach the
-   strangers' rows. */
+/* Only players setting scores in this round have a player colour. */
 #global-board-list {
   --player-color: initial;
   display: flex;
@@ -1253,27 +1268,38 @@ body.airconsole #global-board-list {
   color: var(--text-faint);
 }
 
-/* Lobby: each board's #1 in a slim strip along the top edge,
-   between the logo badge and the version, where screen-wide information
-   sits. It's out of the layout, so it fades in without moving anything. */
+/* Records stay below the lobby actions, clear of the relay and credits. */
 #lobby-records {
   display: flex;
   position: absolute;
-  top: clamp(1rem, 2.5vh, 1.5rem);
+  bottom: max(5.5vh, 36px);
   left: 12vw;
   right: 12vw;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.4em 3em;
+  align-items: baseline;
+  gap: 2em;
   margin: 0;
   pointer-events: none;
   font-family: var(--font-hud);
   font-weight: 700;
-  font-size: max(0.8rem, 1.9vh);
-  line-height: 1;  /* level with the version label */
-  letter-spacing: 0.08em;
+  font-size: clamp(10px, min(1.6vw, 2.2vh), 32px);
+  line-height: 1.1;
+  letter-spacing: 0;
   color: var(--text-secondary);
   transition: opacity 0.4s ease;
+}
+
+body.airconsole #lobby-records { bottom: max(8vh, 44px); font-size: clamp(10px, min(1.45vw, 1.9vh), 24px); }
+@media (orientation: portrait) {
+  body.airconsole #lobby-records { bottom: max(10vh, 65px); }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #lobby-screen { padding-top: 6vh; }
+  #lobby-main { animation-name: fadeIn; }
+  #lobby-screen h1 { top: 5vh; font-size: 7vh; }
+  #lobby-footer { bottom: 1.5vh; }
+  #lobby-records, body.airconsole #lobby-records { bottom: 8vh; }
 }
 
 #lobby-records.hidden {
@@ -1285,14 +1311,15 @@ body.airconsole #global-board-list {
   display: flex;
   align-items: baseline;
   gap: 0.6em;
+  max-width: 100%;
+  min-width: 0;
   white-space: nowrap;
 }
 
-.lobby-record__label {
-  text-transform: uppercase;
-}
-
 .lobby-record__name {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-family: var(--font-brand);
   font-weight: 800;
   font-size: 1.2em;
@@ -1305,44 +1332,28 @@ body.airconsole #global-board-list {
   content: '· ';
 }
 
-/* A best set this round (AirConsole: a new personal best; this display's
-   own board: a new #1): a tag in the player's colour, and the row glows
-   twice as it lands. */
-.global-board-best {
-  flex-shrink: 0;
-  align-self: center;
-  padding: 0.35em 0.6em 0.3em;
-  border-radius: 999px;
-  background: var(--player-color);
-  color: var(--btn-primary-text);
-  font-family: var(--font-hud);
-  font-weight: 700;
-  font-size: 0.6em;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+/* Keep the current round visually distinct from historical scores. */
+#global-board-list .result-row:not(.new-best):not(.global-board-empty) {
+  background: transparent;
 }
 
 #global-board-list .result-row.new-best {
-  animation: resultRowIn 0.4s ease-out both, newBestGlow 1.3s ease-in-out 2;
-  animation-delay: var(--row-delay), calc(var(--row-delay) + 0.6s);
+  background: rgb(255 207 85 / 11%);
 }
 
-@keyframes newBestGlow {
-  0%, 100% { box-shadow: 0 0 0 0 transparent; }
-  45% { box-shadow: 0 0 0 0.35vh var(--player-color), 0 0 2.6vh color-mix(in srgb, var(--player-color) 55%, transparent); }
+.global-board-best {
+  flex-shrink: 0;
+  align-self: center;
+  padding: .3em .78em;
+  border-radius: 999px;
+  background: var(--sun);
+  color: var(--btn-primary-text);
+  font: 740 .69em var(--font-brand);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .global-board-tab.timed::after {
-    animation: none;
-    width: 100%;
-  }
-
-  /* No glow; the row still enters in its turn, after its heading. */
-  #global-board-list .result-row.new-best {
-    animation: resultRowIn 0.4s ease-out both;
-    animation-delay: var(--row-delay);
-  }
+  #lobby-screen h1, #lobby-main, #join-url, #qr-code, #player-list .join-pop { animation: none; }
+  .global-board-tab.timed::after { animation: none; width: 100%; }
 }
 
 /* Tonal fill comes from /shared/results.css; the display sizes the row. */
@@ -1357,7 +1368,7 @@ body.airconsole #global-board-list {
 .result-rank {
   font-size: 1em;
   min-width: 1.1em;
-  color: var(--player-color, var(--text-secondary));
+  color: var(--text-secondary);
 }
 
 /* One line: the name takes the room, lines/level sit at the right end
@@ -1366,7 +1377,7 @@ body.airconsole #global-board-list {
   flex: 1;
   display: flex;
   align-items: baseline;
-  gap: 1.2em;
+  gap: .5em;
   min-width: 0;
 }
 
@@ -1374,7 +1385,7 @@ body.airconsole #global-board-list {
   flex: 1;
   min-width: 0;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: -.01em;
   line-height: 1.1;
   white-space: nowrap;
   overflow: hidden;
@@ -1384,7 +1395,7 @@ body.airconsole #global-board-list {
 
 .result-stats {
   display: flex;
-  gap: 1.5em;
+  gap: 1em;
   flex-shrink: 0;
   font-family: var(--font-hud);
   font-weight: 700;
@@ -1401,6 +1412,23 @@ body.airconsole #global-board-list {
      buttons fade in with the rows and stay clickable throughout — plain
      opacity fade, no pointer-events gate. */
   animation: fadeIn 0.4s ease both;
+}
+
+/* A screen rotated after a round still has both sets of results. Let
+   the two boards scroll as a single column while keeping actions visible. */
+@media (orientation: portrait) {
+  #results-screen { padding: 9vh 3vw 4vh; gap: 2vh; }
+  #results-screen.has-global { --col-w: 91vw; --board-h: 54vh; }
+  #results-screen.has-global #global-board { gap: 1.6vh; }
+  #results-screen.has-global #results-body { flex-direction: column; overflow-y: auto; gap: 4vh; }
+  #results-screen.has-global #round-board,
+  #results-screen.has-global #global-board { flex: none; }
+  #results-screen .board-head { font-size: min(5vw, 3vh); white-space: normal; }
+  #results-screen.has-global #global-board .board-head { min-height: 0; }
+  #results-screen .result-row { font-size: min(5vw, 3vh); padding-inline: 2vw; gap: 2vw; }
+  #results-screen .result-stats { gap: .55em; }
+  #results-screen.has-global #results-body { overscroll-behavior: contain; }
+  #results-screen.has-global #results-buttons .btn { font-size: min(4vw, 2.7vh); padding-inline: 4vw; }
 }
 
 /* Skip the fade when returning to a tab already on the results screen. */
@@ -1431,7 +1459,6 @@ body.airconsole #global-board-list {
 }
 
 /* --- AirConsole overrides --- */
-body.airconsole #qr-container,
 body.airconsole #join-line,
 body.airconsole #welcome-footer { display: none !important; }
 body.airconsole #lobby-footer { display: flex !important; }

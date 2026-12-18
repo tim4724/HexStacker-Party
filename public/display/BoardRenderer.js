@@ -23,8 +23,10 @@ class BoardRenderer {
     this.cellSize = cellSize;
     this.playerIndex = playerIndex;
     this.accentColor = PLAYER_COLORS[playerIndex] || PLAYER_COLORS[0];
-    this._accentRgb = hexToRgb(this.accentColor);
+    this.pad = cellSize * 0.385; // 0.30 tile diameters on all four sides
     this._styleTier = STYLE_TIERS.NORMAL;
+    this._readyLines = 0;
+    this._rising = null;
 
     var geo = GameConstants.computeHexGeometry(HEX_COLS_N, HEX_VIS_ROWS, cellSize);
     this.hexSize = geo.hexSize;
@@ -55,47 +57,25 @@ class BoardRenderer {
     this._cachedGridVersion = -1;
     this._cachedGridTier = null;
 
-    // Pre-compute hex outline vertices: inner (for bg clip) and outer (for border stroke)
-    var borderHalf = cellSize * THEME.stroke.border / 2;
-    this._bgOutlineVerts = GameConstants.computeHexOutlineVerts(
-      this.x, this.y, this.hexSize, this.hexH, this.colW, HEX_COLS_N, HEX_VIS_ROWS
-    );
-    this._outlineVerts = GameConstants.computeHexOutlineVerts(
-      this.x, this.y, this.hexSize, this.hexH, this.colW, HEX_COLS_N, HEX_VIS_ROWS, borderHalf
-    );
-
-    // Cached rgba strings (stable between layout recalculations).
-    // Board tint uses THEME.opacity.boardTint (stronger than generic
-    // THEME.opacity.tint) so the player color reads boldly against the
-    // card surface rather than blending into generic plum.
-    var rgb = this._accentRgb;
-    this._tintFill = rgb ? 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',' + THEME.opacity.boardTint + ')' : null;
-    var gridAlpha = THEME.opacity.grid + (rgb ? (1 - (rgb.r * 0.299 + rgb.g * 0.587 + rgb.b * 0.114) / 255) * 0.08 : 0);
-    this._gridAlpha = gridAlpha;
-    this._gridStrokeOpaque = rgb ? 'rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ')' : 'rgb(255,255,255)';
-    this._wallStroke = rgb ? 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',' + THEME.opacity.wall + ')' : 'rgba(255,255,255,' + THEME.opacity.soft + ')';
-    this._hairlineStroke = rgbaFromHex(THEME.color.hairline, THEME.opacity.hairline);
-    // Clear-related effects speak cream (text.primary), not pure white —
-    // warm flashes sit better on the plum surfaces.
     this._previewFill = rgbaFromHex(THEME.color.text.primary, 0.2);
     this._previewStroke = rgbaFromHex(THEME.color.text.primary, 0.4);
 
-    // Board background + grid cache (built lazily on first render).
-    // _cachedBgTier tracks the tier the cache was built for, so a
-    // level-up that flips into/out of NEON_FLAT triggers a rebuild
-    // (neon swaps the well to black; other tiers use the tinted flat well).
     this._boardBgCache = null;
-    this._cachedBgTier = null;
+  }
+
+  // Use the full cell radius so adjacent edges meet in a single line.
+  strokeNeonCell(ctx, x, y) {
+    hexPathRounded(ctx, x, y, this.hexSize, this._sCell * 0.13);
+    ctx.strokeStyle = THEME.color.bg.neonGrid;
+    ctx.lineWidth = Math.max(1, this._stampHeight * THEME.stroke.neonGrid);
+    ctx.stroke();
   }
 
   _buildBoardBgCache() {
     var dpr = window.devicePixelRatio || 1;
-    var w = Math.ceil(this.boardWidth);
-    var h = Math.ceil(this.boardHeight);
-    // Pad the cache so the baked wall stroke's anti-alias halo doesn't get
-    // clipped at the top/left/right/bottom edges of the bitmap. Half the
-    // stroke width + 1px covers sub-pixel bleed.
-    var pad = Math.max(2, Math.ceil(this.cellSize * THEME.stroke.border * 0.5) + 1);
+    var w = this.boardWidth;
+    var h = this.boardHeight;
+    var pad = this.pad;
     var cssW = w + pad * 2;
     var cssH = h + pad * 2;
     var pw = Math.ceil(cssW * dpr);
@@ -106,101 +86,29 @@ class BoardRenderer {
     oc.cssW = cssW;
     oc.cssH = cssH;
     oc.pad = pad;
-    // alpha:false — main canvas is opaque with bg.primary everywhere, so the
-    // cache can be opaque too. Pre-fill with bg.primary so the padded border
-    // and the region outside the zigzag match the main canvas.
+    // Cover the final fractional pixel too, or it blends a dark seam.
     var gc = oc.getContext('2d', { alpha: false });
     gc.setTransform(dpr, 0, 0, dpr, 0, 0);
     gc.fillStyle = THEME.color.bg.primary;
-    gc.fillRect(0, 0, cssW, cssH);
-    // Translate so (pad, pad) is the board origin — all existing drawing
-    // below stays in board-local coordinates.
+    gc.fillRect(0, 0, pw/dpr, ph/dpr);
     gc.translate(pad, pad);
-
-    // 1. Clip to hex outline and fill board background. Recipe is tier-aware:
-    //    neon → pure black for max contrast against bright-rim pieces;
-    //    pillow/normal → flat recessed well (bg.board) + player tint, the
-    //    same socket treatment as the lobby's empty player slots.
-    var bgv = this._bgOutlineVerts;
-    var ox = this.x, oy = this.y;
-    gc.save();
+    var neon = this._styleTier === STYLE_TIERS.NEON_FLAT;
+    gc.fillStyle = neon ? THEME.color.bg.neonBoard : THEME.color.bg.board;
     gc.beginPath();
-    gc.moveTo(bgv[0][0] - ox, bgv[0][1] - oy);
-    for (var i = 1; i < bgv.length; i++) gc.lineTo(bgv[i][0] - ox, bgv[i][1] - oy);
-    gc.closePath();
-    gc.clip();
-
-    if (this._styleTier === STYLE_TIERS.NEON_FLAT) {
-      // Neon tier: drop the well to pure black for maximum contrast against
-      // the bright-rim pieces. Player identity is preserved by the tinted
-      // grid lines and wall stroke baked in below.
-      gc.fillStyle = '#000';
-      gc.fillRect(0, 0, w, h);
-    } else {
-      // Flat deeper-plum well so the player tint adds identity without
-      // brightening the well (which would wash out piece contrast).
-      gc.fillStyle = THEME.color.bg.board;
-      gc.fillRect(0, 0, w, h);
-
-      if (this._tintFill) {
-        gc.fillStyle = this._tintFill;
-        gc.fillRect(0, 0, w, h);
-      }
-    }
-
-    gc.restore();
-
-    // 2. Grid lines — draw opaque on a temp canvas, then composite at target alpha.
-    //    Each hex cell draws all 6 edges, so shared interior edges overlap.
-    //    Without this technique the overlaps double the effective alpha.
-    //    tc stays at unpadded (w × h) so the 5-arg drawImage below scales the
-    //    full tc into (0, 0, w, h) of gc at 1:1 — a padded tc would squash
-    //    the grid into the unpadded destination rect.
-    var hs = this.hexSize;
-    var tcPw = Math.ceil(w * dpr);
-    var tcPh = Math.ceil(h * dpr);
-    var tc;
-    if (typeof OffscreenCanvas !== 'undefined') tc = new OffscreenCanvas(tcPw, tcPh);
-    else { tc = document.createElement('canvas'); tc.width = tcPw; tc.height = tcPh; }
-    var tctx = tc.getContext('2d');
-    tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    tctx.beginPath();
+    _addRoundRectSubPath(gc, -pad, -pad, cssW, cssH, this.hexW * 0.58);
+    gc.fill();
+    gc.fillStyle = THEME.color.bg.card;
     for (var row = 0; row < HEX_VIS_ROWS; row++) {
       for (var col = 0; col < HEX_COLS_N; col++) {
         var pos = this._hexCenterLocal(col, row);
-        tctx.moveTo(pos.x + hs * HEX_UNIT_VERTICES[0], pos.y + hs * HEX_UNIT_VERTICES[1]);
-        for (var vi = 2; vi < 12; vi += 2) {
-          tctx.lineTo(pos.x + hs * HEX_UNIT_VERTICES[vi], pos.y + hs * HEX_UNIT_VERTICES[vi + 1]);
+        if (neon) {
+          this.strokeNeonCell(gc, pos.x, pos.y);
+        } else {
+          hexPathRounded(gc, pos.x, pos.y, this._sCell, this._sCell * 0.31);
+          gc.fill();
         }
-        tctx.closePath();
       }
     }
-    tctx.strokeStyle = this._gridStrokeOpaque;
-    tctx.lineWidth = this._gridLineWidth;
-    tctx.stroke();
-    gc.globalAlpha = this._gridAlpha;
-    gc.drawImage(tc, 0, 0, w, h);
-    gc.globalAlpha = 1;
-
-    // 3. Outer wall stroke — baked in so render() doesn't re-stroke per frame.
-    // Vertices are in main-canvas coords; translate to cache-local by the same
-    // (ox, oy) offset used for the bg clip. A crisp warm-paper hairline on top
-    // of the calmer player wall gives the well the same socket rim as the
-    // lobby's empty player slots.
-    gc.lineWidth = this.cellSize * THEME.stroke.border;
-    var v = this._outlineVerts;
-    gc.beginPath();
-    gc.moveTo(v[0][0] - ox, v[0][1] - oy);
-    for (var k = 1; k < v.length; k++) {
-      gc.lineTo(v[k][0] - ox, v[k][1] - oy);
-    }
-    gc.closePath();
-    gc.strokeStyle = this._wallStroke;
-    gc.stroke();
-    gc.strokeStyle = this._hairlineStroke;
-    gc.lineWidth = 1;
-    gc.stroke();
-
     return oc;
   }
 
@@ -245,9 +153,14 @@ class BoardRenderer {
     this._drawHex(pos.x, pos.y, this._sCell, gc.fill, gc.outline);
   }
 
-  _drawFilledHex(cx, cy, size, color) {
-    var stamp = getHexStamp(this._styleTier, color, this._stampHeight);
-    this.ctx.drawImage(stamp, cx - stamp.cssW / 2, cy - stamp.cssH / 2, stamp.cssW, stamp.cssH);
+  // Snap the origin and use the stamp's physical dimensions. A fractional
+  // resample on the main canvas can otherwise round differently from the
+  // same stamp on a translated board tile.
+  _blitPiece(stamp, cx, cy) {
+    var dpr = this._bgDpr;
+    var x = Math.round(cx * dpr - stamp.width / 2);
+    var y = Math.round(cy * dpr - stamp.height / 2);
+    this.ctx.drawImage(stamp, x / dpr, y / dpr, stamp.width / dpr, stamp.height / dpr);
   }
 
   render(playerState, timestamp) {
@@ -257,26 +170,16 @@ class BoardRenderer {
 
   renderBase(playerState) {
     var ctx = this.ctx;
+    this._clearing = !!playerState.clearingCells?.length;
     var newTier = getStyleTier(playerState.level || 1);
+    var wasNeon = this._styleTier === STYLE_TIERS.NEON_FLAT;
     this._styleTier = newTier;
-    var sCell = this._sCell;
 
-    // 1. Board background + grid lines + walls (cached, single blit). The
-    // cache is opaque and pre-filled with bg.primary so its padded border
-    // blends seamlessly with the main canvas.
-    // Rebuild if missing or if DPR/board dimensions changed (monitor move).
-    var _dpr = window.devicePixelRatio || 1;
-    var _bgPad = Math.max(2, Math.ceil(this.cellSize * THEME.stroke.border * 0.5) + 1);
-    var _bgCssW = Math.ceil(this.boardWidth) + _bgPad * 2;
-    var _bgCssH = Math.ceil(this.boardHeight) + _bgPad * 2;
-    var _bgPw = Math.ceil(_bgCssW * _dpr);
-    var _bgPh = Math.ceil(_bgCssH * _dpr);
-    if (!this._boardBgCache ||
-        this._boardBgCache.width !== _bgPw ||
-        this._boardBgCache.height !== _bgPh ||
-        this._cachedBgTier !== newTier) {
+    // Normal and Pillow share a background. Only Neon changes the grid.
+    var dpr = window.devicePixelRatio || 1;
+    if (!this._boardBgCache || this._bgDpr !== dpr || wasNeon !== (newTier === STYLE_TIERS.NEON_FLAT)) {
       this._boardBgCache = this._buildBoardBgCache();
-      this._cachedBgTier = newTier;
+      this._bgDpr = dpr;
     }
     var bgc = this._boardBgCache;
     ctx.drawImage(bgc, 0, 0, bgc.width, bgc.height,
@@ -285,15 +188,28 @@ class BoardRenderer {
     // 2. Filled blocks — cached to offscreen canvas, redrawn only when gridVersion changes
     if (playerState.grid) {
       var gv = playerState.gridVersion ?? -1;
-      if (gv !== this._cachedGridVersion || newTier !== this._cachedGridTier) {
-        this._renderGridToCache(playerState.grid, PIECE_COLORS, sCell);
+      if (gv !== this._cachedGridVersion || newTier !== this._cachedGridTier || this._gridDpr !== dpr) {
+        this._renderGridToCache(playerState.grid, playerState.clearingCells);
         this._cachedGridVersion = gv;
         this._cachedGridTier = newTier;
       }
       if (this._gridCache) {
-        ctx.drawImage(this._gridCache, 0, 0, this._gridCache.width, this._gridCache.height,
-          this.x, this.y, Math.ceil(this.boardWidth), Math.ceil(this.boardHeight));
+        this._blitGrid(ctx, 0);
       }
+    }
+  }
+
+  // Delivered garbage can also disappear through defence. Only animate
+  // a changed grid with new garbage at the floor, never a cancelled batch.
+  trackGarbage(p, now) {
+    var removed = this._readyLines - p.garbageReady;
+    this._readyLines = p.garbageReady;
+    if (this._rising && (p.gridVersion !== this._rising.version || now >= this._rising.end)) {
+      this._rising = null;
+    }
+    if (removed > 0 && p.alive && !p.clearingCells && !reducedMotion.matches &&
+        p.gridVersion !== this._cachedGridVersion && p.grid?.[HEX_VIS_ROWS-1]?.includes(GameConstants.GARBAGE_CELL)) {
+      this._rising = { distance:removed*this.hexH, version:p.gridVersion, end:now+210 };
     }
   }
 
@@ -301,34 +217,31 @@ class BoardRenderer {
     var ctx = this.ctx;
     var hs = this.hexSize;
     var sCell = this._sCell;
+    if (this._clearTiles) this._drawClear(playerState.clearMsLeft, timestamp);
 
-    // Ghost piece — batch all cells into a single compound path so fill+stroke
-    // run once instead of per-hex.
+    if (this._rising && this._gridCache) {
+      // Composite the existing bitmaps without invalidating either cache.
+      var dy = this._rising.distance * Math.pow((this._rising.end-timestamp)/210, 2);
+      var bg = this._boardBgCache;
+      ctx.drawImage(bg, this.x-bg.pad, this.y-bg.pad, bg.cssW, bg.cssH);
+      ctx.save();
+      ctx.beginPath();
+      _addRoundRectSubPath(ctx, this.x-bg.pad, this.y-bg.pad, bg.cssW, bg.cssH, this.hexW * .58);
+      ctx.clip();
+      this._blitGrid(ctx, dy);
+      ctx.restore();
+    }
+
+    // Pre-render the same rounded outline as the grid. A single bitmap
+    // also keeps the guide identical on direct and offscreen paint paths.
     if (playerState.ghost && playerState.currentPiece && playerState.alive !== false) {
       var ghost = playerState.ghost;
-      var gc = GHOST_COLORS[playerState.currentPiece.typeId] || { outline: 'rgba(255,255,255,0.12)', fill: 'rgba(255,255,255,0.06)' };
-      if (ghost.blocks) {
-        ctx.beginPath();
-        var ghostDrawn = false;
-        for (var gi = 0; gi < ghost.blocks.length; gi++) {
-          var gb = ghost.blocks[gi];
-          if (gb[1] >= 0 && gb[1] < HEX_VIS_ROWS) {
-            var gp = this._hexCenter(gb[0], gb[1]);
-            ctx.moveTo(gp.x + sCell * HEX_UNIT_VERTICES[0], gp.y + sCell * HEX_UNIT_VERTICES[1]);
-            for (var gvi = 2; gvi < 12; gvi += 2) {
-              ctx.lineTo(gp.x + sCell * HEX_UNIT_VERTICES[gvi], gp.y + sCell * HEX_UNIT_VERTICES[gvi + 1]);
-            }
-            ctx.closePath();
-            ghostDrawn = true;
-          }
-        }
-        if (ghostDrawn) {
-          ctx.fillStyle = gc.fill;
-          ctx.fill();
-          ctx.strokeStyle = gc.outline;
-          ctx.lineWidth = this._gridLineWidth;
-          ctx.stroke();
-        }
+      var stamp = getHexStamp('ghost', TILE_COLORS[playerState.currentPiece.typeId], this._stampHeight);
+      for (var gi = 0; gi < ghost.blocks.length; gi++) {
+        var gb = ghost.blocks[gi];
+        if (gb[1] < 0 || gb[1] >= HEX_VIS_ROWS) continue;
+        var gp = this._hexCenter(gb[0], gb[1]);
+        this._blitPiece(stamp, gp.x, gp.y);
       }
     }
 
@@ -483,47 +396,61 @@ class BoardRenderer {
     // Current piece
     if (playerState.currentPiece && playerState.alive !== false) {
       var piece = playerState.currentPiece;
-      var pieceColor = PIECE_COLORS[piece.typeId] || '#ffffff';
+      var pieceColor = TILE_COLORS[piece.typeId] || '#ffffff';
       if (piece.blocks) {
+        var activeStamp = getHexStamp(this._styleTier, pieceColor, this._stampHeight);
         for (var pbi = 0; pbi < piece.blocks.length; pbi++) {
           var pb = piece.blocks[pbi];
           if (pb[1] >= 0 && pb[1] < HEX_VIS_ROWS) {
             var pp = this._hexCenter(pb[0], pb[1]);
-            this._drawFilledHex(pp.x, pp.y, sCell, pieceColor);
+            this._blitPiece(activeStamp, pp.x, pp.y);
           }
         }
       }
     }
 
-    // Clearing cells glow (cell-based, not row-based), blitted from the same
-    // flat-fill stamp cache the clear-flash/sparkle effects use.
-    if (playerState.clearingCells && playerState.clearingCells.length > 0) {
-      var t = (timestamp || performance.now()) / 150;
-      var alpha = 0.3 + 0.2 * Math.sin(t * Math.PI);
-      var glowStamp = getFlatHexStamp(THEME.color.text.primary, sCell);
-      var glowScale = sCell / glowStamp.radius;
-      var gw = glowStamp.cssW * glowScale, gh = glowStamp.cssH * glowScale;
-      ctx.globalAlpha = alpha;
-      for (var ci = 0; ci < playerState.clearingCells.length; ci++) {
-        var cc = playerState.clearingCells[ci];
-        if (cc[1] >= 0 && cc[1] < HEX_VIS_ROWS) {
-          var cp = this._hexCenter(cc[0], cc[1]);
-          ctx.drawImage(glowStamp, cp.x - gw / 2, cp.y - gh / 2, gw, gh);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    // Walls are baked into _boardBgCache (see _buildBoardBgCache step 3) —
-    // no per-frame stroke needed.
   }
 
-  _renderGridToCache(grid, colors, sCell) {
+  _blitGrid(ctx, offsetY) {
+    var pad = this._gridPad;
+    ctx.drawImage(this._gridCache, this.x - pad, this.y - pad + offsetY,
+      this._gridCache.width / this._gridDpr, this._gridCache.height / this._gridDpr);
+  }
+
+  // The flash sweeps across the row in the first half of the clear. Use
+  // the remaining time to settle the stack before the next piece spawns.
+  _drawClear(msLeft, timestamp) {
+    const duration = GameConstants.LINE_CLEAR_DELAY_MS;
+    // Gallery fixtures have no live board timer.
+    if (this._clearStart == null) this._clearStart = timestamp;
+    const elapsed = msLeft == null ? timestamp - this._clearStart : duration - msLeft;
+    const progress = elapsed / duration;
+    const fall = Math.max(0, Math.min(1, (progress - .5) / .4));
+    const travel = fall * fall * (3 - 2 * fall);
+    const flash = this._clearFlash;
+    for (const tile of this._clearTiles) {
+      if (!tile.removed || progress < tile.delay) {
+        const stamp = tile.stamp;
+        this.ctx.drawImage(stamp, tile.x - stamp.cssW/2,
+          tile.y + travel*tile.drop - stamp.cssH/2, stamp.cssW, stamp.cssH);
+      } else {
+        const phase = (progress - tile.delay) / .3;
+        if (phase >= 1) continue;
+        const scale = (1 - phase*phase) * this._sCell / flash.radius;
+        const w = flash.cssW*scale, h = flash.cssH*scale;
+        this.ctx.drawImage(flash, tile.x-w/2, tile.y-h/2, w, h);
+      }
+    }
+  }
+
+  _renderGridToCache(grid, clearingCells) {
+    // Let edge tiles illuminate the margin without resizing the board.
+    var pad = this._styleTier === STYLE_TIERS.NEON_FLAT ? this.pad : 0;
     var dpr = window.devicePixelRatio || 1;
-    var w = Math.ceil(this.boardWidth);
-    var h = Math.ceil(this.boardHeight);
-    var pw = Math.ceil(w * dpr);
-    var ph = Math.ceil(h * dpr);
+    this._gridPad = pad;
+    this._gridDpr = dpr;
+    var pw = Math.ceil((this.boardWidth + 2 * pad) * dpr);
+    var ph = Math.ceil((this.boardHeight + 2 * pad) * dpr);
     if (!this._gridCache || this._gridCache.width !== pw || this._gridCache.height !== ph) {
       if (typeof OffscreenCanvas !== 'undefined') {
         this._gridCache = new OffscreenCanvas(pw, ph);
@@ -536,16 +463,41 @@ class BoardRenderer {
     }
     var gc = this._gridCacheCtx;
     gc.setTransform(dpr, 0, 0, dpr, 0, 0);
-    gc.clearRect(0, 0, w, h);
+    gc.clearRect(0, 0, pw/dpr, ph/dpr);
+    gc.translate(pad, pad);
 
-    // Only render filled block stamps (background + grid drawn on main canvas)
+    // Zigzags can remove different rows in adjacent columns. Cache stationary
+    // tiles as usual and record only the tiles that flash or move.
+    this._clearTiles = null;
+    let cleared;
+    if (clearingCells?.length && !reducedMotion.matches) {
+      cleared = Array.from({length:HEX_COLS_N}, () => []);
+      for (const [col,row] of clearingCells) cleared[col].push(row);
+      this._clearTiles = [];
+      this._clearStart = null;
+      this._clearFlash = getFlatHexStamp(THEME.color.text.primary, this._sCell);
+    }
     var gridRows = grid.length;
     for (var r = 0; r < gridRows; r++) {
       var row = grid[r];
       for (var c = 0; c < row.length; c++) {
         if (row[c] > 0) {
           var pos = this._hexCenterLocal(c, r);
-          var stamp = getHexStamp(this._styleTier, colors[row[c]], this._stampHeight);
+          var stamp = getHexStamp(this._styleTier, TILE_COLORS[row[c]], this._stampHeight);
+          if (cleared) {
+            let removed = false, below = 0;
+            for (const y of cleared[c]) {
+              if (y === r) removed = true;
+              if (y > r) below++;
+            }
+            if (removed || below) {
+              this._clearTiles.push({
+                x: this.x + pos.x, y: this.y + pos.y, stamp, removed,
+                drop: below * this.hexH, delay: c * .2 / (HEX_COLS_N - 1)
+              });
+              continue;
+            }
+          }
           gc.drawImage(stamp, pos.x - stamp.cssW / 2, pos.y - stamp.cssH / 2, stamp.cssW, stamp.cssH);
         }
       }

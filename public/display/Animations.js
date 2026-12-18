@@ -1,7 +1,6 @@
 'use strict';
 
-var _NO_SHAKE = Object.freeze({ x: 0, y: 0 });
-var _shakeResult = { x: 0, y: 0 };
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 // Piece IDs 1..6 — palette hexes used for the rainbow confetti burst on a
 // triple clear (the new top-tier reward; quads are unreachable with the
@@ -54,69 +53,12 @@ class Animations {
 
   addHexCellClear(br, cells, linesCleared) {
     if (!Array.isArray(cells) || cells.length === 0) return;
-    var duration = THEME.timing.lineClear;
-    // No piece in the casual bag spans more than 3 rows, so triple is the
-    // top tier — it gets the dopamine treatment (rainbow confetti + popup).
+    if (reducedMotion.matches) return;
     var isTriple = linesCleared === 3;
-
-    // Capture renderer values by value so the closure doesn't hold a stale br reference
-    // (calculateLayout clears animations.active before rebuilding renderers).
-    var boardX = br.x, boardY = br.y, hexSize = br.hexSize;
-    var hexH = br.hexH, colW = br.colW;
-
-    // Pre-compute cell positions (avoids per-frame recalculation)
-    var cellPositions = [];
-    for (var pi = 0; pi < cells.length; pi++) {
-      var col = cells[pi][0], row = cells[pi][1];
-      if (row >= 0) {
-        cellPositions.push({
-          x: boardX + colW * col + hexSize,
-          y: boardY + hexH * (row + 0.5 * (col & 1)) + hexH / 2
-        });
-      }
-    }
-
-    function hexCenter(col, row) {
-      return {
-        x: boardX + colW * col + hexSize,
-        y: boardY + hexH * (row + 0.5 * (col & 1)) + hexH / 2
-      };
-    }
-
-    // Clear flash in warm cream, matching the preview/near-clear vocabulary.
-    // Resolved once at spawn from the shared flat-fill stamp cache; the
-    // shrink phase scales the blit rect.
-    var flashStamp = getFlatHexStamp(THEME.color.text.primary, hexSize);
-
-    this.active.push({
-      type: 'hexCellClear',
-      startTime: performance.now(),
-      duration: duration,
-      render: function(ctx, progress) {
-        var alpha, drawR;
-        if (progress < 0.25) {
-          alpha = 0.9 * (1 - (progress / 0.25) * 0.5);
-          drawR = hexSize;
-        } else {
-          alpha = 0.5 * (1 - (progress - 0.25) / 0.75);
-          if (alpha <= 0) return;
-          drawR = Math.max(0, hexSize * (1 - (progress - 0.25)));
-        }
-        var scale = drawR / flashStamp.radius;
-        var dw = flashStamp.cssW * scale, dh = flashStamp.cssH * scale;
-        ctx.globalAlpha = alpha;
-        for (var ci = 0; ci < cellPositions.length; ci++) {
-          ctx.drawImage(flashStamp, cellPositions[ci].x - dw / 2,
-            cellPositions[ci].y - dh / 2, dw, dh);
-        }
-        ctx.globalAlpha = 1;
-      }
-    });
-
-    // Text popup for multi-line clears
+    // BoardRenderer animates the tiles. Popups and sparks can fade independently.
     var firstCell = cells.find(function(c) { return c[1] >= 0; });
     if (firstCell) {
-      var pos = hexCenter(Math.floor(GameConstants.COLS / 2), firstCell[1]);
+      var pos = br._hexCenter(Math.floor(GameConstants.COLS / 2), firstCell[1]);
       if (isTriple) {
         this.addTextPopup(pos.x, pos.y, t('triple'), THEME.color.triple, true, br.cellSize);
       } else if (linesCleared === 2) {
@@ -129,63 +71,81 @@ class Animations {
     for (var si = 0; si < cells.length; si++) {
       var sc = cells[si][0], sr = cells[si][1];
       if (sr < 0) continue;
-      var sparkPos = hexCenter(sc, sr);
-      var particleCount = isTriple ? 5 : 2;
+      var sparkPos = br._hexCenter(sc, sr);
+      var particleCount = isTriple ? 2 : 1;
       for (var j = 0; j < particleCount; j++) {
         var pColor = isTriple
-          ? PIECE_COLORS[CELEBRATION_PIECE_IDS[(Math.random() * CELEBRATION_PIECE_IDS.length) | 0]]
+          ? TILE_COLORS[CELEBRATION_PIECE_IDS[(Math.random() * CELEBRATION_PIECE_IDS.length) | 0]]
           : THEME.color.text.primary;
         this._addSparkle(
-          sparkPos.x + (Math.random() - 0.5) * hexSize * 2,
+          sparkPos.x + (Math.random() - 0.5) * br.hexSize * 2,
           sparkPos.y,
           pColor,
-          200 + Math.random() * 400,
-          hexSize
+          140 + Math.random() * 200,
+          br.hexSize
         );
       }
     }
   }
 
   addHexLockFlash(br, blocks, pieceColor) {
-    if (!blocks || blocks.length === 0) return;
-    var occupied = new Set();
-    for (var i = 0; i < blocks.length; i++) occupied.add(blocks[i][0] + ',' + blocks[i][1]);
-    for (var k = 0; k < blocks.length; k++) {
-      var col = blocks[k][0], row = blocks[k][1];
-      if (row < 0 || row >= GameConstants.VISIBLE_ROWS) continue;
-      if (occupied.has(col + ',' + (row + 1))) continue;
-      var pos = br._hexCenter(col, row);
-      for (var j = 0; j < 5; j++) {
-        this._addSparkle(
-          pos.x + (Math.random() - 0.5) * br.hexW,
-          pos.y + br.hexSize,
-          pieceColor,
-          150 + Math.random() * 250,
-          br.cellSize,
-          0.08, 0.1
-        );
+    if (reducedMotion.matches || !blocks?.length) return;
+    const points = blocks.filter(([,row]) => row >= 0 && row < GameConstants.VISIBLE_ROWS)
+      .map(([col,row]) => ({...br._hexCenter(col,row)}));
+    this.active.push({
+      type:'landing', startTime:performance.now(), duration:155,
+      render(ctx, progress) {
+        if (progress >= 1 || br._clearing || br._rising) return;
+        // A fast second lock must not paint over a newer stack.
+        if (this.version == null) this.version = br._cachedGridVersion;
+        if (this.version !== br._cachedGridVersion) return;
+        const stamp = getHexStamp(br._styleTier, pieceColor, br._stampHeight);
+        if (br._styleTier === STYLE_TIERS.NEON_FLAT) {
+          // A single expanding echo on contact. The steady stack is static.
+          ctx.save();
+          ctx.globalAlpha = (1-progress) ** 2;
+          ctx.strokeStyle = neonColor(pieceColor);
+          ctx.lineWidth = Math.max(1, br.hexSize * .12);
+          for (const pt of points) {
+            hexPathRounded(ctx, pt.x, pt.y, br.hexSize*(.86+progress*.65), br.hexSize*.13);
+            ctx.stroke();
+          }
+          ctx.restore();
+          return;
+        }
+        const amount = br._styleTier === STYLE_TIERS.PILLOW ? .41 : .23;
+        const compression = Math.sin(progress * Math.PI * 1.65) * (1-progress) * amount;
+        const h = stamp.cssH * (1-compression);
+        const w = stamp.cssW * (1+compression*0.26);
+        for (const pt of points) {
+          hexPath(ctx, pt.x, pt.y, br.hexSize);
+          ctx.fillStyle = THEME.color.bg.card;
+          ctx.fill();
+          ctx.drawImage(stamp, pt.x-w/2, pt.y+stamp.cssH/2-h, w, h);
+        }
       }
-    }
+    });
   }
 
-  addGarbageShake(boardX, boardY) {
-    const duration = THEME.timing.garbageShake;
+  addAttack(from, to, lines, color) {
+    if (reducedMotion.matches || !from || !to) return;
+    const stamp = getHexStamp(STYLE_TIERS.NORMAL, color, Math.min(from.hexH,to.hexH)*0.65);
+    const x0 = from.x+from.boardWidth/2, x1 = to.x+to.boardWidth/2;
+    const y0 = from.y+from.boardHeight, y1 = to.y+to.boardHeight;
+    const arc = Math.min(110, to.boardHeight*0.18);
     this.active.push({
-      type: 'shake',
-      startTime: performance.now(),
-      duration,
-      boardX,
-      boardY,
-      offsetX: 0,
-      offsetY: 0,
-      update(progress) {
-        const intensity = (1 - progress) * 2.4;
-        const freq = 1 - progress * 0.5;
-        this.offsetX = Math.sin(progress * 18) * intensity * freq;
-        this.offsetY = Math.cos(progress * 20) * intensity * 0.18 * freq;
-      },
-      render() {
-        // Shake is applied via canvas transform in the main render loop
+      type:'attack', startTime:performance.now(), duration:580,
+      render(ctx, progress) {
+        for (let i=0; i<Math.min(lines,3); i++) {
+          const t = (progress-i*0.1)/0.8;
+          if (t <= 0 || t >= 1) continue;
+          ctx.save();
+          ctx.translate(x0+(x1-x0)*t, y0+(y1-y0)*t-4*arc*t*(1-t));
+          ctx.globalAlpha = Math.min(1,t*8,(1-t)*8);
+          ctx.rotate(Math.PI*t);
+          ctx.drawImage(stamp,-stamp.cssW/2,-stamp.cssH/2,stamp.cssW,stamp.cssH);
+          ctx.restore();
+        }
       }
     });
   }
@@ -193,7 +153,7 @@ class Animations {
   addTextPopup(x, y, text, color, hasGlow, cellSize) {
     var duration = THEME.timing.textPopup;
     var cs = cellSize ?? 30;
-    var fontStr = '900 ' + (cs * 0.73) + 'px ' + getDisplayFont();
+    var fontStr = '900 ' + (cs * 0.73) + 'px ' + getBrandFont();
     var highlightY = -cs * 0.03;
 
     this.active.push({
@@ -222,6 +182,11 @@ class Animations {
         ctx.font = this.fontStr;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        // Keep the label readable over both the white flash and the stack.
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = this.cs * .14;
+        ctx.strokeStyle = THEME.color.bg.board;
+        ctx.strokeText(this.text, 0, 0);
         ctx.fillText(this.text, 0, 0);
 
         // Cream inner highlight on the bigger-achievement popups.
@@ -247,7 +212,7 @@ class Animations {
       // Prune animations that completed on the previous frame (already rendered at progress=1)
       if (anim._progress >= 1) continue;
       var elapsed = timestamp - anim.startTime;
-      var progress = Math.min(elapsed / anim.duration, 1);
+      var progress = Math.max(0, Math.min(elapsed / anim.duration, 1));
       anim._progress = progress;
       if (anim.update) anim.update(progress);
       arr[write++] = anim; // keep even if progress===1 so render() draws the final frame
@@ -270,17 +235,47 @@ class Animations {
     }
   }
 
-  getShakeOffsetForBoard(boardX, boardY) {
-    for (var i = 0; i < this.active.length; i++) {
-      var anim = this.active[i];
-      if (anim.type === 'shake' && anim.boardX === boardX && anim.boardY === boardY) {
-        _shakeResult.x = anim.offsetX || 0;
-        _shakeResult.y = anim.offsetY || 0;
-        return _shakeResult;
-      }
+
+}
+
+// Capture just the winning stack before showScreen replaces its layout.
+// The short-lived overlay never participates in input or the render cache.
+function celebrateWinner(br, grid) {
+  if (reducedMotion.matches || !br || !grid) return;
+  const cells = [];
+  grid.forEach((row,r) => row.forEach((id,c) => {
+    if (!id) return;
+    const pos = br._hexCenter(c,r);
+    cells.push({
+      x:pos.x, y:pos.y, vx:(c-4)*55 + 110*Math.sin(r*9+c),
+      vy:240 + (r*61+c*43)%250,
+      stamp:getHexStamp(br._styleTier,TILE_COLORS[id],br._stampHeight)
+    });
+  }));
+  if (!cells.length) return;
+  const layer = document.createElement('canvas');
+  layer.className = 'winner-burst';
+  layer.width = window.innerWidth;
+  layer.height = window.innerHeight;
+  const brush = layer.getContext('2d');
+  resultsScreen.prepend(layer);
+  const start = performance.now();
+  function paint(now) {
+    const t = Math.max(0,(now-start)/820);
+    if (t >= 1 || currentScreen !== SCREEN.RESULTS) { layer.remove(); return; }
+    brush.clearRect(0,0,layer.width,layer.height);
+    for (const p of cells) {
+      brush.save();
+      brush.globalAlpha = (1-t)*(1-t);
+      brush.translate(p.x+t*p.vx,p.y-t*p.vy+420*t*t);
+      brush.rotate(t*p.vx/50);
+      const stamp=p.stamp;
+      brush.drawImage(stamp,-stamp.cssW/2,-stamp.cssH/2,stamp.cssW,stamp.cssH);
+      brush.restore();
     }
-    return _NO_SHAKE;
+    requestAnimationFrame(paint);
   }
+  requestAnimationFrame(paint);
 }
 
 window.Animations = Animations;

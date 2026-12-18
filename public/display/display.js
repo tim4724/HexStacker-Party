@@ -23,7 +23,7 @@ function resetToWelcome() {
   lastInstance = null;
   displayClientId = null;
   roomCode = null;
-  joinUrl = null;
+  clearRoomLink();
   setRoomState(ROOM_STATE.LOBBY);
   resetRoomData();
   // Reset relay state so a fresh session starts clean: the sticky CTA
@@ -240,7 +240,7 @@ newGameBtn.addEventListener('click', function() {
     var pre = preCreatedRoom;
     preCreatedRoom = null;
     // applyRoomCreated shows the lobby and paints the QR synchronously.
-    applyRoomCreated(pre.roomCode, pre.joinUrl);
+    applyRoomCreated(pre);
   } else {
     // Relay hasn't responded yet — show lobby so onRoomCreated
     // applies the room immediately instead of pre-caching it.
@@ -408,6 +408,33 @@ if (!document.body.classList.contains('airconsole')) {
   if (highscoresOn()) showStoredHighscores();
 }
 
+// Piece centres and tile heights on the 1440 × 810 design. Position
+// proportionally, but constrain tile scale on both axes to keep hexes regular.
+function menuPiece(type,x,y,height,angle) {
+  const art = centeredPieceArt(PieceModule.PIECES[type],400,400);
+  art.classList.add('menu-piece');
+  art.style.color = TILE_COLORS[GameConstants.PIECE_TYPE_TO_ID[type]];
+  art.style.setProperty('--angle', angle + 'deg');
+  const size = height * art.viewBox.baseVal.width / (50*Math.sqrt(3));
+  art.style.width = 'min(' + size/14.4 + 'vw, ' + size/8.1 + 'vh)';
+  art.style.left = x/14.4 + '%';
+  art.style.top = y/8.1 + '%';
+  return art;
+}
+
+function decorateWelcome() {
+  const scatter = welcomeScreen.querySelector('.welcome-scatter');
+  const pieces = [
+    ['V3',164,196,74,-12], ['T3',1258,172,56,16],
+    ['o',208,555,62,-14], ['b',1254,541,78,12]
+  ];
+  for (const [type,x,y,height,angle] of pieces) {
+    const art = menuPiece(type,x,y,height,angle);
+    if (y<300) art.classList.add('scatter-top');
+    scatter.appendChild(art);
+  }
+}
+
 function initializeDisplayBackground() {
   var bgCanvas = document.getElementById('bg-canvas');
   if (!bgCanvas || (urlParams.get('test') === '1' && urlParams.get('bg') !== '1')) return;
@@ -439,7 +466,7 @@ function initializeDisplayBackground() {
     bg:   rgbVar('--bg-primary-rgb'),
     alpha: adclipMode ? 0 : 0.06,
     stopEnd: 0.55,
-  });
+  }, true);
   // On phones the opaque device-choice overlay (z-index 100) is the first
   // screen and covers the canvas entirely, yet the drift kept repainting the
   // full viewport every frame behind it (~25% of the main thread). Its
@@ -450,33 +477,34 @@ function initializeDisplayBackground() {
   if (deviceChoice && typeof ResizeObserver === 'function') {
     welcomeBg.setOccluded(getComputedStyle(deviceChoice).display !== 'none');
   }
-  welcomeBg.resize(window.innerWidth, window.innerHeight);
-  welcomeBg.start();
+  syncDisplayBackground();
+  reducedMotion.addEventListener('change', function() {
+    if (currentScreen === SCREEN.LOBBY) syncDisplayBackground();
+  });
 
   if (deviceChoice && typeof ResizeObserver === 'function') {
+    // As with fitDeviceChoice, ignore changes to the overlay's own padding.
     new ResizeObserver(function(entries) {
       var r = entries[entries.length - 1].contentRect;
       welcomeBg.setOccluded(r.width > 0 && r.height > 0);
-    }).observe(deviceChoice);
+    }).observe(deviceChoice, { box: 'border-box' });
   }
 
-  // Mouse-only toy on welcome and lobby: pieces near the cursor drift aside
-  // and a click on empty space drops a new one. Touch and TV remotes never
-  // send mouse pointer events, so they never see it.
-  var bgToyScreen = function() {
-    return currentScreen === SCREEN.WELCOME || currentScreen === SCREEN.LOBBY;
-  };
+  function interactiveBackground() {
+    return currentScreen === SCREEN.WELCOME || (currentScreen === SCREEN.LOBBY && welcomeBg.running);
+  }
   document.addEventListener('pointermove', function(e) {
     if (e.pointerType !== 'mouse') return;
-    if (bgToyScreen()) welcomeBg.setPointer(e.clientX, e.clientY);
+    if (interactiveBackground()) welcomeBg.setPointer(e.clientX, e.clientY);
     else welcomeBg.setPointer(null);
   });
   document.documentElement.addEventListener('mouseleave', function() {
     welcomeBg.setPointer(null);
   });
   document.addEventListener('pointerdown', function(e) {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !bgToyScreen()) return;
-    if (e.target.closest('button, a, input, select, video, #join-url, #trailer-modal, #device-choice')) return;
+    if (e.button !== 0 || !e.isPrimary || !interactiveBackground()) return;
+    if (currentScreen === SCREEN.WELCOME && e.pointerType !== 'mouse') return;
+    if (e.target.closest('button, a, input, select, video, #qr-container, .player-card, #relay-status-bar, #trailer-modal, #device-choice')) return;
     welcomeBg.spawnAt(e.clientX, e.clientY);
   });
 }
@@ -485,9 +513,14 @@ var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
   || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
 
 function initializeDisplay() {
+  if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
+  // The welcome gallery can also start a real room.
+  resolveJoinBaseUrl(function(base) {
+    joinBaseUrl = base;
+    if (roomCode) renderRoomLink();
+  });
   if (window.__TEST__ && window.__TEST__.startScenario()) return;
-  fetchBaseUrl();
   if (!displayTestMode) connectAndCreateRoom();
 }
 

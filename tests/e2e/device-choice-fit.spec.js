@@ -81,16 +81,16 @@ test.describe('Device chooser fit', () => {
     });
   }
 
-  test('a Pixel 7 in Chrome keeps the chips', async ({ page }) => {
+  test('a Pixel 7 in Chrome shows the game and phone instructions', async ({ page }) => {
     for (const lang of ['en', 'de']) {
       await openChooser(page, lang);
-      await expect(page.locator('.device-choice__chips'), lang).toBeVisible();
+      await expect(page.locator('.device-choice__screenshot'), lang).toBeVisible();
+      await expect(page.locator('.device-choice__hint'), lang).toBeVisible();
     }
   });
 
   test('the bail toast stays on screen and clear of the banner', async ({ page }) => {
     await openChooser(page, 'en');
-    // Floating above the CTA, then in the title's place once the title drops.
     for (const [width, height] of [[411, 733], [740, 360], [915, 300]]) {
       await resize(page, width, height);
       await page.evaluate(() => {
