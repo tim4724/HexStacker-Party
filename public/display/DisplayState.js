@@ -290,6 +290,7 @@ var reconnectHeading = document.getElementById('reconnect-heading');
 var reconnectStatus = document.getElementById('reconnect-status');
 var reconnectBtn = document.getElementById('reconnect-btn');
 var muteBtn = document.getElementById('mute-btn');
+var relayStatusBar = document.getElementById('relay-status-bar');
 var relayChip = document.getElementById('relay-chip');
 var relayChipRegion = document.getElementById('relay-chip-region');
 var relayChipDot = document.getElementById('relay-chip-dot');
@@ -345,6 +346,7 @@ var SCREEN_EXIT_MS = 180; // mirrors the .closing fadeOut in display.css
 function showScreen(name) {
   var prev = currentScreen;
   currentScreen = name;
+  relayStatusBar.classList.toggle('in-game', name === SCREEN.GAME);
   // Suppress the mobile-hint overlay once the user is past the welcome
   // screen. Without this, narrowing a desktop browser during an active
   // lobby/game/results session would re-fire the size-based media query
@@ -446,24 +448,28 @@ function showScreen(name) {
   if (name === SCREEN.LOBBY) {
     updatePlayerList();
   }
-  if (welcomeBg) {
-    var bgCanvasEl = document.getElementById('bg-canvas');
-    if (name === SCREEN.WELCOME || name === SCREEN.RESULTS) {
-      cancelFadeHide(bgCanvasEl);
-      bgCanvasEl.classList.remove('hidden');
-      // Results sit over the frozen boards: lift the drift above the game
-      // screen (display.css .over-game) so it backs the standings there.
-      bgCanvasEl.classList.toggle('over-game', name === SCREEN.RESULTS);
-      welcomeBg.resize(window.innerWidth, window.innerHeight);
-      welcomeBg.start(name !== SCREEN.WELCOME);
-    } else if (prev === SCREEN.RESULTS) {
-      // PLAY AGAIN: the lifted drift fades out with the results layer.
-      fadeHide(bgCanvasEl, 300, function() { welcomeBg.stop(); });
-    } else {
-      cancelFadeHide(bgCanvasEl);
-      welcomeBg.stop();
-      bgCanvasEl.classList.add('hidden');
-    }
+  syncDisplayBackground(prev);
+}
+
+function syncDisplayBackground(prev) {
+  if (!welcomeBg) return;
+  const canvas = welcomeBg.canvas;
+  const welcome = currentScreen === SCREEN.WELCOME;
+  const results = currentScreen === SCREEN.RESULTS;
+  const lobby = currentScreen === SCREEN.LOBBY && !reducedMotion.matches;
+  if (welcome || lobby || results) {
+    cancelFadeHide(canvas);
+    canvas.classList.remove('hidden');
+    // Only the results backdrop sits above the frozen game boards.
+    canvas.classList.toggle('over-game', results);
+    welcomeBg.resize(window.innerWidth, window.innerHeight);
+    welcomeBg.start(!welcome);
+  } else if (prev === SCREEN.RESULTS && currentScreen === SCREEN.GAME) {
+    fadeHide(canvas, 300, function() { welcomeBg.stop(); });
+  } else {
+    cancelFadeHide(canvas);
+    welcomeBg.stop();
+    canvas.classList.add('hidden');
   }
 }
 

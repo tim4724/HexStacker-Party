@@ -1,28 +1,5 @@
-/* ============================================
-   Device Choice — display-side overlay shown on mobile (CSS media query)
-   or when a controller bails here with a `?bail=<key>` reason. Presents
-   the game, four feature chips, a bigger-screen CTA, and a share button;
-   "Continue on this device" is an understated link-style fallback.
-   Self-contained.
-
-   Structure (visual groups spaced by auto margins on the outer flex
-   column; the toast floats absolute above the CTA block (in flow at
-   fit-5), the legal footer is the last in-flow item, pushed to the
-   bottom):
-     .device-choice
-       .device-choice__intro          — title + hero (tight block)
-         .device-choice__brand          — title
-         .device-choice__hero           — screenshot + chips
-           picture                        — screenshot
-           .device-choice__chips          — 4 feature chips (2x2 on narrow)
-       .device-choice__cta            — banner + continue (tight block)
-         .device-choice__toast          — bail reason (absolute, above CTA; static at fit-5)
-         .device-choice__banner         — tappable hexstacker.com + share icon
-         .device-choice__continue       — link-style "Continue on this device"
-       .device-choice__legal          — footer (in flow, pushed to bottom)
-         .device-choice__legal-group    — Privacy · Imprint (never split)
-   ============================================ */
-
+/* Mobile home page. Let the intro and the two actions share free space.
+   In short windows fitDeviceChoice() progressively trims the decoration. */
 .device-choice {
   position: fixed;
   inset: 0;
@@ -30,129 +7,39 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Leftover vertical space is distributed by auto margins on the intro
-     and cta groups (below), not `justify-content`. `gap` stays as a floor
-     so items keep breathing room even when free space collapses, and
-     `overflow-y: auto` (below) scrolls whatever still doesn't fit. */
-  gap: clamp(14px, 2.5svh, 24px);
-  /* Fully opaque so the safe-area strips (status bar, home indicator)
-     stay a consistent solid color for OS nav-bar sampling. */
+  gap: clamp(12px, 2.5svh, 24px);
   background: var(--bg-primary);
   text-align: center;
-  padding:
-    calc(clamp(20px, 4svh, 40px) + env(safe-area-inset-top))
-    0.75rem
-    calc(8px + env(safe-area-inset-bottom));
+  padding: calc(3svh + var(--safe-top)) max(16px, var(--safe-right))
+    calc(8px + var(--safe-bottom)) max(16px, var(--safe-left));
   overflow-y: auto;
 }
-
-.device-choice.hidden { display: none; }
-
-/* While device-choice is overlaid, hide the underlying DOM screens so the
-   translucent background doesn't leak welcome/lobby/game UI through.
-   #bg-canvas is not a .screen, so the falling-pieces animation still
-   shows through. Covers the controller flow (`.hidden` toggled in JS).
-   The display's mobile-hint flow keeps `.hidden` on #device-choice but
-   forces it visible via media query — handled in display.css.
-
-   No fallback for browsers without `:has()` (Firefox < 121, Chrome
-   < 105, Safari < 15.4). On those engines the .screen rules stay
-   visible underneath the overlay, but the overlay's fully opaque
-   background (--bg-primary) covers them — visually identical, slightly
-   more paint work. Fine as-is. */
 body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
+.device-choice.hidden { display: none; }
+body.airconsole .device-choice { display: none !important; }
 
-/* --- Brand title --- */
-.device-choice__brand h1 {
-  margin: 0;
-  /* Same size as the controller shell screens (.controller-shell__title)
-     so the brand reads consistently across every phone-sized page. */
-  font-size: clamp(1.6rem, 9vmin, 2.8rem);
-}
-
-/* Two visual groups — .device-choice__intro (title + screenshot + chips)
-   and .device-choice__cta (banner + continue) — sit as flex siblings
-   under .device-choice, followed by the legal footer. Auto margins on
-   both groups split leftover vertical space evenly around them, giving
-   the rhythm:
-   space · [title + hero] · SPACE · [banner + continue] · space · footer.
-   Title sits tight with the hero it's introducing, not floating alone.
-   Unlike `justify-content: space-around`, auto margins collapse to 0 when
-   the column overflows, so it overflows downward into the scroll area
-   instead of being pushed past the top edge where it can't be reached. */
 .device-choice__intro,
 .device-choice__hero,
 .device-choice__cta {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(10px, 2svh, 16px);
+  gap: clamp(10px, 1.65svh, 16px);
   width: min(100%, 440px);
-}
-.device-choice__intro,
-.device-choice__cta {
-  margin-block: auto;
   flex-shrink: 0;
 }
-/* Title↔screenshot gap wider than screenshot↔chips so the title gets
-   breathing room on tall viewports without feeling detached; the 14px
-   floor keeps short viewports as tight as before. */
 .device-choice__intro {
-  gap: clamp(14px, 4.5svh, 40px);
+  margin-top: auto;
+  gap: clamp(12px, 2.6svh, 24px);
 }
-
-/* --- Store badges (the TV apps), between the CTA and the footer. Looks
-       come from the welcome screen's .store-badges rules (display.css). --- */
-.device-choice .store-badges { flex-shrink: 0; }
-
-/* --- Footer: the last in-flow item, pushed to the bottom by the auto
-       margins above. Kept in flow (not absolute) so it can never sit on
-       top of the CTA: if the column overflows, it scrolls below it. --- */
-.device-choice__legal {
-  flex-shrink: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  column-gap: 6px;
-  max-width: 100%;
-  font-family: var(--font-brand);
-  font-size: clamp(0.75rem, 3.6vw, 1rem);
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
+.device-choice__brand h1 {
+  font-size: min(12vw, 8svh, 62px);
 }
-/* Privacy + Imprint stay together: if a long locale (fr, ru) still can't
-   fit on one line at the font floor, the break falls between the credit
-   and the legal pair. The pair itself wraps only when it alone is wider
-   than the screen (Russian on a 280px Fold cover, wide system fonts). */
-.device-choice__legal-group {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  column-gap: 6px;
-}
-.device-choice__legal a {
-  color: inherit;
-  text-decoration: none;
-  padding: 8px 4px;
-  transition: color var(--transition-fast, 0.15s);
-}
-.device-choice__legal a:hover,
-.device-choice__legal a:focus-visible,
-.device-choice__legal a:active { color: var(--accent-secondary); }
-
-/* --- Screenshot --- */
 .device-choice__hero picture {
   display: flex;
   justify-content: center;
   width: 100%;
-  line-height: 0;
 }
-/* 2:1 cinematic crop — short enough that the whole overlay fits above
-   the fold on typical phones while still showing all three player
-   boards. When the chips collapse (tier 3 below) `max-height` grows. */
 .device-choice__screenshot {
   display: block;
   width: 100%;
@@ -160,251 +47,79 @@ body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
   height: auto;
   object-fit: contain;
 }
-
-/* --- Chip grid: 2x2 — each chip has a bold label and a small subtitle
-       on a subtle colored surface. --- */
-.device-choice__chips {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  /* All chips share the tallest row height so a wrapping title doesn't
-     make its row look oversized next to the others. */
-  grid-auto-rows: 1fr;
-  gap: 8px;
-  width: 100%;
-}
-
-.device-choice__chips li {
-  box-sizing: border-box;
-  /* Metric-hero layout: the title is the visual hero, rendered big in
-     the chip's accent color; the caption drops to small uppercase
-     Orbitron small-caps below. No medallion — the title carries the
-     identity. */
-  /* rgba fallback for browsers without color-mix() support
-     (pre-Safari 16.2, pre-Chrome 111). Tuned to the default
-     --chip-accent (cream --text-primary #F7F1E8) at ~10% alpha. */
-  background: rgba(247, 241, 232, 0.1);
-  background: color-mix(in srgb, var(--chip-accent) 10%, transparent);
-  border-radius: var(--radius-sm);
-  padding: 14px 10px;
+.device-choice__hint {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  text-align: center;
-  line-height: 1.1;
-  cursor: default;
-}
-
-/* One accent color across all four chips — cream-white reads as
-   neutral/informational (no color claim) so the red banner below stays
-   the unambiguous CTA. */
-.device-choice__chips li { --chip-accent: var(--text-primary); }
-
-.device-choice__chips strong {
-  font-family: var(--font-brand);
-  font-weight: 900;
-  font-size: clamp(1rem, 4.2vw, 1.2rem);
-  letter-spacing: 0.02em;
-  color: var(--chip-accent);
-  line-height: 1.05;
-}
-
-.device-choice__chips span {
-  font-family: var(--font-brand);
-  font-size: clamp(0.6rem, 2.5vw, 0.7rem);
-  font-weight: 500;
+  gap: .55em;
+  font-size: clamp(.8rem, 3.8vw, 1rem);
+  font-weight: 550;
   color: var(--text-secondary);
-  letter-spacing: 0.01em;
 }
 
-/* --- Banner: the primary CTA. The coral fill matches .btn-primary
-       so the hierarchy reads instantly. The URL + share icon sit on the
-       first row, the subtitle on the second. Clicking anywhere on the
-       banner triggers the Web Share API. --- */
-.device-choice__banner {
-  box-sizing: border-box;
-  width: 100%;
-  background: var(--coral);
-  color: var(--btn-primary-text);
-  border: none;
-  border-radius: var(--radius-md);
-  /* Symmetric padding so URL + subtitle stay horizontally centered; the
-     share icon floats on top at the right edge (14px inset + 24px wide), so
-     the inline padding clears it on both sides and narrow screens wrap the
-     text instead of running it under the icon. */
-  padding: 9px 42px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  line-height: 1.15;
-  font: inherit;
-  cursor: pointer;
-  position: relative;
-  transition: transform var(--transition-fast), filter var(--transition-fast);
+.device-choice__cta {
+  margin-block: auto;
+  width: min(100%, 360px);
 }
-.device-choice__banner:hover,
-.device-choice__banner:focus-visible {
-  filter: brightness(1.08);
-  outline: none;
-}
-.device-choice__banner:active {
-  transform: scale(0.95);
-}
-
-.device-choice__banner-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.device-choice__banner-url {
-  font-family: var(--font-brand);
-  font-weight: 700;
-  font-size: clamp(1.15rem, 5.4vw, 1.42rem);
-  /* URLs read better tight-tracked — users scan them as a whole word,
-     not individual letters. */
-  letter-spacing: 0.01em;
-  color: var(--btn-primary-text);
-}
-/* Host + TLD both in the button's dark plum so the URL reads as one
-   solid unit — no split-color treatment. */
-.device-choice__banner-host,
-.device-choice__banner-tld { color: var(--btn-primary-text); }
-
-/* Icon floats at the right edge, vertically centered across the whole
-   banner (not just the URL row). Keeps the URL visually centered while
-   giving the button a clear "tap to share" affordance. */
-.device-choice__banner-icon {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
-  color: var(--btn-primary-text);
-  opacity: 0.85;
-}
-
 .device-choice__banner-sub {
-  font-family: var(--font-brand);
-  /* Sentence-case, tight-tracked and full-strength: the earlier uppercase +
-     wide-tracking + tiny/faded treatment read as an illegible smear against
-     the coral gradient. Legibility wins over the "small-caps label" voice. */
-  font-size: clamp(1.15rem, 4.6vw, 1.3rem);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--btn-primary-text);
-  margin-top: 0;
-}
-
-/* --- Continue on this device: understated link-style fallback. No button
-       chrome — matches the Cocoa Arcade link treatment used in the footer. --- */
-.device-choice__continue {
-  appearance: none;
-  background: none;
-  border: none;
-  padding: 6px 4px;
-  font-family: var(--font-brand);
-  font-weight: 600;
-  font-size: clamp(0.85rem, 3.6vw, 0.95rem);
-  color: var(--text-secondary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  transition: color var(--transition-fast, 0.15s);
-}
-.device-choice__continue:hover,
-.device-choice__continue:focus-visible,
-.device-choice__continue:active { color: var(--accent-secondary); }
-
-/* --- Toast (bail reason). Floats absolute just above the CTA block —
-       a child of `.device-choice__cta` (which is positioned: relative
-       below) so it anchors to the top edge of the CTA without taking
-       layout space, and toggling it doesn't reflow the buttons. Once the
-       title is dropped (fit-5, below) it joins the column instead. --- */
-.device-choice__cta { position: relative; }
-.device-choice__toast {
-  position: absolute;
-  bottom: calc(100% + 12px);
-  left: 50%;
-  transform: translateX(-50%);
-  box-sizing: border-box;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  line-height: 1.3;
-  padding: 10px 20px;
-  border-radius: var(--radius-pill);
-  /* Tonal error chip — same recipe as the tonal player cards: the accent
-     is mixed into the surface and carried by the text. Borderless, flat.
-     Solid-card fallback first for engines without color-mix(). */
-  background: var(--bg-card);
-  background: color-mix(in oklab, var(--accent-secondary) 20%, var(--bg-card));
-  border: none;
-  color: var(--accent-secondary);
-  font-family: var(--font-brand);
-  font-size: 0.9rem;
+  font-size: clamp(1.1rem, 5.3vw, 1.5rem);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  box-shadow: var(--shadow-sm);
-  text-align: center;
-  z-index: 1;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.device-choice__cta .btn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .6em;
+  width: 100%;
+  min-height: clamp(44px, 7.6svh, 62px);
+  padding: 10px 16px;
+  font-size: clamp(.95rem, 4.5vw, 1.15rem);
+  line-height: 1.2;
+}
+.device-choice__banner-icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+.device-choice__toast {
+  font-weight: 650;
+  color: var(--coral);
 }
 .device-choice__toast.hidden { display: none; }
 
-/* Responsive behaviour: the column never scrolls. Non-essential content
-   is dropped in priority order until it fits: mark, then (after one round
-   of tighter spacing) chips, then screenshot, then title, then, only in
-   windows too short for anything else, the store badges. Banner, Continue
-   link and footer always stay, they carry the interaction. Chips drop
-   before the screenshot because the screenshot shows the product at a
-   glance, while the chips repeat the selling points the banner's CTA
-   already implies.
-
-   fitDeviceChoice() (display.js) measures the column and sets the
-   cumulative .fit-N classes. Media-query thresholds can't do this job:
-   the height the column needs depends on the locale (Russian wraps the
-   footer) and on the platform's system fonts, so any fixed cap either
-   clips somewhere or drops content that would have fit.
-
-   Sizes above use svh, not vh: the overlay never scrolls, so mobile
-   browser toolbars never collapse, and vh (sized as if they had) would
-   oversize every gap by the toolbar height. */
-
-/* Tier 1: shrink the title while keeping the game name visible. */
-.device-choice.fit-1 .device-choice__brand h1 { font-size: 7vmin; }
-
-/* Tier 2: tighter spacing, so content a few pixels short of fitting
-   keeps its chips. */
-.device-choice.fit-2 {
-  gap: clamp(10px, 2svh, 18px);
-  padding-top: calc(clamp(12px, 2svh, 24px) + env(safe-area-inset-top));
+.device-choice .store-badges { flex-shrink: 0; }
+.device-choice__legal,
+.device-choice__legal-group {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 6px;
+  max-width: 100%;
+  font-size: clamp(.75rem, 3.6vw, 1rem);
+  font-weight: 500;
+  color: var(--text-secondary);
 }
-.device-choice.fit-2 .device-choice__banner { padding-block: 7px; }
+.device-choice__legal a {
+  color: inherit;
+  text-decoration: none;
+  padding: 8px 4px;
+}
+.device-choice__legal a:hover,
+.device-choice__legal a:focus-visible { color: var(--text-primary); }
 
-/* Tier 3: hide the chips. The screenshot + banner still say what the app
-   is, and the screenshot gets more room (28svh up to 37svh) so it reads
-   as the hero. */
-.device-choice.fit-3 .device-choice__chips { display: none; }
-.device-choice.fit-3 .device-choice__screenshot { max-height: 37svh; }
-
-/* Tier 4: drop the screenshot too. */
-.device-choice.fit-4 { gap: clamp(8px, 2svh, 14px); }
-.device-choice.fit-4 .device-choice__hero picture { display: none; }
-
-/* Tier 5: drop the title. That leaves no room above the CTA for the bail
-   toast to float in, so it joins the column where the title was (and
-   showBailToast re-fits). */
-.device-choice.fit-5 .device-choice__brand { display: none; }
-.device-choice.fit-5 .device-choice__toast { position: static; transform: none; }
-
-/* Tier 6: drop the store badges (landscape split-screen and similar). Should
-   even that overflow, overflow-y: auto scrolls the rest. */
-.device-choice.fit-6 .store-badges { display: none; }
-
-/* AirConsole: never show the device-choice overlay */
-body.airconsole .device-choice { display: none !important; }
+/* Re-measured for each locale. Always keep both choices and the legal links. */
+.device-choice.fit-1 {
+  gap: 10px;
+  padding-top: calc(10px + var(--safe-top));
+}
+.device-choice.fit-1 .device-choice__intro,
+.device-choice.fit-1 .device-choice__cta { gap: 10px; }
+.device-choice.fit-2 .device-choice__screenshot { max-height: 19svh; }
+.device-choice.fit-3 .device-choice__hint { display: none; }
+.device-choice.fit-4 .device-choice__hero { display: none; }
+.device-choice.fit-5 .store-badges { display: none; }
+.device-choice.fit-6 .device-choice__intro { display: none; }

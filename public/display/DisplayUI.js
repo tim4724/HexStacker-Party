@@ -92,28 +92,32 @@ function dropIntoSocket(card, color, onLand) {
 // preview trays, name/stats and the incoming-row warning before fitting
 // the grid. A late attack never moves the well or changes the tile size.
 function boardLayout(w, h, count) {
-  var band = Math.min(92, Math.max(40, h * 0.073));
-  // Reserve the bottom-right connection status even when it is hidden
-  // so a relay update cannot move the boards during a game.
-  var footer = Math.max(30, h * 0.035);
-  var usable = Math.max(1, h - band - footer);
+  var band = Math.min(92, Math.max(54, h * 0.073));
+  // Only a small edge inset below the row warning. Connection controls
+  // overlay the game and never affect board size or position.
+  var usable = Math.max(1, h - band - 4);
   var gridH = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
   var well = gridH.boardHeight / (2 * gridH.hexSize);
   var best;
-  function fit(cols, mode, width, above, below) {
+  function fit(cols, mode, width, above, below, threshold = 1) {
     var rows = Math.ceil(count / cols);
-    var diameter = Math.min(w / cols / width, usable / rows / (above + well + below));
-    if (!best || diameter > best.diameter) {
+    var height = above + well + below;
+    var diameter = Math.min(w / cols / width, usable / rows / height);
+    if (!best || diameter > best.diameter * threshold) {
       best = { cols, rows, mode, diameter, above, below, band, usable };
     }
   }
-  if (count <= 2) fit(count, 'side', 14.7, 1.94, 1.46);
-  // Try narrower arrangements as well, including portrait screens.
+  // Solo has no incoming rows. A small edge margin is enough.
+  var below = count === 1 ? .63 : 1.16;
+  if (count <= 2) fit(count, 'side', 14.3, 1.82, below);
   for (var rows = 1; rows <= Math.min(count, 4); rows++) {
     var cols = Math.ceil(count / rows);
-    if (cols >= 5) fit(cols, 'compact', 8.08, 7.65, 2.4);
-    else fit(cols, 'top', 8.96, 4.02, 1.46);
+    if (cols >= 5) fit(cols, 'compact', 8, 7.12, 1.93);
+    if (cols <= 5) fit(cols, 'top', 8.35, 3.98, below);
   }
+  // Prefer two rows of four with wide headers when the tiles remain
+  // within 10% of the single row. Ultrawide screens still use one row.
+  if (count >= 7) fit(4, 'split', 14.5, 2.25, 1.75, best.mode === 'compact' ? .9 : 1);
   return best;
 }
 

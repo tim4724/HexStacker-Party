@@ -74,8 +74,8 @@ html, body {
 }
 
 #welcome-screen {
-  gap: 2vh;
-  padding-bottom: 11vh;
+  gap: 3vh;
+  padding-bottom: 10vh;
   position: relative;
 }
 
@@ -104,7 +104,7 @@ html, body {
 body.airconsole #lobby-version-label { display: block; }
 
 #welcome-screen h1 {
-  font-size: min(10vw, 17.8vh);
+  font-size: min(9.4vw, 16.7vh);
   animation: fadeDown 0.6s ease-out both;
 }
 
@@ -114,14 +114,13 @@ body.airconsole #lobby-version-label { display: block; }
   display: flex;
   align-items: center;
   gap: .92em;
-  margin-bottom: 1.65vh;
-  font: 600 min(1.9vw, 2.96vh)/1.2 var(--font-brand);
-  color: var(--text-primary);
+  margin-bottom: 2.2vh;
+  font: 550 min(1.9vw, 2.96vh)/1.2 var(--font-brand);
+  color: var(--text-secondary);
   text-align: center;
 }
 .welcome-hint > span { display: flex; align-items: center; gap: .42em; }
 .welcome-hint svg { height: 1.12em; width: auto; }
-.welcome-hint > span + span svg { transform: rotate(9deg); }
 .welcome-hint > span + span::before {
   content: '';
   width: .09em;
@@ -296,8 +295,7 @@ body.airconsole #lobby-version-label { display: block; }
   .welcome-scatter { bottom: 8vh; }
 }
 @media (max-aspect-ratio: 1/1) {
-  .scatter-middle { display: none; }
-  .scatter-top { margin-top: -5vh; }
+  .scatter-top { margin-top: -10vh; }
   #welcome-screen h1 { font-size: min(15vw, 11vh); }
   .welcome-hint { font-size: min(3.4vw, 3vh); }
   .watch-trailer-btn { font-size: 3.6vw; }
@@ -347,7 +345,8 @@ body.airconsole #lobby-version-label { display: block; }
 #lobby-footer a:active {
   color: var(--text-primary);
 }
-#welcome-footer a {
+#welcome-footer a,
+#lobby-footer a {
   font-size: clamp(12px, 1.73vh, 1.2vw);
   letter-spacing: .015em;
 }
@@ -370,8 +369,7 @@ body.airconsole #lobby-version-label { display: block; }
   gap: 8px;
 }
 
-/* Anchor the region in the same corner on every shared screen. The
-   latency-report action expands leftward, away from the board above. */
+/* Keep the region in the bottom-right corner on every shared screen. */
 #relay-status-bar {
   position: fixed;
   bottom: max(env(safe-area-inset-bottom), 1vh, 6px);
@@ -384,6 +382,30 @@ body.airconsole #lobby-version-label { display: block; }
   z-index: 25;
 }
 html:not(.in-session) #relay-status-bar { display: none; }
+
+#relay-status-bar.in-game {
+  bottom: max(env(safe-area-inset-bottom), 3px);
+  right: max(env(safe-area-inset-right), 5px);
+  transition: opacity var(--transition-normal);
+}
+.cursor-hidden #relay-status-bar.in-game:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+#relay-status-bar.in-game .relay-chip {
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0;
+}
+#relay-status-bar.in-game .relay-chip.obstructed { display: none; }
+/* A translated report button can be much wider than the chip. Put it
+   opposite the game toolbar, outside the row warnings. */
+#relay-status-bar.in-game .relay-report-btn {
+  position: fixed;
+  top: max(env(safe-area-inset-top), 10px);
+  left: max(env(safe-area-inset-left), 10px);
+  max-width: 35vw;
+}
 
 .relay-chip {
   position: relative;
@@ -1002,6 +1024,15 @@ body.airconsole #qr-container,
 #results-screen.closing {
   animation: fadeOut 0.3s ease both;
   pointer-events: none;
+}
+
+/* Leave room for Outfit's descenders inside the ellipsis clipping box.
+   The matching margins preserve the existing title and row spacing. */
+#results-screen h1,
+#results-screen .result-name,
+.lobby-record__name {
+  padding-block: .12em;
+  margin-block: -.12em;
 }
 
 #results-screen h1 {

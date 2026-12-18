@@ -292,8 +292,14 @@ body.paperballoon .leave-btn__close { display: block; }
   letter-spacing: 0.02em;
 }
 
+#name-input:disabled {
+  opacity: 1;
+  color: var(--text-secondary);
+  -webkit-text-fill-color: currentColor;
+}
+
 #name-input:focus {
-  border-color: var(--accent-secondary);
+  border-color: var(--coral);
 }
 
 /* --- App offer (showAppOffer in controller.js) ---
@@ -1014,13 +1020,6 @@ body.paperballoon .leave-btn__close { display: block; }
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background-color: var(--bg-board);
-  background-image: radial-gradient(circle, rgba(255,255,255,.1) 1.3px, transparent 1.8px);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--player-color) 25%, transparent) 1.3px, transparent 1.8px);
-  background-size: 30px 30px;
-  /* Center the tile origin so leftover width/height after the 22px grid
-     splits evenly on both sides instead of piling up on the right/bottom. */
-  background-position: center;
   cursor: crosshair;
 }
 
@@ -1627,14 +1626,18 @@ body.paperballoon .leave-btn__close { display: block; }
   pointer-events: none;
 }
 
-/* Preview canvas — mirrors the real touchpad (controller.css:#touch-pad)
-   so the user sees a miniature of the surface they'll actually drag on:
-   the same recessed socket (hairline rim, flat bg-board well) with
-   --player-color via color-mix for the dot tint and surface wash, falling
-   back to the plain treatment on browsers without color-mix
-   (two-declaration fallback, same pattern as #touch-pad). Dot pattern and
-   tint come from CSS so the canvas only paints test indicators on top
-   (clearRect reveals the background). */
+/* Keep the same grid through countdown, play and the settings preview. */
+#touch-pad,
+.settings-preview {
+  background-color: var(--bg-board);
+  background-image: radial-gradient(circle, rgba(255,255,255,.1) 1.3px, transparent 1.8px);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--player-color) 25%, transparent) 1.3px, transparent 1.8px);
+  background-size: 30px 30px;
+  /* Center the tile origin so leftover width/height after the grid
+     splits evenly on both sides instead of piling up on the right/bottom. */
+  background-position: center;
+}
+
 .settings-preview {
   position: absolute;
   inset: 0;
@@ -1645,14 +1648,6 @@ body.paperballoon .leave-btn__close { display: block; }
   cursor: crosshair;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 248, 236, 0.12);
-  background-color: var(--bg-board);
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, 0.10) 1.2px, transparent 1.8px);
-  background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--player-color, white) 32%, transparent) 1.2px, transparent 1.8px),
-    linear-gradient(color-mix(in srgb, var(--player-color, transparent) 12%, transparent), color-mix(in srgb, var(--player-color, transparent) 12%, transparent));
-  background-size: 22px 22px, auto;
-  background-position: center;
 }
 
 .settings-preview:active {
@@ -1702,18 +1697,9 @@ body.paperballoon .leave-btn__close { display: block; }
   pointer-events: auto;
 }
 
-/* Countdown state — neutral touch area, no player color */
+/* Show the live touch surface before input unlocks. */
 #game-screen.countdown #touch-area {
   pointer-events: none;
-}
-
-#game-screen.countdown #touch-pad {
-  /* Drop the player-tint layer during countdown; keep the dots. */
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, 0.10) 1.2px, transparent 1.8px);
-  background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--player-color, white) 32%, transparent) 1.2px, transparent 1.8px);
-  background-size: 22px 22px;
 }
 
 /* Paused state — disable touch input.
@@ -1748,11 +1734,6 @@ body.airconsole .leave-btn { display: none !important; }
    browser has its own (close the tab, or back), so they show nowhere else. */
 body:not(.paperballoon) #pause-leave-btn,
 body:not(.paperballoon) #name-leave-btn { display: none; }
-
-/* The launcher owns the name, so the name screen only ever flashes its
-   connecting state: drop the field (hidden, not removed, so the column
-   doesn't shift). */
-body.paperballoon #name-form { visibility: hidden; }
 
 /* Any back mode but 'off' brings Android's navigation bar back on screen,
    so the bottom inset grows while back is on and shrinks again at 'off'. Reserve

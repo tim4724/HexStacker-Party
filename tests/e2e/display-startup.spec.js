@@ -69,7 +69,7 @@ test('a muted display waits for unmute to load music, even after GO', async ({ p
 test('the welcome and lobby buttons distinguish creating and starting a game', async ({page}) => {
   await page.goto('/?test=1&scenario=welcome&lang=en');
   await expect(page.locator('#new-game-btn')).toHaveText('New game');
-  await expect(page.locator('#welcome-screen svg.menu-piece')).toHaveCount(12);
+  await expect(page.locator('#welcome-screen svg.menu-piece')).toHaveCount(4);
   await page.goto('/?test=1&scenario=lobby&players=4&lang=en');
   await expect(page.locator('#start-btn')).toHaveText('Start game');
   await page.goto('/ABCD?scenario=lobby-host&players=4&lang=en');
@@ -294,6 +294,31 @@ test('all eight accents match the picker on the display and controller', async (
     await display.evaluate(index=>window.onSetColor('debug0',{colorIndex:index}),colorIndex);
     await expect(display.locator('#player-list .player-card:not(.empty)')).toHaveCSS('background-color',expected);
     await expect(display.locator('#start-btn')).toHaveCSS('background-color',expected);
+  }
+});
+
+test('the German results title and names leave room for descenders', async ({browser}) => {
+  const page = await browser.newPage({viewport:{width:1728,height:908},deviceScaleFactor:2});
+  try {
+    await page.goto('/?test=1&scenario=results&lang=de&players=3&highscores=1');
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      document.querySelector('#results-list .result-name').textContent = 'Ziggy';
+      for (const a of document.getAnimations()) if (a.effect.getTiming().iterations === 1) a.finish();
+    });
+    await expect(page.locator('#round-winner')).toContainText('gewinnt!');
+    // A short label should paint exactly as it would without the overflow
+    // rule used for long labels. Include pixels just below the line box.
+    for (const selector of ['#round-winner','#results-list .result-name']) {
+      const el = page.locator(selector).first();
+      const bounds = await el.boundingBox();
+      const clip = {...bounds, height:bounds.height+12};
+      const rendered = await page.screenshot({clip});
+      await el.evaluate(node => node.style.overflow = 'visible');
+      expect(rendered.equals(await page.screenshot({clip})), selector).toBe(true);
+    }
+  } finally {
+    await page.close();
   }
 });
 

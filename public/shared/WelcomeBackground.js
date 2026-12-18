@@ -15,7 +15,7 @@ class WelcomeBackground {
   static SHAPE_COLOR_INDEX = null;
   static _synced = false;
 
-  // Pointer toy (display welcome, wired in display.js): pieces within
+  // Pointer toy (display welcome and lobby, wired in display.js): pieces within
   // NUDGE_REACH × canvas width of the pointer get pushed sideways, up to
   // NUDGE_PUSH px/s² at the pointer, and the push decays at NUDGE_DECAY /s.
   // Clicks add up to MAX_EXTRAS one-shot pieces on top of the pool; a new
@@ -95,7 +95,7 @@ class WelcomeBackground {
   //   alpha — peak tint weight at center (0–1)
   // When set, the render loop draws a pre-baked dithered gradient each frame
   // instead of clearing to transparent. Baked once per resize.
-  constructor(canvas, poolSize = 15, gradient = null) {
+  constructor(canvas, poolSize = 15, gradient = null, startInView = false) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', gradient ? { alpha: false } : undefined);
     this.poolSize = poolSize;
@@ -118,7 +118,7 @@ class WelcomeBackground {
       WelcomeBackground._synced = true;
     }
 
-    this._initPool();
+    this._initPool(startInView);
   }
 
   // --- Public API ---
@@ -273,9 +273,10 @@ class WelcomeBackground {
     this.lastTime = null;
   }
 
-  _initPool() {
+  _initPool(startInView = false) {
     // Distribute pieces across a grid with jitter for blue-noise-like spacing.
-    // Grid: columns across width, rows across 1.5x height (pieces start above screen).
+    // On the display, start partway through the fall so the first lobby
+    // frame has pieces in view. The controller starts above the screen.
     const cols = Math.ceil(Math.sqrt(this.poolSize * 1.5));
     const rows = Math.ceil(this.poolSize / cols);
     const w = this.w || window.innerWidth;
@@ -288,7 +289,7 @@ class WelcomeBackground {
         const shape = this._makeShape();
         // Place within grid cell with jitter (±40% of cell size)
         shape.x = cellW * (c + 0.1 + Math.random() * 0.8);
-        shape.y = -(cellH * (r + 0.1 + Math.random() * 0.8));
+        shape.y = (startInView ? h : 0) - cellH * (r + 0.1 + Math.random() * 0.8);
         this.pool.push(shape);
         idx++;
       }

@@ -84,7 +84,9 @@ class UIRenderer {
     this.top = board.y - board.pad;
     this.bottom = board.y + board.boardHeight + board.pad;
     this.compact = mode === 'compact';
-    this.side = mode === 'side';
+    this.split = mode === 'split';
+    this.side = mode === 'side' || this.split;
+    this.headerWidth = this.width + (this.split ? this.d * 6.08 : 0);
   }
 
   render(p, timestamp) {
@@ -109,12 +111,12 @@ class UIRenderer {
     const font = getBrandFont();
     const cached = this._header;
     if (cached && cached.name === name && cached.stats === stats && cached.font === font) return cached;
-    const statsSize = this.d * (this.compact ? .84 : .52);
-    const nameSize = this.d * (this.compact ? 1.46 : 1.02);
+    const statsSize = this.d * (this.compact ? .84 : this.split ? .76 : .52);
+    const nameSize = this.d * (this.compact ? 1.46 : this.split ? 1.24 : 1.02);
     this.ctx.font = '550 ' + statsSize + 'px ' + font;
     const measuredStats = this.ctx.measureText(stats).width;
-    const statsWidth = Math.min(measuredStats, this.width * (this.compact ? 1 : .47));
-    const available = this.compact ? this.width : this.width - statsWidth - this.d * .25;
+    const statsWidth = Math.min(measuredStats, this.headerWidth * (this.compact ? 1 : .47));
+    const available = this.compact ? this.width : this.headerWidth - statsWidth - this.d * .25;
     this.ctx.font = '820 ' + nameSize + 'px ' + font;
     this._header = {
       name, stats, font,
@@ -132,13 +134,13 @@ class UIRenderer {
     var name = p.playerName || PLAYER_NAMES[this.playerIndex] || t('player');
     var color = p.playerColor || this.accentColor;
     var stats = t('hud_level', {level:p.level || 1}) + '  ·  ' + t('n_lines', {count:p.lines || 0});
-    var nameY = this.top - d * (this.side ? 0.78 : this.compact ? 5.98 : 3.03);
+    var nameY = this.top - d * (this.split ? .98 : this.side ? 0.78 : this.compact ? 5.8 : 3.03);
     var mid = this.left + this.width / 2;
     var header = this.headerMetrics(name, stats);
-    this.text(name, this.compact ? mid : this.left, nameY, header.nameSize, null,
+    this.text(name, this.compact ? mid : mid - this.headerWidth/2, nameY, header.nameSize, null,
       color, 820, this.compact ? 'center' : 'left');
-    this.text(stats, this.compact ? mid : this.left + this.width,
-      nameY + d * (this.compact ? 1.91 : 0.08), header.statsSize, null,
+    this.text(stats, this.compact ? mid : mid + this.headerWidth/2,
+      nameY + d * (this.compact ? 1.73 : 0.08), header.statsSize, null,
       THEME.color.text.secondary, 550, this.compact ? 'center' : 'right');
     if (p.alive === false) return;
     this.drawTray(p, true);
@@ -175,12 +177,12 @@ class UIRenderer {
     ctx.fill();
     var cx = x + width / 2;
     this.text(t(hold ? 'hud_hold' : 'hud_next'), cx, y + d * (side ? 0.625 : small ? 0.71 : 0.47),
-      d * (side ? 0.55 : small ? 0.72 : 0.49), width * 0.88, THEME.color.text.primary, 660);
+      d * (this.split ? .68 : side ? .55 : small ? .72 : .49), width * .88, THEME.color.text.primary, 660);
     var cy = y + d * (side || small ? 1.92 : 1.30);
     var size = d * (side ? 0.81 : small ? 0.65 : 0.60);
     if (hold) {
       if (p.holdPiece) this.drawMiniPiece(cx, cy - shift, p.holdPiece, size);
-      else this.text(t('hud_empty'), cx, cy, d * (small ? 0.53 : 0.42), width * 0.86, THEME.color.text.secondary, 540);
+      else this.text(t('hud_empty'), cx, cy, d * (small || this.split ? .53 : .42), width * .86, THEME.color.text.secondary, 540);
       return;
     }
     for (var j = 0; j < Math.min(3, p.nextPieces?.length || 0); j++) {
@@ -216,8 +218,8 @@ class UIRenderer {
     if (p.pendingGarbage) {
       if (delay) bar(1, '#45404b');
       bar(delay ? delay / GameConstants.GARBAGE_DELAY_MS : 1, color);
-      var textY = y + d * (this.compact ? 1.05 : 0.61);
-      var size = d * (this.compact ? 0.76 : 0.52);
+      var textY = y + d * (this.compact || this.split ? .91 : .47);
+      var size = d * (this.compact || this.split ? .76 : .52);
       var detail = delay ? (Math.ceil(delay/100)/10).toFixed(1)+'s' : t('hud_lock');
       var rows = t('hud_rows', {count:p.garbageBatch});
       if (p.garbageBatch < p.pendingGarbage) rows += ' (+' + (p.pendingGarbage-p.garbageBatch) + ')';

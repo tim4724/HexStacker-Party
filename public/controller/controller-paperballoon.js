@@ -50,6 +50,8 @@
       playerName = host.name;
       playerNameIsAuto = false;
     }
+    // Show the same identity we send, without persisting the launcher name.
+    if (currentScreen === 'name') nameInput.value = playerName || '';
     try {
       // A player is only in one room at a time — clean up other rooms' ids.
       for (var i = localStorage.length - 1; i >= 0; i--) {

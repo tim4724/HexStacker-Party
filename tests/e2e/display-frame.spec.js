@@ -15,7 +15,8 @@ test('countdown ticks and same-size resize events reuse the initial layout', asy
   expect(layouts).toBe(1);
 });
 
-test('the background stays idle in the lobby and catches up on return to welcome', async ({ page }) => {
+test('the hidden background catches up on resize when the lobby returns', async ({ page }) => {
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goto('/?test=1&bg=1');
   await page.evaluate(() => window.__TEST__.injectCountdownGo());
   await page.waitForFunction(() => !window.welcomeBg.running);
@@ -24,8 +25,6 @@ test('the background stays idle in the lobby and catches up on return to welcome
   await page.waitForFunction(() => window.cachedW === 1440);
   expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(width);
   await page.evaluate(() => window.showScreen(window.SCREEN.LOBBY));
-  expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(width);
-  await page.evaluate(() => window.showScreen(window.SCREEN.WELCOME));
   expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(1440);
 });
 
@@ -363,11 +362,36 @@ test('the clear flash finishes halfway through the delay and stack motion pauses
   expect(frames[5].clearing).toBe(false);
 });
 
+test('the three-player layout keeps only the warning lane below the boards when the pointer hides', async ({page}) => {
+  await page.setViewportSize({width:1280,height:720});
+  await page.goto('/?test=1&bg=1&lang=en&scenario=playing&players=3&level=1&variant=tiers');
+  const bar = page.locator('#relay-status-bar');
+  const bounds = () => page.evaluate(() => window.uiRenderers.map(ui=>[ui.top,ui.bottom,ui.d]));
+  await page.mouse.move(240,150);
+  await expect(bar).toHaveCSS('opacity','1');
+  const visible = await bounds();
+  const chip = await page.locator('#relay-chip').boundingBox();
+  expect(1280-chip.x-chip.width).toBeLessThan(8);
+  expect(720-chip.y-chip.height).toBeLessThan(6);
+  for (const [,bottom,d] of visible) expect(720-bottom).toBeLessThan(d+2);
+  await expect(bar).toHaveCSS('opacity','0');
+  expect(await bounds()).toEqual(visible);
+  await page.mouse.move(170,170);
+  await expect(bar).toHaveCSS('opacity','1');
+  await page.evaluate(() => {window.gameState.players[2].pendingGarbage=2;});
+  await expect(page.locator('#relay-chip')).toBeHidden();
+  expect(await bounds()).toEqual(visible);
+  await page.evaluate(() => {window.gameState.players[2].pendingGarbage=0;});
+  await expect(page.locator('#relay-chip')).toBeVisible();
+});
+
 test('each HUD fits its tile and distinguishes Hold from Next for 1–8 players', async ({page}) => {
   await page.goto('/?test=1&lang=de');
-  for (const [width, height] of [[1600, 900], [768, 1024]]) {
+  for (const [width, height] of [[1600, 900], [1440, 900], [768, 1024], [2560, 1080]]) {
     await page.setViewportSize({width, height});
     const failures = await page.evaluate(async () => {
+      // Let the canvas resize handler catch up before forcing a render.
+      await new Promise(resolve => requestAnimationFrame(resolve));
       await document.fonts.ready;
       const errors = [];
       for (let count = 1; count <= 8; count++) {
@@ -375,7 +399,13 @@ test('each HUD fits its tile and distinguishes Hold from Next for 1–8 players'
           ({id: String(i), name: 'Fabulous Chicken'}))});
         window.stopRenderLoop();
         window.gameState = window.displayGame.getSnapshot();
+        if (count > 1) window.gameState.players[count-1].pendingGarbage=3;
+        document.getElementById('relay-chip-region').textContent = 'Frankfurt 🇩🇪';
+        document.getElementById('relay-chip').classList.remove('hidden');
+        document.getElementById('relay-report-btn').classList.remove('hidden');
         window.renderFrame(100);
+        const relay = document.getElementById('relay-chip').getBoundingClientRect();
+        const report = document.getElementById('relay-report-btn').getBoundingClientRect();
         for (const [i, ui] of window.uiRenderers.entries()) {
           const tile = window.boardRenderers[i].tileRect;
           const trays = [];
@@ -385,11 +415,22 @@ test('each HUD fits its tile and distinguishes Hold from Next for 1–8 players'
           ui.renderBase(window.gameState.players[i]);
           ctx.roundRect = draw;
           const [hold,next] = trays;
+          let bottom = ui.bottom;
+          if (count > 1) {
+            const fill = ctx.fillText;
+            ctx.fillText = (text,x,y) => {
+              bottom = Math.max(bottom, y + ctx.measureText(text).actualBoundingBoxDescent);
+            };
+            ui.renderEffects({pendingGarbage:3,garbageBatch:3},100);
+            ctx.fillText = fill;
+          }
           if (hold.x + hold.w >= next.x || hold.y !== next.y ||
               hold.x < tile.x || next.x + next.w > tile.right ||
-              hold.y < tile.y || ui.bottom + ui.d > tile.bottom ||
+              hold.y < tile.y || bottom > tile.bottom ||
+              report.bottom > tile.y ||
+              (relay.width && ui.left+ui.width > relay.left && bottom > relay.top) ||
               (ui.side ? hold.x + hold.w >= ui.left || next.x <= ui.left + ui.width
-                       : hold.y + hold.h >= ui.top)) errors.push({count,i,tile,trays});
+                       : hold.y + hold.h >= ui.top)) errors.push({count,i,tile,trays,bottom,relay,report});
         }
       }
       return errors;

@@ -47,3 +47,40 @@ test('eight-player results show the local rank on small phones and fit on taller
   await expect(page.locator('#results-list .result-row').last()).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator('#new-game-btn')).toBeInViewport({ ratio: 1 });
 });
+
+test('Connecting keeps the typed name and the form in place', async ({ page }) => {
+  await page.setViewportSize({ width: 411, height: 733 });
+  await page.route(/\/room\/ZZZZ/, () => {});
+  await page.routeWebSocket(/ws\.hexstacker\.com/, () => {});
+  await page.goto('/ZZZZ?test=1&lang=en');
+  const field = page.locator('#name-input');
+  const join = page.locator('#name-join-btn');
+  await field.fill('Plucky Toaster');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) if (a.effect.getTiming().iterations === 1) a.finish();
+  });
+  const bounds = async () => [await field.boundingBox(), await join.boundingBox()];
+  const before = await bounds();
+  await join.click();
+  await expect(join).toHaveText('Connecting');
+  await expect(field).toBeVisible();
+  await expect(field).toBeDisabled();
+  await expect(field).toHaveValue('Plucky Toaster');
+  expect(await bounds()).toEqual(before);
+});
+
+test('countdown unlocks the same touch grid for play', async ({ page }) => {
+  await page.setViewportSize({ width: 411, height: 733 });
+  const pad = page.locator('#touch-pad');
+  const grid = () => pad.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.backgroundImage, css.backgroundSize, css.backgroundPosition];
+  });
+  await page.goto('/ABCD?scenario=countdown&color=3');
+  await expect(pad).toHaveCSS('pointer-events', 'none');
+  const countdown = await grid();
+  await page.goto('/ABCD?scenario=playing&color=3');
+  await expect(pad).toHaveCSS('pointer-events', 'auto');
+  expect(await grid()).toEqual(countdown);
+});

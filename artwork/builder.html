@@ -770,7 +770,7 @@
   // The gameplay banner as a dimmed backdrop. Under file:// the drawn image
   // taints the canvas, so this style skips the dither (it reads pixels back,
   // and the photo hides banding anyway) and Export PNG can't save it: render
-  // it with generate-social.js, which screenshots the page instead.
+  // it via a page screenshot. The shipped art uses airconsole-cover.html.
   const GAMEPLAY_IMG = new Image();
   GAMEPLAY_IMG.src = 'gameplay-2x1.png';
 
@@ -1661,7 +1661,7 @@
   });
 
   // ============================================================
-  // Headless mode — used by generate-social.js.
+  // Headless mode for experimental stages.
   // URL: builder.html?headless=cover|highscores|social
   //   • Loads STAGES[mode].
   //   • Hides every chrome element (header, sidebars, frame outline).

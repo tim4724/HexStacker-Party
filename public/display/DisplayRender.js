@@ -314,7 +314,22 @@ function drawBoardOverlays(j, playerData) {
   }
 }
 
+// The region label shares the last board's empty corner. Yield that
+// corner to the row warning when the two would collide. These bounds
+// include the chip's inset and longest city, without a DOM layout read.
+function fitRelayChip() {
+  const index = uiRenderers.length - 1;
+  const ui = uiRenderers[index];
+  if (!ui || currentScreen !== SCREEN.GAME) return;
+  const p = gameState?.players?.[index];
+  const warning = p?.alive && p.pendingGarbage;
+  const right = ui.left + ui.width;
+  const bottom = ui.bottom + (warning ? ui.d * (ui.compact || ui.split ? 1.45 : .86) : 0);
+  relayChip.classList.toggle('obstructed', right > cachedW - 120 && bottom > cachedH - 20);
+}
+
 function renderFrame(timestamp) {
+  fitRelayChip();
   // e2e/gallery harness helpers inject render inputs the signatures don't
   // track, so every tile re-renders on every painted frame (mirrors the
   // whole-frame skip's __TEST__ escape in renderLoop).

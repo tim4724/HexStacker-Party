@@ -24,7 +24,7 @@ const output = path.join(__dirname, stage === 'cover' ? 'cover-art.png' : 'cover
     await page.goto(url.href);
     await page.evaluate(async () => {
       await document.fonts.ready;
-      await document.querySelector('.brand-lockup__mark').decode();
+      if (!document.fonts.check('810 48px Outfit')) throw new Error('Outfit failed to load');
     });
     if (pageError) throw pageError;
     await page.screenshot({ path: output });

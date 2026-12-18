@@ -70,7 +70,8 @@ function compareRepaints({frames = 600, seed = 0} = {}) {
 }
 
 test.describe('Welcome background', () => {
-  test('Scatter rests between clicks and ambient motion only runs on results', async ({ page }) => {
+  test('Scatter rests between clicks while the lobby and results drift', async ({ page }) => {
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.goto('/?test=1&bg=1');
     const result = await page.evaluate(() => {
       const bg = window.welcomeBg;
@@ -91,7 +92,30 @@ test.describe('Welcome background', () => {
         }));
       });
     });
-    expect(result).toEqual({idle:true, active:true, rested:true, lobby:false, results:true, back:true});
+    expect(result).toEqual({idle:true, active:true, rested:true, lobby:true, results:true, back:true});
+  });
+
+  test('lobby pieces fall immediately and clicks only add pieces on the backdrop', async ({ page }) => {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.goto('/?test=1&bg=1&scenario=lobby&players=4');
+    await page.waitForFunction(() => window.welcomeBg.pool.some(p => p.box));
+    const first = await page.evaluate(() => window.welcomeBg.pool[0].y);
+    await page.waitForFunction(y => window.welcomeBg.pool[0].y > y, first);
+    await page.locator('#qr-code').click();
+    await page.locator('.player-card').first().click();
+    expect(await page.evaluate(() => window.welcomeBg.extras)).toBe(0);
+    await page.mouse.click(35, 75);
+    await page.waitForFunction(() => window.welcomeBg.pool.some(p => p.extra && p.box && p.x === 35 && p.y > 75));
+    expect(await page.evaluate(() => window.welcomeBg.extras)).toBe(1);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expect(page.locator('#bg-canvas')).toBeHidden();
+    await page.mouse.click(35, 75);
+    expect(await page.evaluate(() => [window.welcomeBg.extras, !!window.welcomeBg.rafId])).toEqual([1,false]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await expect(page.locator('#bg-canvas')).toBeVisible();
+    await page.evaluate(() => window.__TEST__.injectCountdownGo());
+    await expect(page.locator('#bg-canvas')).toBeHidden();
+    expect(await page.evaluate(() => window.welcomeBg.running)).toBe(false);
   });
 
   test('recycling background pieces does not grow the board stamp cache', async ({ page }) => {

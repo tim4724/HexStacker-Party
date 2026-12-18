@@ -203,6 +203,9 @@ test.describe('Paper Balloon shell contract', () => {
     await controller.goto('/ZZZZ?test=1');
 
     await expect(controller.locator('#name-join-btn')).toHaveText('Connecting');
+    await expect(controller.locator('#name-input')).toBeVisible();
+    await expect(controller.locator('#name-input')).toHaveValue('Ada');
+    await expect(controller.locator('#name-input')).toBeDisabled();
     await expect(controller.locator('#name-leave-btn .leave-btn__close')).toBeVisible();
     await expect(controller.locator('#name-leave-btn')).toHaveAttribute('aria-label', 'Leave game');
     await controller.click('#name-leave-btn');

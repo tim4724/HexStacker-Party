@@ -425,17 +425,12 @@ function menuPiece(type,x,y,height,angle) {
 function decorateWelcome() {
   const scatter = welcomeScreen.querySelector('.welcome-scatter');
   const pieces = [
-    ['V3',123,146,78,-17], ['o',324,69,34,19],
-    ['d',83,351,37,-18], ['I3',277,379,47,12],
-    ['o',155,563,91,-13], ['T3',400,620,39,-25],
-    ['T3',1095,76,38,19], ['b',1291,166,79,13],
-    ['V3',1176,409,44,-12], ['I3',1373,357,31,14],
-    ['d',1277,570,91,-18], ['b',1031,631,34,-8]
+    ['V3',164,196,74,-12], ['T3',1258,172,56,16],
+    ['o',208,555,62,-14], ['b',1254,541,78,12]
   ];
   for (const [type,x,y,height,angle] of pieces) {
     const art = menuPiece(type,x,y,height,angle);
     if (y<300) art.classList.add('scatter-top');
-    else if (y<450) art.classList.add('scatter-middle');
     scatter.appendChild(art);
   }
 }
@@ -471,7 +466,7 @@ function initializeDisplayBackground() {
     bg:   rgbVar('--bg-primary-rgb'),
     alpha: adclipMode ? 0 : 0.06,
     stopEnd: 0.55,
-  });
+  }, true);
   // On phones the opaque device-choice overlay (z-index 100) is the first
   // screen and covers the canvas entirely, yet the drift kept repainting the
   // full viewport every frame behind it (~25% of the main thread). Its
@@ -482,8 +477,10 @@ function initializeDisplayBackground() {
   if (deviceChoice && typeof ResizeObserver === 'function') {
     welcomeBg.setOccluded(getComputedStyle(deviceChoice).display !== 'none');
   }
-  welcomeBg.resize(window.innerWidth, window.innerHeight);
-  if (currentScreen === SCREEN.WELCOME) welcomeBg.start(false);
+  syncDisplayBackground();
+  reducedMotion.addEventListener('change', function() {
+    if (currentScreen === SCREEN.LOBBY) syncDisplayBackground();
+  });
 
   if (deviceChoice && typeof ResizeObserver === 'function') {
     // As with fitDeviceChoice, ignore changes to the overlay's own padding.
@@ -493,18 +490,21 @@ function initializeDisplayBackground() {
     }).observe(deviceChoice, { box: 'border-box' });
   }
 
-  // Only the welcome screen responds to the mouse with falling pieces.
+  function interactiveBackground() {
+    return currentScreen === SCREEN.WELCOME || (currentScreen === SCREEN.LOBBY && welcomeBg.running);
+  }
   document.addEventListener('pointermove', function(e) {
     if (e.pointerType !== 'mouse') return;
-    if (currentScreen === SCREEN.WELCOME) welcomeBg.setPointer(e.clientX, e.clientY);
+    if (interactiveBackground()) welcomeBg.setPointer(e.clientX, e.clientY);
     else welcomeBg.setPointer(null);
   });
   document.documentElement.addEventListener('mouseleave', function() {
     welcomeBg.setPointer(null);
   });
   document.addEventListener('pointerdown', function(e) {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || currentScreen !== SCREEN.WELCOME) return;
-    if (e.target.closest('button, a, input, select, video, #join-url, #trailer-modal, #device-choice')) return;
+    if (e.button !== 0 || !e.isPrimary || !interactiveBackground()) return;
+    if (currentScreen === SCREEN.WELCOME && e.pointerType !== 'mouse') return;
+    if (e.target.closest('button, a, input, select, video, #qr-container, .player-card, #relay-status-bar, #trailer-modal, #device-choice')) return;
     welcomeBg.spawnAt(e.clientX, e.clientY);
   });
 }

@@ -22,7 +22,7 @@ var CONTROLLER_CARDS = [
   // The app never offers itself, and the launcher owns the name.
   { key: 'app-offer',        title: 'App offer',  browser: true },
   { key: 'name',             title: 'Name input', browser: true },
-  { key: 'name-connecting',  title: 'Connecting…', perColor: true },
+  { key: 'name-connecting',  title: 'Connecting…', browser: true },
   { key: 'lobby-host',                title: 'Lobby (host)',           perColor: true },
   { key: 'lobby-waiting',             title: 'Lobby (waiting)',        perColor: true },
   { key: 'lobby-waiting',             title: 'Lobby (AirConsole)',     perColor: true, extra: { platform: 'airconsole' } },
