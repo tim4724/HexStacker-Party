@@ -140,19 +140,12 @@ body.airconsole #lobby-version-label { display: block; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #lobby-screen .menu-piece {
-    animation: floatPiece 5s ease-in-out infinite alternate;
-    animation-delay: var(--shift);
-  }
   #welcome-screen.closing .welcome-scatter {
     animation: scatterOut .18s ease-out both;
   }
   @keyframes scatterOut {
     35% { transform: scale(.96); }
     to { transform: scale(1.14); }
-  }
-  @keyframes floatPiece {
-    to { transform: translate(-46%, -40%) rotate(calc(var(--angle) + 7deg)); }
   }
 }
 
@@ -469,20 +462,10 @@ html:not(.in-session) #relay-status-bar { display: none; }
 .relay-report-btn.hidden { display: none; }
 
 
-/* ============================================
-   Lobby Screen — single fluid layout.
-   Every size uses clamp() with `vmin` (the smaller of viewport width or
-   height), so the layout reads the same on a phone, a tablet, or a 4K
-   display — only proportionally larger or smaller. The only conditional
-   rule is orientation: portrait stacks (QR above cards), landscape splits
-   (QR beside cards).
-   ============================================ */
-
-/* Keep the code itself centred on the player grid. Equal space above
-   and below the code groups both join labels inside its white card. */
+/* The QR card and two rows of players share a baseline. Start spans
+   both columns, so its centre stays fixed as the roster grows. */
 #lobby-screen {
-  justify-content: center;
-  padding: 5vh 3vw 0;
+  padding-top: 9vh;
   position: relative;
   overflow: hidden;
 }
@@ -495,44 +478,49 @@ html:not(.in-session) #relay-status-bar { display: none; }
 }
 
 #lobby-main {
-  --card-w: min(41vh, 27vw);
-  --card-gap: min(2.4vh, 1.5vw);
-  --stack-h: calc(var(--card-w) * .914 + var(--card-gap));
-  display: flex;
+  --card-w: min(43vh, 29vw);
+  --card-gap: min(2.2vh, 1.4vw);
+  --roster-h: min(44vh, 30vw);
+  --card-h: calc((var(--roster-h) - var(--card-gap)) / 2);
+  /* Each label is 16% of the code width. */
+  --qr-w: calc(var(--roster-h) / 1.32);
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-items: center;
   align-items: center;
-  justify-content: center;
-  gap: 5vw;
+  column-gap: min(3.6vh, 2.4vw);
+  row-gap: min(4.5vh, 3vw);
   animation: fadeUp .55s .12s backwards;
 }
 
-.full-roster #lobby-main { --card-w: min(39vh, 16vw); }
-
-#lobby-main section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 5vh var(--stack-h) 10vh;
-  justify-items: center;
-  align-items: center;
-  row-gap: 3.2vh;
+.full-roster #lobby-main {
+  --card-w: min(37vh, 16.4vw);
+  --roster-h: min(41vh, 24vw);
 }
 
-#lobby-main #qr-container {
-  width: var(--stack-h);
+#start-btn {
+  grid-column: 1 / -1;
+  height: min(9.4vh, 8vw);
+  min-width: min(47vh, 41vw);
+  font-size: min(3.55vh, 3.2vw);
+  padding: 0 1.65em;
+  text-align: center;
+}
+
+#qr-container {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr var(--qr-w) 1fr;
+  justify-items: center;
+  width: var(--qr-w);
+  height: var(--roster-h);
   container-type: inline-size;
   background: white;
   color: var(--bg-primary);
-  border-radius: calc(var(--stack-h) * .065);
-  grid-template-rows: auto auto auto;
-  row-gap: 0;
-  /* Compensate for the roster's 10vh button row vs 5vh top row. */
-  margin-bottom: 5vh;
+  border-radius: calc(var(--card-w) * .07);
 }
 /* Reserve the card's space until the join address is ready. */
 #qr-container:has(.join-url__host:empty):has(.join-url__code:empty) { visibility: hidden; }
-#qr-container h2, #join-line {
-  min-height: 6vh;
-  min-height: 16cqw;
-}
 #qr-container h2 {
   display: flex;
   justify-content: center;
@@ -545,18 +533,23 @@ html:not(.in-session) #relay-status-bar { display: none; }
 }
 /* The Cyrillic fallback is wider than Outfit. */
 #qr-container h2:lang(ru) { font-size: 7cqw; }
-body.airconsole #lobby-main { --card-w: min(41vh, 41vw); }
+/* AirConsole joins through its own app and has no QR column. */
+body.airconsole #lobby-main,
+#lobby-screen.no-qr #lobby-main {
+  grid-template-columns: max-content;
+  --card-h: calc(var(--card-w) * .457);
+}
+body.airconsole #lobby-main {
+  --card-w: min(41vh, 41vw);
+  --card-gap: min(2.4vh, 1.5vw);
+  row-gap: 3.2vh;
+}
 body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
 #player-list.three-players .player-slot:nth-child(3) {
   position: relative;
   left: calc((var(--card-w) + var(--card-gap)) / 2);
 }
 
-#lobby-roster { min-width: 0; }
-@media (orientation: landscape) {
-  #player-list { grid-row: 2; }
-  #lobby-roster #start-btn { grid-row: 3; }
-}
 #qr-code {
   width: 100%;
   height: auto;
@@ -650,7 +643,7 @@ body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
 }
 
 .player-card {
-  height: calc(var(--card-w) * .457);
+  height: var(--card-h);
   aspect-ratio: auto;
   border-radius: calc(var(--card-w) * .07);
   font-size: calc(var(--card-w) * .067);
@@ -661,18 +654,20 @@ body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
   letter-spacing: 0;
 }
 
-#player-list .player-card:not(.empty) {
-  color: var(--bg-primary);
-  background: var(--player-color);
-}
 .card-piece {
   position: absolute;
   right: 5%;
-  bottom: 11%;
-  width: 30%;
+  bottom: 5%;
+  width: 25%;
   height: auto;
-  opacity: .14;
+  opacity: .18;
   pointer-events: none;
+}
+.player-card.roomy .card-piece {
+  width: 38%;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
 }
 .player-card.empty .card-piece { display: none; }
 #player-list .player-card__top,
@@ -695,17 +690,26 @@ body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
 body.airconsole #qr-container,
 #lobby-screen.no-qr #qr-container { display: none; }
 
+@media (orientation: landscape) {
+  body.airconsole #lobby-screen { padding-top: 13.2vh; }
+  body.airconsole #start-btn { height: 10vh; min-width: min(60vw, 41vh); }
+}
+
 @media (orientation: portrait) {
   #lobby-main, .full-roster #lobby-main {
     --card-w: min(25vh, 43vw);
+    --card-h: calc(var(--card-w) * .457);
     --card-gap: 1.4vh;
-    flex-direction: column;
-    gap: 2vh;
+    --qr-w: min(23vh, 52vw);
+    grid-template-columns: max-content;
+    row-gap: 1vh;
   }
-  .full-roster #lobby-main { --card-w: min(17vh, 43vw); }
-  #lobby-main section { grid-template-rows: auto auto auto; row-gap: 1vh; }
-  #lobby-main #lobby-roster { grid-template-rows: auto auto; }
-  #lobby-main #qr-container { width: min(23vh, 52vw); margin-bottom: 0; }
+  .full-roster #lobby-main { --card-w: min(17vh, 43vw); --qr-w: min(20vh, 48vw); }
+  #qr-container {
+    height: calc(var(--qr-w) * 1.32);
+    margin-bottom: 1vh;
+    border-radius: calc(var(--qr-w) * .065);
+  }
   #lobby-screen h1 { position: relative; top: auto; font-size: min(10vw, 6vh); }
   #lobby-screen { padding-block: max(56px, 7vh) max(67px, 11vh); justify-content: space-evenly; }
   #lobby-screen #lobby-records {
@@ -716,12 +720,11 @@ body.airconsole #qr-container,
     right: 3vw;
   }
   #lobby-screen .lobby-record { max-width: 94vw; }
-  body.airconsole #lobby-main { --card-w: min(34vh, 42vw); }
+  body.airconsole #lobby-main { --card-w: min(34vh, 42vw); row-gap: 1vh; }
   body.airconsole #lobby-screen.full-roster #lobby-main { --card-w: min(24vh, 42vw); }
   body.airconsole #lobby-screen { padding-bottom: max(105px, 16vh); }
-  #lobby-screen.full-roster #qr-container { width: min(20vh, 48vw); }
   #lobby-screen.full-roster h1 { font-size: min(8vw, 4.5vh); }
-  #lobby-main #start-btn { padding: .6em 1.6em; font-size: min(5vw, 2.5vh); }
+  #lobby-main #start-btn { height: auto; min-width: min(60vw, 41vh); padding: .6em 1.6em; font-size: min(5vw, 2.5vh); }
 }
 
 /* Socket styling for .player-card.empty lives in theme.css. Display only
@@ -776,13 +779,6 @@ body.airconsole #qr-container,
   min-width: min(64vw, 45vh);
   padding: 0 1.3em;
   line-height: 2.5;
-}
-
-#start-btn {
-  padding: .65em 1.55em;
-  font-size: min(4.8vw, 3.5vh);
-  min-width: min(60vw, 41vh);
-  text-align: center;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1266,22 +1262,24 @@ body.airconsole #global-board-list {
   pointer-events: none;
   font-family: var(--font-hud);
   font-weight: 700;
-  font-size: clamp(10px, min(1.45vw, 1.9vh), 24px);
+  font-size: clamp(10px, min(1.6vw, 2.2vh), 32px);
   line-height: 1.1;
   letter-spacing: 0;
   color: var(--text-secondary);
   transition: opacity 0.4s ease;
 }
 
-body.airconsole #lobby-records { bottom: max(8vh, 44px); }
+body.airconsole #lobby-records { bottom: max(8vh, 44px); font-size: clamp(10px, min(1.45vw, 1.9vh), 24px); }
 @media (orientation: portrait) {
   body.airconsole #lobby-records { bottom: max(10vh, 65px); }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
+  #lobby-screen { padding-top: 6vh; }
+  #lobby-main { animation-name: fadeIn; }
   #lobby-screen h1 { top: 5vh; font-size: 7vh; }
   #lobby-footer { bottom: 1.5vh; }
-  body.airconsole #lobby-records { bottom: 8vh; }
+  #lobby-records, body.airconsole #lobby-records { bottom: 8vh; }
 }
 
 #lobby-records.hidden {
@@ -1334,6 +1332,7 @@ body.airconsole #lobby-records { bottom: max(8vh, 44px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #lobby-screen h1, #lobby-main, #join-url, #qr-code, #player-list .join-pop { animation: none; }
   .global-board-tab.timed::after { animation: none; width: 100%; }
 }
 

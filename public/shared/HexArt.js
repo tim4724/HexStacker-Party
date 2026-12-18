@@ -3,6 +3,18 @@
 // Static menu artwork stays vector at any display scale. The animated
 // game board still blits its small, cached canvas stamps.
 var pickerFillId = 0;
+// Engine pieces rotate around an anchor, which may be off-centre.
+// Frame the same tile geometry around its visual centre on menu surfaces.
+function centeredPieceArt(cells, width, height) {
+  const art = createHexArt(cells);
+  const xs = cells.map(([q]) => 75*q);
+  const ys = cells.map(([q,r]) => 50*Math.sqrt(3)*(r+q/2));
+  const left = (Math.min(...xs)+Math.max(...xs)-width)/2;
+  const top = (Math.min(...ys)+Math.max(...ys)-height)/2;
+  art.setAttribute('viewBox', [left,top,width,height].join(' '));
+  return art;
+}
+
 function createHexArt(cells) {
   const ns = 'http://www.w3.org/2000/svg';
   function element(tag, attributes) {

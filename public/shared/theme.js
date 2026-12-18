@@ -121,7 +121,7 @@ const THEME = Object.freeze({
       glow: 'rgba(255, 50, 50, 0.6)',
     }),
     btn: Object.freeze({
-      primaryText: '#141C33',  // mirrors --btn-primary-text in theme.css
+      primaryText: '#080E1B',  // mirrors --btn-primary-text in theme.css
     }),
     // Animation-specific named colors (palette-aligned). Triple is the top
     // celebration tier with the casual bag (quad is unreachable, see Piece.js).
@@ -162,7 +162,7 @@ const THEME = Object.freeze({
 
   // ---- Animation Timing (ms) ----
   timing: Object.freeze({
-    textPopup:    1200,
+    textPopup:    650,
   }),
 
   // ---- Font Size Multipliers (× cellSize) with minimum px floors ----

@@ -408,17 +408,21 @@ if (!document.body.classList.contains('airconsole')) {
   if (highscoresOn()) showStoredHighscores();
 }
 
-function menuPiece(type,angle) {
-  const art = createHexArt(PieceModule.PIECES[type]);
+// Piece centres and tile heights on the 1440 × 810 design. Position
+// proportionally, but constrain tile scale on both axes to keep hexes regular.
+function menuPiece(type,x,y,height,angle) {
+  const art = centeredPieceArt(PieceModule.PIECES[type],400,400);
   art.classList.add('menu-piece');
   art.style.color = PIECE_COLORS[GameConstants.PIECE_TYPE_TO_ID[type]];
   art.style.setProperty('--angle', angle + 'deg');
+  const size = height * art.viewBox.baseVal.width / (50*Math.sqrt(3));
+  art.style.width = 'min(' + size/14.4 + 'vw, ' + size/8.1 + 'vh)';
+  art.style.left = x/14.4 + '%';
+  art.style.top = y/8.1 + '%';
   return art;
 }
 
 function decorateWelcome() {
-  // Piece centres and tile heights on the 1440 × 810 design. Position
-  // proportionally, but constrain tile scale on both axes to keep hexes regular.
   const scatter = welcomeScreen.querySelector('.welcome-scatter');
   const pieces = [
     ['V3',123,146,78,-17], ['o',324,69,34,19],
@@ -429,32 +433,10 @@ function decorateWelcome() {
     ['d',1277,570,91,-18], ['b',1031,631,34,-8]
   ];
   for (const [type,x,y,height,angle] of pieces) {
-    const art = menuPiece(type,angle);
-    // The engine anchor can be off centre. Centre the SVG on its tile bounds.
-    const cells = PieceModule.PIECES[type];
-    const xs = cells.map(([q]) => 75*q);
-    const ys = cells.map(([q,r]) => 50*Math.sqrt(3)*(r+q/2));
-    const box = art.viewBox.baseVal;
-    box.x += (Math.min(...xs)+Math.max(...xs))/2;
-    box.y += (Math.min(...ys)+Math.max(...ys))/2;
-    const size = height * box.width / (50*Math.sqrt(3));
-    art.style.width = 'min(' + size/14.4 + 'vw, ' + size/8.1 + 'vh)';
-    art.style.left = x/14.4 + '%';
-    art.style.top = y/8.1 + '%';
+    const art = menuPiece(type,x,y,height,angle);
     if (y<300) art.classList.add('scatter-top');
     else if (y<450) art.classList.add('scatter-middle');
     scatter.appendChild(art);
-  }
-}
-
-function decorateLobby() {
-  for (const [type,x,y,diameter,angle] of [['V3',3,11,126,19], ['o',99,80,122,-14]]) {
-    const art = menuPiece(type,angle);
-    art.style.width = diameter / 4 + 'vw';
-    art.style.left = x + '%';
-    art.style.top = y + '%';
-    art.style.setProperty('--shift', -x / 20 + 's');
-    lobbyScreen.prepend(art);
   }
 }
 
@@ -501,7 +483,7 @@ function initializeDisplayBackground() {
     welcomeBg.setOccluded(getComputedStyle(deviceChoice).display !== 'none');
   }
   welcomeBg.resize(window.innerWidth, window.innerHeight);
-  welcomeBg.start(currentScreen !== SCREEN.WELCOME);
+  if (currentScreen === SCREEN.WELCOME) welcomeBg.start(false);
 
   if (deviceChoice && typeof ResizeObserver === 'function') {
     // As with fitDeviceChoice, ignore changes to the overlay's own padding.
@@ -511,22 +493,17 @@ function initializeDisplayBackground() {
     }).observe(deviceChoice, { box: 'border-box' });
   }
 
-  // Mouse-only toy on welcome and lobby: pieces near the cursor drift aside
-  // and a click on empty space drops a new one. Touch and TV remotes never
-  // send mouse pointer events, so they never see it.
-  var bgToyScreen = function() {
-    return currentScreen === SCREEN.WELCOME || currentScreen === SCREEN.LOBBY;
-  };
+  // Only the welcome screen responds to the mouse with falling pieces.
   document.addEventListener('pointermove', function(e) {
     if (e.pointerType !== 'mouse') return;
-    if (bgToyScreen()) welcomeBg.setPointer(e.clientX, e.clientY);
+    if (currentScreen === SCREEN.WELCOME) welcomeBg.setPointer(e.clientX, e.clientY);
     else welcomeBg.setPointer(null);
   });
   document.documentElement.addEventListener('mouseleave', function() {
     welcomeBg.setPointer(null);
   });
   document.addEventListener('pointerdown', function(e) {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !bgToyScreen()) return;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || currentScreen !== SCREEN.WELCOME) return;
     if (e.target.closest('button, a, input, select, video, #join-url, #trailer-modal, #device-choice')) return;
     welcomeBg.spawnAt(e.clientX, e.clientY);
   });
@@ -536,10 +513,7 @@ var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
   || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
 
 function initializeDisplay() {
-  if (!window.airconsole) {
-    decorateWelcome();
-    decorateLobby();
-  }
+  if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
   // The welcome gallery can also start a real room.
   resolveJoinBaseUrl(function(base) {

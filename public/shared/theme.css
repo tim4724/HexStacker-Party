@@ -58,11 +58,8 @@
   /* Medal — results-row fallback when color-mix() is unsupported */
   --medal-silver: rgb(192, 192, 192);
 
-  /* Button text — Midnight blue. Every PARTY_PALETTE slot is bright
-     enough that dark text out-contrasts white (and passes WCAG AA on
-     most slots), so the host-tinted CTAs reuse this value regardless
-     of which player is host. */
-  --btn-primary-text: #141C33;
+  /* Deep ink keeps even the small level label legible on unmodified indigo. */
+  --btn-primary-text: #080E1B;
 
   /* Ping indicators */
   --ping-good: #7BED6F;                   /* mint */
@@ -111,8 +108,11 @@
   color: var(--btn-primary-text);
 }
 
-.btn-primary:hover:not(:disabled) {
-  filter: brightness(1.1);
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled):not(:focus-visible) {
+    outline: 2px solid var(--action-color);
+    outline-offset: 3px;
+  }
 }
 
 /* .press-sim: harness-only alias of :active — synthetic clicks can't trigger
@@ -216,8 +216,7 @@
   height: 48%;
 }
 
-/* Tonal player card — borderless; the player color is mixed into the
-   surface (oklab keeps hues true) and carried by the name text. */
+/* Use the exact swatch on both screens. Contrast comes from the ink. */
 .player-card {
   display: flex;
   flex-direction: column;
@@ -226,12 +225,11 @@
   padding: 0;
   border-radius: 20px;
 
-  background: var(--bg-card);
-  background: color-mix(in oklab, var(--player-color, var(--bg-card-soft)) 20%, var(--bg-card));
+  background: var(--player-color, var(--bg-card));
   font-family: var(--font-brand);
   font-weight: 600;
   letter-spacing: 0.05em;
-  color: var(--player-color, var(--text-primary));
+  color: var(--btn-primary-text);
   /* Locked 2:1 aspect (~160px tall at 320px wide on the controller).
      Both halves split 50/50 via flex: 1 1 0 on the children; each half
      gets exactly half the card height. Two-line names fit in the top

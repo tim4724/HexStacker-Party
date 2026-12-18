@@ -475,11 +475,6 @@ body.paperballoon .leave-btn__close { display: block; }
   text-align: center;
 }
 
-#player-identity-card {
-  background: var(--player-color);
-  background: color-mix(in srgb, var(--player-color) 85%, white);
-  color: #080e1b;
-}
 #player-identity-card #level-selector .level-heading,
 #player-identity-card #level-display { color: inherit; }
 

@@ -189,7 +189,7 @@ class BoardRenderer {
     if (playerState.grid) {
       var gv = playerState.gridVersion ?? -1;
       if (gv !== this._cachedGridVersion || newTier !== this._cachedGridTier || this._gridDpr !== dpr) {
-        this._renderGridToCache(playerState.grid);
+        this._renderGridToCache(playerState.grid, playerState.clearingCells);
         this._cachedGridVersion = gv;
         this._cachedGridTier = newTier;
       }
@@ -217,6 +217,7 @@ class BoardRenderer {
     var ctx = this.ctx;
     var hs = this.hexSize;
     var sCell = this._sCell;
+    if (this._clearTiles) this._drawClear(playerState.clearMsLeft, timestamp);
 
     if (this._rising && this._gridCache) {
       // Composite the existing bitmaps without invalidating either cache.
@@ -416,7 +417,33 @@ class BoardRenderer {
       this._gridCache.width / this._gridDpr, this._gridCache.height / this._gridDpr);
   }
 
-  _renderGridToCache(grid) {
+  // The flash sweeps across the row in the first half of the clear. Use
+  // the remaining time to settle the stack before the next piece spawns.
+  _drawClear(msLeft, timestamp) {
+    const duration = GameConstants.LINE_CLEAR_DELAY_MS;
+    // Gallery fixtures have no live board timer.
+    if (this._clearStart == null) this._clearStart = timestamp;
+    const elapsed = msLeft == null ? timestamp - this._clearStart : duration - msLeft;
+    const progress = elapsed / duration;
+    const fall = Math.max(0, Math.min(1, (progress - .5) / .4));
+    const travel = fall * fall * (3 - 2 * fall);
+    const flash = this._clearFlash;
+    for (const tile of this._clearTiles) {
+      if (!tile.removed || progress < tile.delay) {
+        const stamp = tile.stamp;
+        this.ctx.drawImage(stamp, tile.x - stamp.cssW/2,
+          tile.y + travel*tile.drop - stamp.cssH/2, stamp.cssW, stamp.cssH);
+      } else {
+        const phase = (progress - tile.delay) / .3;
+        if (phase >= 1) continue;
+        const scale = (1 - phase*phase) * this._sCell / flash.radius;
+        const w = flash.cssW*scale, h = flash.cssH*scale;
+        this.ctx.drawImage(flash, tile.x-w/2, tile.y-h/2, w, h);
+      }
+    }
+  }
+
+  _renderGridToCache(grid, clearingCells) {
     // Let edge tiles illuminate the margin without resizing the board.
     var pad = this._styleTier === STYLE_TIERS.NEON_FLAT ? this.pad : 0;
     var dpr = window.devicePixelRatio || 1;
@@ -439,7 +466,17 @@ class BoardRenderer {
     gc.clearRect(0, 0, pw/dpr, ph/dpr);
     gc.translate(pad, pad);
 
-    // Only render filled block stamps (background + grid drawn on main canvas)
+    // Zigzags can remove different rows in adjacent columns. Cache stationary
+    // tiles as usual and record only the tiles that flash or move.
+    this._clearTiles = null;
+    let cleared;
+    if (clearingCells?.length && !reducedMotion.matches) {
+      cleared = Array.from({length:HEX_COLS_N}, () => []);
+      for (const [col,row] of clearingCells) cleared[col].push(row);
+      this._clearTiles = [];
+      this._clearStart = null;
+      this._clearFlash = getFlatHexStamp(THEME.color.text.primary, this._sCell);
+    }
     var gridRows = grid.length;
     for (var r = 0; r < gridRows; r++) {
       var row = grid[r];
@@ -447,6 +484,20 @@ class BoardRenderer {
         if (row[c] > 0) {
           var pos = this._hexCenterLocal(c, r);
           var stamp = getHexStamp(this._styleTier, PIECE_COLORS[row[c]], this._stampHeight);
+          if (cleared) {
+            let removed = false, below = 0;
+            for (const y of cleared[c]) {
+              if (y === r) removed = true;
+              if (y > r) below++;
+            }
+            if (removed || below) {
+              this._clearTiles.push({
+                x: this.x + pos.x, y: this.y + pos.y, stamp, removed,
+                drop: below * this.hexH, delay: c * .2 / (HEX_COLS_N - 1)
+              });
+              continue;
+            }
+          }
           gc.drawImage(stamp, pos.x - stamp.cssW / 2, pos.y - stamp.cssH / 2, stamp.cssW, stamp.cssH);
         }
       }

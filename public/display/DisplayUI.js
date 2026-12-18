@@ -175,6 +175,25 @@ function calculateLayout() {
 }
 
 // --- Lobby UI ---
+// One silhouette per player colour, so roster compaction keeps the art
+// with its owner. Two rotated pieces complete the six-shape set.
+const LOBBY_PIECES = [
+  ['d',0], ['o',0], ['V3',0], ['T3',0],
+  ['b',0], ['I3',0], ['V3',3], ['I3',2]
+];
+
+function updateCardPiece(card, index) {
+  if (card.dataset.piece === String(index)) return;
+  const [type, rotation] = LOBBY_PIECES[index];
+  const cells = PieceModule.PIECE_ROTATIONS[type][rotation].map(({q,r}) => [q,r]);
+  const art = centeredPieceArt(cells,252,180);
+  art.classList.add('card-piece');
+  const old = card.querySelector('.card-piece');
+  if (old) old.replaceWith(art);
+  else card.appendChild(art);
+  card.dataset.piece = index;
+}
+
 function updatePlayerList() {
   // Build each slot once. CSS switches between the empty socket and
   // the player's name, level and decorative piece when the roster changes.
@@ -191,12 +210,6 @@ function updatePlayerList() {
     card.appendChild(topRow);
     card.appendChild(buildCardLevelLabel());
     card.appendChild(buildSocketOpening());
-    // Both mirrored four-cell pieces fit this viewBox in full.
-    var shape = playerListEl.children.length % 2 ? 'b' : 'd';
-    var art = createHexArt(PieceModule.PIECES[shape]);
-    art.setAttribute('viewBox', '-126 -90 252 180');
-    art.classList.add('card-piece');
-    card.appendChild(art);
     slot.appendChild(card);
     playerListEl.appendChild(slot);
   }
@@ -245,6 +258,7 @@ function updatePlayerList() {
       var color = PLAYER_COLORS[info.playerIndex] || '#fff';
       var lvl = info.startLevel || 1;
       card.style.setProperty('--player-color', color);
+      updateCardPiece(card, info.playerIndex);
       nameEl.textContent = info.playerName || PLAYER_NAMES[info.playerIndex] || t('player');
       card.dataset.playerId = playerId;
       slot.dataset.playerId = playerId;
@@ -297,7 +311,14 @@ function updatePlayerList() {
 // separate bundles, so the value is mirrored rather than shared.
 var NAME_FIT_MIN_SCALE = 0.5;
 function fitPlayerNames() {
-  fitNames(playerListEl.querySelectorAll('.identity-name'));
+  var names = playerListEl.querySelectorAll('.identity-name');
+  fitNames(names);
+  // The larger silhouette starts 57% across the card. Leave a gap
+  // after the name's 8% inset or use the smaller mark below the name.
+  for (const name of names) {
+    const card = name.closest('.player-card');
+    card.classList.toggle('roomy', name.offsetWidth < card.clientWidth * .45);
+  }
 }
 
 function fitResultNames() {

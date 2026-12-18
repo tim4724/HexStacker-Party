@@ -15,7 +15,7 @@ test('countdown ticks and same-size resize events reuse the initial layout', asy
   expect(layouts).toBe(1);
 });
 
-test('the hidden background catches up on resize when the lobby returns', async ({ page }) => {
+test('the background stays idle in the lobby and catches up on return to welcome', async ({ page }) => {
   await page.goto('/?test=1&bg=1');
   await page.evaluate(() => window.__TEST__.injectCountdownGo());
   await page.waitForFunction(() => !window.welcomeBg.running);
@@ -24,6 +24,8 @@ test('the hidden background catches up on resize when the lobby returns', async 
   await page.waitForFunction(() => window.cachedW === 1440);
   expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(width);
   await page.evaluate(() => window.showScreen(window.SCREEN.LOBBY));
+  expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(width);
+  await page.evaluate(() => window.showScreen(window.SCREEN.WELCOME));
   expect(await page.evaluate(() => window.welcomeBg.gradientBitmap.width)).toBe(1440);
 });
 
@@ -273,6 +275,92 @@ test('a second delivery refreshes the on-lock count even when the total stays th
     return paints;
   });
   expect(counts).toEqual([[1, 4], [4, 4]]);
+});
+
+test('long HUD names keep their natural proportions beside the level and line count', async ({page}) => {
+  await page.goto('/?test=1&lang=en');
+  const failures = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const errors = [];
+    for (const count of [2,3,4,8]) {
+      window.__TEST__.bootLocalGame({seed: 7, playerInfo: Array.from({length:count}, (_,i) =>
+        ({id:String(i), name:'Plucky Toaster'}))});
+      window.stopRenderLoop();
+      const ui = window.uiRenderers[0], ctx = ui.ctx;
+      const fill = ctx.fillText;
+      const draws = [];
+      ctx.fillText = function(value,x,y,maxWidth) {
+        draws.push({value,x,y,maxWidth,width:this.measureText(value).width});
+      };
+      ui.renderBase({playerName:'Plucky Toaster',level:12,lines:112,alive:false});
+      ctx.fillText = fill;
+      const [name,stats] = draws;
+      const gap = ui.compact ? ui.width - name.width : stats.x - stats.width - name.x - name.width;
+      if (name.value !== 'Plucky Toaster' || name.maxWidth !== undefined || gap < -.5) {
+        errors.push({count,name,stats,gap});
+      }
+    }
+    return errors;
+  });
+  expect(failures).toEqual([]);
+});
+
+test('the clear flash finishes halfway through the delay and stack motion pauses with the game', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto('/?test=1&seed=7');
+  const frames = await page.evaluate(() => {
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({seed:7,playerInfo:[{id:'a',name:'Emma'}]});
+    window.stopRenderLoop();
+    const game = window.displayGame, board = game.boards.get('a');
+    const br = window.boardRenderers[0];
+    // Alternate row indices so the filled zigzag is not a horizontal grid row.
+    for (let c=0;c<window.GameConstants.COLS;c++) {
+      if (c!==4) board.grid.at(-1-(c&1))[c]=2;
+    }
+    board.grid.at(-3)[1]=3;
+    board.gridVersion++;
+    board.nextPieces.unshift('I3');
+    board.spawnPiece();
+    game.processInput('a','rotate_cw');
+    game.processInput('a','hard_drop');
+    const out = [];
+    let time = performance.now();
+    const ctx = window.ctx, draw = ctx.drawImage;
+    let flashes, offset;
+    ctx.drawImage = function(stamp,x,y,...rest) {
+      if (stamp === br._clearFlash) flashes++;
+      const moving = br._clearTiles?.find(t => !t.removed && t.x < br.x+br.boardWidth/3);
+      if (moving && stamp === moving.stamp) {
+        offset = (y + stamp.cssH/2 - moving.y) / br.hexH;
+      }
+      return draw.call(this,stamp,x,y,...rest);
+    };
+    function step(ms) {
+      window.gameState = window.stepEngine(ms);
+      flashes = 0;
+      offset = null;
+      window.renderFrame(time+=ms);
+      out.push({flashes,offset,clearing:!!board.clearingCells});
+    }
+    step(0);
+    step(200);
+    step(80);
+    game.pause();
+    step(800);
+    game.resume();
+    step(100);
+    step(20);
+    ctx.drawImage=draw;
+    return out;
+  });
+  expect(frames[0].flashes).toBeGreaterThan(0);
+  expect(frames[1].flashes).toBe(0);
+  expect(frames[2].offset).toBeCloseTo(.5);
+  expect(frames[3]).toEqual(frames[2]);
+  expect(frames[4].offset).toBeCloseTo(1);
+  expect(frames[4].clearing).toBe(true);
+  expect(frames[5].clearing).toBe(false);
 });
 
 test('each HUD fits its tile and distinguishes Hold from Next for 1–8 players', async ({page}) => {

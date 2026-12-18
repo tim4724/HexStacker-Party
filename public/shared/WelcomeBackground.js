@@ -15,7 +15,7 @@ class WelcomeBackground {
   static SHAPE_COLOR_INDEX = null;
   static _synced = false;
 
-  // Pointer toy (display welcome/lobby, wired in display.js): pieces within
+  // Pointer toy (display welcome, wired in display.js): pieces within
   // NUDGE_REACH × canvas width of the pointer get pushed sideways, up to
   // NUDGE_PUSH px/s² at the pointer, and the push decays at NUDGE_DECAY /s.
   // Clicks add up to MAX_EXTRAS one-shot pieces on top of the pool; a new
@@ -483,35 +483,27 @@ class WelcomeBackground {
     if (!this.ambient && !this.extras) this._halt();
   };
 
-  // Repaint the backdrop and every piece, limited to `rects` (device-pixel
-  // [x0, y0, x1, y1]) or the whole canvas when null. Pieces drift well under
-  // a pixel per frame and cover a few percent of the viewport, so repainting
-  // only their boxes skips almost all of the full-canvas clear/blit that
-  // dominated each frame's cost. The clip makes a partial repaint
-  // pixel-identical to a full one: inside it the backdrop and every
-  // overlapping piece are redrawn in order, outside it nothing changed.
+  // Restore only the dirty backdrop rectangles in device pixels. Every
+  // visible piece contributes its full padded box on each frame, so the
+  // stamps can then be drawn normally. Clipping them to a compound path
+  // changes how Chromium samples translucent edges at fractional DPR.
   _paint(rects) {
     const ctx = this.ctx;
     const cw = this.canvas.width, ch = this.canvas.height;
     const bmp = this.gradientBitmap;
     ctx.save();
-    // Backdrop and clip in device pixels: the clip keeps its device-space
-    // shape when the CSS-pixel transform is restored for the pieces.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // Nearest-neighbor blit — any bilinear filtering smears the 1px Bayer
     // pattern back into visible bands.
     ctx.imageSmoothingEnabled = false;
     if (rects) {
-      ctx.beginPath();
       for (let i = 0; i < rects.length; i++) {
         const x0 = Math.max(0, rects[i][0]), y0 = Math.max(0, rects[i][1]);
         const x1 = Math.min(cw, rects[i][2]), y1 = Math.min(ch, rects[i][3]);
         if (x1 <= x0 || y1 <= y0) continue;
-        ctx.rect(x0, y0, x1 - x0, y1 - y0);
         if (bmp) ctx.drawImage(bmp, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
         else ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
       }
-      ctx.clip();
     } else if (bmp) {
       ctx.drawImage(bmp, 0, 0, cw, ch);
     } else {

@@ -164,7 +164,7 @@ test('the phone lobby keeps player controls in view on short landscape screens',
   }
 });
 
-test('the four-player lobby centres two rows of two cards with or without a QR', async ({page}) => {
+test('the four-player lobby centres Start under two rows of two cards with or without a QR', async ({page}) => {
   for (const scenario of ['lobby','airconsole-lobby']) {
     await page.goto('/?test=1&players=4&highscores=1&scenario='+scenario);
     await page.evaluate(async () => {
@@ -175,7 +175,7 @@ test('the four-player lobby centres two rows of two cards with or without a QR',
     const grid = await page.locator('#player-list').boundingBox();
     const cards = await page.locator('.player-slot:visible').evaluateAll(slots =>
       slots.map(s => {const r=s.getBoundingClientRect();return [r.x,r.y];}));
-    await expect(page.locator('#lobby-roster h2')).toHaveCount(0);
+    await expect(page.locator('#lobby-screen .menu-piece')).toHaveCount(0);
     const start = await page.locator('#start-btn').boundingBox();
     const records = await page.locator('#lobby-records').boundingBox();
     expect(records.y).toBeGreaterThan(start.y + start.height);
@@ -194,15 +194,106 @@ test('the four-player lobby centres two rows of two cards with or without a QR',
     expect(cards.length).toBe(4);
     expect(new Set(cards.map(([x])=>x)).size).toBe(2);
     expect(new Set(cards.map(([,y])=>y)).size).toBe(2);
-    expect(Math.abs(grid.y+grid.height/2-page.viewportSize().height/2)).toBeLessThan(1);
+    expect(Math.abs(start.x+start.width/2-page.viewportSize().width/2)).toBeLessThan(1);
+    expect(start.y).toBeGreaterThan(grid.y+grid.height);
     if (scenario==='lobby') {
       const chip = await page.locator('#relay-chip').boundingBox();
       const { width, height } = page.viewportSize();
       expect(chip.x + chip.width).toBeGreaterThan(width * .95);
       expect(chip.y + chip.height).toBeGreaterThan(height * .95);
+      const join = await page.locator('#qr-container').boundingBox();
+      expect(join.y).toBeCloseTo(grid.y,0);
+      expect(join.height).toBeCloseTo(grid.height,0);
       const qr = await page.locator('#qr-code').boundingBox();
       expect(Math.abs(qr.y+qr.height/2-grid.y-grid.height/2)).toBeLessThan(1);
     }
+  }
+});
+
+test('the join card and player grid stay aligned as the lobby fills', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/?test=1&bg=1&scenario=lobby&players=0&lang=de&highscores=1');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator('#bg-canvas')).toBeHidden();
+  await expect(page.locator('#start-btn')).toBeDisabled();
+  for (let count=0;count<=8;count++) {
+    if (count) await page.evaluate(i => window.__TEST__.addPlayers([
+      {id:'p'+i, name:i===1 ? 'Plucky Toaster' : 'P'+i}
+    ]),count);
+    for (const [width,height] of [[1280,720],[800,720],[568,320],[390,844]]) {
+      await page.setViewportSize({width,height});
+      const layout = await page.evaluate(async () => {
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+        const join = bounds('#qr-container'), roster = bounds('#player-list'), button = bounds('#start-btn');
+        const cards = document.querySelectorAll('#player-list .player-card:not(.empty)');
+        const overlaps = [...cards].some(card => {
+          const a = card.querySelector('.identity-name').getBoundingClientRect();
+          const b = card.querySelector('.card-piece').getBoundingClientRect();
+          return a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+        });
+        return {
+          count:cards.length, overlaps,
+          centered:Math.abs(button.left+button.width/2-innerWidth/2)<1,
+          aligned:innerWidth>innerHeight
+            ? Math.abs(join.top-roster.top)<1 && Math.abs(join.bottom-roster.bottom)<1 && join.right<roster.left
+            : join.bottom<roster.top,
+          fits:join.left>=0 && roster.right<=innerWidth && button.top>roster.bottom &&
+            button.bottom<bounds('#lobby-records').top
+        };
+      });
+      expect(layout, count+' players at '+width+'×'+height).toEqual({
+        count,overlaps:false,centered:true,aligned:true,fits:true
+      });
+    }
+  }
+});
+
+test('all eight lobby colours have unique, unclipped pieces that follow their player', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/?test=1&scenario=lobby&players=8');
+  const art = () => page.locator('.player-card:not(.empty) .card-piece').evaluateAll(nodes =>
+    nodes.map(svg => {
+      const {x,y,width,height} = svg.getBBox();
+      const box = svg.viewBox.baseVal;
+      if (x < box.x || y < box.y || x+width > box.x+box.width || y+height > box.y+box.height) return null;
+      return [...svg.querySelectorAll('g')].map(g => g.getAttribute('transform')).sort().join('|');
+    }));
+  const original = await art();
+  expect(original).not.toContain(null);
+  expect(new Set(original).size).toBe(8);
+  await page.evaluate(() => window.onPeerLeft('debug0'));
+  expect(await art()).toEqual(original.slice(1));
+  await page.evaluate(() => window.onSetColor('debug1', {colorIndex:0}));
+  expect((await art())[0]).toBe(original[0]);
+});
+
+test('all eight accents match the picker on the display and controller', async ({page,context}) => {
+  const display = await context.newPage();
+  await display.goto('/?test=1&scenario=lobby&players=1');
+  await page.goto('/ABCD?scenario=lobby-host&color=5');
+  await page.locator('#color-btn').click();
+  const swatches = await page.evaluate(() => {
+    const colors = [];
+    for (let color=0; color<8; color++) {
+      window.renderColorPicker();
+      const swatch = document.querySelector('.rose-cell[data-idx="'+color+'"]');
+      const expected = getComputedStyle(swatch).color;
+      colors.push(expected);
+      window.applyOwnIdentity({color});
+      for (const selector of ['#player-identity-card','.color-btn__swatch','#start-btn']) {
+        if (getComputedStyle(document.querySelector(selector)).backgroundColor !== expected) {
+          throw new Error('Controller accent mismatch for '+selector+' at slot '+color);
+        }
+      }
+    }
+    return colors;
+  });
+  expect(new Set(swatches).size).toBe(8);
+  for (const [colorIndex,expected] of swatches.entries()) {
+    await display.evaluate(index=>window.onSetColor('debug0',{colorIndex:index}),colorIndex);
+    await expect(display.locator('#player-list .player-card:not(.empty)')).toHaveCSS('background-color',expected);
+    await expect(display.locator('#start-btn')).toHaveCSS('background-color',expected);
   }
 });
 

@@ -55,41 +55,10 @@ class Animations {
     if (!Array.isArray(cells) || cells.length === 0) return;
     if (reducedMotion.matches) return;
     var isTriple = linesCleared === 3;
-    // Keep the wave inside the engine's lock-to-collapse interval.
-    var duration = GameConstants.LINE_CLEAR_DELAY_MS;
-    function hexCenter(col, row) {
-      return {
-        x: br.x + br.colW * col + br.hexSize,
-        y: br.y + br.hexH * (row + 0.5 * (col & 1)) + br.hexH / 2
-      };
-    }
-    var points = cells.filter(cell => cell[1] >= 0).map(([col,row]) => ({
-      ...hexCenter(col,row), delay: col * 0.45 / (GameConstants.COLS - 1)
-    }));
-    var flash = getFlatHexStamp(THEME.color.text.primary, br.hexSize);
-    this.active.push({
-      type: 'hexCellClear', startTime: performance.now(), duration,
-      render(ctx, progress) {
-        if (progress >= 1) return;
-        const neon = br._styleTier === STYLE_TIERS.NEON_FLAT;
-        for (const pt of points) {
-          const phase = (progress - pt.delay) / 0.5;
-          if (phase < 0) continue;
-          hexPath(ctx, pt.x, pt.y, br.hexSize);
-          ctx.fillStyle = neon ? THEME.color.bg.neonBoard : THEME.color.bg.card;
-          ctx.fill();
-          if (neon) br.strokeNeonCell(ctx, pt.x, pt.y);
-          const scale = Math.max(0, 1 - phase * phase) * br.hexSize / flash.radius;
-          const w = flash.cssW * scale, h = flash.cssH * scale;
-          if (scale > 0) ctx.drawImage(flash, pt.x-w/2, pt.y-h/2, w, h);
-        }
-      }
-    });
-
-    // Text popup for multi-line clears
+    // BoardRenderer animates the tiles. Popups and sparks can fade independently.
     var firstCell = cells.find(function(c) { return c[1] >= 0; });
     if (firstCell) {
-      var pos = hexCenter(Math.floor(GameConstants.COLS / 2), firstCell[1]);
+      var pos = br._hexCenter(Math.floor(GameConstants.COLS / 2), firstCell[1]);
       if (isTriple) {
         this.addTextPopup(pos.x, pos.y, t('triple'), THEME.color.triple, true, br.cellSize);
       } else if (linesCleared === 2) {
@@ -102,7 +71,7 @@ class Animations {
     for (var si = 0; si < cells.length; si++) {
       var sc = cells[si][0], sr = cells[si][1];
       if (sr < 0) continue;
-      var sparkPos = hexCenter(sc, sr);
+      var sparkPos = br._hexCenter(sc, sr);
       var particleCount = isTriple ? 2 : 1;
       for (var j = 0; j < particleCount; j++) {
         var pColor = isTriple
@@ -112,7 +81,7 @@ class Animations {
           sparkPos.x + (Math.random() - 0.5) * br.hexSize * 2,
           sparkPos.y,
           pColor,
-          200 + Math.random() * 400,
+          140 + Math.random() * 200,
           br.hexSize
         );
       }
@@ -213,6 +182,11 @@ class Animations {
         ctx.font = this.fontStr;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        // Keep the label readable over both the white flash and the stack.
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = this.cs * .14;
+        ctx.strokeStyle = THEME.color.bg.board;
+        ctx.strokeText(this.text, 0, 0);
         ctx.fillText(this.text, 0, 0);
 
         // Cream inner highlight on the bigger-achievement popups.

@@ -333,6 +333,7 @@ function _stageNearClear(player, rows) {
       bump();
     },
     collapse: function() {
+      player.clearingCells = null;
       grid.splice(HV - rows, rows);
       for (var i = 0; i < rows; i++) {
         var empty = [];
@@ -342,6 +343,7 @@ function _stageNearClear(player, rows) {
       bump();
     },
     reset: function() {
+      player.clearingCells = null;
       for (var r = 0; r < HV; r++) {
         for (var c = 0; c < HC; c++) grid[r][c] = template[r][c];
       }
@@ -416,13 +418,11 @@ function _fireLineClear(playerIdx, lines) {
   for (var r = 0; r < rowCount; r++) {
     for (var c = 0; c < HC; c++) cells.push([c, HV - 1 - r]);
   }
+  gameState.players[playerIdx].clearingCells = cells;
   animations.addHexCellClear(boardRenderers[playerIdx], cells, rowCount);
 }
 
-// Replace the live falling-piece background with the frozen GalleryFixtures
-// frame so the lobby gallery shots show the same ambient pieces as the
-// tvOS / Android TV columns (the live animation freezes at a different moment
-// on every platform and every run).
+// Freeze the results backdrop to match the TV gallery captures.
 function _freezeWelcomeBg() {
   if (typeof welcomeBg === 'undefined' || !welcomeBg) return;
   welcomeBg.renderStatic(GameEngine.GalleryFixtures.ambientPieces());
@@ -508,7 +508,6 @@ function initScenario(opts) {
       showLobbyRecords({ all: GameEngine.GalleryFixtures.localBoard(playerCount, longNames) });
     }
     showScreen(SCREEN.LOBBY);
-    _freezeWelcomeBg();
     return;
   }
 
@@ -523,7 +522,6 @@ function initScenario(opts) {
       month: GameEngine.GalleryFixtures.globalBoard(playerCount, longNames, 'month')
     });
     showScreen(SCREEN.LOBBY);
-    _freezeWelcomeBg();
     return;
   }
 
@@ -535,7 +533,6 @@ function initScenario(opts) {
   // Mirrors DisplayConnection's onClose create-failure path.
   if (scenario === 'create-error' || scenario === 'create-error-retry') {
     showScreen(SCREEN.LOBBY);
-    _freezeWelcomeBg();
     reconnectOverlay.classList.remove('hidden');
     if (scenario === 'create-error-retry') {
       reconnectHeading.textContent = t('reconnecting');

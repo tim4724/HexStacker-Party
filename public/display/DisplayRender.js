@@ -357,6 +357,9 @@ function renderFrame(timestamp) {
     for (var j = 0; j < gameState.players.length; j++) {
       var playerData = gameState.players[j];
       if (!boardRenderers[j] || !uiRenderers[j]) continue;
+      if (playerData.clearingCells && displayGame) {
+        playerData.clearMsLeft = displayGame.boards.get(playerData.id)?.clearingTimer;
+      }
 
       var pInfo = players.get(playerData.id);
       var activeGarbageIndicatorEffects = getOrClearEffects(garbageIndicatorEffects, playerData.id, timestamp);

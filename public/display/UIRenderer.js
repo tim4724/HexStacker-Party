@@ -99,7 +99,29 @@ class UIRenderer {
     ctx.font = weight + ' ' + size + 'px ' + getBrandFont();
     ctx.textAlign = align;
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(value, x, y + size * 0.335, width);
+    if (width == null) ctx.fillText(value, x, y + size * 0.335);
+    else ctx.fillText(value, x, y + size * 0.335, width);
+  }
+
+  // Canvas fillText(maxWidth) compresses wide glyphs horizontally. Fit the
+  // header at its natural aspect ratio and give the name any unused space.
+  headerMetrics(name, stats) {
+    const font = getBrandFont();
+    const cached = this._header;
+    if (cached && cached.name === name && cached.stats === stats && cached.font === font) return cached;
+    const statsSize = this.d * (this.compact ? .84 : .52);
+    const nameSize = this.d * (this.compact ? 1.46 : 1.02);
+    this.ctx.font = '550 ' + statsSize + 'px ' + font;
+    const measuredStats = this.ctx.measureText(stats).width;
+    const statsWidth = Math.min(measuredStats, this.width * (this.compact ? 1 : .47));
+    const available = this.compact ? this.width : this.width - statsWidth - this.d * .25;
+    this.ctx.font = '820 ' + nameSize + 'px ' + font;
+    this._header = {
+      name, stats, font,
+      nameSize: nameSize * Math.min(1, available / Math.max(1, this.ctx.measureText(name).width)),
+      statsSize: statsSize * Math.min(1, statsWidth / Math.max(1, measuredStats))
+    };
+    return this._header;
   }
 
   renderBase(p) {
@@ -112,13 +134,12 @@ class UIRenderer {
     var stats = t('hud_level', {level:p.level || 1}) + '  ·  ' + t('n_lines', {count:p.lines || 0});
     var nameY = this.top - d * (this.side ? 0.78 : this.compact ? 5.98 : 3.03);
     var mid = this.left + this.width / 2;
-    var statWidth = this.width * 0.47;
-    this.text(name, this.compact ? mid : this.left, nameY, d * (this.compact ? 1.46 : 1.02),
-      this.compact ? this.width : this.width - statWidth - d * 0.18,
+    var header = this.headerMetrics(name, stats);
+    this.text(name, this.compact ? mid : this.left, nameY, header.nameSize, null,
       color, 820, this.compact ? 'center' : 'left');
     this.text(stats, this.compact ? mid : this.left + this.width,
-      nameY + d * (this.compact ? 1.91 : 0.08), d * (this.compact ? 0.84 : 0.52),
-      this.compact ? this.width : statWidth, THEME.color.text.secondary, 550, this.compact ? 'center' : 'right');
+      nameY + d * (this.compact ? 1.91 : 0.08), header.statsSize, null,
+      THEME.color.text.secondary, 550, this.compact ? 'center' : 'right');
     if (p.alive === false) return;
     this.drawTray(p, true);
     this.drawTray(p, false);
