@@ -1,93 +1,79 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>HexStacker Party · AirConsole cover</title>
-<link rel="stylesheet" href="../public/shared/fonts/baloo2.css">
+<title>HexStacker Party · Cover and social artwork</title>
+<link rel="stylesheet" href="../public/shared/fonts/outfit.css">
 <link rel="stylesheet" href="../public/shared/theme.css">
 <style>
-  body {
-    margin: 0;
-    height: 100vh;
-    display: grid;
-    place-items: center;
-    background: radial-gradient(ellipse at 50% 30%, rgba(var(--accent-primary-rgb), .06), transparent 55%), var(--bg-primary);
-  }
-  canvas { position: absolute; inset: 0; }
-  h1 { margin: 0; text-align: center; font-size: 11.7vw; position: relative; bottom: 7vh; }
-  .brand-lockup__mark { width: 36vh; margin-bottom: .5em; }
-  .brand-lockup__sub { font-size: .56em; }
-  .highscores h1 { bottom: 10vh; }
-  .highscores canvas { transform: translateY(-9vw); }
+  body { margin: 0; overflow: hidden; background: var(--bg-primary); }
+  canvas { position: absolute; inset: 0; width: 100vw; }
+  h1 { margin: 0; position: absolute; top: 34vh; width: 100%; font-size: 15.6vw; }
+  .highscores h1 { top: 29vh; }
+  .highscores canvas { transform: translateY(-13vh); }
   .promo { display: none; }
   .highscores .promo {
     position: absolute;
     inset: auto 0 0;
-    height: 15.5vw;
+    height: 14vh;
     display: grid;
     place-items: center;
     color: var(--bg-primary);
-    font: 800 9.1vw/1 var(--font-brand);
-    letter-spacing: .06em;
-    isolation: isolate;
-    background: var(--bg-primary);
+    font: 850 8.6vw/1 var(--font-brand);
+    background: var(--sun);
   }
-  .highscores .promo::before {
-    content: '';
-    position: absolute;
-    inset: .75vw 0 0;
-    z-index: -1;
-    background: linear-gradient(#ffe677, #ffd759);
+  @media (min-aspect-ratio: 3/2) {
+    h1 { top: 27vh; font-size: 12.5vw; }
   }
 </style>
 <canvas></canvas>
 <h1 class="brand-lockup">
-  <img class="brand-lockup__mark" src="../public/shared/brand-mark.svg" alt="">
-  <span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span>
+  <span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span>
 </h1>
 <div class="promo">NEW HIGHSCORES</div>
 <script src="../public/shared/CanvasUtils.js"></script>
 <script src="../public/shared/theme.js"></script>
+<script src="../server/constants.js"></script>
+<script src="../server/Piece.js"></script>
 <script>
+  const promo = new URLSearchParams(location.search).has('highscores');
+  document.body.classList.toggle('highscores', promo);
   const canvas = document.querySelector('canvas');
   const ctx = canvas.getContext('2d');
-  const w = canvas.width = innerWidth;
-  const h = canvas.height = innerHeight;
+  const w = canvas.width = innerWidth * devicePixelRatio;
+  const h = canvas.height = innerHeight * devicePixelRatio;
+  const wide = w > 1.5 * h;
 
-  const columns = 6;
-  const gridRadius = w / (3 * columns + 1);
-  const rowHeight = gridRadius * Math.sqrt(3);
-  const cellRadius = gridRadius * (1 - 2 * THEME.size.blockGap);
-  const cellHeight = cellRadius * Math.sqrt(3);
-
-  function cell(x, y, id, alpha) {
-    ctx.globalAlpha = alpha;
-    if (id) {
-      _stampHexPillow(ctx, x, y, cellRadius, cellHeight, PIECE_COLORS[id]);
-    } else {
-      hexPathRounded(ctx, x, y, cellRadius, cellRadius * 0.15);
-      ctx.fillStyle = THEME.color.bg.cardSoft;
-      ctx.fill();
+  // The square stack rises under the wordmark and dips below the Party tab.
+  // Read each column from the bottom up. Adjacent columns share colours.
+  const columns = wide
+    ? ['4222','442','44','3','3','33','1','11','1','5','55','5','6','66','64','644','244','2223','2233']
+    : ['442266','44226','5444','5333','53331','31111','3311','125','4255','445','4566','5666','6622','6222','22224'];
+  const r = w / (1.5 * (columns.length - 1));
+  function cell(x, y, radius, id) {
+    const cr = radius * (1 - 2 * THEME.size.blockGap);
+    _stampHexNormal(ctx, x, y, cr, cr * Math.sqrt(3), TILE_COLORS[id]);
+  }
+  columns.forEach((column, i) => {
+    // Drop the lowest row to make room for the highscores banner.
+    const stack = promo ? column.slice(1) : column;
+    for (let j = 0; j < stack.length; j++) {
+      cell(i * 1.5 * r, h - (j + (i % 2) / 2) * Math.sqrt(3) * r, r, stack[j]);
     }
-  }
+  });
 
-  if (new URLSearchParams(location.search).has('highscores')) {
-    document.body.classList.add('highscores');
-  }
-
-  // Each string describes one column from the bottom up, using the game's
-  // piece IDs. Mirror the grid around the title, leaving its center clear.
-  const left = ['441', '61', '63', '2', '2'];
-  const right = ['662', '12', '13', '5', '5'];
-  for (const [edge, direction, stack] of [[0, 1, left], [w, -1, right]]) {
-    for (let col = 0; col < columns; col++) {
-      const x = edge + direction * gridRadius * (0.5 + 1.5 * col);
-      for (let row = 0; row <= Math.ceil(h / rowHeight); row++) {
-        const y = h - rowHeight * (row + (col & 1) / 2);
-        const id = stack[col]?.[row];
-        const opacity = id ? 0.92 : 0.55 * (1 - col / columns) * Math.max(0, 1 - row * rowHeight / h);
-        cell(x, y, id, opacity);
-      }
+  function piece(type, x, y, radius, angle) {
+    ctx.save();
+    ctx.translate(x * w, y * h);
+    ctx.rotate(angle * Math.PI / 180);
+    for (const [q, row] of PieceModule.PIECES[type]) {
+      cell(q * 1.5 * radius, (row + q / 2) * Math.sqrt(3) * radius, radius, GameConstants.PIECE_TYPE_TO_ID[type]);
     }
+    ctx.restore();
   }
+  piece('V3', wide ? .10 : .18, wide ? .18 : promo ? .28 : .20, h * .054, -14);
+  if (wide) piece('I3', .30, .135, h * .041, 8);
+  piece('o', .50, wide ? .19 : promo ? .32 : .24, h * .041, 16);
+  if (wide) piece('d', .70, .12, h * .038, -17);
+  piece('T3', wide ? .90 : .81, wide ? .12 : promo ? .23 : .15, h * .049, 18);
 </script>
 </html>

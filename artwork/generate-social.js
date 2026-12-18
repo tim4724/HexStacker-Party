@@ -1,12 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Captures artwork/builder.html in headless mode using the `social` STAGES
-// entry and writes public/artwork/social-preview.png (1280×640).
-// Usage: node artwork/generate-social.js
-// Note: builder.html also accepts ?w=N&h=N to override the stage's canvas
-// dims for hi-res or non-canonical captures.
-
+// The wide layout of the AirConsole art shares the shipped web wordmark.
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -14,7 +9,7 @@ const fs = require('fs');
 const SOCIAL_WIDTH = 1280;
 const SOCIAL_HEIGHT = 640;
 const ARTWORK_DIR = __dirname;
-const BUILDER = path.resolve(ARTWORK_DIR, 'builder.html');
+const COVER = path.resolve(ARTWORK_DIR, 'airconsole-cover.html');
 const OUTPUT = path.resolve(ARTWORK_DIR, '..', 'public', 'artwork', 'social-preview.png');
 
 (async () => {
@@ -24,14 +19,11 @@ const OUTPUT = path.resolve(ARTWORK_DIR, '..', 'public', 'artwork', 'social-prev
     deviceScaleFactor: 2,
   });
   const page = await context.newPage();
-  await page.goto(`file://${BUILDER}?headless=social`);
+  let pageError;
+  page.once('pageerror', error => { pageError = error; });
+  await page.goto(require('node:url').pathToFileURL(COVER).href);
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(300);
-  const err = await page.evaluate(() => window.__BUILDER_ERROR__);
-  if (err) {
-    await browser.close();
-    throw new Error(`builder.html reported: ${err}`);
-  }
+  if (pageError) throw pageError;
   fs.mkdirSync(path.dirname(OUTPUT), { recursive: true });
   await page.screenshot({ path: OUTPUT });
   await browser.close();

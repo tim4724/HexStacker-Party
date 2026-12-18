@@ -364,7 +364,7 @@ async function captureOne(browser, aspect, clip, opts) {
         canvas.height = 288;
         const ctx = canvas.getContext('2d');
         for (let i = 0; i < 6; i++) {
-          const tile = getHexStamp(STYLE_TIERS.PILLOW, PIECE_COLORS[i + 1], 114);
+          const tile = getHexStamp(STYLE_TIERS.PILLOW, TILE_COLORS[i + 1], 114);
           const w = 2 * tile.cssW, h = 2 * tile.cssH;
           ctx.drawImage(tile, 320 * i + (320 - w) / 2, (288 - h) / 2, w, h);
         }
