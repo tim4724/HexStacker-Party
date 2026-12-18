@@ -68,7 +68,6 @@ body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
   /* Same size as the controller shell screens (.controller-shell__title)
      so the brand reads consistently across every phone-sized page. */
   font-size: clamp(1.6rem, 9vmin, 2.8rem);
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4));
 }
 
 /* Two visual groups — .device-choice__intro (title + screenshot + chips)
@@ -214,28 +213,22 @@ body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
   line-height: 1.05;
 }
 
-/* Caption voice: Orbitron thin-tracked small-caps, muted cream. Clearly
-   subordinate to the accent-colored hero above, same typographic family
-   so the chip has one voice, not two. */
 .device-choice__chips span {
   font-family: var(--font-brand);
   font-size: clamp(0.6rem, 2.5vw, 0.7rem);
   font-weight: 500;
   color: var(--text-secondary);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
-/* --- Banner: the primary CTA. Red gradient filling matches .btn-primary
+/* --- Banner: the primary CTA. The coral fill matches .btn-primary
        so the hierarchy reads instantly. The URL + share icon sit on the
        first row, the subtitle on the second. Clicking anywhere on the
        banner triggers the Web Share API. --- */
 .device-choice__banner {
   box-sizing: border-box;
   width: 100%;
-  /* Primary-gradient CTA — reserved for the strongest action on the
-     screen. Matches .btn-primary so the hierarchy reads instantly. */
-  background: linear-gradient(180deg, var(--accent-primary) 0%, var(--accent-primary-dark) 100%);
+  background: var(--coral);
   color: var(--btn-primary-text);
   border: none;
   border-radius: var(--radius-md);
@@ -252,12 +245,7 @@ body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
   font: inherit;
   cursor: pointer;
   position: relative;
-  /* Flat rule: the gradient alone carries the depth (no bevel inset),
-     same as every other primary button. */
-  box-shadow: var(--shadow-sm);
-  transition: transform var(--transition-fast, 0.15s),
-              filter var(--transition-fast, 0.15s),
-              box-shadow var(--transition-fast, 0.15s);
+  transition: transform var(--transition-fast), filter var(--transition-fast);
 }
 .device-choice__banner:hover,
 .device-choice__banner:focus-visible {
@@ -266,9 +254,6 @@ body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
 }
 .device-choice__banner:active {
   transform: scale(0.95);
-  /* Drop the shadow on press — the button visibly "sits down" (same
-     press treatment as .btn-primary:active). */
-  box-shadow: none;
 }
 
 .device-choice__banner-row {
@@ -390,9 +375,8 @@ body:has(#device-choice:not(.hidden)) .screen { display: none !important; }
    browser toolbars never collapse, and vh (sized as if they had) would
    oversize every gap by the toolbar height. */
 
-/* Tier 1: the triad mark above the wordmark. The wordmark alone still
-   brands the page. */
-.device-choice.fit-1 .brand-lockup__mark { display: none; }
+/* Tier 1: shrink the title while keeping the game name visible. */
+.device-choice.fit-1 .device-choice__brand h1 { font-size: 7vmin; }
 
 /* Tier 2: tighter spacing, so content a few pixels short of fitting
    keeps its chips. */

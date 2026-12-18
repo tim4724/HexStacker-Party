@@ -5,14 +5,10 @@ test('each web app loads its font faces from the app stylesheet', async ({ page 
   for (const path of ['/?test=1', '/GALLERY?scenario=lobby-host']) {
     await page.goto(path);
     await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
-    // Load both Baloo subsets, including the one outside the preload list.
-    // A broken relative URL rejects load(), and a missing face returns [].
-    const counts = await page.evaluate(async () => {
-      const brand = await document.fonts.load('700 16px "Baloo 2"', 'AĀ');
-      const display = await document.fonts.load('700 16px Orbitron', '1');
-      return [brand.length, display.length];
-    });
-    expect(counts).toEqual([2, 1]);
+    // Load both Outfit subsets, including the one outside the preload list.
+    const count = await page.evaluate(async () =>
+      (await document.fonts.load('700 16px Outfit', 'AĀ')).length);
+    expect(count).toBe(2);
   }
 });
 
@@ -68,4 +64,190 @@ test('a muted display waits for unmute to load music, even after GO', async ({ p
   });
   await page.waitForFunction(() => !!window.music.source);
   expect(await page.evaluate(() => window.trackRequests)).toBe(1);
+});
+
+test('the welcome and lobby buttons distinguish creating and starting a game', async ({page}) => {
+  await page.goto('/?test=1&scenario=welcome&lang=en');
+  await expect(page.locator('#new-game-btn')).toHaveText('New game');
+  await expect(page.locator('#welcome-screen svg.menu-piece')).toHaveCount(12);
+  await page.goto('/?test=1&scenario=lobby&players=4&lang=en');
+  await expect(page.locator('#start-btn')).toHaveText('Start game');
+  await page.goto('/ABCD?scenario=lobby-host&players=4&lang=en');
+  await expect(page.locator('#start-btn')).toHaveText('Start game (4 players)');
+  await page.locator('#color-btn').click();
+  await expect(page.locator('#color-picker .rose-cell > svg')).toHaveCount(7);
+  await expect(page.locator('#color-picker .taken')).toHaveCount(1);
+});
+
+test('Scatter frames the welcome controls on wide and portrait displays', async ({page}) => {
+  await page.goto('/?test=1&scenario=welcome&lang=fr');
+  await page.evaluate(async () => {
+    document.documentElement.classList.add('device-choice-dismissed');
+    await document.fonts.ready;
+    for (const a of document.getAnimations()) {
+      if (a.effect.getTiming().iterations === 1) a.finish();
+    }
+  });
+  for (const [width, height] of [[1440,810], [1024,768], [768,1024], [390,844]]) {
+    await page.setViewportSize({width, height});
+    const layout = await page.evaluate(() => {
+      const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+      const button = bounds('#new-game-btn');
+      const content = ['#welcome-screen h1', '.welcome-hint', '#new-game-btn',
+        '#watch-trailer-btn', '#welcome-footer'].map(bounds);
+      // SVG view boxes include padding. Check the actual tile outlines.
+      const tiles = Array.from(document.querySelectorAll('.welcome-scatter g > path:first-child'),
+        path => path.getBoundingClientRect()).filter(r => r.width > 0);
+      return {
+        buttonY: (button.y + button.height/2) / innerHeight,
+        visible: tiles.length,
+        overlap: tiles.some(a => content.some(b =>
+          a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)),
+      };
+    });
+    expect(layout.visible).toBeGreaterThan(0);
+    expect(layout.overlap).toBe(false);
+    expect(layout.buttonY).toBeGreaterThan(.46);
+    expect(layout.buttonY).toBeLessThan(.61);
+  }
+});
+
+test('a pre-created room waits for the LAN address before painting and copying its QR link', async ({page}) => {
+  const base = 'http://192.168.100.123:4100';
+  const link = base + '/WXYZ#eu%2F1';
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/baseurl', async route => {
+    await pending;
+    await route.fulfill({ json: {baseUrl: base + '/'} });
+  });
+  await page.goto('/?test=1&bg=1&scenario=welcome&lang=de');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {value: {
+      writeText: async value => { window.copiedLink = value; }
+    }});
+    window.onRoomCreated('WXYZ', 'eu/1');
+  });
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#lobby-screen')).toBeVisible();
+  const url = page.locator('#join-url');
+  await expect(page.locator('#qr-container')).toBeHidden();
+  await expect(url).toBeEmpty();
+  await expect(page.locator('#qr-code')).not.toHaveAttribute('data-qr-sig', /.+/);
+  release();
+  await expect(page.locator('#qr-container')).toBeVisible();
+  await expect(url).toHaveText('192.168.100.123:4100/WXYZ');
+  await expect(url).toHaveAttribute('data-join-url', link);
+  const sameQR = await page.evaluate(expected => {
+    const qr = document.querySelector('#qr-code');
+    const copy = document.createElement('canvas');
+    window.renderQR(copy, window.buildQRMatrix(expected), qr.getBoundingClientRect().width);
+    return qr.toDataURL() === copy.toDataURL();
+  }, link);
+  expect(sameQR).toBe(true);
+  await url.click();
+  expect(await page.evaluate(() => window.copiedLink)).toBe(link);
+  await page.goto('/WXYZ?scenario=lobby-host&lang=de');
+  await expect(page.locator('#lobby-join-url')).toHaveText(base + '/WXYZ');
+});
+
+test('the phone lobby keeps player controls in view on short landscape screens', async ({page}) => {
+  await page.setViewportSize({width:568, height:320});
+  await page.goto('/ABCD?scenario=lobby-host&lang=fr&players=8');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter(a =>
+      a.effect.getTiming().iterations === 1).map(a => a.finished.catch(()=>{})));
+  });
+  for (const selector of ['#player-identity-card', '#level-plus-btn', '#color-btn', '#start-btn']) {
+    await expect(page.locator(selector)).toBeInViewport({ratio:1});
+  }
+});
+
+test('the four-player lobby centres two rows of two cards with or without a QR', async ({page}) => {
+  for (const scenario of ['lobby','airconsole-lobby']) {
+    await page.goto('/?test=1&players=4&highscores=1&scenario='+scenario);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(document.getAnimations().filter(a =>
+        a.effect.getTiming().iterations === 1).map(a => a.finished.catch(()=>{})));
+    });
+    const grid = await page.locator('#player-list').boundingBox();
+    const cards = await page.locator('.player-slot:visible').evaluateAll(slots =>
+      slots.map(s => {const r=s.getBoundingClientRect();return [r.x,r.y];}));
+    await expect(page.locator('#lobby-roster h2')).toHaveCount(0);
+    const start = await page.locator('#start-btn').boundingBox();
+    const records = await page.locator('#lobby-records').boundingBox();
+    expect(records.y).toBeGreaterThan(start.y + start.height);
+    const pieces = await page.locator('.player-card:not(.empty) svg.card-piece').evaluateAll(art =>
+      art.map(svg => {
+        const card = svg.parentElement.getBoundingClientRect();
+        const rect = svg.getBoundingClientRect();
+        const content = svg.getBBox();
+        const view = svg.viewBox.baseVal;
+        return rect.right < card.right && rect.bottom < card.bottom &&
+          content.x >= view.x && content.y >= view.y &&
+          content.x + content.width <= view.x + view.width &&
+          content.y + content.height <= view.y + view.height;
+      }));
+    expect(pieces).toEqual([true, true, true, true]);
+    expect(cards.length).toBe(4);
+    expect(new Set(cards.map(([x])=>x)).size).toBe(2);
+    expect(new Set(cards.map(([,y])=>y)).size).toBe(2);
+    expect(Math.abs(grid.y+grid.height/2-page.viewportSize().height/2)).toBeLessThan(1);
+    if (scenario==='lobby') {
+      const chip = await page.locator('#relay-chip').boundingBox();
+      const { width, height } = page.viewportSize();
+      expect(chip.x + chip.width).toBeGreaterThan(width * .95);
+      expect(chip.y + chip.height).toBeGreaterThan(height * .95);
+      const qr = await page.locator('#qr-code').boundingBox();
+      expect(Math.abs(qr.y+qr.height/2-grid.y-grid.height/2)).toBeLessThan(1);
+    }
+  }
+});
+
+test('display actions follow the host through recolouring and handoff, independently of the winner', async ({page}) => {
+  await page.goto('/?test=1&lang=en');
+  const coral = 'rgb(255, 118, 102)';
+  const teal = 'rgb(78, 205, 196)';
+  const violet = 'rgb(167, 139, 250)';
+  const neutral = 'rgb(52, 70, 103)';
+  await expect(page.locator('#new-game-btn')).toHaveCSS('background-color', coral);
+  await page.evaluate(() => {
+    window.__TEST__.addPlayers([{id:'a', name:'Emma', slot:4}, {id:'b', name:'Jake', slot:6}]);
+    window.showScreen(window.SCREEN.LOBBY);
+  });
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', teal);
+  await page.evaluate(() => window.onSetColor('a', {colorIndex: 2}));
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', 'rgb(255, 224, 102)');
+  await page.evaluate(() => window.__TEST__.injectResults({results:[
+    {playerId:'b', rank:1, lines:10, level:2},
+    {playerId:'a', rank:2, lines:4, level:1},
+  ]}));
+  await expect(page.locator('#round-winner')).toHaveCSS('color', violet);
+  await expect(page.locator('#play-again-btn')).toHaveCSS('background-color', 'rgb(255, 224, 102)');
+  await page.evaluate(() => window.onPeerLeft('a'));
+  await expect(page.locator('#play-again-btn')).toHaveCSS('background-color', violet);
+  await expect(page.locator('#new-game-results-btn')).toHaveCSS('background-color', neutral);
+  await page.evaluate(() => {
+    window.resetRoomData();
+    window.showScreen(window.SCREEN.WELCOME);
+  });
+  await expect(page.locator('#new-game-btn')).toHaveCSS('background-color', coral);
+});
+
+test('phone actions use coral before assignment and the local player colour even as a guest', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('stacker_color_index', '5'));
+  await page.goto('/ABCD?scenario=name');
+  await expect(page.locator('#name-join-btn')).toHaveCSS('background-color', 'rgb(255, 118, 102)');
+  await page.goto('/ABCD?scenario=lobby-host&color=4');
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', 'rgb(78, 205, 196)');
+  await page.evaluate(() => window.applyOwnIdentity({color: 6}));
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', 'rgb(167, 139, 250)');
+  await page.evaluate(() => window.performDisconnect());
+  await expect(page.locator('#name-join-btn')).toHaveCSS('background-color', 'rgb(255, 118, 102)');
+  await page.goto('/ABCD?scenario=paused&color=5');
+  await expect(page.locator('#pause-continue-btn')).toBeVisible();
+  await expect(page.locator('#pause-continue-btn')).toHaveCSS('background-color', 'rgb(91, 127, 255)');
+  await expect(page.locator('#pause-settings-btn')).toHaveCSS('background-color', 'rgb(52, 70, 103)');
 });

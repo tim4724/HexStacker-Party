@@ -34,6 +34,7 @@ const CONTROLLER_SCRIPTS = [
   // dependency-correct order (the one the display already uses) avoids that.
   '/shared/CanvasUtils.js',
   '/shared/theme.js',
+  '/shared/HexArt.js',
   '/shared/WelcomeBackground.js',
   '/shared/share-helper.js',
   '/controller/TouchInput.js',
@@ -77,6 +78,7 @@ const DISPLAY_SCRIPTS = [
   '/shared/i18n-fallback.js',
   '/shared/CanvasUtils.js',
   '/shared/theme.js',
+  '/shared/HexArt.js',
   '/shared/WelcomeBackground.js',
   '/shared/share-helper.js',
   // Client-side QR encoder (display only — the controller renders no QR). Must
@@ -164,8 +166,7 @@ const AC_DISPLAY_SCRIPTS = airconsoleVariant(DISPLAY_SCRIPTS, '/display/display-
 // Cascade order per app. buildStyles uses @import so relative URLs resolve
 // against each source file before esbuild rebases them for the bundle.
 const SHARED_STYLES = [
-  '/shared/fonts/orbitron.css',
-  '/shared/fonts/baloo2.css',
+  '/shared/fonts/outfit.css',
   '/shared/theme.css',
   '/shared/results.css',
 ];

@@ -1,7 +1,6 @@
 /* ==========================================================
    Design Tokens — CSS custom properties (mirrors theme.js)
-   Cocoa Arcade theme: warm-plum surfaces, palette-derived
-   accents, flat surfaces (no shadows/bevels/glows).
+   Midnight surfaces, warm paper lettering and molded tiles.
    ========================================================== */
 
 :root {
@@ -21,14 +20,14 @@
    * translucent uses update.
    */
 
-  /* Backgrounds — warm plum-dark */
-  --bg-primary-rgb: 30, 26, 43;          /* #1E1A2B */
+  /* Backgrounds — midnight blue */
+  --bg-primary-rgb: 20, 28, 51;          /* #141C33 */
   --bg-primary: rgb(var(--bg-primary-rgb));
-  --bg-board: #15121F;                    /* deeper plum for the game board behind the canvas */
-  --bg-secondary: #181421;
-  --bg-card-rgb: 42, 37, 64;             /* #2A2540 */
+  --bg-board: #090F20;                    /* deep navy for the game board behind the canvas */
+  --bg-secondary: #0B1326;
+  --bg-card-rgb: 35, 48, 80;             /* #233050 */
   --bg-card: rgb(var(--bg-card-rgb));
-  --bg-card-soft: #342E4D;
+  --bg-card-soft: #344667;
   --bg-glass: rgba(255, 248, 236, 0.06);
 
   /* Accents — drawn from the party palette */
@@ -40,22 +39,16 @@
   --accent-secondary-dark: #E67A33;
 
   /* Text — warm cream */
-  --text-primary: #F7F1E8;
-  --text-secondary: rgba(247, 241, 232, 0.65);
+  --text-primary: #FFF5DF;
+  --text-secondary: #B7C4DF;
   --text-faint: rgba(247, 241, 232, 0.4);
 
-  /*
-   * Type roles
-   *
-   * --font-brand: identity voice — title lockup, buttons, headings, menu
-   *   and settings text. Baloo 2 (self-hosted, latin/latin-ext); Cyrillic/
-   *   CJK locales fall back to the system stack, same coverage as Orbitron.
-   * --font-hud: scoreboard voice — timers, counters, in-game labels, room
-   *   codes/URLs (Orbitron's unambiguous 0/O matters there) and technical
-   *   chrome. Canvas text (CanvasUtils.getGameFont) is the same voice.
-   */
-  --font-brand: 'Baloo 2', system-ui, -apple-system, sans-serif;
-  --font-hud: 'Orbitron', sans-serif;
+  --font-brand: Outfit, system-ui, -apple-system, sans-serif;
+  --font-hud: var(--font-brand);
+  --sun: #FFCF55;
+  --coral: #FF7666;
+  /* The display host or the local controller overrides this on body. */
+  --action-color: var(--coral);
 
   /* Semantic */
   --danger: #ff4444;
@@ -65,11 +58,11 @@
   /* Medal — results-row fallback when color-mix() is unsupported */
   --medal-silver: rgb(192, 192, 192);
 
-  /* Button text — Cocoa plum-dark. Every PARTY_PALETTE slot is bright
+  /* Button text — Midnight blue. Every PARTY_PALETTE slot is bright
      enough that dark text out-contrasts white (and passes WCAG AA on
      most slots), so the host-tinted CTAs reuse this value regardless
      of which player is host. */
-  --btn-primary-text: #1E1A2B;
+  --btn-primary-text: #141C33;
 
   /* Ping indicators */
   --ping-good: #7BED6F;                   /* mint */
@@ -90,7 +83,7 @@
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 12px;
-  --radius-btn: 16px;
+  --radius-btn: 999px;
   --radius-lg: 18px;
   --radius-xl: 22px;
   --radius-pill: 999px;
@@ -105,7 +98,6 @@
   border-radius: var(--radius-btn);
   font-family: var(--font-brand);
   font-weight: 700;
-  text-transform: uppercase;
   cursor: pointer;
   /* The html/body reset alone doesn't reliably kill the mobile tap flash
      on buttons (Android draws it per tapped element) — set it on every
@@ -115,14 +107,10 @@
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, var(--accent-primary) 0%, var(--accent-primary-dark) 100%);
+  background: var(--action-color);
   color: var(--btn-primary-text);
-  box-shadow: var(--shadow-sm);
 }
 
-/* Brighten on hover — applies to the default red gradient and to all
-   host-tinted .btn-primary variants (via ID rules below) without needing
-   per-color hover rules. Matches the subtle lift of .btn-secondary:hover. */
 .btn-primary:hover:not(:disabled) {
   filter: brightness(1.1);
 }
@@ -130,17 +118,14 @@
 /* .press-sim: harness-only alias of :active — synthetic clicks can't trigger
    the real pseudo-class, so the gallery transition tour toggles this class to
    show the pressed state before firing each step. Never set by product code.
-   Press = sink: the button compresses and its shadow drops, the same
-   treatment as the tvOS/Android TV ChromeButton (scale 1.06 focused → 1.0
-   pressed, a ~5% dip). */
+*/
 .btn-primary:active,
 .btn-primary.press-sim {
   transform: scale(0.95);
   box-shadow: none;
 }
 
-/* Disabled: quiet card surface, no tint, no shadow — the gradient rules
-   below are all gated on :not(:disabled) so this wins without !important. */
+/* Disabled actions recede into the card surface. */
 .btn-primary:disabled {
   background: var(--bg-card);
   color: var(--text-secondary);
@@ -149,37 +134,10 @@
   transform: none;
 }
 
-/* Player-tinted CTAs — match the lobby host (display) or the local player
-   (controller) so the primary action visually ties to their identity color.
-   --player-color is set on <body> by JS; when unset, these fall back to
-   --accent-primary (Red). Text always uses --btn-primary-text (Cocoa plum)
-   since every PARTY_PALETTE slot reads better with dark text. The
-   color-mix(in srgb, <color> 82%, black) darkening mirrors the shape
-   of --accent-primary → --accent-primary-dark. */
-#name-join-btn:not(:disabled),
-#start-btn:not(:disabled),
-#pause-continue-btn,
-#play-again-btn,
-#reconnect-btn,
-#reconnect-rejoin-btn,
-#settings-close {
-  /* Two-declaration fallback: pre-color-mix browsers use the solid host
-     color; modern engines use the gradient. Same pattern as #touch-pad
-     in controller.css. */
-  background: var(--player-color, var(--accent-primary));
-  background: linear-gradient(
-    180deg,
-    var(--player-color, var(--accent-primary)) 0%,
-    color-mix(in srgb, var(--player-color, var(--accent-primary)) 82%, black) 100%
-  );
-  color: var(--btn-primary-text);
-}
-
 .btn-secondary {
   background: var(--bg-card-soft);
   border: none;
   color: var(--text-primary);
-  box-shadow: var(--shadow-sm);
 }
 
 .btn-secondary:hover {
@@ -267,12 +225,9 @@
   width: 100%;
   padding: 0;
   border-radius: 20px;
-  /* Two-declaration fallback for older TV browsers without color-mix()
-     (same pattern as the host-tinted CTAs above): they keep the solid
-     card surface, modern engines get the tonal mix. */
+
   background: var(--bg-card);
   background: color-mix(in oklab, var(--player-color, var(--bg-card-soft)) 20%, var(--bg-card));
-  box-shadow: var(--shadow-sm);
   font-family: var(--font-brand);
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -342,10 +297,7 @@
   text-overflow: ellipsis;
 }
 
-/* Stop the body-level --player-color (set by applyHostTint for CTA tints)
-   from cascading into empty slots — otherwise the tonal background above
-   would pick up the host's color via inheritance before .empty's own
-   background override wins. */
+/* An empty slot has no player colour. */
 .player-card.empty { --player-color: initial; }
 
 /* Empty slot — recessed socket: flat dark inset with a hairline ring and
@@ -387,45 +339,35 @@
   .player-card.empty .player-card__opening { animation: none; }
 }
 
-/* HEX STACKER lockup — triad mark (shared/brand-mark.svg: teal/red/honey
-   cells from the party palette) above a single-color wordmark. The palette
-   lives in the mark now, not the letters. Sizing comes from each context
-   (#welcome-screen h1, #lobby-screen h1, .controller-shell__title, ...);
-   the mark and subtitle scale with the h1 font-size via em units. */
+/* One wordmark at every size. The tab stays inside the heading's line box. */
 .brand-lockup {
   font-family: var(--font-brand);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  /* Baloo's default line boxes are tall (Devanagari metrics); tighten so
-     the wordmark and PARTY sit together instead of drifting apart. */
-  line-height: 1.1;
+  font-weight: 810;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-align: center;
   color: var(--text-primary);
 }
 
-.brand-lockup__mark {
-  display: block;
-  width: 1.35em;
-  height: auto;
-  margin: 0 auto 0.32em;
-}
-
 .brand-lockup__text {
-  display: block;
-  /* Leading indent balances the trailing letter-space after the last glyph
-     so the centered line is optically centered (same trick on the sub). */
-  text-indent: 0.06em;
+  display: inline-block;
+  position: relative;
+  padding-bottom: .78em;
 }
 
 .brand-lockup__sub {
-  display: block;
-  font-size: 0.42em;
-  font-weight: 600;
-  letter-spacing: 0.35em;
-  margin-top: 0.1em;
-  text-indent: 0.35em;
+  position: absolute;
+  right: 0.96em;
+  top: 2.98em;
+  padding: .23em .56em;
+  border-radius: .46em;
+  font-size: .34em;
+  font-weight: 850;
+  letter-spacing: .02em;
+  color: var(--bg-primary);
+  background: var(--coral);
   text-transform: uppercase;
-  /* Matches the social-preview PARTY subtitle (artwork/builder.html). */
-  color: #fff3c2;
+  transform: rotate(-7deg);
 }
 
 .pause-icon {

@@ -485,6 +485,7 @@ function performDisconnect() {
   try { localStorage.removeItem('clientId_' + roomCode); } catch (e) { /* iframe sandbox */ }
   playerColor = null;
   playerColorIndex = null;
+  document.body.style.removeProperty('--action-color');
   peerIndex = null;
   takenColorIndices = [];
   // Reset session-scoped pick flags. Without this, a user who picked a

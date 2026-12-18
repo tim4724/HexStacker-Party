@@ -7,7 +7,7 @@
 //   { key, title, hostVariant?, level?, animated?, params? }
 // hostVariant cards swap their `host` URL param when the view-as selector
 // changes (no iframe rebuild). `params` adds extra harness URL params
-// (e.g. hint=1 freezes the lobby join line on its scan-hint phase).
+// (e.g. highscores=1 shows a local record).
 // ?tscale / ?ascale on the gallery page URL forward to the transition tour
 // card: tscale paces the dwell between tour steps, ascale slow-motions the
 // transition animations themselves (e.g. gallery.html?ascale=3).
@@ -23,10 +23,10 @@ var DISPLAY_CARDS = [
   { key: 'transitions',      title: 'Transitions (full journey)', hostVariant: true, replayable: true, params: TOUR_PARAMS },
   { key: 'welcome',          title: 'Welcome' },
   { key: 'lobby',            title: 'Lobby (Standard)',   hostVariant: true },
-  { key: 'lobby',            title: 'Lobby (Scan hint)',  hostVariant: true, params: { hint: 1 } },
   { key: 'lobby',            title: 'Lobby (Highscores)', hostVariant: true, params: { highscores: 1 } },
   { key: 'airconsole-lobby', title: 'Lobby (AirConsole)', hostVariant: true },
   { key: 'countdown',        title: 'Countdown', replayable: true },
+  { key: 'playing',          title: 'Game (Normal · Pillow · Neon)', params: { variant: 'tiers', players: 3 } },
   { key: 'effects-combo',    title: 'Game (Normal · Lv 1)',  level: 1,  animated: true, replayable: true },
   { key: 'effects-combo',    title: 'Game (Pillow · Lv 8)',  level: 8,  animated: true, replayable: true },
   { key: 'effects-combo',    title: 'Game (Neon · Lv 12)',   level: 12, animated: true, replayable: true },

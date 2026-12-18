@@ -86,7 +86,6 @@ html, body {
 
 .controller-shell__title {
   font-size: clamp(1.6rem, 9vmin, 2.8rem);
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4));
   animation: fadeDown 0.5s ease-out both;
   text-align: center;
 }
@@ -472,13 +471,18 @@ body.paperballoon .leave-btn__close { display: block; }
   max-width: 320px;
   padding: 20px 18px;
   font-size: 1.1rem;
-  letter-spacing: 0.1em;
+  letter-spacing: 0;
   text-align: center;
 }
 
-/* Player-tinted CTA rule lives in theme.css so the display lobby can
-   reuse it. --player-color is set on <body> by the controller
-   (see ControllerGame.js). */
+#player-identity-card {
+  background: var(--player-color);
+  background: color-mix(in srgb, var(--player-color) 85%, white);
+  color: #080e1b;
+}
+#player-identity-card #level-selector .level-heading,
+#player-identity-card #level-display { color: inherit; }
+
 
 #name-join-btn,
 #start-btn {
@@ -515,6 +519,9 @@ body.paperballoon .leave-btn__close { display: block; }
 }
 
 .identity-trigger:disabled {
+  /* Native disabled-button dimming should never dim the player's name. */
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
   cursor: default;
 }
 
@@ -558,11 +565,7 @@ body.paperballoon .leave-btn__close { display: block; }
   font-size: 0.7rem;
   font-weight: 700;
   color: var(--text-secondary);
-  /* text-indent balances the trailing letter-space so the heading centers
-     over the value (same trick as .brand-lockup__sub). */
-  letter-spacing: 0.24em;
-  text-indent: 0.24em;
-  text-transform: uppercase;
+  letter-spacing: 0.015em;
 }
 
 #level-display {
@@ -583,7 +586,7 @@ body.paperballoon .leave-btn__close { display: block; }
   aspect-ratio: 1;
   border: 1px solid rgba(255, 248, 236, 0.12);
   border-radius: 50%;
-  background: rgba(21, 18, 31, 0.4);
+  background: var(--bg-primary);
   color: var(--text-primary);
   padding: 0;
   cursor: pointer;
@@ -627,13 +630,12 @@ body.paperballoon .leave-btn__close { display: block; }
   padding: 10px 18px;
   border: 1px solid rgba(255, 248, 236, 0.12);
   border-radius: 999px;
-  background: rgba(21, 18, 31, 0.4);
+  background: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-brand);
-  font-size: 0.8rem;
+  font-size: .95rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.015em;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background var(--transition-fast), transform var(--transition-fast);
@@ -665,6 +667,7 @@ body.paperballoon .leave-btn__close { display: block; }
    order, left-to-right, top-to-bottom. The player's CURRENT color is
    the implicit "missing" slot in the gradient. --- */
 #color-picker-overlay {
+  background: var(--bg-primary);
   z-index: 20;
   gap: 14px;
   /* Lift the title + rose above dead-center to match the shell screens.
@@ -723,9 +726,8 @@ body.paperballoon .leave-btn__close { display: block; }
   font-family: var(--font-brand);
   font-size: clamp(1rem, 4.5vw, 1.3rem);
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.015em;
   color: var(--text-primary);
-  text-transform: uppercase;
   margin: 0;
   text-align: center;
 }
@@ -756,8 +758,7 @@ body.paperballoon .leave-btn__close { display: block; }
   outline: none;
   /* Hit-testing is delegated to a hex-clipped child (.rose-cell__hit) so
      the rectangular button's empty corner triangles pass clicks through
-     to the visible neighbour beneath. Putting the clip on the button
-     itself would also clip the selection drop-shadow filter on the canvas. */
+     to the visible neighbour beneath. */
   pointer-events: none;
   transition: filter var(--transition-fast);
 }
@@ -785,21 +786,29 @@ body.paperballoon .leave-btn__close { display: block; }
 .rose-cell--ul     { left: 0;                          top: calc(var(--hex-h) * 0.5); }
 .rose-cell--center { left: calc(var(--hex-w) * 0.75); top: calc(var(--hex-h) * 1); }
 
-.rose-cell > canvas {
+.rose-cell > svg {
   display: block;
   width: 100%;
   height: 100%;
-  /* drop-shadow follows the hex alpha, not the button rect — so any glow
-     hugs the shape instead of bleeding into a halo square. Transform
-     transition powers the press-down tactile feedback. */
-  transition: filter var(--transition-fast), transform var(--transition-fast);
+  transition: transform var(--transition-fast);
   transform-origin: center;
+  pointer-events: none;
 }
 
-.rose-cell:not(.taken):active > canvas,
-.rose-cell.picked > canvas {
-  transform: scale(0.93);
-}
+.rose-cell .picker-cross,
+.rose-cell .picker-pillow,
+.rose-cell .picker-neon,
+.rose-cell[data-tier="pillow"] .picker-bevel,
+.rose-cell[data-tier="neonFlat"] .picker-bevel { display: none; }
+.rose-cell.taken > svg > g { opacity: .4; }
+.rose-cell.taken .picker-cross,
+.rose-cell[data-tier="pillow"] .picker-pillow,
+.rose-cell[data-tier="neonFlat"] .picker-neon { display: block; }
+.rose-cell[data-tier="neonFlat"] > svg { overflow: visible; }
+.rose-cell .picker-neon { filter: drop-shadow(0 0 3px currentColor); }
+
+.rose-cell:not(.taken):active > svg,
+.rose-cell.picked > svg { transform: scale(.93); }
 
 /* Block taps on taken rose cells at the hit-area level. Mirrors the
    pattern used for .color-swatch in the previous design. */
@@ -915,8 +924,7 @@ body.paperballoon .leave-btn__close { display: block; }
 
    A player's name is the identity voice, so it takes the brand face just as
    it does on the lobby card (.identity-name), the results row (.result-name)
-   and the display's name above each board (UIRenderer's _fontName); only the
-   HUD numbers stay Orbitron. Weight, tracking and the line-box trim come from
+   and the display's name above each board. Weight and tracking come from
    .identity-name, the size from .result-name, so one name reads at one size
    from game to results. The line box stays under the 52px pause button that
    sets the top bar's height, so the row doesn't grow with it. */
@@ -925,7 +933,7 @@ body.paperballoon .leave-btn__close { display: block; }
   font-family: var(--font-brand);
   font-weight: 800;
   font-size: clamp(1.35rem, 6.5vw, 1.8rem);
-  letter-spacing: 0.04em;
+  letter-spacing: -.015em;
   line-height: 1.15;
   color: var(--player-color, var(--text-primary));
   white-space: nowrap;
@@ -976,16 +984,14 @@ body.paperballoon .leave-btn__close { display: block; }
 
 .hint-bar-item__verb {
   font-family: var(--font-hud);
-  font-size: clamp(0.6rem, 3.2vw, 0.75rem);
+  font-size: clamp(.85rem, 4.1vw, 1.15rem);
   font-weight: 700;
-  letter-spacing: 0.2em;
   color: var(--player-color, var(--medal-silver));
-  text-transform: uppercase;
 }
 
 .hint-bar-item__result {
   font-family: var(--font-brand);
-  font-size: clamp(0.65rem, 3.5vw, 0.8rem);
+  font-size: clamp(.74rem, 3.7vw, .95rem);
   font-weight: 500;
   color: var(--text-secondary);
   margin-top: -3px;
@@ -1013,21 +1019,10 @@ body.paperballoon .leave-btn__close { display: block; }
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  /* Recessed socket — frameless like the lobby QR: the heavy player-color
-     frame is gone, delineation comes from the deeper-plum well recessing
-     into the bg-primary chrome plus a warm hairline rim (same ring as
-     .icon-btn / the empty player-card socket). */
-  border: 1px solid rgba(255, 248, 236, 0.12);
-  /* Board parity: flat bg-board well + 12% player tint, matching
-     BoardRenderer's clipped fill. Dots stay on top as a tactile layer.
-     Two-declaration fallback for browsers without color-mix. */
   background-color: var(--bg-board);
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, 0.10) 1.2px, transparent 1.8px);
-  background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--player-color, white) 32%, transparent) 1.2px, transparent 1.8px),
-    linear-gradient(color-mix(in srgb, var(--player-color, transparent) 12%, transparent), color-mix(in srgb, var(--player-color, transparent) 12%, transparent));
-  background-size: 22px 22px, auto;
+  background-image: radial-gradient(circle, rgba(255,255,255,.1) 1.3px, transparent 1.8px);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--player-color) 25%, transparent) 1.3px, transparent 1.8px);
+  background-size: 30px 30px;
   /* Center the tile origin so leftover width/height after the 22px grid
      splits evenly on both sides instead of piling up on the right/bottom. */
   background-position: center;
@@ -1047,9 +1042,8 @@ body.paperballoon .leave-btn__close { display: block; }
   font-family: var(--font-hud);
   font-size: clamp(0.55rem, 2.5vw, 0.65rem);
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.03em;
   color: rgba(247, 241, 232, 0.35);
-  text-transform: uppercase;
   pointer-events: none;
 }
 
@@ -1105,7 +1099,7 @@ body.paperballoon .leave-btn__close { display: block; }
   font-size: clamp(4rem, 20vw, 6rem);
   font-weight: 900;
   color: rgba(255, 255, 255, 0.25);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.015em;
   pointer-events: none;
   z-index: 2;
 }
@@ -1187,9 +1181,7 @@ body.paperballoon .leave-btn__close { display: block; }
   animation: myHighscoresOpen 0.5s ease-out;
 }
 
-#gameover-screen .hs-room--compact .brand-lockup__mark {
-  display: none;
-}
+#gameover-screen .hs-room--compact .brand-lockup { font-size: 1.4rem; }
 
 /* Grows from nothing, so the lockup above glides up as it opens. */
 @keyframes myHighscoresOpen {
@@ -1215,8 +1207,7 @@ body.paperballoon .leave-btn__close { display: block; }
   font-family: var(--font-hud);
   font-weight: 700;
   font-size: 0.75rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.015em;
   color: var(--text-secondary);
 }
 
@@ -1244,8 +1235,7 @@ body.paperballoon .leave-btn__close { display: block; }
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 0.75rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.015em;
   color: var(--text-secondary);
 }
 
@@ -1256,7 +1246,6 @@ body.paperballoon .leave-btn__close { display: block; }
   color: var(--btn-primary-text);
   font-size: 0.6rem;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .my-highscore__lines {
@@ -1286,8 +1275,7 @@ body.paperballoon .leave-btn__close { display: block; }
   font-size: clamp(1.35rem, 6.5vw, 1.8rem);
   font-weight: 900;
   letter-spacing: 0.03em;
-  /* Tight line box so the stats line tucks right under the name (Baloo's
-     default line boxes are tall — same trim as .brand-lockup). */
+  /* Keep the stats line close to the name. */
   line-height: 1.1;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -1639,8 +1627,7 @@ body.paperballoon .leave-btn__close { display: block; }
   font-family: var(--font-brand);
   font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: rgba(247, 241, 232, 0.35);
   pointer-events: none;
 }
@@ -1692,7 +1679,7 @@ body.paperballoon .leave-btn__close { display: block; }
   width: 100%;
   padding: 20px 18px;
   font-size: 1.1rem;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.015em;
 }
 
 
@@ -1863,20 +1850,7 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
   white-space: nowrap;
 }
 
-/* Results title drops its triad mark when vertical space is contested —
-   either the viewport is short, or the ranking list is long (5+ players)
-   and every reclaimed row of height shows another placement. Same
-   "wordmark alone still brands the page" reasoning as the device-choice
-   overlay's first fit tier. */
-.controller-shell__frame--results:has(.result-row:nth-child(5)) .brand-lockup__mark {
-  display: none;
-}
-
 @media (max-height: 700px) {
-  .controller-shell__frame--results .brand-lockup__mark {
-    display: none;
-  }
-
   #play-again-btn,
   #new-game-btn {
     padding-block: 12px;
@@ -2315,6 +2289,21 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
   #lobby-join-url {
     display: none;
   }
+
+  /* The title and URL are gone. Use their space for the level controls
+     instead of lifting the card past the top of a short phone screen. */
+  .controller-shell__frame--lobby {
+    padding-bottom: 0;
+    gap: 8px;
+  }
+  .controller-shell__frame--lobby .controller-shell__brand {
+    display: none;
+  }
+  #player-identity-card {
+    height: min(160px, 44vh);
+  }
+  #color-btn { margin-top: 8px; }
+  #start-btn { padding-block: min(20px, 4vh); }
 }
 
 /* Short landscape — settings panel drops its SETTINGS heading to claw back
@@ -2413,7 +2402,6 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
 
 /* Keyboard open on most phones: keep the wordmark, drop the rest. */
 @container (max-aspect-ratio: 5/4) and (max-height: 519px) {
-  .controller-shell__frame--name .brand-lockup__mark,
   .controller-shell__frame--name .legal-links {
     display: none;
   }

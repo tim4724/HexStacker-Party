@@ -12,7 +12,6 @@ var MAX_FRAME_DELTA_MS = GameConstants.MAX_FRAME_DELTA_MS;
 var IDLE_FRAME_INTERVAL_MS = 250;
 
 var lastThrottled = null;
-var _NO_SHAKE = Object.freeze({ x: 0, y: 0 });
 
 // Scene signature of the last painted frame. Pieces move in discrete grid
 // cells (no sub-row interpolation), so most RAF frames during play are
@@ -50,6 +49,9 @@ function playerTileSig(p, pInfo) {
 }
 
 function withPieceSig(sig, p) {
+  // Delivery changes "+1 (+3)" to "+4" without changing the total or the
+  // board. Invalidate the displayed HUD, but reuse the settled board tile.
+  if (p.pendingGarbage && displayGame) sig += ':queued=' + displayGame.garbageManager.getPendingLines(p.id);
   var cp = p.currentPiece;
   // cells[0] uniquely identifies rotation for every hex piece type (same
   // invariant the clear-preview cache in BoardRenderer relies on).
@@ -68,7 +70,7 @@ function computeRenderSig() {
   // Font families flip when the webfonts finish loading (UIRenderer rebuilds
   // its cached font strings on the next paint), so they must repaint too.
   var sig = currentScreen + '|' + boardRenderers.length + '|'
-    + getDisplayFont() + '|' + getBrandFont();
+    + getBrandFont();
   if (!gameState) {
     sig += '|empty';
     for (var i = 0; i < playerOrder.length; i++) {
@@ -193,8 +195,15 @@ function renderLoop(timestamp) {
   if (!mustAnimate && gameState && gameState.players) {
     for (var mi = 0; mi < gameState.players.length; mi++) {
       var mp = gameState.players[mi];
+      // Only repaint the countdown while it is actually on screen. Rows
+      // already waiting for lock take precedence over later attacks.
+      if (!paused && mp.alive && mp.pendingGarbage &&
+          displayGame?.garbageManager.getPendingLines(mp.id) === mp.pendingGarbage) {
+        mustAnimate = true;
+        break;
+      }
       if (mp.clearingCells && mp.clearingCells.length > 0) { mustAnimate = true; break; }
-      if (boardRenderers[mi] && boardRenderers[mi]._cachedNcCells.length > 0) { mustAnimate = true; break; }
+      if (boardRenderers[mi] && (uiRenderers[mi].moving || boardRenderers[mi]._rising || boardRenderers[mi]._cachedNcCells.length > 0)) { mustAnimate = true; break; }
     }
   }
   if (mustAnimate) {
@@ -247,37 +256,16 @@ function getBoardTile(br) {
 // to the display. Keep moving pieces and clock-driven effects off the tile,
 // even when all eight boards are in motion. QR and KO overlays need the
 // complete board underneath, so they retain the original drawing order.
-function paintBoardTile(j, playerData, timestamp, shake, sig, forceDirty, livePieces) {
+function paintBoardTile(j, playerData, timestamp, sig, forceDirty, livePieces) {
   var br = boardRenderers[j];
   var ui = uiRenderers[j];
   var tile = getBoardTile(br);
-  if (!forceDirty && (shake.x || shake.y)) {
-    // Translate the drawing commands, never resample the cached text. Clip
-    // in device pixels just as the tile would. The main canvas is already
-    // cleared, and the previous tile remains usable after the shake.
-    ctx.save();
-    try {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.beginPath();
-      ctx.rect(tile.px0, tile.py0, tile.pw, tile.ph);
-      ctx.clip();
-      ctx.setTransform(tile.dpr, 0, 0, tile.dpr, 0, 0);
-      ctx.translate(shake.x, shake.y);
-      br.render(playerData, timestamp);
-      ui.render(playerData, timestamp);
-      drawBoardOverlays(j, playerData);
-    } finally {
-      ctx.restore();
-    }
-    return;
-  }
   if (forceDirty || tile.sig !== sig) {
     var tctx = tile.ctx;
     tctx.setTransform(1, 0, 0, 1, 0, 0);
     tctx.fillStyle = THEME.color.bg.primary;
     tctx.fillRect(0, 0, tile.pw, tile.ph);
     tctx.setTransform(tile.dpr, 0, 0, tile.dpr, -tile.px0, -tile.py0);
-    if (shake.x || shake.y) tctx.translate(shake.x, shake.y);
     br.ctx = ui.ctx = tctx;
     tile.sig = null;
     try {
@@ -333,14 +321,13 @@ function renderFrame(timestamp) {
   var forceDirty = !!(window.__TEST__ && !window.__TEST__.adclip);
   // Font families flip when the webfonts finish loading; part of every tile
   // signature for the same reason they're in computeRenderSig.
-  var fontSig = getDisplayFont() + '|' + getBrandFont();
+  var fontSig = getBrandFont();
   // Particles and popups cross tile boundaries. Always start with a clean
   // screen during those animations and once more after their final frame.
   var frameKey = !forceDirty && gameState && gameState.players && !(animations && animations.active.length)
     ? fontSig + '|' + gameState.players.length + '|' + (gameState.elapsed == null ? -1 : Math.floor(gameState.elapsed / 1000))
     : null;
   var partial = frameKey !== null && retainedFrame === frameKey;
-  var repainted = 0;
   retainedFrame = null;
   if (!partial) {
     ctx.fillStyle = THEME.color.bg.primary;
@@ -361,7 +348,7 @@ function renderFrame(timestamp) {
         playerColor: PLAYER_COLORS[pInfo?.playerIndex ?? i]
       };
       var emptySig = fontSig + '|empty|' + emptyPlayerSig(playerOrder[i], pInfo);
-      paintBoardTile(i, empty, timestamp, _NO_SHAKE, emptySig, forceDirty, false);
+      paintBoardTile(i, empty, timestamp, emptySig, forceDirty, false);
     }
     return;
   }
@@ -371,15 +358,21 @@ function renderFrame(timestamp) {
       var playerData = gameState.players[j];
       if (!boardRenderers[j] || !uiRenderers[j]) continue;
 
-      var shake = animations
-        ? animations.getShakeOffsetForBoard(boardRenderers[j].x, boardRenderers[j].y)
-        : _NO_SHAKE;
-
       var pInfo = players.get(playerData.id);
       var activeGarbageIndicatorEffects = getOrClearEffects(garbageIndicatorEffects, playerData.id, timestamp);
       var activeGarbageDefenceEffects = getOrClearEffects(garbageDefenceEffects, playerData.id, timestamp);
       // playerData contains live references (blocks, cells, grid rows) —
       // consume within this frame. Mutating here avoids Object.assign overhead.
+      // Use engine time. Once the delay expires, rows are on the board's
+      // pending list until lock. Older delivered rows take priority when
+      // another attack is still travelling.
+      var queue = playerData.pendingGarbage && displayGame
+        ? displayGame.garbageManager.queues.get(playerData.id) : null;
+      var ready = playerData.pendingGarbage && displayGame
+        ? (displayGame.boards.get(playerData.id)?.pendingLines() || 0) : 0;
+      playerData.garbageReady = ready;
+      playerData.garbageDelay = !ready && queue?.length ? queue[0].msLeft : 0;
+      playerData.garbageBatch = ready || queue?.[0]?.lines || playerData.pendingGarbage;
       playerData.garbageIndicatorEffects = activeGarbageIndicatorEffects;
       playerData.garbageDefenceEffects = activeGarbageDefenceEffects;
       playerData.playerName = pInfo?.playerName || PLAYER_NAMES[j];
@@ -389,14 +382,15 @@ function renderFrame(timestamp) {
       var baseSig = fontSig + '|' + playerTileSig(playerData, pInfo);
       var sig = withPieceSig(baseSig, playerData);
       var br = boardRenderers[j];
-      var animated = activeGarbageIndicatorEffects.length > 0
+      br.trackGarbage(playerData, timestamp);
+      uiRenderers[j].trackPreviews(playerData, timestamp);
+      var animated = uiRenderers[j].moving || br._rising || playerData.garbageDelay > 0 || activeGarbageIndicatorEffects.length > 0
         || activeGarbageDefenceEffects.length > 0 || br._cachedNcCells.length > 0
         || (playerData.clearingCells && playerData.clearingCells.length > 0);
       if (partial && !animated && br._displayed === sig) continue;
-      paintBoardTile(j, playerData, timestamp, shake, livePieces ? baseSig : sig,
+      paintBoardTile(j, playerData, timestamp, livePieces ? baseSig : sig,
         forceDirty || (!livePieces && animated), livePieces);
       br._displayed = animated ? null : sig;
-      repainted |= 1 << j;
     }
   }
 
@@ -405,26 +399,8 @@ function renderFrame(timestamp) {
     animations.render(timestamp);
   }
 
-  if (gameState.elapsed != null) {
-    // The timer straddles the top tiles. Only redraw its erased portion so
-    // its translucent glyphs never accumulate on an untouched neighbor.
-    if (!partial || repainted === (1 << gameState.players.length) - 1) {
-      drawTimer(gameState.elapsed);
-    } else if (repainted) {
-      ctx.save();
-      try {
-        ctx.beginPath();
-        for (var k = 0; k < boardRenderers.length; k++) {
-          if (!(repainted & (1 << k))) continue;
-          var tile = boardRenderers[k]._tile;
-          ctx.rect(tile.px0 / tile.dpr, tile.py0 / tile.dpr, tile.pw / tile.dpr, tile.ph / tile.dpr);
-        }
-        ctx.clip();
-        drawTimer(gameState.elapsed);
-      } finally {
-        ctx.restore();
-      }
-    }
-  }
+  // The timer has its own band above all tiles. A second change
+  // invalidates frameKey, so partial paints never touch the clock.
+  if (!partial && gameState.elapsed != null) drawTimer(gameState.elapsed);
   retainedFrame = frameKey;
 }

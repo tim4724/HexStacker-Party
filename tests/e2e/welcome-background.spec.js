@@ -65,6 +65,28 @@ function compareRepaints() {
 }
 
 test.describe('Welcome background', () => {
+  test('Scatter rests between clicks and the lobby resumes ambient motion', async ({ page }) => {
+    await page.goto('/?test=1&bg=1');
+    const result = await page.evaluate(() => {
+      const bg = window.welcomeBg;
+      const idle = !bg.rafId;
+      bg.spawnAt(20, 20);
+      const active = !!bg.rafId;
+      bg.pool.at(-1).y = bg.h + 250;
+      const finished = () => !bg.rafId && bg.extras === 0;
+      return new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rested = finished();
+          window.showScreen(window.SCREEN.LOBBY);
+          const lobby = !!bg.rafId;
+          window.showScreen(window.SCREEN.WELCOME);
+          resolve({idle, active, rested, lobby, back: !bg.rafId});
+        }));
+      });
+    });
+    expect(result).toEqual({idle:true, active:true, rested:true, lobby:true, back:true});
+  });
+
   test('recycling background pieces does not grow the board stamp cache', async ({ page }) => {
     await page.goto('/?test=1&bg=1');
     const sizes = await page.evaluate(() => {
@@ -85,7 +107,7 @@ test.describe('Welcome background', () => {
   });
 
   test('offscreen pieces leave no trails and do no further painting until visible', async ({ page }) => {
-    await page.goto('/?test=1&bg=1');
+    await page.goto('/?test=1&bg=1&scenario=lobby');
     await page.waitForFunction(() => window.welcomeBg?.gradientBitmap);
     const frames = await page.evaluate(() => {
       const bg = window.welcomeBg;
@@ -144,7 +166,7 @@ test.describe('Welcome background', () => {
 
       await page.locator('#device-choice-continue').click();
       await expect(page.locator('#device-choice')).toBeHidden();
-      await expect.poll(state).toEqual({ running: true, ticking: true, baked: true });
+      await expect.poll(state).toEqual({ running: true, ticking: false, baked: true });
 
       await page.goBack();
       await expect(page.locator('#device-choice')).toBeVisible();

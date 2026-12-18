@@ -144,7 +144,7 @@ var garbageIndicatorEffects = new Map();
 var garbageDefenceEffects = new Map();
 var welcomeBg = null;
 var displayGame = null;
-var baseUrlOverride = null;    // LAN base URL from server (fetched on init)
+var joinBaseUrl = null;    // resolved LAN or hosted URL for phones
 
 // Countdown state (display manages countdown since server no longer does)
 var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, overlayTimer: null, beepPending: false };
@@ -203,6 +203,7 @@ function resetRoomData() {
   // reason, and the room state back to lobby. Mute survives (a device
   // preference, not room state).
   roomCore.reset();
+  document.body.style.removeProperty('--action-color');
   // Idempotent after reset(); called for the toolbar chrome it also drives.
   clearPause();
   gameState = null;
@@ -218,7 +219,7 @@ var popstateNavigating = false;
 var suppressPopstate = false;
 
 // Pre-created room state (ready before user clicks "New Game")
-var preCreatedRoom = null;  // { roomCode, joinUrl }
+var preCreatedRoom = null;  // room code, independent of LAN address discovery
 
 // Mute. The room core holds it (the snapshot carries displayMuted); localStorage is
 // this shell's business, so the persisted value is read here and pushed in.
@@ -454,7 +455,7 @@ function showScreen(name) {
       // screen (display.css .over-game) so it backs the standings there.
       bgCanvasEl.classList.toggle('over-game', name === SCREEN.RESULTS);
       welcomeBg.resize(window.innerWidth, window.innerHeight);
-      welcomeBg.start();
+      welcomeBg.start(name !== SCREEN.WELCOME);
     } else if (prev === SCREEN.RESULTS) {
       // PLAY AGAIN: the lifted drift fades out with the results layer.
       fadeHide(bgCanvasEl, 300, function() { welcomeBg.stop(); });

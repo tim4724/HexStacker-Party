@@ -38,6 +38,12 @@ after(() => new Promise((resolve) => {
   server.close(resolve);
 }));
 
+test('local join links use the listening port or the configured base URL', async () => {
+  const { baseUrl } = await (await fetch(base + '/api/baseurl')).json();
+  if (process.env.BASE_URL) assert.equal(baseUrl, process.env.BASE_URL);
+  else assert.equal(new URL(baseUrl).port, new URL(base).port);
+});
+
 test('every manifest asset is served in dev mode', async () => {
   const broken = [];
   for (const asset of ASSETS) {

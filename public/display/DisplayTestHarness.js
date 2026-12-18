@@ -420,7 +420,7 @@ function _fireLineClear(playerIdx, lines) {
 }
 
 // Replace the live falling-piece background with the frozen GalleryFixtures
-// frame so the welcome/lobby gallery shots show the same ambient pieces as the
+// frame so the lobby gallery shots show the same ambient pieces as the
 // tvOS / Android TV columns (the live animation freezes at a different moment
 // on every platform and every run).
 function _freezeWelcomeBg() {
@@ -497,20 +497,12 @@ function initScenario(opts) {
   // Welcome: no players, stay on welcome screen.
   if (scenario === 'welcome') {
     showScreen(SCREEN.WELCOME);
-    _freezeWelcomeBg();
     return;
   }
 
-  // Lobby: populate players and show lobby screen. `hint=1` freezes the
-  // join line on its scan-hint phase (the live cycle never runs under the
-  // harness, so this is the only way to review the hint deterministically).
   if (scenario === 'lobby') {
     window.__TEST__.addPlayers(_buildDebugPlayers(playerCount, level, hostSlot, longNames));
     _fakeLobbyQR();
-    if (new URLSearchParams(location.search).get('hint') === '1') {
-      var joinLine = document.getElementById('join-line');
-      if (joinLine) joinLine.classList.add('show-hint');
-    }
     // highscores=1: this display's own board has scores, so its #1 shows.
     if (new URLSearchParams(location.search).get('highscores') === '1') {
       showLobbyRecords({ all: GameEngine.GalleryFixtures.localBoard(playerCount, longNames) });

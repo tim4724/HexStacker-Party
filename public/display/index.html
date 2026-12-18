@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="app-version" content="__APP_VERSION__">
-  <meta name="theme-color" content="#1E1A2B">
+  <meta name="theme-color" content="#141C33">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>HexStacker Party</title>
@@ -24,8 +24,7 @@
        are always CORS-mode) — either mismatch causes a double download. The
        latin-ext subset is unicode-range-gated and skipped: most players never
        trigger it. -->
-  <link rel="preload" href="/shared/fonts/Orbitron.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/shared/fonts/Baloo2-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/shared/fonts/Outfit.woff2" as="font" type="font/woff2" crossorigin>
   <!-- Phones open on the device-choice overlay, whose hero screenshot is the
        LCP element: start it with the HTML instead of after the CSS. Same
        media / srcset / sizes as the <picture> sources, so the preload is
@@ -53,7 +52,7 @@
   <div class="device-choice hidden" id="device-choice" role="dialog" aria-labelledby="device-choice-title">
     <div class="device-choice__intro">
       <div class="device-choice__brand">
-        <h1 id="device-choice-title" class="brand-lockup"><img class="brand-lockup__mark" src="/shared/brand-mark.svg" alt="" width="37" height="35"><span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span></h1>
+        <h1 id="device-choice-title" class="brand-lockup"><span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span></h1>
       </div>
       <div class="device-choice__hero">
         <picture>
@@ -112,10 +111,29 @@
 
   <!-- Welcome screen: unlocks audio via user gesture -->
   <div id="welcome-screen" class="screen">
+    <div class="welcome-scatter" aria-hidden="true"></div>
     <span id="welcome-version-label"></span>
-    <h1 class="brand-lockup"><img class="brand-lockup__mark" src="/shared/brand-mark.svg" alt="" width="37" height="35"><span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span></h1>
+    <h1 class="brand-lockup"><span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span></h1>
     <div id="welcome-actions">
-      <button id="new-game-btn" class="btn btn-primary" data-i18n="start_new_game">START NEW GAME</button>
+      <p class="welcome-hint">
+        <span>
+          <svg width="32" height="26" viewBox="0 0 32 26" fill="var(--sun)" aria-hidden="true">
+            <circle cx="11" cy="7" r="5.6"/><circle cx="23" cy="8" r="4.6" opacity=".8"/>
+            <path d="M1 22a10 8 0 0 1 20 0q0 2-2 2H3q-2 0-2-2Z"/>
+            <path d="M20 15a9 8 0 0 1 11 7q0 2-2 2h-6q1-5-3-9Z" opacity=".8"/>
+          </svg>
+          <span data-i18n="welcome_players"></span>
+        </span>
+        <span>
+          <svg width="19" height="26" viewBox="0 0 19 26" aria-hidden="true">
+            <rect x="1" width="17" height="26" rx="4" fill="#40dfc7"/>
+            <rect x="3.5" y="3" width="12" height="17" rx="1.5" fill="var(--bg-primary)"/>
+            <path d="M7.5 23h4" stroke="var(--bg-primary)" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span data-i18n="welcome_phone"></span>
+        </span>
+      </p>
+      <button id="new-game-btn" class="btn btn-primary" data-i18n="new_game">New game</button>
       <button id="watch-trailer-btn" type="button" class="watch-trailer-btn" data-i18n-aria-label="watch_trailer" aria-label="Watch trailer">
         <svg class="watch-trailer-btn__icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
         <span data-i18n="watch_trailer">Watch trailer</span>
@@ -164,34 +182,24 @@
     </video>
   </div>
 
-  <!-- Lobby screen: QR code + player list + start button. The triad mark
-       lives as a corner badge here; the h1 is the pure wordmark so it
-       centers exactly. -->
+  <!-- Keep the URL visible for manual joins while the QR is on screen. -->
   <div id="lobby-screen" class="screen hidden">
-    <img class="brand-badge" src="/shared/brand-mark.svg" alt="" width="37" height="35">
     <span id="lobby-version-label"></span>
-    <!-- Each highscore board's #1 (showLobbyRecords) -->
-    <p id="lobby-records" class="hidden"></p>
-    <h1 class="brand-lockup"><span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span></h1>
-    <div id="lobby-body">
-      <div id="lobby-main">
-        <div id="qr-container">
-          <canvas id="qr-code"></canvas>
+    <h1 class="brand-lockup"><span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span></h1>
+    <div id="lobby-main">
+      <section id="qr-container">
+        <h2 data-i18n="lobby_scan">Scan to join</h2>
+        <canvas id="qr-code"></canvas>
+        <div id="join-line">
+          <p id="join-url"><span class="join-url__host"></span><span class="join-url__code"></span></p>
         </div>
+      </section>
+      <section id="lobby-roster">
         <div id="player-list"></div>
-      </div>
-      <!-- The line alternates between the URL and the localized scan hint
-           (DisplayConnection cycles .show-hint). The hint is a sibling of
-           #join-url, not a child, so #join-url's textContent stays the pure
-           URL (it labels the copy button and the e2e helpers read it). -->
-      <div id="join-line">
-        <p id="join-url">
-          <span class="join-url__host"></span><span class="join-url__code"></span>
-        </p>
-        <span id="join-hint" data-i18n="scan_hint" aria-hidden="true">Scan code with your phone</span>
-      </div>
+        <button id="start-btn" class="btn btn-primary" disabled data-i18n="waiting_for_players">Waiting for players...</button>
+      </section>
     </div>
-    <button id="start-btn" class="btn btn-primary" disabled data-i18n="waiting_for_players">Waiting for players...</button>
+    <p id="lobby-records" class="hidden"></p>
     <div id="lobby-footer">
       <div class="footer-row">
         <a href="https://github.com/tim4724/HexStacker-Party" target="_blank" rel="noopener" data-i18n="stacked_by">Stacked by Tim</a>
@@ -225,24 +233,23 @@
 
   <!-- Pause overlay -->
   <div id="pause-overlay" class="game-overlay hidden">
-    <h1 data-i18n="paused">PAUSED</h1>
+    <h1 data-i18n="paused">Paused</h1>
     <div id="pause-buttons">
       <button id="pause-continue-btn" class="btn btn-primary" data-i18n="continue_btn">Continue</button>
-      <button id="pause-newgame-btn" class="btn btn-secondary" data-i18n="new_game">New Game</button>
+      <button id="pause-newgame-btn" class="btn btn-secondary" data-i18n="new_game">New game</button>
     </div>
   </div>
 
   <!-- Reconnect overlay -->
   <div id="reconnect-overlay" class="game-overlay hidden">
-    <h1 id="reconnect-heading" data-i18n="reconnecting">RECONNECTING</h1>
+    <h1 id="reconnect-heading" data-i18n="reconnecting">Reconnecting</h1>
     <p id="reconnect-status" class="game-overlay__status"></p>
-    <button id="reconnect-btn" class="btn btn-primary hidden" data-i18n="reconnect">RECONNECT</button>
+    <button id="reconnect-btn" class="btn btn-primary hidden" data-i18n="reconnect">Reconnect</button>
   </div>
 
   <!-- Results overlay (shown on top of game screen) -->
   <div id="results-screen" class="screen hidden">
-    <img class="brand-badge" src="/shared/brand-mark.svg" alt="" width="37" height="35">
-    <h1 class="brand-lockup"><span class="brand-lockup__text">HEX STACKER<span class="brand-lockup__sub">party</span></span></h1>
+    <h1 id="round-winner"></h1>
     <div id="results-body">
       <section id="round-board">
         <!-- Shown only beside the highscores -->
@@ -262,8 +269,8 @@
       </section>
     </div>
     <div id="results-buttons">
-      <button id="play-again-btn" class="btn btn-primary" data-i18n="play_again">Play Again</button>
-      <button id="new-game-results-btn" class="btn btn-secondary" data-i18n="new_game">New Game</button>
+      <button id="play-again-btn" class="btn btn-primary" data-i18n="play_again">Play again</button>
+      <button id="new-game-results-btn" class="btn btn-secondary" data-i18n="new_game">New game</button>
     </div>
   </div>
 

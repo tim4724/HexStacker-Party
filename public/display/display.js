@@ -23,7 +23,7 @@ function resetToWelcome() {
   lastInstance = null;
   displayClientId = null;
   roomCode = null;
-  joinUrl = null;
+  clearRoomLink();
   setRoomState(ROOM_STATE.LOBBY);
   resetRoomData();
   // Reset relay state so a fresh session starts clean: the sticky CTA
@@ -240,7 +240,7 @@ newGameBtn.addEventListener('click', function() {
     var pre = preCreatedRoom;
     preCreatedRoom = null;
     // applyRoomCreated shows the lobby and paints the QR synchronously.
-    applyRoomCreated(pre.roomCode, pre.joinUrl);
+    applyRoomCreated(pre);
   } else {
     // Relay hasn't responded yet — show lobby so onRoomCreated
     // applies the room immediately instead of pre-caching it.
@@ -408,6 +408,56 @@ if (!document.body.classList.contains('airconsole')) {
   if (highscoresOn()) showStoredHighscores();
 }
 
+function menuPiece(type,angle) {
+  const art = createHexArt(PieceModule.PIECES[type]);
+  art.classList.add('menu-piece');
+  art.style.color = PIECE_COLORS[GameConstants.PIECE_TYPE_TO_ID[type]];
+  art.style.setProperty('--angle', angle + 'deg');
+  return art;
+}
+
+function decorateWelcome() {
+  // Piece centres and tile heights on the 1440 × 810 design. Position
+  // proportionally, but constrain tile scale on both axes to keep hexes regular.
+  const scatter = welcomeScreen.querySelector('.welcome-scatter');
+  const pieces = [
+    ['V3',123,146,78,-17], ['o',324,69,34,19],
+    ['d',83,351,37,-18], ['I3',277,379,47,12],
+    ['o',155,563,91,-13], ['T3',400,620,39,-25],
+    ['T3',1095,76,38,19], ['b',1291,166,79,13],
+    ['V3',1176,409,44,-12], ['I3',1373,357,31,14],
+    ['d',1277,570,91,-18], ['b',1031,631,34,-8]
+  ];
+  for (const [type,x,y,height,angle] of pieces) {
+    const art = menuPiece(type,angle);
+    // The engine anchor can be off centre. Centre the SVG on its tile bounds.
+    const cells = PieceModule.PIECES[type];
+    const xs = cells.map(([q]) => 75*q);
+    const ys = cells.map(([q,r]) => 50*Math.sqrt(3)*(r+q/2));
+    const box = art.viewBox.baseVal;
+    box.x += (Math.min(...xs)+Math.max(...xs))/2;
+    box.y += (Math.min(...ys)+Math.max(...ys))/2;
+    const size = height * box.width / (50*Math.sqrt(3));
+    art.style.width = 'min(' + size/14.4 + 'vw, ' + size/8.1 + 'vh)';
+    art.style.left = x/14.4 + '%';
+    art.style.top = y/8.1 + '%';
+    if (y<300) art.classList.add('scatter-top');
+    else if (y<450) art.classList.add('scatter-middle');
+    scatter.appendChild(art);
+  }
+}
+
+function decorateLobby() {
+  for (const [type,x,y,diameter,angle] of [['V3',3,11,126,19], ['o',99,80,122,-14]]) {
+    const art = menuPiece(type,angle);
+    art.style.width = diameter / 4 + 'vw';
+    art.style.left = x + '%';
+    art.style.top = y + '%';
+    art.style.setProperty('--shift', -x / 20 + 's');
+    lobbyScreen.prepend(art);
+  }
+}
+
 function initializeDisplayBackground() {
   var bgCanvas = document.getElementById('bg-canvas');
   if (!bgCanvas || (urlParams.get('test') === '1' && urlParams.get('bg') !== '1')) return;
@@ -451,13 +501,14 @@ function initializeDisplayBackground() {
     welcomeBg.setOccluded(getComputedStyle(deviceChoice).display !== 'none');
   }
   welcomeBg.resize(window.innerWidth, window.innerHeight);
-  welcomeBg.start();
+  welcomeBg.start(currentScreen !== SCREEN.WELCOME);
 
   if (deviceChoice && typeof ResizeObserver === 'function') {
+    // As with fitDeviceChoice, ignore changes to the overlay's own padding.
     new ResizeObserver(function(entries) {
       var r = entries[entries.length - 1].contentRect;
       welcomeBg.setOccluded(r.width > 0 && r.height > 0);
-    }).observe(deviceChoice);
+    }).observe(deviceChoice, { box: 'border-box' });
   }
 
   // Mouse-only toy on welcome and lobby: pieces near the cursor drift aside
@@ -485,9 +536,17 @@ var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
   || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
 
 function initializeDisplay() {
+  if (!window.airconsole) {
+    decorateWelcome();
+    decorateLobby();
+  }
   initializeDisplayBackground();
+  // The welcome gallery can also start a real room.
+  resolveJoinBaseUrl(function(base) {
+    joinBaseUrl = base;
+    if (roomCode) renderRoomLink();
+  });
   if (window.__TEST__ && window.__TEST__.startScenario()) return;
-  fetchBaseUrl();
   if (!displayTestMode) connectAndCreateRoom();
 }
 

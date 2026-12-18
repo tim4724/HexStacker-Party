@@ -4,9 +4,8 @@
 // Design Tokens — single source of truth for the visual layer
 // ============================================================
 
-// --- Party Palette — 8 slots, single source of truth for pieces, players,
-// and UI accents. Garbage (#808080) is intentionally off-palette to keep
-// its "not yours / threatening" read.
+// --- Party Palette — 8 slots, single source of truth for players
+// and UI accents.
 // Slots 1/2/3 (red/teal/honey) also color the brand-mark triad
 // (shared/brand-mark.svg); the artwork generators (artwork/builder.html)
 // still mirror the full 8-slot spectrum. If you tweak a slot, sync both.
@@ -21,21 +20,31 @@ const PARTY_PALETTE = Object.freeze([
   '#FF8C42'  // 8 Tangerine  ← UI accent (secondary)
 ]);
 
-// --- Piece colors (1=I3, 2=V3, 3=T3, 4=o, 5=d, 6=b, 9=garbage) ---
-// The 6-piece casual bag uses palette slots 0-5; slots 6 (Indigo) and 7
-// (Tangerine) are unused and available for future pieces or accents.
-// The near-clear pulse uses warm cream (extending the "cream =
-// clear-related" vocabulary of the clear preview and clear glow).
-const PIECE_COLORS = {
-  0: '#000000',             // empty
-  1: PARTY_PALETTE[0],      // I3 - red
-  2: PARTY_PALETTE[1],      // V3 - teal
-  3: PARTY_PALETTE[2],      // T3 - honey
-  4: PARTY_PALETTE[3],      // o  - violet
-  5: PARTY_PALETTE[4],      // d  - mint
-  6: PARTY_PALETTE[5],      // b  - magenta
-  9: '#808080'              // garbage - neutral gray (intentionally off-palette)
-};
+// The web tiles have their own material palette. Player identity slots
+// stay in the same order as the native hosts and the phone colour picker.
+const PIECE_COLORS = Object.freeze({
+  0: '#000000', 1: '#FF7666', 2: '#40DFC7', 3: '#FFCF55',
+  4: '#AC95FF', 5: '#A2E66C', 6: '#FF91C9', 9: '#8995AE'
+});
+
+// Shared by the canvas tiles and SVG colour picker. Fade through the
+// base colour into a soft shadow, without a second highlight at the foot.
+const PILLOW_STOPS = Object.freeze([
+  [0, '#ffffff', .56], [.34, '#ffffff', .26], [.62, '#ffffff', 0],
+  [.62, '#081126', 0], [.80, '#081126', .08], [1, '#081126', .29]
+]);
+
+// Only the lit tubes use the saturated palette. The type-to-colour
+// mapping and neutral garbage remain recognisable across levels.
+const NEON_COLORS = Object.freeze({
+  [PIECE_COLORS[1]]: '#FF2441', [PIECE_COLORS[2]]: '#00FFE1',
+  [PIECE_COLORS[3]]: '#FFCD00', [PIECE_COLORS[4]]: '#9853FF',
+  [PIECE_COLORS[5]]: '#83FF00', [PIECE_COLORS[6]]: '#FF129A'
+});
+
+function neonColor(color) {
+  return NEON_COLORS[color] || color;
+}
 
 // Ghost piece colors — computed from PIECE_COLORS via ghostColor() (CanvasUtils.js).
 // Silently skipped when CanvasUtils.js isn't loaded: the controller doesn't
@@ -83,15 +92,17 @@ const THEME = Object.freeze({
   // ---- Colors ----
   color: Object.freeze({
     bg: Object.freeze({
-      primary:   '#1E1A2B',    // Cocoa plum-dark
-      board:     '#15121F',    // deeper plum for board canvas
-      secondary: '#181421',
-      card:      '#2A2540',    // Cocoa surface
-      cardSoft:  '#342E4D',
+      primary:   '#141C33',    // Midnight blue
+      board:     '#090F20',    // deep navy for board canvas
+      neonBoard: '#000000',
+      neonGrid:  '#1E2739',
+      secondary: '#0B1326',
+      card:      '#233050',    // slate blue
+      cardSoft:  '#344667',
     }),
     text: Object.freeze({
-      primary:   '#F7F1E8',    // warm cream
-      secondary: 'rgba(247, 241, 232, 0.65)',
+      primary:   '#FFF5DF',    // warm cream
+      secondary: '#B7C4DF',
       white:     '#ffffff',
     }),
     accent: Object.freeze({
@@ -104,13 +115,13 @@ const THEME = Object.freeze({
     // Warm-paper hairline for socket rims and ring strokes — mirrors the
     // rgba(255,248,236,X) --border family in theme.css.
     hairline: '#FFF8EC',
-    nearClear: '#F7F1E8',     // Cream outline pulse — extends the "cream = clear-related" vocabulary shared with the clear preview (cream fill) and clear glow. Outline-only + animated keeps it distinct from the static preview.
+    nearClear: '#FFF5DF',     // Cream outline pulse — extends the "cream = clear-related" vocabulary shared with the clear preview (cream fill) and clear glow. Outline-only + animated keeps it distinct from the static preview.
     ko: Object.freeze({
       text: '#ff4444',
       glow: 'rgba(255, 50, 50, 0.6)',
     }),
     btn: Object.freeze({
-      primaryText: '#1E1A2B',  // mirrors --btn-primary-text in theme.css
+      primaryText: '#141C33',  // mirrors --btn-primary-text in theme.css
     }),
     // Animation-specific named colors (palette-aligned). Triple is the top
     // celebration tier with the casual bag (quad is unreachable, see Piece.js).
@@ -144,14 +155,13 @@ const THEME = Object.freeze({
   // ---- Stroke Widths (× cellSize) ----
   stroke: Object.freeze({
     grid:   0.03,
+    neonGrid: 0.08, // fraction of tile height
     border: 0.04,
     ghost:  0.05,
   }),
 
   // ---- Animation Timing (ms) ----
   timing: Object.freeze({
-    lineClear:    600,
-    garbageShake: 180,
     textPopup:    1200,
   }),
 
@@ -170,9 +180,6 @@ const THEME = Object.freeze({
 
   // ---- Sizing Constants ----
   size: Object.freeze({
-    panelWidth:  4.5,   // cellSize multiplier for panel width
-    panelGap:    0.25,  // panel-to-board gap (× cellSize)
-    canvasPad:   5,     // canvas edge padding px
     blockGap:    0.03,  // half-gap between blocks (× cellSize)
   }),
 });

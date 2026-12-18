@@ -235,25 +235,42 @@ function onRoomCreated(partyRoomCode, instance) {
     party.pinInstance(RELAY_URL, partyRoomCode, lastInstance);
   }
 
-  // Stash the instance in the URL fragment so it never hits the server in
-  // requests/logs/CDN caches; the controller reads it from location.hash and
-  // expands back to ?instance= when talking to the relay.
-  var newJoinUrl = getBaseUrl() + '/' + partyRoomCode + (lastInstance ? '#' + encodeURIComponent(lastInstance) : '');
-
-  // If still on welcome screen, cache the room for instant use later
+  // The room may arrive before the dev server has resolved the LAN address.
   if (currentScreen === SCREEN.WELCOME) {
-    preCreatedRoom = { roomCode: partyRoomCode, joinUrl: newJoinUrl };
+    preCreatedRoom = partyRoomCode;
     return;
   }
 
-  applyRoomCreated(partyRoomCode, newJoinUrl);
+  applyRoomCreated(partyRoomCode);
 }
 
 var _copyTimer = null;
 
-// Render the join URL into the two-span pill (small host + big room code).
-// Called from both applyRoomCreated and onDisplayRejoined so the structure
-// is preserved after a reconnect.
+// A new lobby can open before the replacement room has arrived. Do not
+// leave a scannable code or a copy confirmation from the previous session.
+function clearRoomLink() {
+  joinUrl = null;
+  clearTimeout(_copyTimer);
+  delete joinUrlEl.dataset.copied;
+  delete joinUrlEl.dataset.joinUrl;
+  joinUrlEl.querySelector('.join-url__host').textContent = '';
+  joinUrlEl.querySelector('.join-url__code').textContent = '';
+  delete qrCode.dataset.qrSig;
+  qrCode.getContext('2d').clearRect(0, 0, qrCode.width, qrCode.height);
+}
+
+// Wait for both halves before painting a scannable code. The instance goes
+// in the fragment so it never hits the web server's logs or cache.
+function renderRoomLink() {
+  if (!joinBaseUrl || !roomCode) return;
+  joinUrl = joinBaseUrl + '/' + roomCode + (lastInstance ? '#' + encodeURIComponent(lastInstance) : '');
+  renderJoinUrl(joinUrl);
+  joinUrlEl.setAttribute('aria-label', t('copy_url') + ' ' + joinUrlEl.textContent);
+  renderQR(qrCode, buildQRMatrix(joinUrl));
+}
+
+// The human-readable URL omits the scheme and relay instance. Scale longer
+// hosts (including local IP and port) to fit instead of hiding any digits.
 function renderJoinUrl(url) {
   // Load fade (tvOS/Android parity): a rejoin can land in a fresh room and
   // swap the code in place — fade the line instead of popping. The first
@@ -273,6 +290,7 @@ function renderJoinUrl(url) {
       // the hostname onto the code line.
       hostEl.textContent = u.host + '/';
       codeEl.textContent = u.pathname.replace(/^\//, '') || url;
+      joinUrlEl.style.setProperty('--join-length', joinUrlEl.textContent.length);
     } catch (e) {
       hostEl.textContent = '';
       codeEl.textContent = url;
@@ -282,27 +300,20 @@ function renderJoinUrl(url) {
   }
 }
 
-function applyRoomCreated(partyRoomCode, newJoinUrl) {
+function applyRoomCreated(partyRoomCode) {
   roomCode = partyRoomCode;
   lastRoomCode = partyRoomCode;
   // Ensure we're in LOBBY (may already be if coming from welcome screen)
   if (roomState !== ROOM_STATE.LOBBY) setRoomState(ROOM_STATE.LOBBY);
 
-  joinUrl = newJoinUrl;
-  renderJoinUrl(joinUrl);
   // Click to copy the full join URL — handler is idempotent, attached
   // once on the first room creation.
   if (!joinUrlEl.dataset.copyBound) {
     joinUrlEl.dataset.copyBound = '1';
     joinUrlEl.setAttribute('role', 'button');
     joinUrlEl.setAttribute('tabindex', '0');
-    joinUrlEl.setAttribute('aria-label', t('copy_url'));
     var showCopiedToast = function() {
       var copiedLabel = t('copied') || 'Copied';
-      // Pin the URL while the toast is up so the user sees what landed
-      // in their clipboard (the hint cycle also skips data-copied ticks).
-      var jl = document.getElementById('join-line');
-      if (jl) jl.classList.remove('show-hint');
       joinUrlEl.setAttribute('data-copied-label', copiedLabel);
       joinUrlEl.setAttribute('data-copied', '1');
       // Reflect the success state for screen readers — the ::after toast
@@ -311,7 +322,7 @@ function applyRoomCreated(partyRoomCode, newJoinUrl) {
       clearTimeout(_copyTimer);
       _copyTimer = setTimeout(function() {
         joinUrlEl.removeAttribute('data-copied');
-        joinUrlEl.setAttribute('aria-label', t('copy_url'));
+        joinUrlEl.setAttribute('aria-label', t('copy_url') + ' ' + joinUrlEl.textContent);
       }, 1600);
     };
     var copyToClipboard = function() {
@@ -341,20 +352,6 @@ function applyRoomCreated(partyRoomCode, newJoinUrl) {
     joinUrlEl.addEventListener('keydown', function(e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyToClipboard(); }
     });
-
-    // Alternate the join line between the URL and the localized "scan to
-    // join" hint. Starts on the URL so the address is the first thing a
-    // player can act on; holds the URL while the copied toast is visible.
-    var joinLineEl = document.getElementById('join-line');
-    if (joinLineEl) {
-      setInterval(function() {
-        if (joinUrlEl.hasAttribute('data-copied')) {
-          joinLineEl.classList.remove('show-hint');
-          return;
-        }
-        joinLineEl.classList.toggle('show-hint');
-      }, 4500);
-    }
   }
 
   // Reset local state
@@ -370,20 +367,14 @@ function applyRoomCreated(partyRoomCode, newJoinUrl) {
   updateStartButton();
   startLivenessCheck();
 
-  // Generate + paint the QR synchronously so it's on screen the instant the
-  // lobby is revealed — reading the canvas box inside renderQR forces the one
-  // layout it needs, so there's no blank first frame. Generation is a sub-ms
-  // in-browser encode, so there's nothing worth deferring.
-  renderQR(qrCode, buildQRMatrix(joinUrl));
+  // Paint after showScreen so the canvas has its final size.
+  renderRoomLink();
 }
 
 function onDisplayRejoined(partyRoomCode, peers) {
   // Display reconnected to existing room — resync state
   roomCode = partyRoomCode;
   lastRoomCode = partyRoomCode;
-
-  joinUrl = getBaseUrl() + '/' + roomCode + (lastInstance ? '#' + encodeURIComponent(lastInstance) : '');
-  renderJoinUrl(joinUrl);
 
   // Reset liveness for peers still in the room; handle missing ones.
   // peers is the relay's list of other-peer indices (excludes self, i.e. 0).
@@ -433,8 +424,8 @@ function onDisplayRejoined(partyRoomCode, peers) {
   if (roomState === ROOM_STATE.LOBBY) {
     showScreen(SCREEN.LOBBY);
     updateStartButton();
-    renderQR(qrCode, buildQRMatrix(joinUrl));
   }
+  renderRoomLink();
 }
 
 function onPeerJoined(peerIndex) {
@@ -666,10 +657,6 @@ function publishRoomState() {
 // QR Code Helpers
 // =====================================================================
 
-function getBaseUrl() {
-  return baseUrlOverride || window.location.origin;
-}
-
 // Controller-URL template registered with the relay on room create. The relay
 // fills {room}/{instance} and hands the result to anyone holding only the
 // room code (native shells via GET /room/:code, controllers in `joined`), so
@@ -684,21 +671,9 @@ function getBaseUrl() {
 // free-text field here for a browser name. The QR join URL stays clean: whoever
 // scans it is already looking at the screen.
 function controllerUrlTemplate() {
-  var base = getBaseUrl().replace(/\/+$/, '');
+  var base = joinBaseUrl || window.location.origin;
   if (base.indexOf('https://') !== 0) return undefined;
   return base + '/{room}?pbp=web#{instance}';
-}
-
-function fetchBaseUrl() {
-  var host = window.location.hostname;
-  if (host !== 'localhost' && host !== '127.0.0.1') return;
-
-  fetch('/api/baseurl')
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      if (data.baseUrl) baseUrlOverride = data.baseUrl;
-    })
-    .catch(function() { /* fall back to window.location.origin */ });
 }
 
 // Build the join-QR module matrix in-browser via the vendored qrcode-generator

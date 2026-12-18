@@ -51,7 +51,7 @@
     opts = opts || {};
     playerColorIndex = colorIdx;
     playerColor = PLAYER_COLORS[colorIdx];
-    document.body.style.setProperty('--player-color', playerColor);
+    applyPlayerColor(playerColor);
     playerName = fakeName;
     playerCount = opts.playerCount || 4;
     isHost = !!opts.isHost;

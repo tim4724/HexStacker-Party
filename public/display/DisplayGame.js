@@ -500,76 +500,18 @@ function onLineClear(msg) {
 }
 
 function onGarbageCancelled(msg) {
-  // The pending garbage count is already reduced in the engine;
-  // the next getSnapshot() in renderLoop will update the meter.
-
-  // Compute where the cancelled rows were on the meter.
-  // gameState still has the previous frame's snapshot.
-  var oldPending = 0;
-  if (gameState && gameState.players) {
-    for (var i = 0; i < gameState.players.length; i++) {
-      if (gameState.players[i].id === msg.playerId) {
-        oldPending = gameState.players[i].pendingGarbage || 0;
-        break;
-      }
-    }
-  }
-  var cancelledLines = Math.min(msg.lines, oldPending);
-  if (cancelledLines > 0) {
-    // Top-down coords (row 0 = top of board). The meter occupies
-    // rows (VISIBLE_ROWS - oldPending) through VISIBLE_ROWS-1. The meter shrinks from the top,
-    // so flash the rows that disappear at the top of the old meter.
-    var rowStart = GameConstants.VISIBLE_ROWS - oldPending;
-    var existing = garbageDefenceEffects.get(msg.playerId) || [];
-    existing.push({
-      startTime: performance.now(),
-      duration: 400,
-      maxAlpha: 0.9,
-      lines: cancelledLines,
-      rowStart: rowStart
-    });
-    garbageDefenceEffects.set(msg.playerId, existing);
-  }
-
-  // Clear stale indicator effects since garbage was defended.
-  var effects = garbageIndicatorEffects.get(msg.playerId);
-  if (effects && effects.length > 0) {
-    var remaining = msg.lines;
-    while (remaining > 0 && effects.length > 0) {
-      var front = effects[0];
-      if (front.lines <= remaining) {
-        remaining -= front.lines;
-        effects.shift();
-      } else {
-        front.lines -= remaining;
-        front.rowStart += remaining;
-        remaining = 0;
-      }
-    }
-    garbageIndicatorEffects.set(msg.playerId, effects);
-  }
+  garbageIndicatorEffects.delete(msg.playerId);
+  garbageDefenceEffects.set(msg.playerId, [{ startTime: performance.now(), duration: 300 }]);
 }
 
 function onGarbageSent(msg) {
   if (!animations || !boardRenderers.length) return;
-  var idx = playerOrder.indexOf(msg.toId);
-  if (idx < 0 || !boardRenderers[idx]) return;
-  var br = boardRenderers[idx];
-  var attackerInfo = players.get(msg.senderId);
-  var attackerColor = attackerInfo ? PLAYER_COLORS[attackerInfo.playerIndex] : '#ffffff';
-  animations.addGarbageShake(br.x, br.y);
-  var shifted = (garbageIndicatorEffects.get(msg.toId) || [])
-    .map(function(effect) { return { ...effect, rowStart: effect.rowStart - msg.lines }; })
-    .filter(function(effect) { return effect.rowStart + effect.lines > 0; });
-  shifted.push({
-    startTime: performance.now(),
-    duration: 1000,
-    maxAlpha: 0.94,
-    color: attackerColor,
-    lines: msg.lines,
-    rowStart: Math.max(0, GameConstants.VISIBLE_ROWS - msg.lines)
-  });
-  garbageIndicatorEffects.set(msg.toId, shifted);
+  var receiver = boardRenderers[playerOrder.indexOf(msg.toId)];
+  var sender = boardRenderers[playerOrder.indexOf(msg.senderId)];
+  if (!receiver) return;
+  var color = sender?.accentColor || THEME.color.text.primary;
+  animations.addAttack(sender, receiver, msg.lines, color);
+  garbageIndicatorEffects.set(msg.toId, [{ startTime: performance.now(), duration: 240, color }]);
 }
 
 function onPieceLock(msg) {
@@ -582,6 +524,11 @@ function onPieceLock(msg) {
 }
 
 function onGameEnd(msg) {
+  const winner = msg.results?.find(row => row.rank === 1);
+  if (winner && msg.results.length > 1 && currentScreen === SCREEN.GAME) {
+    const index = playerOrder.indexOf(winner.playerId);
+    celebrateWinner(boardRenderers[index], gameState?.players?.[index]?.grid);
+  }
   if (music) music.stop();
   stopDisplayGame();
   prevFrameTime = 0;

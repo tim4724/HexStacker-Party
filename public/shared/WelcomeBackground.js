@@ -107,6 +107,7 @@ class WelcomeBackground {
     this.rafId = null;
     this._fullRedraw = true;
     this.running = false;
+    this.ambient = true;
     this.occluded = false;
     this.lastTime = null;
     this.pointer = null;
@@ -159,8 +160,19 @@ class WelcomeBackground {
     }
   }
 
-  start() {
+  // The display welcome screen has fixed artwork. Keep click-spawned
+  // pieces interactive there, with no animation loop while idle.
+  start(ambient = this.ambient) {
     this.running = true;
+    if (this.ambient !== ambient) {
+      this.ambient = ambient;
+      this._fullRedraw = true;
+      if (!ambient) {
+        for (const p of this.pool) if (!p.extra) p.box = null;
+        if (!this.occluded) this._paint(null);
+      }
+    }
+    if (!ambient && !this.extras) { this._halt(); return; }
     if (this.rafId || this.occluded) return;
     this.lastTime = null;
     this._fullRedraw = true;
@@ -200,6 +212,7 @@ class WelcomeBackground {
     shape.calmUntil = performance.now() + WelcomeBackground.SPAWN_CALM_MS;
     this.pool.push(shape);
     this.extras++;
+    if (this.running && !this.rafId) this.start();
   }
 
   // Freeze the animation and render one deterministic frame from GalleryFixtures
@@ -430,6 +443,7 @@ class WelcomeBackground {
 
     for (let i = 0; i < this.pool.length; i++) {
       const p = this.pool[i];
+      if (!this.ambient && !p.extra) continue;
       if (ptr && !(p.calmUntil > timestamp)) {
         const dx = p.x - ptr.x;
         const d = Math.hypot(dx, p.y - ptr.y);
@@ -466,6 +480,7 @@ class WelcomeBackground {
 
     if (this._fullRedraw || dirty.length) this._paint(this._fullRedraw ? null : dirty);
     this._fullRedraw = false;
+    if (!this.ambient && !this.extras) this._halt();
   };
 
   // Repaint the backdrop and every piece, limited to `rects` (device-pixel
@@ -517,7 +532,7 @@ class WelcomeBackground {
   // drops it instead of filling the board cache with old background sizes.
   _pieceStamp(p) {
     if (!p.stamp) {
-      p.stamp = createHexStamp(STYLE_TIERS.PILLOW, p.color, _SQRT3 * (p.blockSize * 0.94), this._prevDpr);
+      p.stamp = createHexStamp(STYLE_TIERS.NORMAL, p.color, _SQRT3 * (p.blockSize * 0.94), this._prevDpr);
     }
     return p.stamp;
   }

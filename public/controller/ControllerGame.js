@@ -126,38 +126,10 @@ function showLobbyUI() {
   showScreen('lobby');
   // After showScreen: the card is measurable only once the lobby is visible.
   fitIdentityName();
-  // Paint after showScreen so that updateHostVisibility (below) sees
-  // currentScreen === 'lobby' and wires up host-gated UI. The picker
-  // itself uses a fixed-size canvas buffer so it doesn't depend on
-  // visibility for measurement.
   renderColorPicker();
   // Must run after showScreen so currentScreen === 'lobby' when we gate UI.
   updateHostVisibility();
 }
-
-// Fixed canvas buffer for every rose cell. Pinning these means a repaint
-// (e.g. level-change re-tiering) never reassigns canvas.width — which would
-// clear the buffer and re-anchor DPR, causing a one-frame flicker as the hex
-// jumped by a sub-pixel. CSS width:100%/height:100% scales the buffer to
-// the live button rect. Buffer is the hex stamp's natural CSS-pixel size
-// (height + stamp padding, width = height / sin(60°)) multiplied by
-// devicePixelRatio so the rose hexes render at native device resolution
-// instead of being upscaled by the browser from a 102×88 backing store.
-// DPR is captured once at module load so the buffer size stays pinned across
-// repaints. paintHexCanvas applies the matching ctx.scale so drawing coords
-// stay in CSS pixels.
-//
-// What matters here is the aspect ratio (88/102), not absolute pixels —
-// the canvas element fills its parent via `width:100%; height:100%`, so
-// the browser stretches the backing store to whatever live rect the
-// `.rose-cell` clamp() resolves to. If that aspect ratio (which encodes
-// flat-top hex geometry: height / sin(60°) plus stamp padding) ever
-// changes in CSS, update these two constants to match.
-var COLOR_PICKER_CANVAS_DPR = (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1;
-var COLOR_PICKER_CSS_H = 88;
-var COLOR_PICKER_CSS_W = 102;  // ≈ height / sin(60°) + stamp padding
-var COLOR_PICKER_CANVAS_H = Math.round(COLOR_PICKER_CSS_H * COLOR_PICKER_CANVAS_DPR);
-var COLOR_PICKER_CANVAS_W = Math.round(COLOR_PICKER_CSS_W * COLOR_PICKER_CANVAS_DPR);
 
 // DOM ordering of rose cells — fixed at buildColorPicker time. Each slot
 // gets a class .rose-cell--<slotId> in the same order so CSS positions
@@ -245,49 +217,8 @@ function renderColorPicker() {
       slot.removeAttribute('aria-disabled');
       slot.removeAttribute('tabindex');
     }
-    paintHexCanvas(slot.firstChild, tier, PLAYER_COLORS[idx], isTaken);
-  }
-}
-
-// Draw a single flat-top hex stamp into a fixed-size canvas. Used for
-// both the avatar (current color, never taken) and the rose cells.
-// Taken cells dim the hex (via canvas globalAlpha so the X stays at full
-// chroma) and overlay a diagonal X in the player's own color.
-// Drawing operates in CSS-pixel coordinates: setTransform(dpr,...) maps
-// 1 logical px → dpr device px so the canvas backing store (sized at
-// CSS_W*DPR × CSS_H*DPR by buildColorPicker) renders at native resolution.
-function paintHexCanvas(canvas, tier, color, isTaken) {
-  if (!canvas || typeof getHexStamp !== 'function') return;
-  var dpr = COLOR_PICKER_CANVAS_DPR;
-  var w = canvas.width / dpr;   // logical CSS-pixel width
-  var h = canvas.height / dpr;  // logical CSS-pixel height
-  var ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  var stampSize = h - 8;
-  var stamp = getHexStamp(tier, color, stampSize);
-  // stamp.cssW/cssH are the stamp's logical size; the underlying buffer is
-  // already DPR-scaled internally (see CanvasUtils.getHexStamp). Drawing
-  // at logical size into our DPR-scaled context renders 1:1 device pixels.
-  var sw = stamp.cssW != null ? stamp.cssW : stamp.width / dpr;
-  var sh = stamp.cssH != null ? stamp.cssH : stamp.height / dpr;
-  if (isTaken) {
-    ctx.globalAlpha = 0.4;
-    ctx.drawImage(stamp, (w - sw) / 2, (h - sh) / 2, sw, sh);
-    ctx.globalAlpha = 1;
-    var cx = w / 2, cy = h / 2;
-    var arm = h * 0.22;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(2, h * 0.08);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - arm, cy - arm);
-    ctx.lineTo(cx + arm, cy + arm);
-    ctx.moveTo(cx + arm, cy - arm);
-    ctx.lineTo(cx - arm, cy + arm);
-    ctx.stroke();
-  } else {
-    ctx.drawImage(stamp, (w - sw) / 2, (h - sh) / 2, sw, sh);
+    slot.style.color = PLAYER_COLORS[idx];
+    slot.dataset.tier = tier;
   }
 }
 
@@ -303,15 +234,15 @@ function readStoredColorIndex() {
   return idx;
 }
 
-// The page-wide player tint: body --player-color for our own CTAs, and :root
-// accent-color, which the Paper Balloon launcher reads for its rename sheet's Save
-// button (inert elsewhere: every form control here is custom-styled).
+// The page-wide tint for controls and the Paper Balloon launcher's
+// rename sheet. Primary actions follow only an assigned player colour.
 function applyPlayerColor(color) {
   document.body.style.setProperty('--player-color', color);
+  if (playerColorIndex != null) document.body.style.setProperty('--action-color', color);
   document.documentElement.style.accentColor = color;
 }
 
-// Tint the JOIN button before the first snapshot arrives. In AirConsole mode the
+// Seed the preferred tint before the first snapshot arrives. In AirConsole mode the
 // storage shim hydrates asynchronously, so the bootstrap re-invokes this
 // from its onLoad callback (see controller-airconsole.js). Skip when
 // playerColorIndex is already set: the snapshot established the authoritative
@@ -354,7 +285,7 @@ function reclaimPreferredColor() {
   sendToDisplay(MSG.SET_COLOR, { colorIndex: preferred });
 }
 
-// One-time setup — sizes the avatar canvas and creates 7 rose cells. The
+// One-time setup creates seven SVG rose cells. The
 // cells are placed in DOM in ROSE_SLOT_ORDER (top, ur, lr, bottom, ll, ul,
 // center); CSS positions them via .rose-cell--<slot> classes. Per-cell
 // PLAYER_COLORS index + ARIA labels are populated on each render based on
@@ -368,10 +299,7 @@ function buildColorPicker() {
     btn.type = 'button';
     btn.className = 'rose-cell rose-cell--' + slot;
     btn.dataset.slot = slot;
-    var canvas = document.createElement('canvas');
-    canvas.width = COLOR_PICKER_CANVAS_W;
-    canvas.height = COLOR_PICKER_CANVAS_H;
-    btn.appendChild(canvas);
+    btn.appendChild(createHexArt());
     // Hex-clipped hit overlay — see .rose-cell in controller.css for the
     // rationale (rectangular buttons would steal slanted-edge clicks from
     // tessellated neighbours).
@@ -397,8 +325,7 @@ function openColorPicker() {
   _pickerPreviousFocus = document.activeElement;
   // Drop .hidden BEFORE renderColorPicker so the rose-repaint guard inside
   // renderColorPicker (skip while .hidden) sees the open state and paints
-  // the cells with the current alternatives. Synchronous canvas paints
-  // complete before the fade-in transition's first frame.
+  // the cells with the current alternatives before the fade starts.
   colorPickerOverlay.classList.remove('hidden');
   colorPickerOverlay.removeAttribute('inert');
   renderColorPicker();
@@ -434,7 +361,7 @@ function closeColorPicker() {
 }
 
 function updateStartButton() {
-  startBtn.textContent = t('start_n_players', { count: playerCount });
+  startBtn.textContent = t('lobby_start') + ' (' + t('lobby_count', {count:playerCount}) + ')';
 }
 
 function setWaitingActionMessage(message) {

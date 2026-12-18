@@ -5,6 +5,20 @@
 
 var LOCALES = {
   en: {
+    // Web display
+    hud_hold: 'Hold',
+    hud_next: 'Next',
+    hud_empty: 'Empty',
+    hud_level: 'Lv {level}',
+    hud_lock: 'On lock',
+    hud_rows: { one: '+{count} row', other: '+{count} rows' },
+    lobby_scan: 'Scan to join',
+    lobby_count: { one: '{count} player', other: '{count} players' },
+    round_winner: '{name} wins!',
+    local_scores: 'Local highscores',
+    welcome_players: '1–8 players',
+    welcome_phone: 'Play with your phone',
+    lobby_start: 'Start game',
     // Canvas UI labels
     hold: 'HOLD',
     next: 'NEXT',
@@ -135,6 +149,20 @@ var LOCALES = {
   },
 
   de: {
+    // Web display
+    hud_hold: 'Halten',
+    hud_next: 'Danach',
+    hud_empty: 'Leer',
+    hud_level: 'Lv {level}',
+    hud_lock: 'Beim Ablegen',
+    hud_rows: { one: '+{count} Reihe', other: '+{count} Reihen' },
+    lobby_scan: 'Zum Beitreten scannen',
+    lobby_count: '{count} Spieler',
+    round_winner: '{name} gewinnt!',
+    local_scores: 'Lokale Bestleistungen',
+    welcome_players: '1–8 Spieler',
+    welcome_phone: 'Spiele mit deinem Handy',
+    lobby_start: 'Spiel starten',
     hold: 'HOLD', next: 'NEXT', level: 'LEVEL', lines: 'ZEILEN',
     ko: 'K.O.', go: 'LOS', scan_to_rejoin: 'SCANNEN',
     triple: 'TRIPLE!', double: 'DOUBLE',
@@ -201,6 +229,20 @@ var LOCALES = {
   },
 
   fr: {
+    // Web display
+    hud_hold: 'Réserve',
+    hud_next: 'Suite',
+    hud_empty: 'Vide',
+    hud_level: 'Niv. {level}',
+    hud_lock: 'À la pose',
+    hud_rows: { one: '+{count} ligne', other: '+{count} lignes' },
+    lobby_scan: 'Scanner pour jouer',
+    lobby_count: { one: '{count} joueur', other: '{count} joueurs' },
+    round_winner: '{name} gagne !',
+    local_scores: 'Records locaux',
+    welcome_players: '1–8 joueurs',
+    welcome_phone: 'Jouez avec votre téléphone',
+    lobby_start: 'Lancer la partie',
     hold: 'HOLD', next: 'SUIVANT', level: 'NIVEAU', lines: 'LIGNES',
     ko: 'K.O.', go: 'GO', scan_to_rejoin: 'SCANNER',
     triple: 'TRIPLE !', double: 'DOUBLE',
@@ -267,6 +309,20 @@ var LOCALES = {
   },
 
   pt: {
+    // Web display
+    hud_hold: 'Guardar',
+    hud_next: 'Próxima',
+    hud_empty: 'Vazio',
+    hud_level: 'Nv. {level}',
+    hud_lock: 'Ao fixar',
+    hud_rows: { one: '+{count} linha', other: '+{count} linhas' },
+    lobby_scan: 'Escaneie para jogar',
+    lobby_count: { one: '{count} jogador', other: '{count} jogadores' },
+    round_winner: '{name} venceu!',
+    local_scores: 'Recordes locais',
+    welcome_players: '1–8 jogadores',
+    welcome_phone: 'Jogue com o celular',
+    lobby_start: 'Iniciar partida',
     hold: 'HOLD', next: 'NEXT', level: 'NÍVEL', lines: 'LINHAS',
     ko: 'K.O.', go: 'JÁ!', scan_to_rejoin: 'ESCANEIA',
     triple: 'TRIPLE!', double: 'DOUBLE',
@@ -333,6 +389,20 @@ var LOCALES = {
   },
 
   es: {
+    // Web display
+    hud_hold: 'Reserva',
+    hud_next: 'Siguiente',
+    hud_empty: 'Vacío',
+    hud_level: 'Nv. {level}',
+    hud_lock: 'Al fijar',
+    hud_rows: { one: '+{count} fila', other: '+{count} filas' },
+    lobby_scan: 'Escanea para jugar',
+    lobby_count: { one: '{count} jugador', other: '{count} jugadores' },
+    round_winner: '¡Gana {name}!',
+    local_scores: 'Récords locales',
+    welcome_players: '1–8 jugadores',
+    welcome_phone: 'Juega con tu móvil',
+    lobby_start: 'Empezar partida',
     hold: 'HOLD', next: 'NEXT', level: 'NIVEL', lines: 'LÍNEAS',
     ko: 'K.O.', go: '¡YA!', scan_to_rejoin: 'ESCANEA',
     triple: '¡TRIPLE!', double: 'DOBLE',
@@ -399,6 +469,20 @@ var LOCALES = {
   },
 
   zh: {
+    // Web display
+    hud_hold: '暂存',
+    hud_next: '下一个',
+    hud_empty: '空',
+    hud_level: '等级 {level}',
+    hud_lock: '落定时',
+    hud_rows: '+{count} 行',
+    lobby_scan: '扫码加入',
+    lobby_count: '{count} 位玩家',
+    round_winner: '{name} 获胜！',
+    local_scores: '本地高分',
+    welcome_players: '1–8 位玩家',
+    welcome_phone: '用手机玩',
+    lobby_start: '开始游戏',
     hold: '暂存', next: '下一个', level: '等级', lines: '行数',
     ko: 'K.O.', go: '开始', scan_to_rejoin: '扫码',
     triple: '三连消!', double: '二连消',
@@ -464,6 +548,20 @@ var LOCALES = {
   },
 
   ja: {
+    // Web display
+    hud_hold: 'ホールド',
+    hud_next: '次',
+    hud_empty: '空',
+    hud_level: 'Lv {level}',
+    hud_lock: '固定時',
+    hud_rows: '+{count} 行',
+    lobby_scan: 'スキャンして参加',
+    lobby_count: '{count} 人',
+    round_winner: '{name} の勝ち！',
+    local_scores: 'ローカル記録',
+    welcome_players: '1～8人',
+    welcome_phone: 'スマホでプレイ',
+    lobby_start: 'ゲーム開始',
     hold: 'ホールド', next: 'ネクスト', level: 'レベル', lines: 'ライン',
     ko: 'K.O.', go: 'GO', scan_to_rejoin: 'スキャン',
     triple: '3ライン!', double: '2ライン',
@@ -530,6 +628,20 @@ var LOCALES = {
   },
 
   ko: {
+    // Web display
+    hud_hold: '보관',
+    hud_next: '다음',
+    hud_empty: '비어 있음',
+    hud_level: 'Lv {level}',
+    hud_lock: '고정 시',
+    hud_rows: '+{count}줄',
+    lobby_scan: '스캔하여 참가',
+    lobby_count: '{count}명',
+    round_winner: '{name} 승리!',
+    local_scores: '로컬 최고 점수',
+    welcome_players: '1~8명',
+    welcome_phone: '휴대폰으로 플레이',
+    lobby_start: '게임 시작',
     hold: '홀드', next: '다음', level: '레벨', lines: '줄',
     ko: 'K.O.', go: 'GO', scan_to_rejoin: '스캔',
     triple: '3줄!', double: '2줄',
@@ -595,6 +707,20 @@ var LOCALES = {
   },
 
   ru: {
+    // Web display
+    hud_hold: 'Запас',
+    hud_next: 'Далее',
+    hud_empty: 'Пусто',
+    hud_level: 'Ур. {level}',
+    hud_lock: 'При фиксации',
+    hud_rows: { one: '+{count} ряд', few: '+{count} ряда', many: '+{count} рядов', other: '+{count} ряда' },
+    lobby_scan: 'Сканируйте для входа',
+    lobby_count: { one: '{count} игрок', few: '{count} игрока', many: '{count} игроков', other: '{count} игрока' },
+    round_winner: 'Победа — {name}!',
+    local_scores: 'Местные рекорды',
+    welcome_players: '1–8 игроков',
+    welcome_phone: 'Играйте с телефона',
+    lobby_start: 'Начать игру',
     hold: 'ХОЛД', next: 'ДАЛЕЕ', level: 'УРОВЕНЬ', lines: 'ЛИНИИ',
     ko: 'K.O.', go: 'СТАРТ', scan_to_rejoin: 'СКАНИРУЙ',
     triple: 'TRIPLE!', double: 'DOUBLE',
@@ -667,6 +793,20 @@ var LOCALES = {
   },
 
   it: {
+    // Web display
+    hud_hold: 'Riserva',
+    hud_next: 'Prossimo',
+    hud_empty: 'Vuoto',
+    hud_level: 'Liv. {level}',
+    hud_lock: 'Al blocco',
+    hud_rows: { one: '+{count} riga', other: '+{count} righe' },
+    lobby_scan: 'Scansiona per giocare',
+    lobby_count: { one: '{count} giocatore', other: '{count} giocatori' },
+    round_winner: 'Vince {name}!',
+    local_scores: 'Record locali',
+    welcome_players: '1–8 giocatori',
+    welcome_phone: 'Gioca con il telefono',
+    lobby_start: 'Inizia partita',
     hold: 'HOLD', next: 'NEXT', level: 'LIVELLO', lines: 'LINEE',
     ko: 'K.O.', go: 'VIA!', scan_to_rejoin: 'SCANSIONA',
     triple: 'TRIPLE!', double: 'DOUBLE',
@@ -733,6 +873,20 @@ var LOCALES = {
   },
 
   tr: {
+    // Web display
+    hud_hold: 'Sakla',
+    hud_next: 'Sıradaki',
+    hud_empty: 'Boş',
+    hud_level: 'Sv. {level}',
+    hud_lock: 'Kilitlenince',
+    hud_rows: '+{count} satır',
+    lobby_scan: 'Katılmak için tara',
+    lobby_count: '{count} oyuncu',
+    round_winner: '{name} kazandı!',
+    local_scores: 'Yerel rekorlar',
+    welcome_players: '1–8 oyuncu',
+    welcome_phone: 'Telefonunla oyna',
+    lobby_start: 'Oyunu başlat',
     hold: 'HOLD', next: 'NEXT', level: 'SEVİYE', lines: 'SATIR',
     ko: 'K.O.', go: 'BAŞLA!', scan_to_rejoin: 'TARA',
     triple: 'ÜÇLÜ!', double: 'İKİLİ',
@@ -814,6 +968,26 @@ function _initRules() {
   }
 }
 
+// The TV catalogues share the original labels. Apply casing once for
+// the web, before interpolation, so names and acronyms keep their spelling.
+function webLabels(locale) {
+  var labels = Object.assign({}, LOCALES[locale]);
+  for (var key of ['join', 'reconnect', 'connecting', 'reconnecting', 'disconnected',
+                   'paused', 'settings_title', 'settings_done', 'scan_to_rejoin']) {
+    var text = labels[key];
+    if (text && text !== 'OK') labels[key] = text[0] + text.slice(1).toLocaleLowerCase(locale);
+  }
+  if (locale === 'en') {
+    Object.assign(labels, {
+      new_game: 'New game', play_again: 'Play again', leave_game: 'Leave game',
+      game_in_progress: 'Game in progress. Please wait for the next round.',
+      bad_connection: 'Bad connection', room_not_found: 'Room not found', game_full: 'Room is full',
+      settings_game_music: 'Game music', settings_touch_sounds: 'Touch sounds'
+    });
+  }
+  return labels;
+}
+
 /**
  * Set the active locale. Falls back to 'en' if the locale is unknown.
  * @param {string} lang - Language code (e.g. 'en', 'de', 'fr-CA')
@@ -822,7 +996,7 @@ function setLocale(lang) {
   var code = (lang || 'en').toLowerCase().split('-')[0];
   if (!LOCALES[code]) code = 'en';
   _locale = code;
-  _strings = LOCALES[code];
+  _strings = webLabels(code);
   _initRules();
 }
 

@@ -11,7 +11,19 @@ const assert = require('node:assert/strict');
 const { GalleryFixtures } = require('../server/GalleryFixtures');
 const GameConstants = require('../server/constants');
 
-const VARIANT_NAMES = ['solo', 'lv1', 'lv8', 'lv12', '2p', '3p', '4p', '8p'];
+const VARIANT_NAMES = ['solo', 'lv1', 'lv8', 'lv12', 'tiers', '2p', '3p', '4p', '8p'];
+
+test('the three-player comparison shows one board of each tile style', () => {
+  const { getStyleTier, STYLE_TIERS } = require('../public/shared/theme');
+  const snapshot = GalleryFixtures.gameSnapshot(GalleryFixtures.gameVariant('tiers'));
+  assert.deepEqual(snapshot.players.map(p => getStyleTier(p.level)), [
+    STYLE_TIERS.NORMAL, STYLE_TIERS.PILLOW, STYLE_TIERS.NEON_FLAT
+  ]);
+  for (const p of snapshot.players) {
+    assert.ok(p.currentPiece.blocks.every(([, row]) => row >= 0));
+    assert.ok(p.currentPiece.anchorRow < p.ghost.anchorRow);
+  }
+});
 
 test('roster is stable and slot == colorIndex == id', () => {
   const r = GalleryFixtures.roster(8);

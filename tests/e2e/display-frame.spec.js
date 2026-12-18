@@ -128,6 +128,34 @@ test('moving one piece leaves the other seven boards and the HUD intact', async 
   }
 });
 
+test('the board background changes only when entering or leaving Neon', async ({ page }) => {
+  await page.goto('/?test=1&seed=7');
+  const states = await page.evaluate(async () => {
+    await document.fonts.ready;
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({ seed: 7, playerInfo: [{ id: 'a', name: 'A' }] });
+    window.stopRenderLoop();
+    window.gameState = window.displayGame.getSnapshot();
+    const br = window.boardRenderers[0];
+    let previous;
+    return [1, 10, 11, 12, 1].map(level => {
+      window.gameState.players[0].level = level;
+      window.renderFrame(600);
+      const bg = br._boardBgCache;
+      const center = br._hexCenterLocal(2, 4);
+      const x = Math.floor((center.x + bg.pad) * br._bgDpr);
+      const y = Math.floor((center.y + bg.pad) * br._bgDpr);
+      const ctx = bg.getContext('2d');
+      const blue = offset => ctx.getImageData(x, y + offset, 1, 1).data[2];
+      const honeycomb = blue(0) === 0 && blue(Math.round(br.hexH * br._bgDpr / 2)) > 0;
+      const reused = bg === previous;
+      previous = bg;
+      return [honeycomb, reused];
+    });
+  });
+  expect(states).toEqual([[false, false], [false, true], [true, false], [true, true], [false, false]]);
+});
+
 test('pulses and garbage flashes animate without rebuilding the well or leaving a stale overlay', async ({ page }) => {
   await page.goto('/?test=1&seed=7');
   const facts = await page.evaluate(async () => {
@@ -163,4 +191,121 @@ test('pulses and garbage flashes animate without rebuilding the well or leaving 
     };
   });
   expect(facts).toEqual({ wells: 1, pulseChanges: true, flashChanges: true, clean: true });
+});
+
+test('incoming rows follow the simulation clock, defence and piece lock', async ({page}) => {
+  await page.goto('/?test=1&seed=7');
+  const states = await page.evaluate(() => {
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({seed: 7, playerInfo: [
+      {id: 'a', name: 'Emma'}, {id: 'b', name: 'Jake'}
+    ]});
+    window.stopRenderLoop();
+    const game = window.displayGame;
+    const receiver = window.boardRenderers[1];
+    let time = performance.now();
+    const frames = [];
+    function step(ms) {
+      time += ms;
+      window.gameState = window.stepEngine(ms);
+      window.renderFrame(time);
+      const p = window.gameState.players[1];
+      frames.push([p.pendingGarbage, p.garbageDelay, p.garbageReady, !!receiver._rising]);
+    }
+    // Stand an I3 upright over a gap in one or three complete rows.
+    function clear(id, rows) {
+      const board = game.boards.get(id);
+      for (let r = 1; r <= rows; r++) {
+        const row = board.grid.at(-r);
+        row.fill(2);
+        row[4] = 0;
+      }
+      board.gridVersion++;
+      board.nextPieces.unshift('I3');
+      board.spawnPiece();
+      game.processInput(id, 'rotate_cw');
+      game.processInput(id, 'hard_drop');
+    }
+    clear('a', 3);
+    step(250);
+    game.pause();
+    step(800);
+    game.resume();
+    clear('b', 1);
+    step(250);
+    step(1500);
+    game.processInput('b', 'hard_drop');
+    step(16);
+    step(220);
+    return frames;
+  });
+  expect(states).toEqual([
+    [3, 1750, 0, false], [3, 1750, 0, false],
+    [2, 1500, 0, false], [2, 0, 2, false],
+    [0, 0, 0, true], [0, 0, 0, false],
+  ]);
+});
+
+test('a second delivery refreshes the on-lock count even when the total stays the same', async ({page}) => {
+  await page.goto('/?test=1&seed=7&lang=en');
+  const counts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({seed: 7, playerInfo: [
+      {id: 'a', name: 'Emma'}, {id: 'b', name: 'Jake'}
+    ]});
+    window.stopRenderLoop();
+    const game = window.displayGame;
+    game.boards.get('b').addPendingGarbage(1, 0);
+    game.garbageManager.processLineClear('a', 3);
+    game.garbageManager.tick(window.GameConstants.GARBAGE_DELAY_MS - 16);
+    const ui = window.uiRenderers[1];
+    const paints = [];
+    const render = ui.renderEffects.bind(ui);
+    ui.renderEffects = (p, now) => {
+      paints.push([p.garbageBatch, p.pendingGarbage]);
+      render(p, now);
+    };
+    for (const ms of [0, 16]) {
+      window.gameState = window.stepEngine(ms);
+      window.renderFrame(1000 + ms);
+    }
+    return paints;
+  });
+  expect(counts).toEqual([[1, 4], [4, 4]]);
+});
+
+test('each HUD fits its tile and distinguishes Hold from Next for 1–8 players', async ({page}) => {
+  await page.goto('/?test=1&lang=de');
+  for (const [width, height] of [[1600, 900], [768, 1024]]) {
+    await page.setViewportSize({width, height});
+    const failures = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const errors = [];
+      for (let count = 1; count <= 8; count++) {
+        window.__TEST__.bootLocalGame({seed: 44, playerInfo: Array.from({length: count}, (_, i) =>
+          ({id: String(i), name: 'Fabulous Chicken'}))});
+        window.stopRenderLoop();
+        window.gameState = window.displayGame.getSnapshot();
+        window.renderFrame(100);
+        for (const [i, ui] of window.uiRenderers.entries()) {
+          const tile = window.boardRenderers[i].tileRect;
+          const trays = [];
+          const ctx = ui.ctx;
+          const draw = ctx.roundRect.bind(ctx);
+          ctx.roundRect = (x,y,w,h,r) => { trays.push({x,y,w,h}); draw(x,y,w,h,r); };
+          ui.renderBase(window.gameState.players[i]);
+          ctx.roundRect = draw;
+          const [hold,next] = trays;
+          if (hold.x + hold.w >= next.x || hold.y !== next.y ||
+              hold.x < tile.x || next.x + next.w > tile.right ||
+              hold.y < tile.y || ui.bottom + ui.d > tile.bottom ||
+              (ui.side ? hold.x + hold.w >= ui.left || next.x <= ui.left + ui.width
+                       : hold.y + hold.h >= ui.top)) errors.push({count,i,tile,trays});
+        }
+      }
+      return errors;
+    });
+    expect(failures).toEqual([]);
+  }
 });
