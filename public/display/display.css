@@ -1204,6 +1204,11 @@ body.airconsole #qr-container,
   visibility: hidden;
 }
 
+/* A local board never rotates: its labels would only wrap a long heading. */
+body:not(.airconsole) #global-board-tabs {
+  display: none;
+}
+
 .global-board-tab {
   position: relative;
   padding-bottom: 0.2em;
