@@ -351,7 +351,10 @@ test.describe('AirConsole Integration', () => {
       await route.continue();
     });
     await setupMockPage(page);
+    // What the web display left in this browser is not AirConsole's.
+    await page.addInitScript(() => localStorage.setItem('stacker_muted', '1'));
     await page.goto('/screen.html?nosurface=1');
+    expect(await page.evaluate(() => coreDoc.muted)).toBe(false);
 
     const open = async (deviceId, nickname) => {
       const ctrl = await context.newPage();
@@ -372,6 +375,7 @@ test.describe('AirConsole Integration', () => {
     arrive();
     await waitForPlayers(page.mainFrame(), 1);
     expect(await displayPlayers(page.mainFrame())).toMatchObject({ 101: { name: 'Renamed' } });
+    expect(await page.evaluate(() => coreDoc.muted)).toBe(false);
     // The snapshot reached the phone, and the ad still holds the round.
     await host.locator('#start-btn').click();
     await page.waitForFunction(() => DisplayCore.state().roomState === 'countdown');
@@ -387,19 +391,38 @@ test.describe('AirConsole Integration', () => {
     await page.goto('/screen.html?nosurface=1');
     await expect(page.locator('#start-btn')).toHaveText('En attente de joueurs');
     await expect(page.locator('.card-level__heading').first()).toHaveText('Niveau');
+    await expect(page.locator('#play-again-btn')).toHaveText('Rejouer');
   });
 
-  test('a premium upgrade hands the room to the new master', async ({ page, context }) => {
+  // 101 joins first, so it hosts whenever AirConsole names no one.
+  test('the room follows the AirConsole master as players join, upgrade and leave', async ({ page, context }) => {
     test.skip(!USE_MOCK, 'Requires mock SDK events');
     const s = await createSession(context, page);
-    const c2 = await context.newPage();
-    await setupMockPage(c2, { nickname: 'Bob', deviceId: 102 });
-    await c2.goto('/controller.html');
-    await waitForPlayers(s.screenFrame, 2);
-    expect(await s.screenFrame.evaluate(() => DisplayCore.state().snapshot.hostPeerIndex)).toBe(101);
+    const hostIs = (id) => s.screenFrame.waitForFunction(
+      (peer) => DisplayCore.state().snapshot.hostPeerIndex === peer, id, { timeout: 5000 });
+    const join = async (deviceId, nickname) => {
+      const ctrl = await context.newPage();
+      await setupMockPage(ctrl, { deviceId, nickname });
+      await ctrl.goto('/controller.html');
+      return ctrl;
+    };
+    await hostIs(101);
 
-    await s.screenPage.evaluate(() => airconsole.triggerPremium(102));
-    expect(await s.screenFrame.evaluate(() => DisplayCore.state().snapshot.hostPeerIndex)).toBe(102);
+    await s.screenPage.evaluate(() => { window.__AC_MASTER = 102; });
+    const c2 = await join(102, 'Bob');
+    await waitForPlayers(s.screenFrame, 2);
+    await hostIs(102);
+
+    const c3 = await join(103, 'Cem');
+    await waitForPlayers(s.screenFrame, 3);
+    await s.screenPage.evaluate(() => airconsole.triggerPremium(103));
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().snapshot.hostPeerIndex)).toBe(103);
+
+    await s.screenPage.evaluate(() => { window.__AC_MASTER = 102; });
+    await c3.evaluate(() => airconsole.triggerDisconnect());
+    await waitForPlayers(s.screenFrame, 2);
+    await hostIs(102);
+
     await c2.locator('#start-btn').click();
     await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown');
   });
@@ -455,6 +478,11 @@ test.describe('AirConsole Integration', () => {
 
     expect(await s.ctrlFrame.evaluate(() => party.constructor.name)).toBe('AirConsoleAdapter');
 
+    // What the display says to one phone alone gets there. Controllers do not
+    // ping by themselves here.
+    await s.ctrlFrame.evaluate(() => sendToDisplay(MSG.PING, { t: Date.now() }));
+    await s.ctrlFrame.waitForFunction(() => lastPongTime > 0, null, { timeout: 5000 });
+
     // AirConsole owns leaving and the name: no leave buttons, and the name on
     // the lobby card opens AirConsole's profile editor.
     await expect(s.ctrlFrame.locator('#lobby-leave-btn')).toBeHidden();
@@ -470,6 +498,8 @@ test.describe('AirConsole Integration', () => {
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', 'https://paperballoon.games/' + key);
     }
+
+    await expect(s.screenFrame.locator('#lobby-version-label')).toHaveText(/\S/);
 
     // The SDK calls are only observable on the mock; live they'd open the
     // real profile editor and a browser tab.
@@ -882,6 +912,7 @@ test.describe('AirConsole Integration', () => {
       ['uid_101', 12, '12 lines'],
       ['uid_101', 12, '12 lines'],
     ]);
+    expect(await s.screenFrame.evaluate(() => _hsPlayers)).toEqual({ uid_101: 101, uid_102: 102 });
     // The month first: its answer decides whether the all-time store runs.
     expect(stored[0].level_version).toMatch(/^v1-\d{4}-\d{2}$/);
     expect(stored[1].level_version).toBe('v1-all');
@@ -945,11 +976,24 @@ test.describe('AirConsole Integration', () => {
       new MutationObserver(() => { window.__rankingTop = resultsList.getBoundingClientRect().top; })
         .observe(resultsList, { childList: true });
     });
+    // And whether the display's results open with the boards laid out, which
+    // answer only later, so nothing moves when they land.
+    await s.screenFrame.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        if (resultsScreen.classList.contains('hidden')) return;
+        window.__openedWithBoard = resultsScreen.classList.contains('has-global');
+        observer.disconnect();
+      }).observe(resultsScreen, { attributeFilter: ['class'] });
+    });
     await s.ctrlFrame.locator('#start-btn').click();
     await s.screenFrame.waitForSelector('#results-screen:not(.hidden)', { timeout: 60000 });
-    expect(await s.screenFrame.evaluate(() => window.__AC_ADS)).toBe(1);
-    // Laid out for the boards from the first paint, so nothing moves when they land.
+    expect(await s.screenFrame.evaluate(() => window.__openedWithBoard)).toBe(true);
     await expect(s.screenFrame.locator('#results-screen')).toHaveClass(/has-global/);
+    // One ad break, however much the document moves while the results are up.
+    expect(await s.screenFrame.evaluate(() => window.__AC_ADS)).toBe(1);
+    await s.screenFrame.evaluate(() => DisplayCore.event(HEX_EV.MUTE, 1));
+    await s.screenFrame.waitForFunction(() => coreDoc.muted, null, { timeout: 5000 });
+    expect(await s.screenFrame.evaluate(() => window.__AC_ADS)).toBe(1);
 
     const board = s.screenFrame.locator('#global-board');
     const rows = s.screenFrame.locator('#global-board-list .result-row');
