@@ -23,9 +23,8 @@ bool frame(double nowMs, double simMs, SceneInput in);
 // frame of its event, and a fixture can begin in the middle of one.
 void pass(SceneInput in);
 
-// Another session, or another match under a running one: the next frame owes
-// nothing to the ones before it, and whatever the host had not answered is asked
-// for again.
+// Another session: the next frame owes nothing to the ones before it, and whatever
+// the host had not answered is asked for again.
 void restart();
 
 // What the host has to answer, each handed out once: the name of an atlas page

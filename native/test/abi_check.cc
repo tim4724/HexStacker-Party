@@ -662,17 +662,11 @@ void fixtures() {
     show("{\"scenario\":\"playing\",\"variant\":\"garbage\"}");
     CHECK(onSurface(0) == quads && onSurface(OVERLAY_TEXT) == 0);
 
-    // The bench from one match into the next: no board keeps its KO.
-    CHECK(hex_fixture("{\"scenario\":\"bench\",\"players\":2,\"level\":1}") != 0);
-    double elapsed = 0, before = 0;
-    for (int i = 0; i < 8000 && elapsed >= before; i++) {
-      before = elapsed;
-      d.run(160);
-      elapsed = json::num_field(state(), "elapsed");
-    }
-    CHECK(elapsed < before && before > 70000);
-    d.run(200);
-    CHECK(onSurface(OVERLAY_TEXT) == 0 && onSurface(STATIC_TEXT) > 0);
+    // In the middle of an effect: 200 ms after the third line.
+    show("{\"scenario\":\"bench\",\"players\":2,\"level\":11,\"t\":10600}");
+    CHECK(onSurface(OVERLAY_TEXT) == 1 && d.run(1000) == 0);
+    show("{\"scenario\":\"bench\",\"players\":2,\"level\":11,\"t\":11300}");
+    CHECK(onSurface(OVERLAY_TEXT) == 0);
   }
 
   bootRoom(0);

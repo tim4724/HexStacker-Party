@@ -138,7 +138,7 @@ hex::Value layoutValue() {
   const hex::Layout layout = hex::computeLayout(hex::host::surface(), in.seatCount);
   for (int i = 0; i < in.seatCount; i++) {
     hex::StackRows rows;
-    if (in.game && in.game->seats[i].board.alive) {
+    if (in.game) {
       int ready = 0;
       std::vector<int> batches;
       for (const hex::GarbageBatch& g : in.game->seats[i].board.pending) ready += g.lines;
@@ -197,11 +197,6 @@ uint32_t hex_frame(double nowMs) {
   const auto start = std::chrono::steady_clock::now();
   session->frame(nowMs);
   const double simMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-  // The bench goes from one match straight to the next.
-  const auto& events = session->frameEvents();
-  if (events.count && events[events.count - 1].type == hex::SimEvent::GAME_END && session->room().state() == hex::RoomState::PLAYING) {
-    hex::picture::restart();
-  }
   const bool presented = hex::picture::frame(nowMs, simMs, sceneInput());
   if (const char* page = hex::picture::takeAsset()) session->askAsset(page);
   for (const hex::TextRequest& request : hex::picture::takeText()) session->askText(textValue(request));
@@ -275,7 +270,6 @@ void hex_text(int32_t id, uint32_t width, uint32_t height, int32_t baseline, con
 int32_t hex_fixture(const char* scenarioJson) {
   error = "";
   if (!session) return fail("hex_boot has not been called");
-  hex::picture::restart();
   const char* why = hex::loadFixture(*session, hex::json::parse_or(scenarioJson, hex::Value()), [] { hex::picture::pass(sceneInput()); });
   return why ? fail(why) : 1;
 }
