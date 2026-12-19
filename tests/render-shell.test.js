@@ -9,7 +9,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { renderShell } = require('../scripts/render-shell.js');
+const { renderShell, bundleSubs } = require('../scripts/render-shell.js');
 
 const SUBS = {
   versionLabel: '4.2.0 (#abc1234)',
@@ -54,4 +54,30 @@ test('renderShell is idempotent — re-rendering already-rendered HTML changes n
     '<meta content="__APP_VERSION__"><!--DISPLAY_SCRIPTS--><!--DISPLAY_STYLES-->';
   const once = renderShell(html, SUBS);
   assert.equal(renderShell(once, SUBS), once);
+});
+
+const MANIFEST = {
+  controller: { js: 'controller.1.js', css: 'controller.1.css', harness: 'controller-harness.1.js' },
+  display: { js: 'display.1.js', css: 'display.1.css', harness: 'display-harness.1.js' },
+  'controller-ac': { js: 'controller-ac.1.js' },
+  'display-ac': { js: 'display-ac.1.js' },
+  engine: ['hexcore.1.wasm', 'atlas-1x.1.png'],
+};
+
+test('bundleSubs names the engine files on the display tags only', () => {
+  const subs = bundleSubs(MANIFEST, '/');
+  const engine = ' data-engine="/display/hexcore.1.wasm /display/atlas-1x.1.png"';
+  assert.equal(subs.displayScripts,
+    '<script src="/display/display.1.js" data-test-harness="/display/display-harness.1.js"' + engine + '></script>');
+  assert.equal(subs.acDisplayScripts, '<script src="/display/display-ac.1.js"' + engine + '></script>');
+  assert.ok(!subs.controllerScripts.includes('data-engine'));
+  assert.ok(!subs.acControllerScripts.includes('data-engine'));
+});
+
+test('bundleSubs with an empty base is page-relative, for the AirConsole ZIP', () => {
+  const subs = bundleSubs(MANIFEST, '');
+  assert.equal(subs.acDisplayScripts,
+    '<script src="display/display-ac.1.js" data-engine="display/hexcore.1.wasm display/atlas-1x.1.png"></script>');
+  assert.equal(subs.acControllerScripts, '<script src="controller/controller-ac.1.js"></script>');
+  assert.equal(subs.displayStyles, '<link rel="stylesheet" href="display/display.1.css">');
 });

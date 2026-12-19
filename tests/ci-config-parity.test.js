@@ -1,8 +1,7 @@
 'use strict';
 
-// CI config drift guards: the two things under .github/ that are declared once
-// and consumed from several workflows, where a second copy is silently wrong
-// rather than loudly broken.
+// CI config drift guards: things under .github/ where a copy that differs is
+// silently wrong rather than loudly broken.
 //
 //   1. The Node version. Declared in .nvmrc, read by nine setup-node steps and
 //      the two Dockerfile stages. A workflow pinning its own major would test
@@ -15,6 +14,9 @@
 //      skipped the 50-char truncation made Preview Cleanup delete a namespace
 //      that never existed, leaking the real one forever (silently, courtesy of
 //      --ignore-not-found).
+//
+//   3. The pattern of a content-hashed file name. build-site.js picks what ships
+//      by it, .htaccess caches it for good, the Hetzner upload sends it first.
 //
 // setup-node reads .nvmrc natively; the Dockerfile cannot, so this is the link.
 
@@ -72,4 +74,20 @@ test('the branch -> preview slug pipeline exists in exactly one place', () => {
     [],
     `these workflows inline the slug instead of using ./.github/actions/branch-slug: ${copies.join(', ')}`
   );
+});
+
+test('the content-hashed file pattern is the same in its three homes', () => {
+  const [, hashed] = read('scripts/build-site.js').match(/^const HASHED = \/(.+)\/;$/m) || [];
+  assert.ok(hashed, 'no HASHED in scripts/build-site.js');
+  assert.ok(read('public/.htaccess').includes(
+    `<FilesMatch "${hashed}">\n  Header set Cache-Control "public, max-age=31536000, immutable"`),
+  'the immutable FilesMatch in public/.htaccess differs');
+  assert.ok(read('.github/actions/hetzner-upload/action.yml').includes(`HASHED='${hashed}'\n`),
+    'HASHED in the hetzner-upload action differs');
+});
+
+test('both CSP policies let the engine compile', () => {
+  const policies = read('public/.htaccess').match(/Content-Security-Policy ".+"/g);
+  assert.equal(policies.length, 2);
+  for (const policy of policies) assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'/);
 });

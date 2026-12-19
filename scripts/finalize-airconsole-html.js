@@ -14,7 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { renderShell } = require('./render-shell.js');
+const { renderShell, bundleSubs } = require('./render-shell.js');
 
 const ROOT = path.join(__dirname, '..');
 const buildDir = process.argv[2];
@@ -26,25 +26,12 @@ if (!buildDir) {
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'web-manifest.json'), 'utf8'));
 const version = require(path.join(ROOT, 'package.json')).version;
 
-function scriptTag(dir, file) {
-  return '<script src="' + dir + '/' + file + '"></script>';
-}
-function styleTag(dir, file) {
-  return '<link rel="stylesheet" href="' + dir + '/' + file + '">';
-}
-
-const subs = {
-  versionLabel: version,
-  appVersion: version,
+const subs = Object.assign({ versionLabel: version, appVersion: version }, bundleSubs(manifest, ''), {
   // The web *_SCRIPTS markers never appear in the AC HTML (the generator
   // replaced them); empty strings keep any regression loud in the output.
   controllerScripts: '',
   displayScripts: '',
-  acControllerScripts: scriptTag('controller', manifest['controller-ac'].js),
-  acDisplayScripts: scriptTag('display', manifest['display-ac'].js),
-  controllerStyles: styleTag('controller', manifest.controller.css),
-  displayStyles: styleTag('display', manifest.display.css),
-};
+});
 
 for (const [src, out] of [
   [path.join(ROOT, 'public', 'display', 'screen.html'), path.join(buildDir, 'screen.html')],

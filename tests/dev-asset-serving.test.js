@@ -54,3 +54,20 @@ test('every manifest asset is served in dev mode', async () => {
   }
   assert.deepEqual(broken, [], 'assets in the manifest that the server will not serve');
 });
+
+test('the display page names the engine files, served with the types the browser needs', async () => {
+  const html = await (await fetch(base + '/')).text();
+  const [, engine] = html.match(/ data-engine="([^"]+)"/) || [];
+  assert.ok(engine, 'no data-engine on the display page');
+  const types = {};
+  for (const url of engine.split(' ')) {
+    const res = await fetch(base + url);
+    await res.arrayBuffer();
+    types[url] = res.status + ' ' + res.headers.get('content-type');
+  }
+  assert.deepEqual(types, {
+    '/display/engine/hexcore.wasm': '200 application/wasm',
+    '/display/engine/atlas-1x.png': '200 image/png',
+    '/display/engine/atlas-full.png': '200 image/png',
+  });
+});

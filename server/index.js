@@ -27,24 +27,26 @@ const {
   CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS,
   CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES,
 } = require('../scripts/asset-manifest.js');
-const { renderShell, bundleSubs, scriptTag } = require('../scripts/render-shell.js');
+const { renderShell, bundleSubs, scriptTag, ENGINE_ASSETS } = require('../scripts/render-shell.js');
 
-function scriptTags(scripts, harnessSources) {
+function scriptTags(scripts, harnessSources, engine) {
   return scripts.map(function (src, index) {
-    return scriptTag(src, index === scripts.length - 1 ? harnessSources : undefined);
+    return index === scripts.length - 1 ? scriptTag(src, harnessSources, engine) : scriptTag(src);
   }).join('\n  ');
 }
 function styleTags(styles) {
   return styles.map(function (s) { return '<link rel="stylesheet" href="' + s + '">'; }).join('\n  ');
 }
 
+const ENGINE_URLS = ENGINE_ASSETS.map(function (file) { return '/display/engine/' + file; });
+
 const TAGS = process.env.SERVE_BUNDLES === '1'
-  ? bundleSubs(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dist', 'web-manifest.json'), 'utf8')))
+  ? bundleSubs(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dist', 'web-manifest.json'), 'utf8')), '/')
   : {
     controllerScripts: scriptTags(CONTROLLER_SCRIPTS, CONTROLLER_HARNESS_SCRIPTS),
-    displayScripts: scriptTags(DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS),
+    displayScripts: scriptTags(DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, ENGINE_URLS),
     acControllerScripts: scriptTags(AC_CONTROLLER_SCRIPTS),
-    acDisplayScripts: scriptTags(AC_DISPLAY_SCRIPTS),
+    acDisplayScripts: scriptTags(AC_DISPLAY_SCRIPTS, [], ENGINE_URLS),
     controllerStyles: styleTags(CONTROLLER_STYLES),
     displayStyles: styleTags(DISPLAY_STYLES),
   };
@@ -78,7 +80,8 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
   '.mp4': 'video/mp4',
-  '.map': 'application/json'
+  '.map': 'application/json',
+  '.wasm': 'application/wasm'
 };
 
 function sendJson(res, statusCode, payload) {

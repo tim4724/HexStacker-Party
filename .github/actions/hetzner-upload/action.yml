@@ -35,7 +35,7 @@ runs:
     # request sees the old or the new file, never a half-written one. Passes in
     # order, stopping at the first failure, so a visitor never gets a page whose
     # files aren't on the server yet:
-    #  1. New hashed bundles only. One that exists is identical (its name is its
+    #  1. New hashed files only. One that exists is identical (its name is its
     #     content), so it is never touched.
     #  2. The other files the pages use. A fresh checkout makes every file look
     #     newer, so these go up each time.
@@ -67,7 +67,7 @@ runs:
         printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
         SPARE=${KEEP:+--exclude-glob $KEEP}
         # Same as HASHED in scripts/build-site.js and the immutable FilesMatch in public/.htaccess.
-        HASHED='\.[0-9a-f]{10}\.(js|css)(\.map)?$'
+        HASHED='\.[0-9a-f]{10}\.(js|css|wasm|png)(\.map|\.br)?$'
         lftp -u "$SFTP_USER," "sftp://$SFTP_HOST" -e "
           set sftp:connect-program 'ssh -a -x -i $RUNNER_TEMP/sftp_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes'
           set net:max-retries 2
