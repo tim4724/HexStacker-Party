@@ -170,7 +170,7 @@ class Screen {
 
 // ---- the bench -----------------------------------------------------------------------------
 
-struct Round { double elapsed; std::string boards; int clears = 0, attacks = 0, knockouts = 0; };
+struct Round { double elapsed; std::string boards; int clears = 0, attacks = 0, knockouts = 0, softDrops = 0; };
 
 // Two rounds of it on a display whose frames are never on time.
 Round bench(int players, int level) {
@@ -193,6 +193,7 @@ Round bench(int players, int level) {
   Mulberry32 jitter{7};
   while (rounds < 2 && now < 400000) {
     const double elapsed = session.game()->elapsed;
+    for (int i = 0; i < players; i++) round.softDrops += session.game()->seats[i].board.softDropping;
     now += 14 + jitter.below(6);
     session.advance(now);
     session.frame(now);
@@ -229,9 +230,25 @@ void benches() {
     const std::string name = "the bench with " + std::to_string(players);
     check(round.elapsed > 70000, name + " is too short");
     check(round.clears >= 10 * players && round.knockouts >= std::max(1, players - 1), name + " has too little in it");
+    check(round.softDrops > 0, name + " has no soft drop");
     check(players == 1 || round.attacks >= 5, name + " has too few attacks");
     check(round.elapsed == higher.elapsed && round.boards == higher.boards, name + " is another match at level 15");
   }
+}
+
+// A scene that runs takes a stall for 50 ms and a jump back for nothing.
+void stalls() {
+  const auto booted = boot();
+  Session& session = *booted;
+  check(!loadFixture(session, json::parse("{\"scenario\":\"countdown\",\"replay\":true}")), "the countdown does not load");
+  session.frame(1000);
+  const double start = session.fxMs();
+  session.frame(1016);
+  check(session.fxMs() == start + 16, "a scene does not run in real time");
+  session.frame(5000);
+  check(session.fxMs() == start + 66, "a scene leaps over a stall");
+  session.frame(4000);
+  check(session.fxMs() == start + 66, "a scene runs backwards");
 }
 
 void refusals() {
@@ -286,6 +303,7 @@ int main(int argc, char** argv) {
   const int result = corpus::check_lines(argc, argv, "/fixtures-corpus.jsonl", [&](const Value& line) { return screen.recompute(line); });
   if (argc != 2) return result;
   refusals();
+  stalls();
   overLiveRoom();
   benches();
   return result || failures ? 1 : 0;

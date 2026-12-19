@@ -19,21 +19,22 @@ async function loadHexCore() {
   };
   const withText = (text, call) => withBytes(Buffer.from(text + '\0'), call);
   const read = (call) => JSON.parse(core.UTF8ToString(call()));
+  const error = () => core.UTF8ToString(core._hex_error());
   const reply = core._malloc(REPLY_CAPACITY);
 
   return {
     core,
     withBytes,
     withText,
-    error: () => core.UTF8ToString(core._hex_error()),
+    error,
     boot(config) {
       const defaults = {
         platform: 'web', relayUrl: 'wss://ws.hexstacker.com', baseUrl: 'https://hexstacker.com', entropy: '0'.repeat(64)
       };
-      if (!withText(JSON.stringify({ ...defaults, ...config }), core._hex_boot)) throw new Error(this.error());
+      if (!withText(JSON.stringify({ ...defaults, ...config }), core._hex_boot)) throw new Error(error());
     },
     fixture(scenario) {
-      if (!withText(JSON.stringify(scenario), core._hex_fixture)) throw new Error(this.error());
+      if (!withText(JSON.stringify(scenario), core._hex_fixture)) throw new Error(error());
     },
     // These three say whether there is something to drain; receive() has the reply too.
     frame: (now) => !!(core._hex_frame(now) & HEX_OUT),

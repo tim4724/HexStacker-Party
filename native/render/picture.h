@@ -39,7 +39,8 @@ void retext();   // the language or the fonts changed: every string is asked for
 // Everything asked for has arrived and been on the surface for a few frames.
 bool ready();
 
-// A player's input arrived. perf() has the time until the next picture.
+// The match took a player's press. perf() has the time until its picture, if the next
+// frame has one: a move against the wall shows nothing.
 void inputArrived(double nowMs);
 
 // Since the last call, as one JSON object. Times have p50 and p95; a frame is late

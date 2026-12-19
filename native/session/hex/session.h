@@ -62,6 +62,8 @@ class Session {
   bool lane(int peer, const std::string& text, std::string& reply);
   void laneReset(int peer);
   void closeLane(int peer);
+  // Whether the match took a press since the last call.
+  bool pressed() { return std::exchange(pressed_, false); }
 
   void socketOpened();
   void socketClosed(int code);
@@ -158,6 +160,7 @@ class Session {
   List<SimEvent, 9 * MAX_PLAYERS + 1> frameEvents_;
   std::vector<Lane> lanes_;
   double frameMs_ = 0, fxMs_ = 0;     // of the last frame
+  bool pressed_ = false;
   std::map<int, std::string> claimUrls_;   // of this room
   std::function<void(double)> fixture_;   // the frames' way through one, in place of the round's
 

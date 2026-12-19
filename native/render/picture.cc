@@ -21,7 +21,7 @@ std::vector<int> awaited;   // the strings the host still owes
 int due = 0;                // frames to present, whatever the scene says
 bool anew = false;
 uint32_t stale = 0;         // bit i: the host has an older batch i
-std::optional<double> inputAt;   // the first one no picture has followed
+std::optional<double> inputAt;   // the first press whose picture is still to come
 
 struct Samples {
   float v[512];
@@ -108,7 +108,10 @@ bool frame(double nowMs, double simMs, SceneInput in) {
   pass(in);
   if (stale) upload();
   counters.build.add(msSince(start));
-  if (!due) return false;
+  if (!due) {
+    inputAt.reset();
+    return false;
+  }
 
   const Clock::time_point submitted = Clock::now();
   const bool presented = host::present();

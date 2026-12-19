@@ -27,6 +27,7 @@ void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 using namespace hex;
+using host::recording;
 
 namespace {
 
@@ -113,6 +114,12 @@ void beforeBoot() {
   }
   CHECK(hex_boot(nullptr) == 0 && hasError());
   CHECK(hex_frame(1) == 0 && hasError());
+}
+
+void cacheDir() {
+  std::string json = config("androidtv");
+  json.insert(1, "\"cacheDir\":\"/data/hex\",");
+  CHECK(hex_boot(json.c_str()) != 0 && recording.cacheDir == "/data/hex");
 }
 
 void pendingUntilDrained() {
@@ -319,8 +326,6 @@ void goodbyes() {
 
 // ---- the picture ---------------------------------------------------------------------------------------------
 
-using host::recording;
-
 // What a host does with the renderer's half of a drain. Returns the drain.
 Value perform() {
   static const uint8_t pixel[4] = {};
@@ -403,7 +408,12 @@ void firstPicture() {
   const std::vector<Value>& text = json::arr_field(d.last, "text").arr;
   CHECK(text.size() == 21);   // eight labels, eleven glyphs, a name and a stats line
   std::string stats, label, digit, name;
+  int outlined = 0;
   for (Value r : text) {
+    const std::string key = json::str_field(json::arr_field(r, "parts").arr.at(0), "key");
+    const bool popup = key == "double" || key == "triple";
+    CHECK((json::num_field(r, "outline") > 1) == popup);
+    outlined += popup;
     CHECK(json::num_field(r, "id") > 0 && json::num_field(r, "px") > 0);
     r.set("id", Value::Num(0));
     r.set("px", Value::Num(0));
@@ -413,6 +423,7 @@ void firstPicture() {
     if (s.find("{\"lit\":\"7\"}") != std::string::npos) digit = s;
     if (s.find("{\"lit\":\"Zo\xC3\xAB\"}") != std::string::npos) name = s;
   }
+  CHECK(outlined == 2);
   CHECK(stats == "{\"color\":\"#B7C4DF\",\"id\":0,\"outline\":0,\"parts\":[{\"key\":\"hud_level\",\"n\":6},"
                  "{\"lit\":\"  \xC2\xB7  \"},{\"key\":\"n_lines\",\"n\":0}],\"px\":0,\"spacing\":0,\"weight\":550}");
   CHECK(label.find("\"parts\":[{\"key\":\"scan_to_rejoin\"}]") != std::string::npos && label.find("\"spacing\":0.1") != std::string::npos);
@@ -421,6 +432,20 @@ void firstPicture() {
   CHECK(!digit.empty() && name.find(color) != std::string::npos);
   d.run(500);
   CHECK(ready() && onSurface(0) > 0 && onSurface(STATIC_TEXT) > 0);
+}
+
+// The boards stand in the order the players came in, from the countdown on.
+void countdown() {
+  Display d;
+  d.join(2);
+  say(1, "{\"type\":\"set_name\",\"name\":\"Emma\"}", d.t);
+  say(2, "{\"type\":\"set_name\",\"name\":\"Jake\"}", d.t);
+  say(1, "{\"type\":\"start_game\"}", d.t);
+  d.frame();
+  CHECK(json::str_field(state(), "roomState") == "countdown" && state().find("seats")->arr.empty());
+  const std::string asked = canonical_stringify(*d.last.find("text"));
+  const size_t first = asked.find("{\"lit\":\"Emma\"}"), second = asked.find("{\"lit\":\"Jake\"}");
+  CHECK(first < second && second != std::string::npos);
 }
 
 // Nothing to do, nothing done: no allocation, no frame, no word to the host.
@@ -450,10 +475,10 @@ void stillFrames() {
   CHECK(still > 190);
 }
 
-// The clock of the effects stands with the room, and a stall costs it 50 ms. A landing
-// is squashed for 155 ms, drawn over the board; the trays move for 180.
+// The clock of the effects stands with the room and never runs backwards, and a stall
+// costs it 50 ms. A landing is squashed for 155 ms, drawn over the board; the trays move for 180.
 void effectsClock() {
-  enum What { NOTHING, PAUSE, STALL };
+  enum What { NOTHING, PAUSE, STALL, BACK };
   const auto landing = [](What what) {
     Display d("tvos");
     d.start();
@@ -466,14 +491,16 @@ void effectsClock() {
       hex_event(HEX_EV_PAUSE, 0, d.t);
     }
     if (what == STALL) d.t += 1000;
+    if (what == BACK) hex_frame(d.t - 1000);   // the next one is a stall from there
     d.run(32);
     CHECK(onSurface(DYNAMIC) == quads);
-    d.run(what == STALL ? 48 : 80);
+    d.run(what == STALL || what == BACK ? 48 : 80);
     CHECK(onSurface(DYNAMIC) < quads);
   };
   landing(NOTHING);
   landing(PAUSE);
   landing(STALL);
+  landing(BACK);
 }
 
 void ambient() {
@@ -564,7 +591,7 @@ void layout() {
   for (const Value& board : boards) {
     CHECK(canonical_stringify(*board.find("stack")) == "[]");
     const Value &plate = *board.find("plate"), &well = *board.find("well");
-    CHECK(json::num_field(well, "w") > 100 && json::num_field(well, "x") >= json::num_field(plate, "x"));
+    CHECK(json::num_field(well, "w") > 100 && json::num_field(well, "w") < json::num_field(plate, "w") && json::num_field(well, "x") >= json::num_field(plate, "x"));
     CHECK(json::num_field(well, "y") + json::num_field(well, "h") <= json::num_field(plate, "y") + json::num_field(plate, "h") + 1);
   }
   CHECK(json::num_field(*boards[0].find("plate"), "x") < json::num_field(*boards[1].find("plate"), "x"));
@@ -609,6 +636,49 @@ void perfNumbers() {
     CHECK(perf.has(key));
   }
   CHECK(json::num_field(perf, "presented") > 0 && json::num_field(*perf.find("inputToFrameMs"), "p50") == 12);
+
+  // Nothing that a picture shows: a heartbeat of the lane, and presses that the match
+  // does not take or that move nothing.
+  int number = 1;
+  const auto lane = [&](const std::string& events) {
+    in(HEX_SRC_LANE, 1, "{\"ps\":" + std::to_string(number) + ",\"t\":7,\"h\":[" + events + "]}", d.t + 4);
+  };
+  const auto press = [&](const char* action) {
+    number++;
+    lane(std::string("{\"type\":\"input\",\"action\":\"") + action + "\"}");
+  };
+  const auto counted = [] { return json::parse(hex_perf()).has("inputToFrameMs"); };
+  counted();
+  for (int i = 0; i < 100; i++) {
+    lane("");
+    d.frame();
+  }
+  CHECK(!counted());
+  for (int i = 0; i < 12; i++) {
+    press("left");
+    d.frame();
+  }
+  counted();
+  press("left");
+  d.run(1500);
+  CHECK(!counted());
+  hex_event(HEX_EV_PAUSE, 0, d.t);
+  d.run(100);
+  press("right");
+  hex_event(HEX_EV_RETEXT, 0, d.t);   // the next frame is a picture
+  CHECK((d.frame() & HEX_PRESENTED) && !counted());
+  hex_event(HEX_EV_PAUSE, 0, d.t);
+  d.run(100);
+  counted();
+  number++;
+  lane("{\"type\":\"soft_drop\"}");
+  hex_event(HEX_EV_RETEXT, 0, d.t);
+  CHECK((d.frame() & HEX_PRESENTED) && counted());
+  d.run(500);
+  counted();
+  say(1, "{\"type\":\"input\",\"action\":\"right\"}", d.t + 4);   // the way round by the relay
+  d.run(500);
+  CHECK(counted());
 }
 
 // ---- looking in -------------------------------------------------------------------------------------------
@@ -681,6 +751,7 @@ void fixtures() {
 
 int main() {
   beforeBoot();
+  cacheDir();
   pendingUntilDrained();
   staleSocket();
   bootAgain();
@@ -691,6 +762,7 @@ int main() {
   timeRunsBackwards();
   goodbyes();
   firstPicture();
+  countdown();
   stillFrames();
   effectsClock();
   ambient();

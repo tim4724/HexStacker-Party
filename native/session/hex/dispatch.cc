@@ -111,6 +111,7 @@ void Session::input(int from, const Value& msg) {
   const std::string action = json::str_field(msg, "action");
   for (int i = 0; i < 5; i++) {
     if (action != ACTIONS[i]) continue;
+    pressed_ = true;
     for (int n = repeats(msg.find("n")); n > 0; n--) game_->input(from, Input(i));
   }
 }
@@ -119,6 +120,7 @@ void Session::input(int from, const Value& msg) {
 void Session::softDrop(int from, const Value* speed) {
   if (room_.state() != RoomState::PLAYING || room_.paused()) return;
   const double s = json::is_num(speed) ? std::trunc(speed->num) : 0;
+  pressed_ = true;
   game_->softDropStart(from, s >= 1 && s <= SOFT_DROP_MULTIPLIER ? int(s) : 0);
 }
 

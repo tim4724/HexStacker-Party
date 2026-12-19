@@ -97,6 +97,7 @@ test('a gallery screen reaches the chrome and the state', async () => {
 
 test('without a surface the renderer takes nothing and breaks nothing', async () => {
   const { core, withBytes, withText, boot, error } = await loadHexCore();
+  assert.throws(() => boot({ platform: 'ps5' }), /unknown platform/);
   boot({});
   assert.equal(core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0), 1);
   const page = fs.readFileSync(path.join(ROOT, 'public/display/engine/atlas-1x.png'));

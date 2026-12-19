@@ -20,7 +20,8 @@ namespace hex {
 //
 // `draw` is called whenever the scene has to look at the session, before the screen is
 // there: at the empty lobby it comes in by, and with a `t` at every frame up to it.
-// That is how the scene knows an effect that is under way.
+// That is how the scene knows an effect that is under way. It sees nothing before
+// hex_surface has given it one, so with a `t` the surface comes first.
 const char* loadFixture(Session& session, const Value& json, const std::function<void()>& draw = [] {});
 
 }  // namespace hex

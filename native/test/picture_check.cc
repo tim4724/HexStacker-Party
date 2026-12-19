@@ -208,6 +208,9 @@ void latePage() {
   settle(in);
   CHECK(pages.size() == 2 && host::atlas() == &ATLAS_PAGES[1]);
   CHECK(loadPage(0) && !picture::ready());   // the answer to the first request
+  for (int i = 0; i < 5; i++) frame(in, false);
+  CHECK(strings.empty() && !picture::ready());
+  CHECK(loadPage(1));
   settle(in);
   CHECK(pages.size() == 3 && host::atlas() == &ATLAS_PAGES[1]);
   host::detach();
@@ -369,11 +372,18 @@ void counters() {
   CHECK(frame(in));
   CHECK(json::num_field(perf(), "dropped") == 0);
 
-  // To the next picture, however many frames go by without one.
+  // To its picture, however many frames Filament declines. Without one there is nothing
+  // to measure.
   picture::inputArrived(now + 6);
-  picture::inputArrived(now + 9);
   CHECK(!frame(in));
   game.input(1, Input::LEFT);
+  CHECK(frame(in) && !perf().has("inputToFrameMs"));
+  picture::inputArrived(now + 6);
+  picture::inputArrived(now + 9);
+  game.input(1, Input::LEFT);
+  recording.decline = true;
+  CHECK(!frame(in));
+  recording.decline = false;
   CHECK(frame(in));
   CHECK(json::num_field(*perf().find("inputToFrameMs"), "p50") == 26);
   host::detach();

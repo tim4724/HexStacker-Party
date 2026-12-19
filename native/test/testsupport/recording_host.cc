@@ -1,5 +1,7 @@
 #include "recording_host.h"
 
+#include <utility>
+
 namespace hex::host {
 
 Recording recording;
@@ -33,7 +35,7 @@ void resize(const Surface& surface) {
   revision++;
 }
 
-void setCacheDir(std::string) {}
+void setCacheDir(std::string dir) { recording.cacheDir = std::move(dir); }
 uint32_t surfaceRevision() { return revision; }
 const Surface& surface() { return current; }
 

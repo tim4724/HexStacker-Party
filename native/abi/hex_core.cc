@@ -218,7 +218,7 @@ uint32_t hex_in(int32_t src, int32_t peer, const uint8_t* bytes, uint32_t length
     if (length) text.assign(reinterpret_cast<const char*>(bytes), length);
     taken = src == HEX_SRC_RELAY ? session->relay(text, back) : session->lane(peer, text, back);
     if (!taken) fail("the input is not one JSON object");
-    else if (src == HEX_SRC_LANE && session->game()) hex::picture::inputArrived(nowMs);
+    if (session->pressed()) hex::picture::inputArrived(nowMs);
   }
   // A pong echoes what the phone sent. One that is too long gets none.
   if (back.size() > REPLY_CAPACITY) back.clear();
