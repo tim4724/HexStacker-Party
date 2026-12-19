@@ -982,13 +982,7 @@ RoomCore.prototype.onSeen = function (peerIndex, nowMs) {
 RoomCore.prototype.isExpired = function (peerIndex, nowMs) { return this.flow.isExpired(peerIndex, nowMs); };
 RoomCore.prototype.expiredPeers = function (nowMs) { return this.flow.expiredPeers(nowMs); };
 RoomCore.prototype.markDisconnected = function (peerIndex) { this.flow.markDisconnected(peerIndex); };
-// The flag was holding the host role away from a flagged host, so clearing it can
-// hand the role back.
-RoomCore.prototype.markReconnected = function (peerIndex) {
-  var host = this.flow.host;
-  this.flow.markReconnected(peerIndex);
-  return { publish: this.flow.host === host ? 'none' : 'now' };
-};
+RoomCore.prototype.markReconnected = function (peerIndex) { this.flow.markReconnected(peerIndex); };
 RoomCore.prototype.clearDisconnected = function (nowMs) { this.flow.clearDisconnected(nowMs); };
 RoomCore.prototype.allParticipantsDisconnected = function () { return this.flow.allParticipantsDisconnected(); };
 RoomCore.prototype.hasLateJoiners = function () { return this.flow.hasLateJoiners(); };

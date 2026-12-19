@@ -385,10 +385,7 @@
       ]
     },
     {
-      "m": "markReconnected",
-      "a": [
-        1
-      ]
+      "g": "host"
     },
     {
       "m": "markDisconnected",
@@ -2970,9 +2967,7 @@
       }
     },
     {
-      "result": {
-        "publish": "now"
-      },
+      "result": null,
       "snapshot": {
         "roomState": "playing",
         "hostPeerIndex": 1,
@@ -3011,9 +3006,7 @@
       }
     },
     {
-      "result": {
-        "publish": "none"
-      },
+      "result": 1,
       "snapshot": {
         "roomState": "playing",
         "hostPeerIndex": 1,

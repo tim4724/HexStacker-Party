@@ -144,8 +144,10 @@ describe('displayRng', () => {
     assert.deepEqual(draws(loadDisplay({ entropy: 0xDEADBEEF })), expected(0xDEADBEEF));
   });
 
-  test('the harness restarts it from ?seed', () => {
-    assert.deepEqual(draws(loadDisplay({ search: '?seed=7', harness: true })), expected(7));
+  test('the harness restarts it from ?seed, and effects do not shift it', () => {
+    const display = loadDisplay({ search: '?seed=7', harness: true });
+    vm.runInContext('Math.random(); Math.random()', display.ctx);
+    assert.deepEqual(draws(display), expected(7));
   });
 });
 
@@ -189,6 +191,18 @@ describe('a relay reconnect', () => {
     const { ctx } = startMatch(loadDisplay());
     blip(ctx);
     assert.equal(ctx.paused, false);
+    assert.equal(ctx.chromeInputs().pauseOverlay, false);
+  });
+
+  test('raises no overlay over the lobby or an auto-pause', () => {
+    const lobby = loadDisplay().ctx;
+    blip(lobby);
+    assert.equal(lobby.chromeInputs().pauseOverlay, false);
+
+    const { ctx } = startMatch(loadDisplay());
+    ctx.autoPause();
+    blip(ctx);
+    assert.equal(ctx.pauseReason, 'auto');
     assert.equal(ctx.chromeInputs().pauseOverlay, false);
   });
 });

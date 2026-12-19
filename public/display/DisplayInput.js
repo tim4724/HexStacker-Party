@@ -15,7 +15,12 @@ function handleControllerMessage(fromId, msg) {
     // Any message from a controller proves it's alive
     var wasDisconnected = disconnectedQRs.has(fromId);
     disconnectedQRs.delete(fromId);
-    if (wasDisconnected) publishAs(roomCore.markReconnected(fromId).publish);
+    if (wasDisconnected) {
+      // Clearing the flag can hand the host role back to the sender.
+      var host = getHostPeerIndex();
+      roomCore.markReconnected(fromId);
+      if (getHostPeerIndex() !== host) publishAs(PUBLISH.NOW);
+    }
     roomCore.onSeen(fromId, Date.now());
 
     switch (msg.type) {

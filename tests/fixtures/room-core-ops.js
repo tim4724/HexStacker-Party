@@ -112,8 +112,8 @@ const OPS = [
   { m: 'isDisconnected', a: [1] },
   { g: 'host' },                                // falls back to a present player
   { m: 'allParticipantsDisconnected', a: [] },
-  { m: 'markReconnected', a: [1] },             // the host role comes back: publish 'now'
-  { m: 'markReconnected', a: [1] },             // nothing left to move
+  { m: 'markReconnected', a: [1] },
+  { g: 'host' },                                // the role comes back with them
   { m: 'markDisconnected', a: [1] },
   // A different device claims the dropped seat under a FRESH peer index.
   { m: 'peerJoined', a: [6, 2500] },
