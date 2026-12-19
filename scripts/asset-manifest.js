@@ -26,12 +26,6 @@ const CONTROLLER_SCRIPTS = [
   '/shared/protocol.js',
   '/shared/i18n.js',
   '/shared/i18n-fallback.js',
-  // CanvasUtils before theme: theme.js eagerly calls ghostColor() (defined here)
-  // under a `typeof ghostColor === 'function'` guard. As separate <script>s that
-  // guard is false in the controller (CanvasUtils loaded later) and GHOST_COLORS
-  // is filled lazily; concatenated, the function declaration hoists so the guard
-  // passes and runs before CanvasUtils' _ghostColorCache Map is initialized. This
-  // dependency-correct order (the one the display already uses) avoids that.
   '/shared/CanvasUtils.js',
   '/shared/theme.js',
   '/shared/HexArt.js',

@@ -11,6 +11,53 @@ function displayState(page) {
   return page.evaluate(() => window.__TEST__.state());
 }
 
+// A page in a scenario of the harness, as soon as the scenario stands.
+async function openScenario(page, query) {
+  await page.goto('/?test=1&' + query);
+  await page.waitForFunction(() => window.__TEST__?.state().roomState);
+}
+
+// Frames off the relay, into a scenario too: one that never had a socket gets one
+// that nothing answers.
+async function relayFrames(page, ...frames) {
+  await page.evaluate((list) => {
+    if (!window.__TEST__.state().room) window.__TEST__.reconnect();
+    list.forEach(window.__TEST__.relay);
+  }, frames);
+}
+const from = (peer, data) => ({ type: 'message', from: peer, data });
+
+// The relay of a live session, for the cases the real one would leave to chance. Its
+// controllers are only their frames, and ping like real ones.
+async function fakeRelay(page, { room, instance }) {
+  const peers = new Set();
+  const relay = {
+    room,
+    send(frame) { relay.socket.send(JSON.stringify(frame)); },
+    join(peer, hello) {
+      peers.add(peer);
+      relay.send({ type: 'peer_joined', index: peer });
+      relay.send(from(peer, { type: 'hello', ...hello }));
+    },
+    leave(peer) {
+      peers.delete(peer);
+      relay.send({ type: 'peer_left', index: peer });
+    }
+  };
+  await page.routeWebSocket(/^wss:\/\/ws\.hexstacker\.com/, (socket) => {
+    relay.socket = socket;
+    const pings = setInterval(() => peers.forEach((peer) => relay.send(from(peer, { type: 'ping', t: 1 }))), 500);
+    socket.onClose(() => clearInterval(pings));
+    socket.onMessage((text) => {
+      const frame = JSON.parse(String(text));
+      if (frame.type === 'create') relay.send({ type: 'created', room: relay.room, instance, region: 'fra' });
+      if (frame.type === 'join') relay.send({ type: 'joined', room: relay.room, peers: [...peers] });
+      if (frame.type === 'send' && frame.to === 0) relay.send(from(0, frame.data));
+    });
+  });
+  return relay;
+}
+
 async function createRoom(page) {
   // Display page needs a desktop viewport even when running in the controller project
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -103,7 +150,11 @@ async function waitForControllerResults(page) {
 module.exports = {
   createRoom,
   displayState,
+  fakeRelay,
+  from,
   joinController,
+  openScenario,
+  relayFrames,
   stabilizeControllerUI,
   waitForControllerGame,
   waitForControllerResults,

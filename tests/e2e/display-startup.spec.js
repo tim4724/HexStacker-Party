@@ -1,8 +1,12 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { displayState, fakeRelay, from, openScenario, relayFrames } = require('./helpers');
+
+// No case here looks at a board.
+const scenario = (page, query) => openScenario(page, 'nosurface=1&scenario=' + query);
 
 test('each web app loads its font faces from the app stylesheet', async ({ page }) => {
-  for (const path of ['/?test=1', '/GALLERY?scenario=lobby-host']) {
+  for (const path of ['/?test=1&nosurface=1', '/GALLERY?scenario=lobby-host']) {
     await page.goto(path);
     await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
     // Load both Outfit subsets, including the one outside the preload list.
@@ -42,35 +46,35 @@ test('ordinary pages skip the harness and gallery pages use the same app bundle'
 
 test('a muted display waits for unmute to load music, even after GO', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('stacker_muted', '1'));
-  await page.goto('/?test=1');
-  const muted = await page.evaluate(() => {
+  await scenario(page, 'lobby&players=1');
+  await page.evaluate(() => {
     const fetch = window.fetch;
     window.trackRequests = 0;
     window.fetch = (...args) => {
       if (String(args[0]).endsWith('.mp3')) window.trackRequests++;
       return fetch(...args);
     };
-    window.initMusic();
-    window.__TEST__.injectCountdownGo();
-    return { playing: window.music.playing, requests: window.trackRequests };
   });
-  expect(muted).toEqual({ playing: true, requests: 0 });
+  await page.locator('#start-btn').click();
+  await page.waitForFunction(() => window.music.playing);
+  await expect(page.locator('#countdown-number')).toHaveText('GO');
+  expect(await page.evaluate(() => window.trackRequests)).toBe(0);
 
   // Toggling again during the download must share the same request.
-  await page.evaluate(() => {
-    window.setDisplayMuted(false);
-    window.setDisplayMuted(true);
-    window.setDisplayMuted(false);
-  });
+  const muteBtn = page.locator('#mute-btn');
+  for (const on of ['true', 'false', 'true']) {
+    await muteBtn.evaluate((button) => button.click());
+    await expect(muteBtn).toHaveAttribute('aria-checked', on);
+  }
   await page.waitForFunction(() => !!window.music.source);
   expect(await page.evaluate(() => window.trackRequests)).toBe(1);
 });
 
 test('the welcome and lobby buttons distinguish creating and starting a game', async ({page}) => {
-  await page.goto('/?test=1&scenario=welcome&lang=en');
+  await scenario(page, 'welcome&lang=en');
   await expect(page.locator('#new-game-btn')).toHaveText('New game');
   await expect(page.locator('#welcome-screen svg.menu-piece')).toHaveCount(4);
-  await page.goto('/?test=1&scenario=lobby&players=4&lang=en');
+  await scenario(page, 'lobby&players=4&lang=en');
   await expect(page.locator('#start-btn')).toHaveText('Start game');
   await page.goto('/ABCD?scenario=lobby-host&players=4&lang=en');
   await expect(page.locator('#start-btn')).toHaveText('Start game (4 players)');
@@ -80,7 +84,7 @@ test('the welcome and lobby buttons distinguish creating and starting a game', a
 });
 
 test('Scatter frames the welcome controls on wide and portrait displays', async ({page}) => {
-  await page.goto('/?test=1&scenario=welcome&lang=fr');
+  await scenario(page, 'welcome&lang=fr');
   await page.evaluate(async () => {
     document.documentElement.classList.add('device-choice-dismissed');
     await document.fonts.ready;
@@ -121,12 +125,12 @@ test('a pre-created room waits for the LAN address before painting and copying i
     await pending;
     await route.fulfill({ json: {baseUrl: base + '/'} });
   });
-  await page.goto('/?test=1&bg=1&scenario=welcome&lang=de');
+  await fakeRelay(page, {room: 'WXYZ', instance: 'eu/1'});
+  await page.goto('/?test=1&bg=1&nosurface=1&lang=de');
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {value: {
       writeText: async value => { window.copiedLink = value; }
     }});
-    window.onRoomCreated('WXYZ', 'eu/1');
   });
   await page.locator('#new-game-btn').click();
   await expect(page.locator('#lobby-screen')).toBeVisible();
@@ -153,24 +157,31 @@ test('a pre-created room waits for the LAN address before painting and copying i
 
 test('a mid-game rejoin paints the new QR at full lobby resolution', async ({page}) => {
   await page.setViewportSize({width:1920, height:1080});
-  await page.goto('/?test=1&scenario=playing&variant=tiers');
-  await page.waitForFunction(() => window.joinBaseUrl && window.currentScreen === window.SCREEN.GAME);
+  const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu1'});
+  await page.goto('/?test=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url .join-url__code')).toHaveText('WXYZ');
+  relay.join(1, {name: 'Emma'});
+  await page.locator('#start-btn:enabled').click();
+  await expect.poll(async () => (await displayState(page)).roomState).toBe('playing');
   await expect(page.locator('#qr-code')).toBeHidden();
-  await page.evaluate(() => {
-    window.party = { resetReconnectCount() {} };
-    window.onDisplayRejoined('ABCDEF', [...window.players.keys()]);
-    window.stopLivenessCheck();
-  });
+
+  relay.room = 'ABCDEF';
+  await relay.socket.close({code: 1001});
+  await expect.poll(async () => (await displayState(page)).room).toBe('ABCDEF');
   await expect(page.locator('#lobby-screen')).toBeHidden();
+  await page.evaluate(() => window.__TEST__.event('LOBBY'));
+  await expect(page.locator('#qr-code')).toBeVisible();
   const sizes = await page.evaluate(() => {
-    // The playing fixture has no preceding lobby history entry.
-    window.popstateNavigating = true;
-    window.returnToLobby();
     const qr = document.getElementById('qr-code');
-    const modules = window.buildQRMatrix(window.joinBaseUrl + '/ABCDEF').size;
+    const matrix = window.buildQRMatrix(document.getElementById('join-url').dataset.joinUrl);
     const width = qr.getBoundingClientRect().width;
-    return { width, actual:qr.width, expected:Math.floor(width * devicePixelRatio / modules) * modules };
+    const copy = document.createElement('canvas');
+    window.renderQR(copy, matrix, width);
+    return { width, actual:qr.width, expected:Math.floor(width * devicePixelRatio / matrix.size) * matrix.size,
+      sameCode:qr.toDataURL() === copy.toDataURL() };
   });
+  expect(sizes.sameCode).toBe(true);
   expect(sizes.width).toBeGreaterThan(180);
   expect(sizes.actual).toBe(sizes.expected);
   await expect(page.locator('#join-url .join-url__code')).toHaveText('ABCDEF');
@@ -190,8 +201,8 @@ test('the phone lobby keeps player controls in view on short landscape screens',
 });
 
 test('the four-player lobby centres Start under two rows of two cards with or without a QR', async ({page}) => {
-  for (const scenario of ['lobby','airconsole-lobby']) {
-    await page.goto('/?test=1&players=4&highscores=1&scenario='+scenario);
+  for (const lobby of ['lobby','airconsole-lobby']) {
+    await scenario(page, lobby+'&players=4&highscores=1');
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all(document.getAnimations().filter(a =>
@@ -221,7 +232,7 @@ test('the four-player lobby centres Start under two rows of two cards with or wi
     expect(new Set(cards.map(([,y])=>y)).size).toBe(2);
     expect(Math.abs(start.x+start.width/2-page.viewportSize().width/2)).toBeLessThan(1);
     expect(start.y).toBeGreaterThan(grid.y+grid.height);
-    if (scenario==='lobby') {
+    if (lobby==='lobby') {
       const chip = await page.locator('#relay-chip').boundingBox();
       const { width, height } = page.viewportSize();
       expect(chip.x + chip.width).toBeGreaterThan(width * .95);
@@ -237,14 +248,14 @@ test('the four-player lobby centres Start under two rows of two cards with or wi
 
 test('the join card and player grid stay aligned as the lobby fills', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.goto('/?test=1&bg=1&scenario=lobby&players=0&lang=de&highscores=1');
+  await scenario(page, 'lobby&bg=1&players=0&lang=de&highscores=1');
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('#bg-canvas')).toBeHidden();
   await expect(page.locator('#start-btn')).toBeDisabled();
   for (let count=0;count<=8;count++) {
-    if (count) await page.evaluate(i => window.__TEST__.addPlayers([
-      {id:'p'+i, name:i===1 ? 'Plucky Toaster' : 'P'+i}
-    ]),count);
+    if (count) await page.evaluate(players => window.__TEST__.fixture({
+      scenario:'lobby', players, names:['Plucky Toaster'], highscores:true
+    }),count);
     for (const [width,height] of [[1280,720],[800,720],[568,320],[390,844]]) {
       await page.setViewportSize({width,height});
       const layout = await page.evaluate(async () => {
@@ -276,7 +287,7 @@ test('the join card and player grid stay aligned as the lobby fills', async ({pa
 
 test('all eight lobby colours have unique, unclipped pieces that follow their player', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.goto('/?test=1&scenario=lobby&players=8');
+  await scenario(page, 'lobby&players=8');
   const art = () => page.locator('.player-card:not(.empty) .card-piece').evaluateAll(nodes =>
     nodes.map(svg => {
       const {x,y,width,height} = svg.getBBox();
@@ -287,31 +298,31 @@ test('all eight lobby colours have unique, unclipped pieces that follow their pl
   const original = await art();
   expect(original).not.toContain(null);
   expect(new Set(original).size).toBe(8);
-  await page.evaluate(() => window.onPeerLeft('debug0'));
-  expect(await art()).toEqual(original.slice(1));
-  await page.evaluate(() => window.onSetColor('debug1', {colorIndex:0}));
-  expect((await art())[0]).toBe(original[0]);
+  await relayFrames(page, {type:'peer_left', index:1});
+  await expect.poll(art).toEqual(original.slice(1));
+  await relayFrames(page, from(2, {type:'set_color', colorIndex:0}));
+  await expect.poll(async () => (await art())[0]).toBe(original[0]);
 });
 
 test('winner confetti follows each lobby piece and clears for solo play', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.goto('/?test=1&scenario=lobby&players=8');
+  await scenario(page, 'lobby&players=8');
   const pieces = selector => page.locator(selector).evaluateAll(nodes =>
     nodes.map(svg => [...svg.querySelectorAll('g')].map(g => g.getAttribute('transform'))));
   const lobby = await pieces('.player-card .card-piece');
-  await page.evaluate(() => window.__TEST__.injectResults({results:[
-    {playerId:'debug0', rank:1}, {playerId:'debug1', rank:2}
-  ]}));
+  await scenario(page, 'results&players=2');
   for (let i=0; i<8; i++) {
-    await page.evaluate(index => window.renderResults([
-      {playerId:'debug'+((index+1)%8), rank:2},
-      {playerId:'debug'+index, rank:1}
-    ]),i);
+    // The core's document with another winner: its fixtures always have the first player win.
+    await page.evaluate(color => {
+      const { results } = coreDoc;
+      const rows = results.rows.map((row, k) => ({...row, color: (color+k)%8}));
+      showDocument({...coreDoc, results: {...results, rows, winner: {...results.winner, color}}});
+    },i);
     expect(await pieces('.winner-confetti svg')).toEqual(Array(4).fill(lobby[i]));
     const color = await page.locator('#round-winner').evaluate(el => getComputedStyle(el).color);
     await expect(page.locator('.winner-confetti')).toHaveCSS('color',color);
   }
-  await page.evaluate(() => window.renderResults([{playerId:'debug0',rank:1}]));
+  await scenario(page, 'results&players=1');
   await expect(page.locator('.winner-confetti')).toBeEmpty();
 });
 
@@ -319,12 +330,12 @@ test('both rounds of the transition tour show local highscores beside the standi
   const start = new Date('2026-01-01T12:00:00Z');
   await page.clock.install({ time: start });
   await page.clock.pauseAt(new Date(start.getTime() + 1000));
-  await page.goto('/?test=1&scenario=transitions&players=4&host=0&lang=en');
+  await scenario(page, 'transitions&players=4&host=0&lang=en');
   const results = page.locator('#results-screen');
   // Step through the tour without depending on the exact dwell times.
   async function advanceToResults(visible) {
-    for (let i = 0; i < 60 && await results.isVisible() !== visible; i++) {
-      await page.clock.fastForward(500);
+    for (let i = 0; i < 90 && await results.isVisible() !== visible; i++) {
+      await page.clock.runFor(500);
     }
     expect(await results.isVisible()).toBe(visible);
   }
@@ -334,16 +345,22 @@ test('both rounds of the transition tour show local highscores beside the standi
     await expect(page.locator('#global-board-list')).toContainText('Nova');
     await advanceToResults(false);
   }
+  await page.clock.runFor(1000);
+  await expect(page.locator('#lobby-screen')).toBeVisible();
+  await expect(page.locator('#qr-code')).toBeVisible();
+  await expect(page.locator('#player-list .player-card:not(.empty)')).toHaveCount(4);
   expect(await page.evaluate(() => localStorage.getItem('stacker_highscores'))).toBeNull();
 });
 
 test('winner art frames one list or spans the screen around two lists', async ({page}) => {
   // Portuguese has wide buttons and the Russian AirConsole tabs wrap on 4:3.
-  for (const [players,highscores,lang,scenario = 'results'] of [
+  for (const [players,highscores,lang,screen = 'results'] of [
     [2,0,'de'], [3,0,'de'], [8,1,'de'], [8,1,'pt'], [8,0,'ru','airconsole-results']
   ]) {
-    await page.goto('/?test=1&scenario='+scenario+'&lang='+lang+'&players='+players+'&highscores='+highscores);
+    await page.setViewportSize({width:1280, height:720});
+    await scenario(page, screen+'&lang='+lang+'&players='+players+'&highscores='+highscores);
     await page.evaluate(() => document.fonts.ready);
+    if (highscores || screen !== 'results') await expect(page.locator('#results-screen')).toHaveClass(/has-global/);
     for (const [width,height] of [[1280,720],[1024,768],[800,380],[640,360],[390,844],[768,1024],[1080,1920]]) {
       await page.setViewportSize({width,height});
       const clear = await page.evaluate(() => {
@@ -371,14 +388,14 @@ test('winner art frames one list or spans the screen around two lists', async ({
           return misses(buttons) && ((wide && item.matches('i')) || (misses(scores) && misses(title)));
         });
       });
-      expect(clear, scenario+' '+lang+' '+players+' players at '+width+'×'+height).toBe(true);
+      expect(clear, screen+' '+lang+' '+players+' players at '+width+'×'+height).toBe(true);
     }
   }
 });
 
 test('all eight accents match the picker on the display and controller', async ({page,context}) => {
   const display = await context.newPage();
-  await display.goto('/?test=1&scenario=lobby&players=1');
+  await scenario(display, 'lobby&players=1');
   await page.goto('/ABCD?scenario=lobby-host&color=5');
   await page.locator('#color-btn').click();
   const swatches = await page.evaluate(() => {
@@ -399,7 +416,7 @@ test('all eight accents match the picker on the display and controller', async (
   });
   expect(new Set(swatches).size).toBe(8);
   for (const [colorIndex,expected] of swatches.entries()) {
-    await display.evaluate(index=>window.onSetColor('debug0',{colorIndex:index}),colorIndex);
+    await relayFrames(display, from(1, {type:'set_color', colorIndex}));
     await expect(display.locator('#player-list .player-card:not(.empty)')).toHaveCSS('background-color',expected);
     await expect(display.locator('#start-btn')).toHaveCSS('background-color',expected);
   }
@@ -408,7 +425,7 @@ test('all eight accents match the picker on the display and controller', async (
 test('the German results title and names leave room for descenders', async ({browser}) => {
   const page = await browser.newPage({viewport:{width:1728,height:908},deviceScaleFactor:2});
   try {
-    await page.goto('/?test=1&scenario=results&lang=de&players=3&highscores=1');
+    await scenario(page, 'results&lang=de&players=3&highscores=1');
     await page.evaluate(async () => {
       await document.fonts.ready;
       document.querySelector('#results-list .result-name').textContent = 'Ziggy';
@@ -431,32 +448,35 @@ test('the German results title and names leave room for descenders', async ({bro
 });
 
 test('display actions follow the host through recolouring and handoff, independently of the winner', async ({page}) => {
-  await page.goto('/?test=1&lang=en');
+  const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu1'});
+  await page.goto('/?test=1&nosurface=1&lang=en');
   const coral = 'rgb(255, 118, 102)';
   const teal = 'rgb(78, 205, 196)';
+  const honey = 'rgb(255, 224, 102)';
   const violet = 'rgb(167, 139, 250)';
   const neutral = 'rgb(52, 70, 103)';
   await expect(page.locator('#new-game-btn')).toHaveCSS('background-color', coral);
-  await page.evaluate(() => {
-    window.__TEST__.addPlayers([{id:'a', name:'Emma', slot:4}, {id:'b', name:'Jake', slot:6}]);
-    window.showScreen(window.SCREEN.LOBBY);
-  });
+  await page.locator('#new-game-btn').click();
+  await expect.poll(async () => (await displayState(page)).room).toBe('WXYZ');
+  relay.join(1, {name:'Emma', colorIndex:4});
+  relay.join(2, {name:'Jake', colorIndex:6});
   await expect(page.locator('#start-btn')).toHaveCSS('background-color', teal);
-  await page.evaluate(() => window.onSetColor('a', {colorIndex: 2}));
-  await expect(page.locator('#start-btn')).toHaveCSS('background-color', 'rgb(255, 224, 102)');
-  await page.evaluate(() => window.__TEST__.injectResults({results:[
-    {playerId:'b', rank:1, lines:10, level:2},
-    {playerId:'a', rank:2, lines:4, level:1},
-  ]}));
+  relay.send(from(1, {type:'set_color', colorIndex: 2}));
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', honey);
+  await page.locator('#start-btn').click();
+  // Emma piles up until she is out, so Jake wins.
+  await expect.poll(async () => {
+    relay.send(from(1, {type:'input', action:'hard_drop'}));
+    return (await displayState(page)).roomState;
+  }, {timeout: 15000, intervals: [100]}).toBe('results');
+  await expect(page.locator('#round-winner')).toHaveText('Jake wins!');
   await expect(page.locator('#round-winner')).toHaveCSS('color', violet);
-  await expect(page.locator('#play-again-btn')).toHaveCSS('background-color', 'rgb(255, 224, 102)');
-  await page.evaluate(() => window.onPeerLeft('a'));
+  await expect(page.locator('#play-again-btn')).toHaveCSS('background-color', honey);
+  relay.leave(1);
   await expect(page.locator('#play-again-btn')).toHaveCSS('background-color', violet);
   await expect(page.locator('#new-game-results-btn')).toHaveCSS('background-color', neutral);
-  await page.evaluate(() => {
-    window.resetRoomData();
-    window.showScreen(window.SCREEN.WELCOME);
-  });
+  await page.evaluate(() => window.__TEST__.event('RESET'));
+  await expect(page.locator('#welcome-screen')).toBeVisible();
   await expect(page.locator('#new-game-btn')).toHaveCSS('background-color', coral);
 });
 
@@ -474,4 +494,40 @@ test('phone actions use coral before assignment and the local player colour even
   await expect(page.locator('#pause-continue-btn')).toBeVisible();
   await expect(page.locator('#pause-continue-btn')).toHaveCSS('background-color', 'rgb(91, 127, 255)');
   await expect(page.locator('#pause-settings-btn')).toHaveCSS('background-color', 'rgb(52, 70, 103)');
+});
+
+test('the ad clip gets a quiet page without clock or toolbar', async ({page}) => {
+  // The composite of artwork/ad-clip: the display in a frame, which says when it is there.
+  await page.goto('/GALLERY?scenario=name');
+  await page.evaluate(() => {
+    window.said = [];
+    addEventListener('message', e => window.said.push(e.data));
+    document.body.innerHTML = '<iframe id="clip" style="position:fixed;inset:0;width:1280px;height:720px" src="/?adclip=1&lang=en"></iframe>';
+  });
+  await expect.poll(() => page.evaluate(() => window.said)).toEqual([{type:'adclip-ready', role:'display'}]);
+  const clip = page.frameLocator('#clip');
+  const inClip = (run) => page.evaluate(`document.getElementById('clip').contentWindow.eval(${JSON.stringify(run)})`);
+  const bench = t => `__TEST__.fixture({scenario:'bench', players:2, host:4, level:2, t:${t}})`;
+  await inClip(bench(20000));
+  await expect(clip.locator('#game-screen')).toBeVisible();
+  await expect(clip.locator('#welcome-screen')).toBeHidden();
+  await expect(clip.locator('#game-toolbar')).toBeHidden();
+  const ready = () => expect.poll(() => inClip('requestAnimationFrame(() => {}), __TEST__.state().ready')).toBe(true);
+  await ready();
+  expect(await inClip('__TEST__.state().elapsed')).toBeGreaterThan(19900);
+  expect(await inClip('__TEST__.state().order')).toEqual([1, 5]);
+  expect(await inClip('[__TEST__.state().room, __TEST__.sent().length]')).toEqual([null, 0]);
+  const strip = () => page.screenshot({clip: {x:540, y:0, width:200, height:50}});
+  await expect.poll(async () => {
+    const before = await strip();
+    return before.equals(await strip());
+  }).toBe(true);
+  const early = await strip();
+  await inClip(bench(40000));
+  await ready();
+  expect((await strip()).equals(early)).toBe(true);
+  // An unfilled strip would pass as well, so the same boards with a clock have to differ.
+  await page.goto('/?test=1&lang=en&scenario=bench&players=2&host=4&level=2&t=40000');
+  await page.waitForFunction(() => window.__TEST__?.state().ready);
+  expect((await strip()).equals(early)).toBe(false);
 });

@@ -24,7 +24,6 @@
   --bg-primary-rgb: 20, 28, 51;          /* #141C33 */
   --bg-primary: rgb(var(--bg-primary-rgb));
   --bg-board: #090F20;                    /* deep navy for the game board behind the canvas */
-  --bg-secondary: #0B1326;
   --bg-card-rgb: 35, 48, 80;             /* #233050 */
   --bg-card: rgb(var(--bg-card-rgb));
   --bg-card-soft: #344667;
@@ -33,10 +32,8 @@
   /* Accents — drawn from the party palette */
   --accent-primary-rgb: 255, 107, 107;    /* Slot 1 Red */
   --accent-primary: rgb(var(--accent-primary-rgb));
-  --accent-primary-dark: #E55A5A;
   --accent-secondary-rgb: 255, 140, 66;   /* Slot 8 Tangerine */
   --accent-secondary: rgb(var(--accent-secondary-rgb));
-  --accent-secondary-dark: #E67A33;
 
   /* Text — warm cream */
   --text-primary: #FFF5DF;
@@ -51,7 +48,6 @@
   --action-color: var(--coral);
 
   /* Semantic */
-  --danger: #ff4444;
   --border: rgba(255, 248, 236, 0.08);
   --border-strong: rgba(255, 248, 236, 0.16);
 
@@ -77,12 +73,10 @@
   --transition-normal: 0.3s ease;
 
   /* Radii */
-  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 12px;
   --radius-btn: 999px;
   --radius-lg: 18px;
-  --radius-xl: 22px;
   --radius-pill: 999px;
 }
 
@@ -148,21 +142,6 @@
 .btn-secondary.press-sim {
   transform: scale(0.95);
   box-shadow: none;
-}
-
-.btn-ghost {
-  background: transparent;
-  color: var(--text-secondary);
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.btn-ghost:hover {
-  background: var(--bg-card-soft);
-  color: var(--text-primary);
-}
-
-.btn-ghost:active {
-  background: var(--bg-card);
 }
 
 /* Focus-visible ring — accessibility, matches palette secondary */

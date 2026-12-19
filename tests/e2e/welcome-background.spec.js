@@ -1,5 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { openScenario } = require('./helpers');
 
 /**
  * WelcomeBackground restores the boxes its pieces cover (_pieceBox)
@@ -72,32 +73,36 @@ function compareRepaints({frames = 600, seed = 0} = {}) {
 test.describe('Welcome background', () => {
   test('Scatter rests between clicks, drifts in the lobby and stops behind results', async ({ page }) => {
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await page.goto('/?test=1&bg=1');
-    const result = await page.evaluate(() => {
+    await openScenario(page, 'bg=1&nosurface=1&scenario=welcome');
+    const spawned = await page.evaluate(() => {
       const bg = window.welcomeBg;
       const idle = !bg.rafId;
       bg.spawnAt(20, 20);
       const active = !!bg.rafId;
       bg.pool.at(-1).y = bg.h + 250;
-      const finished = () => !bg.rafId && bg.extras === 0;
-      return new Promise(resolve => {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          const rested = finished();
-          window.showScreen(window.SCREEN.LOBBY);
-          const lobby = !!bg.rafId;
-          window.showScreen(window.SCREEN.RESULTS);
-          const resultsStopped = !bg.rafId && !bg.running && bg.canvas.classList.contains('hidden');
-          window.showScreen(window.SCREEN.WELCOME);
-          resolve({idle, active, rested, lobby, resultsStopped, back: !bg.rafId});
-        }));
-      });
+      return {idle, active};
     });
-    expect(result).toEqual({idle:true, active:true, rested:true, lobby:true, resultsStopped:true, back:true});
+    expect(spawned).toEqual({idle:true, active:true});
+    await page.waitForFunction(() => !window.welcomeBg.rafId && window.welcomeBg.extras === 0);
+
+    const show = (screen) => page.evaluate((name) => window.__TEST__.fixture({scenario: name, players: 2}), screen);
+    await show('lobby');
+    await expect(page.locator('#lobby-screen')).toBeVisible();
+    expect(await page.evaluate(() => !!window.welcomeBg.rafId)).toBe(true);
+    await show('results');
+    await expect(page.locator('#results-screen')).toBeVisible();
+    expect(await page.evaluate(() => {
+      const bg = window.welcomeBg;
+      return !bg.rafId && !bg.running && bg.canvas.classList.contains('hidden');
+    })).toBe(true);
+    await page.evaluate(() => window.__TEST__.event('RESET'));
+    await expect(page.locator('#welcome-screen')).toBeVisible();
+    expect(await page.evaluate(() => [window.welcomeBg.running, !!window.welcomeBg.rafId])).toEqual([true, false]);
   });
 
   test('lobby pieces fall immediately and clicks only add pieces on the backdrop', async ({ page }) => {
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await page.goto('/?test=1&bg=1&scenario=lobby&players=4');
+    await openScenario(page, 'bg=1&nosurface=1&scenario=lobby&players=4');
     await page.waitForFunction(() => window.welcomeBg.pool.some(p => p.box));
     const first = await page.evaluate(() => window.welcomeBg.pool[0].y);
     await page.waitForFunction(y => window.welcomeBg.pool[0].y > y, first);
@@ -113,13 +118,13 @@ test.describe('Welcome background', () => {
     expect(await page.evaluate(() => [window.welcomeBg.extras, !!window.welcomeBg.rafId])).toEqual([1,false]);
     await page.emulateMedia({reducedMotion:'no-preference'});
     await expect(page.locator('#bg-canvas')).toBeVisible();
-    await page.evaluate(() => window.__TEST__.injectCountdownGo());
+    await page.locator('#start-btn').click();
     await expect(page.locator('#bg-canvas')).toBeHidden();
     expect(await page.evaluate(() => window.welcomeBg.running)).toBe(false);
   });
 
   test('recycling background pieces does not grow the board stamp cache', async ({ page }) => {
-    await page.goto('/?test=1&bg=1');
+    await page.goto('/?test=1&bg=1&nosurface=1');
     const sizes = await page.evaluate(() => {
       const bg = window.welcomeBg;
       bg.stop();
@@ -139,7 +144,7 @@ test.describe('Welcome background', () => {
 
   test('offscreen pieces leave no trails and do no further painting until visible', async ({ page }) => {
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await page.goto('/?test=1&bg=1&scenario=lobby');
+    await openScenario(page, 'bg=1&nosurface=1&scenario=lobby');
     await page.waitForFunction(() => window.welcomeBg?.gradientBitmap);
     const frames = await page.evaluate(() => {
       const bg = window.welcomeBg;
@@ -169,7 +174,7 @@ test.describe('Welcome background', () => {
   });
 
   test('display: partial repaint over the dithered gradient matches a full repaint', async ({ page }) => {
-    await page.goto('/?test=1&bg=1');
+    await page.goto('/?test=1&bg=1&nosurface=1');
     await page.waitForFunction(() => typeof welcomeBg !== 'undefined' && welcomeBg && welcomeBg.gradientBitmap);
     const r = await page.evaluate(compareRepaints);
     expect(r.ink).toBeGreaterThan(1000);
@@ -192,7 +197,7 @@ test.describe('Welcome background', () => {
     });
 
     test('display: the loop and gradient bake wait under the device-choice overlay', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/?nosurface=1');
       await expect(page.locator('#device-choice')).toBeVisible();
       const state = () => page.evaluate(() => ({
         running: welcomeBg.running, ticking: !!welcomeBg.rafId, baked: !!welcomeBg.gradientBitmap,

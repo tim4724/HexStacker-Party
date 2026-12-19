@@ -54,13 +54,15 @@ const DisplayText = (function () {
   function drawQR(request) {
     const px = request.px;
     const { size, modules } = buildQRMatrix(request.qr);
-    const cell = Math.floor(px / size), left = (px - size * cell) >> 1;
+    // Every cell on whole pixels, some a pixel wider: the code fills its square and stays sharp.
+    const edge = (i) => Math.round(i * px / size);
     pen.canvas.width = pen.canvas.height = px;
     pen.fillStyle = '#fff';
     pen.fillRect(0, 0, px, px);
     pen.fillStyle = '#000';
     for (let i = 0; i < modules.length; i++) {
-      if (modules[i]) pen.fillRect(left + i % size * cell, left + Math.floor(i / size) * cell, cell, cell);
+      const col = i % size, row = (i - col) / size;
+      if (modules[i]) pen.fillRect(edge(col), edge(row), edge(col + 1) - edge(col), edge(row + 1) - edge(row));
     }
     return 0;
   }

@@ -487,7 +487,9 @@ function initializeDisplay() {
   if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
   var fixture = window.__TEST__ ? window.__TEST__.requestedFixture() : null;
-  DisplayCore.boot(engineUrls, fixture).catch(function(err) {
+  DisplayCore.boot(engineUrls, fixture).then(function() {
+    if (window.__TEST__) window.__TEST__.booted();
+  }, function(err) {
     console.error('[core] boot failed:', err);
     bootFailed = true;
     if (!welcomeUp) showBootFailure();

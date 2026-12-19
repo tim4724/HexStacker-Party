@@ -2,7 +2,7 @@
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { RoomCore } = require('../server/RoomCore.js');
+const { liveRoom } = require('./helpers/live-room.js');
 const LegacyDisplayRoom = require('../public/controller/ControllerLegacyDisplay.js');
 
 // =====================================================================
@@ -15,9 +15,9 @@ const LegacyDisplayRoom = require('../public/controller/ControllerLegacyDisplay.
 // controller must READ THE SAME THINGS out of the shim's snapshot as it would
 // out of the real one.
 //
-// So the left side here is the production RoomCore (the module all three
-// displays run) and the right side is the shim fed messages built exactly the
-// way 4.6.0's DisplayCoordinator built them. Both are projected through
+// So the left side here is what the shipped core publishes and the right side is
+// the shim fed messages built exactly the way 4.6.0's DisplayCoordinator built
+// them. Both are projected through
 // `derive`, which mirrors what the controller actually consumes: applyRoster,
 // applyOwnIdentity and routeToRoomState. Anything outside that projection
 // (other players' rows) is unknowable over the legacy wire, and unread.
@@ -26,58 +26,50 @@ const LegacyDisplayRoom = require('../public/controller/ControllerLegacyDisplay.
 // The legacy wire, mirroring 4.6.0's DisplayCoordinator outbound builders
 // =====================================================================
 
+// `room` is the room as it stands: the published snapshot.
 function takenColorSlots(room) {
-  const out = [];
-  for (const entry of room.players) out.push(entry[1].playerIndex);
-  out.sort((a, b) => a - b);
-  return out;
+  return Object.values(room.players).map((player) => player.color).sort((a, b) => a - b);
 }
 
 // 4.6.0 omitted the host fields entirely when the room had no host, rather than
 // sending nulls (Optional.none as Any is a JSONSerialization footgun there).
 function hostFields(room) {
-  const rec = room.host != null ? room.players.get(room.host) : null;
-  if (!rec) return {};
-  return { hostName: rec.playerName, hostColorIndex: rec.playerIndex };
-}
-
-function isAlive(room, id) {
-  const row = room.snapshot().players[id];
-  return !row || row.alive !== false;
+  const host = room.players[room.hostPeerIndex];
+  return host ? { hostName: host.name, hostColorIndex: host.color } : {};
 }
 
 function welcome(room, id) {
-  const rec = room.players.get(id);
-  const inGame = room.state === 'playing' || room.state === 'countdown';
-  const lateJoiner = inGame && !room.isParticipant(id);
+  const player = room.players[id];
+  const inGame = room.roomState === 'playing' || room.roomState === 'countdown';
+  const lateJoiner = inGame && !room.participants.includes(id);
   const msg = Object.assign({
     type: 'welcome',
-    playerName: rec.playerName,
-    colorIndex: rec.playerIndex,
-    playerCount: room.size,
-    roomState: room.state,
-    startLevel: rec.startLevel || 1,
-    isHost: id === room.host,
+    playerName: player.name,
+    colorIndex: player.color,
+    playerCount: Object.keys(room.players).length,
+    roomState: room.roomState,
+    startLevel: player.startLevel || 1,
+    isHost: id === room.hostPeerIndex,
     takenColorIndices: takenColorSlots(room),
-    displayMuted: room.muted,
+    displayMuted: room.displayMuted,
   }, hostFields(room));
   // The late-joiner signal: alive and paused go only to a participant.
   if (!lateJoiner) {
-    msg.alive = isAlive(room, id);
+    msg.alive = player.alive !== false;
     msg.paused = room.paused;
   }
-  if (room.state === 'results' && room.results) msg.results = room.results;
+  if (room.results) msg.results = room.results;
   return msg;
 }
 
 function lobbyUpdate(room, id) {
-  const rec = room.players.get(id);
+  const player = room.players[id];
   return Object.assign({
     type: 'lobby_update',
-    playerCount: room.size,
-    startLevel: rec.startLevel || 1,
-    isHost: id === room.host,
-    colorIndex: rec.playerIndex,
+    playerCount: Object.keys(room.players).length,
+    startLevel: player.startLevel || 1,
+    isHost: id === room.hostPeerIndex,
+    colorIndex: player.color,
     takenColorIndices: takenColorSlots(room),
   }, hostFields(room));
 }
@@ -129,14 +121,6 @@ function derive(snap, peerIndex) {
 // Harness: one shim per phone, fed the way the display would feed it
 // =====================================================================
 
-function newRoom() {
-  return new RoomCore({
-    maxPlayers: 8,
-    rngSeed: 20260730,
-    liveness: { timeoutMs: 3000, graceMs: 5000 },
-  });
-}
-
 function makePhones() {
   const shims = new Map();
   return {
@@ -153,16 +137,17 @@ function makePhones() {
 
 // The display's own join handling: welcome to the joiner, then a lobby fanout
 // while the room is idle (4.6.0 gated broadcastLobby on lobby/results).
-function join(room, phones, id, hello, nowMs) {
-  room.peerJoined(id, nowMs);
-  room.hello(id, hello, nowMs);
-  phones.of(id).apply(welcome(room, id));
-  if (room.state === 'lobby' || room.state === 'results') fanoutLobby(room, phones);
+function join(room, phones, id, hello) {
+  room.join(id, hello);
+  phones.of(id).apply(welcome(room.snapshot(), id));
+  const { roomState } = room.snapshot();
+  if (roomState === 'lobby' || roomState === 'results') fanoutLobby(room, phones);
 }
 
 function fanoutLobby(room, phones) {
-  for (const id of room.players.keys()) {
-    if (phones.ids().indexOf(id) >= 0) phones.of(id).apply(lobbyUpdate(room, id));
+  const snap = room.snapshot();
+  for (const id of Object.keys(snap.players).map(Number)) {
+    if (phones.ids().indexOf(id) >= 0) phones.of(id).apply(lobbyUpdate(snap, id));
   }
 }
 
@@ -187,30 +172,30 @@ const ROSTER_KEYS = ['playerCount', 'takenColorIndices'];
 // =====================================================================
 
 describe('legacy display shim', () => {
-  test('a full match agrees with the real snapshot at every step', () => {
-    const room = newRoom();
+  test('a full match agrees with the real snapshot at every step', async () => {
+    const room = await liveRoom();
     const phones = makePhones();
 
     // --- lobby: three phones join --------------------------------------
-    join(room, phones, 1, { name: 'Ann' }, 1000);
-    join(room, phones, 2, { name: 'Bo' }, 1100);
-    join(room, phones, 3, { name: 'Cy', autoName: true }, 1200);
+    join(room, phones, 1, { name: 'Ann' });
+    join(room, phones, 2, { name: 'Bo' });
+    join(room, phones, 3, { name: 'Cy' });
     assertAgrees(room, phones, [1, 2, 3], 'lobby');
 
     // --- a level pick, echoed only to the sender (sendLobbyUpdateTo) ----
-    room.setLevel(2, 7);
-    phones.of(2).apply(lobbyUpdate(room, 2));
+    room.say(2, { type: 'set_level', level: 7 });
+    room.wait();
+    phones.of(2).apply(lobbyUpdate(room.snapshot(), 2));
     assertAgrees(room, phones, [1, 2, 3], 'after set_level');
 
     // --- a colour pick, echoed to the whole room ------------------------
-    room.setColor(3, 4);
+    room.say(3, { type: 'set_color', colorIndex: 4 });
+    room.wait();
     fanoutLobby(room, phones);
     assertAgrees(room, phones, [1, 2, 3], 'after set_color');
 
     // --- countdown ------------------------------------------------------
-    room.setParticipants([1, 2, 3]);
-    room.freezeParticipantOrder();
-    room.transitionTo('countdown');
+    room.start();
     for (const value of [3, 2, 1]) {
       phones.broadcast({ type: 'countdown', value: value });
       assertAgrees(room, phones, [1, 2, 3], `countdown ${value}`);
@@ -221,10 +206,10 @@ describe('legacy display shim', () => {
     // one instant is deliberately AHEAD of the room, not in step with it.
     phones.broadcast({ type: 'countdown', value: 'GO' });
     assert.equal(phones.of(1).snapshot(1).roomState, 'playing');
-    assert.equal(room.state, 'countdown');
+    assert.equal(room.snapshot().roomState, 'countdown');
 
     // --- playing --------------------------------------------------------
-    room.transitionTo('playing');
+    room.play();
     phones.broadcast({ type: 'game_start' });
     assertAgrees(room, phones, [1, 2, 3], 'playing');
 
@@ -233,9 +218,8 @@ describe('legacy display shim', () => {
     // why only the joiner is compared. The other three keep a stale
     // playerCount until the round ends, exactly as they did when 4.6.0
     // shipped, and nothing renders it mid-game.
-    room.peerJoined(4, 2000);
-    room.hello(4, { name: 'Dee' }, 2000);
-    phones.of(4).apply(welcome(room, 4));
+    room.join(4, { name: 'Dee' });
+    phones.of(4).apply(welcome(room.snapshot(), 4));
     assertAgrees(room, phones, [4], 'late joiner');
     assert.equal(derive(phones.of(4).snapshot(4), 4).screen, 'lobby');
     assert.equal(derive(phones.of(4).snapshot(4), 4).waitingForNextGame, true);
@@ -252,74 +236,65 @@ describe('legacy display shim', () => {
     assert.equal(derive(room.snapshot(), 1).playerCount, 4);
 
     // --- a KO -----------------------------------------------------------
-    room.setAlive(2, false);
+    room.knockOut(2);
     phones.of(2).apply({ type: 'player_state', alive: false });
     assertAgrees(room, phones, [1, 2, 3], 'after KO', ROSTER_KEYS);
     assert.equal(derive(phones.of(2).snapshot(2), 2).ownAlive, false);
     assert.equal(derive(phones.of(2).snapshot(2), 2).screen, 'game');
 
     // --- host pauses ----------------------------------------------------
-    room.pause('manual');
+    room.say(1, { type: 'pause_game' });
     phones.broadcast({ type: 'game_paused' });
     assertAgrees(room, phones, [1, 2, 3], 'paused', ROSTER_KEYS);
 
-    room.resume('manual');
+    room.say(1, { type: 'resume_game' });
     phones.broadcast({ type: 'game_resumed' });
     assertAgrees(room, phones, [1, 2, 3], 'resumed', ROSTER_KEYS);
 
     // --- results --------------------------------------------------------
-    const ranking = room.enrichResults([
-      { playerId: 1, rank: 1, lines: 12, level: 3, alive: true },
-      { playerId: 3, rank: 2, lines: 8, level: 2, alive: true },
-      { playerId: 2, rank: 3, lines: 4, level: 1, alive: false },
-    ]);
-    room.setResults(ranking);
-    room.transitionTo('results');
+    room.knockOut(3);
+    phones.of(3).apply({ type: 'player_state', alive: false });
+    const ranking = room.snapshot().results;
+    assert.equal(ranking.find((row) => row.rank === 1).playerId, 1);
     phones.broadcast({ type: 'game_end', elapsed: 91234, results: ranking });
     assertAgrees(room, phones, [1, 2, 3, 4], 'results', ROSTER_KEYS);
     assert.equal(derive(phones.of(4).snapshot(4), 4).screen, 'gameover');
 
     // --- back to the lobby ----------------------------------------------
-    room.admitWaiting();
-    room.transitionTo('lobby');
-    room.setResults(null);
-    room.clearAlive();
-    room.setParticipants([]);
-    phones.broadcast({ type: 'return_to_lobby', playerCount: room.size });
+    room.lobby();
+    phones.broadcast({ type: 'return_to_lobby', playerCount: Object.keys(room.snapshot().players).length });
     fanoutLobby(room, phones);
     assertAgrees(room, phones, [1, 2, 3, 4], 'return to lobby');
 
     // --- the display's mute toggle --------------------------------------
-    room.setMuted(true);
+    room.say(1, { type: 'set_display_mute', muted: true });
     phones.broadcast({ type: 'display_muted', muted: true });
     assertAgrees(room, phones, [1, 2, 3, 4], 'muted');
 
     // --- the host leaves, host moves on ---------------------------------
-    room.peerLeft(1);
+    room.leave(1);
     fanoutLobby(room, phones);
     assertAgrees(room, phones, [2, 3, 4], 'after host left');
     assert.equal(derive(phones.of(2).snapshot(2), 2).isHost, true);
     assert.equal(derive(phones.of(3).snapshot(3), 3).hostName, 'Bo');
   });
 
-  test('a rejoin mid-game resyncs off the welcome alone', () => {
-    const room = newRoom();
+  test('a rejoin mid-game resyncs off the welcome alone', async () => {
+    const room = await liveRoom();
     const phones = makePhones();
-    join(room, phones, 1, { name: 'Ann' }, 1000);
-    join(room, phones, 2, { name: 'Bo' }, 1000);
-    room.setLevel(2, 5);
-    room.setParticipants([1, 2]);
-    room.freezeParticipantOrder();
-    room.transitionTo('countdown');
-    room.transitionTo('playing');
-    room.setAlive(2, false);
-    room.pause('manual');
+    join(room, phones, 1, { name: 'Ann' });
+    join(room, phones, 2, { name: 'Bo' });
+    join(room, phones, 3, { name: 'Cy' });
+    room.say(2, { type: 'set_level', level: 5 });
+    room.play();
+    room.knockOut(2);
+    room.say(1, { type: 'pause_game' });
 
     // A phone that was never in this session at all (page reload mid-match)
     // gets one welcome and must land on the right screen, KO and pause
     // included.
     const fresh = new LegacyDisplayRoom();
-    fresh.apply(welcome(room, 2));
+    fresh.apply(welcome(room.snapshot(), 2));
     const got = derive(fresh.snapshot(2), 2);
     assert.deepEqual(got, derive(room.snapshot(), 2));
     assert.equal(got.screen, 'game');
@@ -328,16 +303,16 @@ describe('legacy display shim', () => {
     assert.equal(got.ownStartLevel, 5);
   });
 
-  test('the synthetic roster carries the count and the taken colours', () => {
-    const room = newRoom();
+  test('the synthetic roster carries the count and the taken colours', async () => {
+    const room = await liveRoom();
     const phones = makePhones();
-    join(room, phones, 1, { name: 'Ann', colorIndex: 6 }, 1000);
-    join(room, phones, 2, { name: 'Bo', colorIndex: 2 }, 1000);
-    join(room, phones, 3, { name: 'Cy', colorIndex: 5 }, 1000);
+    join(room, phones, 1, { name: 'Ann', colorIndex: 6 });
+    join(room, phones, 2, { name: 'Bo', colorIndex: 2 });
+    join(room, phones, 3, { name: 'Cy', colorIndex: 5 });
 
     const snap = phones.of(3).snapshot(3);
     assert.equal(Object.keys(snap.players).length, 3);
-    assert.deepEqual(derive(snap, 3).takenColorIndices, takenColorSlots(room));
+    assert.deepEqual(derive(snap, 3).takenColorIndices, takenColorSlots(room.snapshot()));
     // Rows for the seats we can't see carry a colour and nothing else: no
     // invented names can reach the UI through them.
     for (const key of Object.keys(snap.players)) {

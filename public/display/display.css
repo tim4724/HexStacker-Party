@@ -319,8 +319,7 @@ body.airconsole #lobby-version-label { display: block; }
 
 /* Shared footer text shape — welcome/lobby links + version label. */
 #welcome-footer a,
-#lobby-footer a,
-#version-label {
+#lobby-footer a {
   color: var(--text-secondary);
   font-family: var(--font-brand);
   font-size: clamp(13px, 1.5vw, 16px);
@@ -345,10 +344,6 @@ body.airconsole #lobby-version-label { display: block; }
 .footer-dot {
   color: var(--text-secondary);
   opacity: 0.4;
-}
-
-#version-label {
-  opacity: 0.6;
 }
 
 #lobby-footer {
@@ -547,8 +542,7 @@ html:not(.in-session) #relay-status-bar { display: none; }
 /* The Cyrillic fallback is wider than Outfit. */
 #qr-container h2:lang(ru) { font-size: 7cqw; }
 /* AirConsole joins through its own app and has no QR column. */
-body.airconsole #lobby-main,
-#lobby-screen.no-qr #lobby-main {
+body.airconsole #lobby-main {
   grid-template-columns: max-content;
   --card-h: calc(var(--card-w) * .457);
 }
@@ -700,8 +694,7 @@ body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
 #player-list .card-level__heading,
 #player-list .card-level__value { font: 600 1em var(--font-brand); }
 
-body.airconsole #qr-container,
-#lobby-screen.no-qr #qr-container { display: none; }
+body.airconsole #qr-container { display: none; }
 
 @media (orientation: landscape) {
   body.airconsole #lobby-screen { padding-top: 13.2vh; }
@@ -986,7 +979,6 @@ body.airconsole #qr-container,
   cursor: none !important;
 }
 
-.winner-burst,
 .winner-confetti {
   position: absolute;
   inset: 0;
