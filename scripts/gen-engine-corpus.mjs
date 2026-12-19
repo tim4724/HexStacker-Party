@@ -151,7 +151,7 @@ export function replay(engine, text, afterOp) {
 // nothing the AI tried while searching.
 export const MINIMUMS = {
   gravityLocks: 200, hardDropLocks: 200, tenResets: 1, resetRefused: 1, timerCleared: 1,
-  singles: 30, doubles: 30, triples: 10, garbageSent: 30, rises: 20,
+  singles: 30, doubles: 30, triples: 10, quads: 1, garbageSent: 30, rises: 20,
   boardCancelPartial: 1, boardCancelWhole: 1, queueCancelPartial: 1, queueCancelWhole: 1, cancelAndSend: 1,
   gapShifted: 1, riseOverflow: 1, riseClamped: 1, garbageDropped: 1, noTarget: 1,
   level1: 1, level2: 1, level3: 1, level4: 1, level5: 1, level6: 1, level7: 1, level8: 1, level9: 1,
@@ -311,7 +311,7 @@ function watch(engine) {
 function countLine(op, events, clock) {
   const types = events.map((e) => e.type);
   const n = (type) => types.filter((t) => t === type).length;
-  for (const e of events) if (e.type === 'line_clear') count(['', 'singles', 'doubles', 'triples'][e.lines]);
+  for (const e of events) if (e.type === 'line_clear') count(['', 'singles', 'doubles', 'triples', 'quads'][e.lines]);
   count('garbageSent', n('garbage_sent'));
   count('ko', n('player_ko'));
   count('gameEnds', n('game_end'));
@@ -1076,6 +1076,18 @@ function garbageAttack(t) {
     boards[2].queue = [{ gap: 0, lines: 3, msLeft: 60, senderId: 4 }];
   });
   t.updates(8);
+  // A single brings a full hidden row down into view, where it waits for the next
+  // lock: a triple then clears, and sends, four lines.
+  t.seat((boards, state) => {
+    reset(boards, state);
+    boards[0].grid = fillRows(EMPTY, [3]);
+    seatClear(e, boards[0], SINGLE);
+  });
+  t.input(1, 'hard_drop');
+  t.updates(30);
+  t.seat((boards) => seatClear(e, boards[0], TRIPLE));
+  t.input(1, 'hard_drop');
+  t.updates(30);
   // Every other seat already topped out by its own input, the KOs still owed:
   // there is no target, so nothing is sent and no gap is drawn.
   t.seat((boards, state) => {
@@ -1589,9 +1601,9 @@ const UNREACHED = [
   'constants.js findNearClearZigzags: var startRow = minRow != null ? minRow : 0;',
   'GarbageManager.js _pickTarget: const height = getStackHeight ? getStackHeight(playerId) : 0;',
   'GarbageManager.js processLineClear: let defenseRemaining = defenseLines != null ? defenseLines : linesCleared;',
-  // ...nor a clear of no lines or of more than the table's three.
-  'GarbageManager.js processLineClear: if (linesCleared === 0) return { sent: 0, cancelled: 0, deliveries: [] };',
   'GarbageManager.js processLineClear: const garbageLines = garbageOverride != null ? garbageOverride : (GARBAGE_TABLE[linesCleared] != null ? GARBAGE_TABLE[linesCleared] : linesCleared);',
+  // ...nor a clear of no lines.
+  'GarbageManager.js processLineClear: if (linesCleared === 0) return { sent: 0, cancelled: 0, deliveries: [] };',
   // Guards against states the callers rule out first: a scan from the buffer
   // row never leaves the board, a zigzag has a cell in every column, a board
   // without a piece is clearing or dead, a dead board is not ticked, an ended

@@ -119,6 +119,7 @@ const MUTATIONS = [
   ['GarbageManager.js', 'const front = senderQueue[0];', 'const front = senderQueue[senderQueue.length - 1];'],
   ['GarbageManager.js', 'if (front.lines <= defenseRemaining) {', 'if (front.lines < defenseRemaining) {'],
   ['GarbageManager.js', 'const netAttack = Math.max(0, garbageLines - cancelled);', 'const netAttack = garbageLines;'],
+  ['GarbageManager.js', 'GARBAGE_TABLE[linesCleared] : linesCleared);', 'GARBAGE_TABLE[linesCleared] : 3);'],
   ['GarbageManager.js', 'if (height < bestHeight) {', 'if (height <= bestHeight) {'],
   ['GarbageManager.js', 'if (height < 0) continue; // dead player', ''],
   ['GarbageManager.js', 'if (playerId === senderId) continue;', ''],
