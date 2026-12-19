@@ -30,6 +30,8 @@ final class HexHost: NSObject {
     private var linkState = "connecting"
     private var perfAt: CFTimeInterval = 0
     private var loggedRoom = ""
+    private var attached = false
+    private var staged: [String: Any]?
     private var onReady: (() -> Void)?
     private var reply = [UInt8](repeating: 0, count: 4096)
 
@@ -70,17 +72,16 @@ final class HexHost: NSObject {
         let link = CADisplayLink(target: self, selector: #selector(frame))
         link.add(to: .main, forMode: .common)
         frames = link
-        // Not now: a fixture may still take the session offline, and then no socket
-        // may open.
+        // Not now: show(fixture:) may still take the session offline, and then no
+        // socket may open.
         pending = true
     }
 
     /// Shows a fixture in place of the room, offline from here on. `ready`: it is
     /// on the screen.
     func show(fixture: [String: Any], ready: (() -> Void)? = nil) {
-        if hex_fixture(Self.json(fixture)) == 0 { print("HexShot: \(String(cString: hex_error()))") }
+        staged = fixture
         onReady = ready
-        pending = true
     }
 
     // MARK: - In
@@ -109,6 +110,13 @@ final class HexHost: NSObject {
     }
 
     @objc private func frame(_ link: CADisplayLink) {
+        if let fixture = staged {
+            // It may begin in the middle of an effect, which only a surface can take.
+            guard attached || !drawsBoards else { return }
+            staged = nil
+            if hex_fixture(Self.json(fixture)) == 0 { print("HexShot: \(String(cString: hex_error()))") }
+            pending = true
+        }
         took(hex_frame(link.timestamp * 1000))
         if pending { drain() }
         if let ready = onReady, !drawsBoards || isReady {
@@ -126,8 +134,9 @@ final class HexHost: NSObject {
     }
 
     private func attachSurface() {
-        guard drawsBoards, !surface.attach() else { return }
-        print("HexHost: no surface, \(String(cString: hex_error()))")
+        guard drawsBoards else { return }
+        attached = surface.attach()
+        if !attached { print("HexHost: no surface") }
     }
 
     // MARK: - Lifecycle

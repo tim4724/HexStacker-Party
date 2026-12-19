@@ -1,5 +1,17 @@
 import XCTest
 
+extension XCUIApplication {
+    /// Silent and in English, whatever the simulator speaks. A CI runner cannot draw the
+    /// boards: `TEST_RUNNER_HEXNOGPU=1 xcodebuild test` reaches this process as HEXNOGPU.
+    func launch(hooks: [String: String]) {
+        launchEnvironment = hooks
+        launchEnvironment["HEXSILENT"] = "1"
+        launchEnvironment["HEXNOGPU"] = ProcessInfo.processInfo.environment["HEXNOGPU"]
+        launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        launch()
+    }
+}
+
 /// The app against a relay in the test process (HEXRELAY), with players who join by
 /// themselves and keep up their pings: the whole app but for the public relay.
 final class RelayedApp {
@@ -13,12 +25,7 @@ final class RelayedApp {
         relay = try MockRelayServer()
         try relay.start()
         join(players: players, rounds: rounds)
-        app.launchEnvironment = hooks
-        app.launchEnvironment["HEXSILENT"] = "1"
-        app.launchEnvironment["HEXRELAY"] = relay.baseURL
-        // The label assertions hold on any simulator locale.
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+        app.launch(hooks: hooks.merging(["HEXRELAY": relay.baseURL]) { $1 })
     }
 
     deinit {

@@ -51,8 +51,10 @@ enum QRCode {
         let image = cached(key) {
             UIGraphicsImageRenderer(size: CGSize(width: side, height: height)).image { ctx in
                 UIColor.white.setFill()
-                UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: height),
-                             cornerRadius: cornerRadius).fill()
+                // Not UIBezierPath, whose corners are no CSS ones.
+                ctx.cgContext.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: height),
+                                             cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
+                ctx.cgContext.fillPath()
                 if !string.isEmpty, let qr = maskImage(for: string) {
                     ctx.cgContext.interpolationQuality = .none   // hard module edges
                     qr.draw(in: CGRect(x: 0, y: (height - side) / 2, width: side, height: side)

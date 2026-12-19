@@ -9,6 +9,8 @@ struct UiModel: Equatable {
     private(set) var linkOverlay = false
     /// GO was shown for long enough: its scrim fades while the core still holds it.
     var goDismissed = false
+    /// A gallery or bench screen: there is no relay to confirm anything.
+    var offline = false
     /// The app lost the foreground, and the system takes its snapshot.
     var resigned = false
     /// The lobby's NavigationStack path. Here rather than in the view, so that a
@@ -22,7 +24,7 @@ struct UiModel: Equatable {
         // "connecting" keeps what is there: a first connect shows nothing, one that
         // the Reconnect button started keeps the overlay the button sits on (web
         // renderLinkOverlay).
-        if next.link.state != "connecting" { linkOverlay = next.link.state != "ok" }
+        if next.link.state != "connecting" { linkOverlay = next.link.state != "ok" } else if offline { linkOverlay = false }
         if !holdsGo { goDismissed = false }
         // A phone can start a match while About or Licenses is open.
         if next.screen != .lobby { aboutPath = [] }
@@ -34,7 +36,7 @@ struct UiModel: Equatable {
     var countdown: Int? { goDismissed ? nil : chrome.countdown }
 
     /// The relay has not confirmed the shown code (yet, or again): it may lead nowhere.
-    var qrPending: Bool { resigned || chrome.link.state != "ok" }
+    var qrPending: Bool { !offline && (resigned || chrome.link.state != "ok") }
 
     /// The host's colour slot, which tints the primary buttons.
     var hostColor: Int? { chrome.players.first { $0.id == chrome.host }?.color }

@@ -20,8 +20,9 @@ final class DisplayModel: ObservableObject {
     // render one settled state, with no animations at all: DisplayRootView zeroes
     // every transaction's animation in this mode, so captures always show end
     // frames and no future animation can reintroduce mid-flight gallery shots.
-    let shotMode = launchEnvironment["HEXGALLERY"] != nil || launchEnvironment["HEXSHOT"] != nil
-    private var offline = false
+    // A clip is there for its motion.
+    let shotMode = launchEnvironment["HEXGALLERY"] != nil
+        || launchEnvironment["HEXSHOT"].map { DisplayModel.row($0)?["clip"] == nil } == true
     private var galleryIndex = 0
 
     // The one transition token: every screen/overlay change cross-fades with
@@ -32,6 +33,7 @@ final class DisplayModel: ObservableObject {
     // MARK: - Boot
 
     func start() {
+        setvbuf(stdout, nil, _IOLBF, 0)   // whoever reads the HexShot and HexPerf lines waits for them
         if launchEnvironment["HEXSILENT"] == nil {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try? AVAudioSession.sharedInstance().setActive(true)
@@ -50,21 +52,16 @@ final class DisplayModel: ObservableObject {
         if galleryMode {
             presentGalleryState()
         } else if let key = launchEnvironment["HEXSHOT"] {
-            show(shot: key) { print("HexShot: ready \(key)") }
-        } else if launchEnvironment["HEXCLIP"] != nil {
-            // Gallery clip (scenarios.json `results-transition`, recorded by
-            // scripts/gallery/capture-tvos-clip.sh): the four boards, then the
-            // round ends into results with this display's highscore board. Unlike
-            // HEXSHOT, animations run. The recorder starts filming during the 5s
-            // hold and uses the markers to cut the clip to the web and Android
-            // timeline (1s of boards before the switch).
-            show(shot: "game") { print("[HEXCLIP] game") }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                print("[HEXCLIP] results")
-                self?.show(shot: "results-highscores")
+            show(shot: key) { [weak self] in
+                print("HexShot: ready \(key)")
+                if Self.row(key)?["clip"] != nil { self?.replay(key) }
             }
+        } else if launchEnvironment["HEXTOUR"] != nil {
+            tour()
         } else if launchEnvironment["HEXDEMO"] != nil {
-            show(fixture: ["scenario": "bench", "players": launchEnvironment["HEXPLAYERS"].flatMap(Int.init) ?? 8])
+            show(fixture: ["scenario": "bench",
+                           "players": launchEnvironment["HEXPLAYERS"].flatMap(Int.init) ?? 8,
+                           "level": launchEnvironment["HEXLEVEL"].flatMap(Int.init) ?? 1])
         }
     }
 
@@ -80,7 +77,7 @@ final class DisplayModel: ObservableObject {
             ui = next
         }
         holdGo()
-        if !offline, let room = ui.joinableRoom { advertiser.advertise(room: room) } else { advertiser.withdraw() }
+        if let room = ui.joinableRoom { advertiser.advertise(room: room) } else { advertiser.withdraw() }
     }
 
     /// GO holds 0.4s, then the scrim fades off while the core still holds the
@@ -148,23 +145,31 @@ final class DisplayModel: ObservableObject {
     /// Frames rendered up to resign-active feed the system snapshot, the image the
     /// return transition shows. Dim the QR now so a possibly-stale room code never
     /// presents as live on resume.
-    func appWillResignActive() { if !offline { ui.resigned = true } }
+    func appWillResignActive() { ui.resigned = true }
 
     func appDidBecomeActive() {
         if ui.resigned { withAnimation(Self.fade) { ui.resigned = false } }
     }
 
-    // MARK: - Gallery (HEXSHOT / HEXGALLERY)
+    // MARK: - Gallery (HEXSHOT / HEXGALLERY / HEXTOUR)
 
-    /// The rows of scripts/gallery/scenarios.json with a tvOS still, in its order.
-    /// The UI test reads each key back through the accessibility marker.
-    private static let gallery: [[String: Any]] = {
+    /// The rows of scripts/gallery/scenarios.json.
+    private static let rows: [[String: Any]] = {
         guard let url = Bundle.main.url(forResource: "scenarios", withExtension: "json"),
               let json = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any]
         else { return [] }
-        return (json["scenarios"] as? [[String: Any]] ?? []).filter { $0["tvos"] != nil && $0["clip"] == nil }
+        return json["scenarios"] as? [[String: Any]] ?? []
     }()
 
+    private static func row(_ key: String) -> [String: Any]? { rows.first { $0["key"] as? String == key } }
+
+    /// The stills, in the order of the file. The UI test reads each key back through
+    /// the accessibility marker. Without a GPU the rows that are all boards are left out.
+    private static let gallery = rows.filter { row in
+        let scenario = (row["fixture"] as? [String: Any])?["scenario"] as? String
+        let boardsOnly = scenario == "playing" || scenario == "disconnected-controller"
+        return row["clip"] == nil && !(boardsOnly && launchEnvironment["HEXNOGPU"] != nil)
+    }
     static var galleryCount: Int { gallery.count }
 
     /// Advance to the next gallery state (Play/Pause in gallery mode). The marker
@@ -187,7 +192,7 @@ final class DisplayModel: ObservableObject {
     }
 
     private func show(shot key: String, ready: (() -> Void)? = nil) {
-        guard let fixture = Self.gallery.first(where: { $0["key"] as? String == key })?["fixture"] as? [String: Any]
+        guard let fixture = Self.row(key)?["fixture"] as? [String: Any]
         else { return print("HexShot: no fixture for \(key)") }
         show(fixture: fixture, ready: ready)
         ui.focusMusicForShot = key == "pause-music"
@@ -197,8 +202,40 @@ final class DisplayModel: ObservableObject {
         DispatchQueue.main.async { [weak self] in self?.ui.aboutPath = path }
     }
 
+    /// A clip row stands at its first frame until the recorder runs, then plays.
+    private func replay(_ key: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard var fixture = Self.row(key)?["fixture"] as? [String: Any] else { return }
+            fixture["replay"] = true
+            self?.show(fixture: fixture) { print("HexShot: replay \(key)") }
+        }
+    }
+
+    /// Every screen and overlay change in a row, at the pace of a party, for
+    /// scripts/record-transitions-tvos.sh.
+    private func tour() {
+        let steps: [(at: Double, fixture: [String: Any])] = [
+            (0, ["scenario": "lobby", "players": 0]),
+            (2, ["scenario": "lobby", "players": 1, "host": 0]),
+            (3, ["scenario": "lobby", "players": 2, "host": 0]),
+            (4.5, ["scenario": "lobby", "players": 4, "host": 0]),
+            (6.5, ["scenario": "lobby", "players": 5, "host": 0]),
+            (8.5, ["scenario": "lobby", "players": 4, "host": 0]),
+            (10, ["scenario": "countdown", "players": 4, "replay": true]),
+            (14, ["scenario": "bench", "players": 4]),
+            (26, ["scenario": "pause", "players": 4, "host": 0]),
+            (28, ["scenario": "playing", "players": 4]),
+            (29, ["scenario": "reconnecting", "players": 4]),
+            (31, ["scenario": "results-transition", "players": 4, "host": 0, "replay": true]),
+            (39, ["scenario": "lobby", "players": 4, "host": 0]),
+        ]
+        for step in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + step.at) { [weak self] in self?.show(fixture: step.fixture) }
+        }
+    }
+
     private func show(fixture: [String: Any], ready: (() -> Void)? = nil) {
-        offline = true
+        ui.offline = true
         host.show(fixture: fixture, ready: ready)
     }
 }

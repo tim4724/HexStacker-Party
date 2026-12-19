@@ -614,7 +614,7 @@ private struct LicenseRowLabel: View {
                 .lineLimit(1)
                 .padding(.horizontal, chipSize)
                 .frame(height: chipSize * 2.3)
-                .background(Capsule().fill(UITheme.socket(0.35)))
+                .background(Capsule(style: .circular).fill(UITheme.socket(0.35)))
                 .layoutPriority(1)
         }
         .padding(.horizontal, padX)
@@ -629,7 +629,7 @@ private struct LicenseRowStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 20)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .circular)
         let pressed = configuration.isPressed
         return configuration.label
             .background(shape.fill(UITheme.bgCard))

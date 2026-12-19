@@ -58,6 +58,9 @@ private func document(_ row: String) throws -> ChromeDocument {
         link("gave_up"); #expect(ui.linkOverlay)
         link("connecting"); #expect(ui.linkOverlay, "the button's own attempt")
         link("ok"); #expect(!ui.linkOverlay)
+        ui.offline = true
+        link("reconnecting"); #expect(ui.linkOverlay)
+        link("connecting"); #expect(!ui.linkOverlay && !ui.qrPending, "a fixture has no relay to wait for")
         link("replaced"); #expect(ui.linkOverlay)
     }
 

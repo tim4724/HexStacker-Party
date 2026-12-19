@@ -216,7 +216,7 @@ private struct Wordmark: View {
                     .lineHeight(1, size: tab)
                     .padding(.vertical, tab * 0.23)
                     .padding(.horizontal, tab * 0.56)
-                    .background(RoundedRectangle(cornerRadius: tab * 0.46).fill(UITheme.coral))
+                    .background(RoundedRectangle(cornerRadius: tab * 0.46, style: .circular).fill(UITheme.coral))
                     .fixedSize()
                     .rotationEffect(.degrees(-7))
                     .offset(x: -tab * 0.96, y: tab * 2.98)
@@ -380,7 +380,7 @@ struct PlayerCardView: View {
                 .padding(.trailing, w * 0.05)
                 .padding(.bottom, roomy ? 0 : h * 0.05)
         }
-        .background(RoundedRectangle(cornerRadius: radius).fill(UITheme.player(slot: seat.color)))
+        .background(RoundedRectangle(cornerRadius: radius, style: .circular).fill(UITheme.player(slot: seat.color)))
     }
 
     /// Empty slot: recessed socket (web .player-card.empty) with a faint hex
@@ -390,9 +390,9 @@ struct PlayerCardView: View {
     /// value (web: the breathe keyframes are the one animation theme.css
     /// gates behind prefers-reduced-motion).
     private var empty: some View {
-        RoundedRectangle(cornerRadius: radius)
+        RoundedRectangle(cornerRadius: radius, style: .circular)
             .fill(UITheme.socket(0.55))
-            .overlay(RoundedRectangle(cornerRadius: radius).stroke(UITheme.hairline(0.05), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .circular).stroke(UITheme.hairline(0.05), lineWidth: 1))
             .overlay(
                 RoundedHex(cornerR: openW * 0.06)
                     .fill(UITheme.hairline(0.03))
@@ -566,7 +566,7 @@ struct InfoGlyph: View {
         let unit = diameter * 0.13     // dot diameter == stem width
         VStack(spacing: diameter * 0.055) {
             Circle().frame(width: unit, height: unit)
-            Capsule().frame(width: unit, height: diameter * 0.3)
+            Capsule(style: .circular).frame(width: unit, height: diameter * 0.3)
         }
         .foregroundColor(UITheme.textPrimary)
     }

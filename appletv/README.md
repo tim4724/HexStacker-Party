@@ -9,7 +9,7 @@ display runs: the simulation, the room, the relay protocol and the boards' pictu
 | --- | --- |
 | Simulation, room, link policy, controller protocol, boards | `../native/`, linked as one static library, called through `../native/abi/hex.h` |
 | Relay socket, WebRTC, audio, storage, text and QR bitmaps, display link | `HexHost.swift` and the files it owns. It performs what `hex_drain` hands out and decides nothing |
-| Lobby, countdown, pause, results, about, licenses | SwiftUI, rendered from the core's chrome document (`../public/display/ChromeModel.js` defines it) |
+| Lobby, countdown, pause, results, about, licenses | SwiftUI, rendered from the core's chrome document (explained above `renderChrome` in `../public/display/DisplayUI.js`) |
 | Phone controllers, relay | The web's, unchanged |
 
 ## Layout
@@ -32,7 +32,7 @@ commit in `../native/filament.pin` (`../native/scripts/build-tvos.sh` says how t
 build them when they are missing).
 
 ```bash
-appletv/scripts/prepare-native.sh simulator   # or: device
+appletv/scripts/prepare-native.sh             # or only: simulator, device
 open appletv/HexStacker.xcodeproj             # pick an Apple TV Simulator and Run
 
 (cd appletv && swift test)
@@ -63,12 +63,12 @@ Environment variables of the Run scheme (`SIMCTL_CHILD_<name>` for
 
 | Variable | Effect |
 | --- | --- |
-| `HEXSHOT=<key>` | The frozen fixture of one `scripts/gallery/scenarios.json` row, offline. Prints `HexShot: ready <key>` once it is on the screen |
-| `HEXGALLERY=1` | All of those rows in one launch, Play/Pause advances (drives `ScreenshotTests`) |
-| `HEXCLIP=1` | The gallery's results transition, for `capture-tvos-clip.sh` |
-| `HEXDEMO=1` | The bench match, offline; `HEXPLAYERS=<n>` sets the board count |
+| `HEXSHOT=<key>` | The frozen fixture of one `scripts/gallery/scenarios.json` row, offline. Prints `HexShot: ready <key>` once it is on the screen. A clip row holds its first frame for 5 s, then prints `HexShot: replay <key>` and plays |
+| `HEXGALLERY=1` | All the stills in one launch, Play/Pause advances (drives `ScreenshotTests`) |
+| `HEXTOUR=1` | Every screen change in a row, for `scripts/record-transitions-tvos.sh` |
+| `HEXDEMO=1` | The bench match, offline, over and over. `HEXPLAYERS=<n>` sets the board count (8), `HEXLEVEL=<n>` the level (1) |
 | `HEXPERF=1` | A line of `hex_perf` per second (see "Profiling on real hardware") |
-| `HEXNOGPU=1` | No boards: CI simulators crash inside the renderer |
+| `HEXNOGPU=1` | No boards: CI simulators crash inside the renderer. For the UI tests set `TEST_RUNNER_HEXNOGPU=1` on `xcodebuild` |
 | `HEXSILENT=1` | No audio session, music or beeps |
 | `HEXHOST=<origin>` | Point the QR / join URL at another origin, e.g. `preview-<branch>.hexstacker.com` (see below) |
 | `HEXRELAY=<url>` | Another relay, e.g. `ws://127.0.0.1:8080` |
@@ -94,7 +94,8 @@ preview phone and a prod-relay TV land in the same room. To test a *relay*
 change, set `HEXRELAY` as well.
 
 The web/tvOS/Android screenshot gallery lives at the repo root in
-`scripts/gallery/` (`capture-tvos.sh` locally; the `HEXGALLERY` carousel in CI).
+`scripts/gallery/` (`capture-tvos.sh` on a simulator, `capture-tvos-device.mjs` on an
+Apple TV; the `HEXGALLERY` carousel in CI).
 
 ## Brand assets
 

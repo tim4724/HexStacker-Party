@@ -45,7 +45,7 @@ final class MetalSurfaceView: UIView {
     /// False: the core took no surface.
     func attach() -> Bool {
         let size = metalLayer.drawableSize, scale = contentScaleFactor, safe = safeAreaInsets
-        guard size.width > 0, size.height > 0 else { return true }
+        guard size.width > 0, size.height > 0 else { return false }
         return hex_surface(Unmanaged.passUnretained(metalLayer).toOpaque(),
                            UInt32(size.width), UInt32(size.height), Float(scale),
                            Float(safe.left * scale), Float(safe.top * scale),

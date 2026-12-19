@@ -1,35 +1,35 @@
 #!/usr/bin/env bash
-# Record the tvOS transition tour (HEXTOUR) to an mp4 for motion review —
-# the tvOS mirror of `npm run record:transitions` (web). Builds the app,
-# launches it in tour mode on the simulator (DisplayModel.runTransitionTour
-# drives every screen edge through the production triggers), records with
-# `simctl io recordVideo`, and re-encodes to H.264 mp4 (the raw .mov is kept
-# if ffmpeg isn't installed).
+# Record the tvOS transition tour (HEXTOUR) to an mp4 for motion review, the
+# tvOS mirror of `npm run record:transitions` (web). Builds the app, launches
+# it in tour mode on the simulator (DisplayModel.tour walks every screen
+# change through fixtures), records with `simctl io recordVideo`, and
+# re-encodes to H.264 mp4 (the raw .mov is kept if ffmpeg isn't installed).
 #
 # Env (same knobs as scripts/gallery/capture-tvos.sh):
-#   HEX_SIM          Simulator device UDID (default: Apple TV 4K 3rd gen)
+#   HEX_SIM          Simulator device UDID (xcrun simctl list devices)
 #   HEX_DD           derivedData path (default: $TMPDIR/hexdd)
 #   HEX_SKIP_BUILD   =1 to reuse an existing build
-#   HEX_TOUR_SECONDS recording length after launch (default 50; the tour's
-#                    last step fires at 43s)
+#   HEX_TOUR_SECONDS recording length after launch (default 44; the tour's
+#                    last step fires at 39s)
 #
 # Output: recordings/transitions-tvos-<stamp>.mp4 (gitignored; timestamped so
 # successive renders can be compared side by side).
 set -euo pipefail
 
-DEV="${HEX_SIM:-BBB6AE86-6F9B-4D20-8966-3E9CDBF38632}"
+DEV="${HEX_SIM:?the UDID of an Apple TV simulator}"
 BUNDLE="com.hexstacker.tv"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 APPLETV="$ROOT/appletv"
 DD="${HEX_DD:-$TMPDIR/hexdd}"
-TOUR_SECONDS="${HEX_TOUR_SECONDS:-50}"
+TOUR_SECONDS="${HEX_TOUR_SECONDS:-44}"
 STAMP="$(date +%Y-%m-%d-%H-%M-%S)"
 OUT="$ROOT/recordings/transitions-tvos-$STAMP.mp4"
 mkdir -p "$ROOT/recordings"
 
 if [ "${HEX_SKIP_BUILD:-0}" != "1" ]; then
   echo "building…"
+  bash "$APPLETV/scripts/prepare-native.sh" simulator >/dev/null
   xcodebuild -project "$APPLETV/HexStacker.xcodeproj" -scheme HexStackerTV -configuration Debug \
     -destination "platform=tvOS Simulator,id=$DEV" -derivedDataPath "$DD" build >/dev/null
 fi

@@ -38,7 +38,7 @@ final class PressHostController: UIViewController {
         addChild(host)
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        // Brand plum instead of the default systemBackground: the hosting
+        // The brand colour instead of the default systemBackground: the hosting
         // view is visible for a beat between the launch screen and SwiftUI's
         // first frame, and systemBackground flashed light grey there.
         view.backgroundColor = UIColor(UITheme.bgPrimary)

@@ -118,7 +118,7 @@ private struct LegalQrCard: View {
         // whatever width the HStack proposes.
         .frame(width: w)
         .background(UITheme.bgCard)
-        .clipShape(RoundedRectangle(cornerRadius: w * 0.09))
-        .overlay(RoundedRectangle(cornerRadius: w * 0.09).stroke(UITheme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: w * 0.09, style: .circular))
+        .overlay(RoundedRectangle(cornerRadius: w * 0.09, style: .circular).stroke(UITheme.border, lineWidth: 1))
     }
 }

@@ -25,6 +25,25 @@ final class LinkTests: XCTestCase {
         XCTAssertFalse(overlay(host.app).exists)
     }
 
+    /// A round goes on after a trip to the home screen, and so does its picture: a frame
+    /// left in flight made the renderer refuse every later one.
+    func testRoundGoesOnAfterTheBackground() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["HEXNOGPU"] != nil, "there is no picture")
+        let host = try RelayedApp(), relay = host.relay
+        XCTAssertTrue(host.app.buttons["Start game"].waitForExistence(timeout: 20))
+        relay.pushMessage(from: 1, data: ["type": "start_game"])
+        XCTAssertTrue(host.wait { host.lastSnapshot?["roomState"] as? String == "playing" })
+
+        XCUIRemote.shared.press(.home)
+        XCTAssertTrue(host.wait(3) { relay.openConnections == 0 })
+        host.app.activate()
+        XCTAssertTrue(host.wait { relay.receivedEnvelopes(type: "join").count == 1 }, "no rejoin")
+        Thread.sleep(forTimeInterval: 2)   // past the fades
+        let before = XCUIScreen.main.screenshot().pngRepresentation
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertNotEqual(before, XCUIScreen.main.screenshot().pngRepresentation, "the boards stand still")
+    }
+
     /// A lost link freezes the round under the overlay, and the rejoin lifts both.
     func testDropShowsTheOverlayAndRejoins() throws {
         let host = try RelayedApp(), relay = host.relay

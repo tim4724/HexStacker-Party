@@ -8,9 +8,8 @@ import XCTest
 /// each captured screen still doubles as a "this state renders without crashing"
 /// check.
 ///
-/// The app owns the ordered state list (`DisplayModel.galleryStates`, which
-/// mirrors the `tvos` entries in scripts/gallery/scenarios.json) and reports each
-/// name, so attachment names can't drift out of order. The TV Gallery workflow
+/// The app walks the stills of scripts/gallery/scenarios.json and reports each
+/// key, so attachment names can't drift out of order. The TV Gallery workflow
 /// matches attachments by that name.
 final class ScreenshotTests: XCTestCase {
 
@@ -21,12 +20,7 @@ final class ScreenshotTests: XCTestCase {
 
     func testCaptureEveryDisplayState() {
         let app = XCUIApplication()
-        app.launchEnvironment["HEXSILENT"] = "1"
-        app.launchEnvironment["HEXGALLERY"] = "1"
-        // Capture in English regardless of the simulator locale, so the gallery
-        // columns read the same as the web/Android references.
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+        app.launch(hooks: ["HEXGALLERY": "1"])
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20),
                       "app did not reach the foreground")
 

@@ -9,14 +9,14 @@
 #   capture-tvos.sh [key ...]     (default: every row, clips included)
 #
 # Env:
-#   HEX_SIM        Simulator device UDID (default: booted Apple TV 4K 3rd gen)
+#   HEX_SIM        Simulator device UDID (xcrun simctl list devices)
 #   HEX_DD         derivedData path (default: $TMPDIR/hexdd)
 #   HEX_SKIP_BUILD =1 to reuse an existing build
 #   HEX_LANG       app language (default en); any other language lands in
 #                  shots/tvos-<lang>/, the input for artwork/store/screenshots.js
 set -euo pipefail
 
-DEV="${HEX_SIM:-BBB6AE86-6F9B-4D20-8966-3E9CDBF38632}"
+DEV="${HEX_SIM:?the UDID of an Apple TV simulator}"
 BUNDLE="com.hexstacker.tv"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -30,7 +30,7 @@ mkdir -p "$OUT"
 SHOTS=("$@")
 [ $# -gt 0 ] || while IFS= read -r key; do SHOTS+=("$key"); done < <(node -e '
   const { scenarios } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  for (const s of scenarios) if (s.tvos && !s.clip) console.log(s.key);
+  for (const s of scenarios) if (!s.clip) console.log(s.key);
 ' "$HERE/scenarios.json")
 
 if [ "${HEX_SKIP_BUILD:-0}" != "1" ]; then
@@ -49,17 +49,17 @@ echo "app: $APP"
 xcrun simctl boot "$DEV" 2>/dev/null || true
 xcrun simctl install "$DEV" "$APP"
 
-LOG="$(mktemp)"
-trap 'rm -f "$LOG"' EXIT
+# simctl takes --stdout for a path on the simulator's own disk.
+LOG="$(xcrun simctl getenv "$DEV" SIMULATOR_SHARED_RESOURCES_DIRECTORY)/tmp/hexshot.log"
 for key in "${SHOTS[@]}"; do
   xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
+  : > "$LOG"
   # Pin the app language (English unless HEX_LANG says otherwise) so the column
   # is comparable with the web reference (captured with lang=en) and with CI
   # shots regardless of the host Mac's locale.
   LOCALE="$APPLANG"; [ "$APPLANG" = en ] && LOCALE=en_US
-  : > "$LOG"
   SIMCTL_CHILD_HEXSHOT="$key" SIMCTL_CHILD_HEXSILENT=1 \
-    xcrun simctl launch --console-pty "$DEV" "$BUNDLE" -AppleLanguages "($APPLANG)" -AppleLocale "$LOCALE" > "$LOG" 2>&1 &
+    xcrun simctl launch --stdout=/tmp/hexshot.log "$DEV" "$BUNDLE" -AppleLanguages "($APPLANG)" -AppleLocale "$LOCALE" >/dev/null
   # Printed once the boards are on the screen, every string included.
   for _ in $(seq 1 300); do grep -q "HexShot: ready $key" "$LOG" && break; sleep 0.1; done
   grep -q "HexShot: ready $key" "$LOG" || { echo "$key was never ready:" >&2; cat "$LOG" >&2; exit 1; }
@@ -68,11 +68,11 @@ for key in "${SHOTS[@]}"; do
   echo "  captured $key"
 done
 
-# The clip (English only: it is for motion review, not the store).
+# The clips (English only: they are for motion review, not the store).
 if [ $# -eq 0 ] && [ "$APPLANG" = en ]; then
   for key in $(node -e '
     const { scenarios } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    for (const s of scenarios) if (s.tvos && s.clip) console.log(s.key);
+    for (const s of scenarios) if (s.clip) console.log(s.key);
   ' "$HERE/scenarios.json"); do
     "$HERE/capture-tvos-clip.sh" "$DEV" "$OUT/$key.mp4"
   done

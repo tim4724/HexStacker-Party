@@ -10,17 +10,13 @@ struct MusicSwitchView: View {
     /// ON track color.
     let tint: Color
     let rowHeight: CGFloat
-    /// Gallery seed: a frozen capture can't drive the live focus engine, so the
-    /// pause-music shot forces the focused visual directly (Android
-    /// focusedForShot parity).
-    var focusedForShot: Bool = false
     let onToggle: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: onToggle) { pair }
-            .buttonStyle(MusicSwitchStyle(rowHeight: rowHeight, focusedForShot: focusedForShot))
+            .buttonStyle(MusicSwitchStyle(rowHeight: rowHeight))
     }
 
     private var pair: some View {
@@ -36,7 +32,7 @@ struct MusicSwitchView: View {
                         color: UITheme.textPrimary, tracking: 0.05)
             ZStack(alignment: .leading) {
                 // web OFF = the recessed fill.
-                Capsule()
+                Capsule(style: .circular)
                     .fill(isOn ? tint : UITheme.socket(0.55))
                     .frame(width: trackW, height: trackH)
                 Circle()
@@ -56,17 +52,15 @@ struct MusicSwitchView: View {
 /// scale (the tvOS focus convention).
 private struct MusicSwitchStyle: ButtonStyle {
     let rowHeight: CGFloat
-    let focusedForShot: Bool
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var focused
 
     func makeBody(configuration: Configuration) -> some View {
-        let focused = isFocused || focusedForShot
         let pressed = configuration.isPressed
         return configuration.label
             .padding(.horizontal, rowHeight * 0.5)   // Android: frame side padding 0.5×rowHeight
             .frame(height: rowHeight)
-            .background(Capsule().fill(focused ? Color.white.opacity(0.06) : .clear))
-            .overlay(Capsule().stroke(focused ? Color.white : .clear, lineWidth: 4))
+            .background(Capsule(style: .circular).fill(focused ? Color.white.opacity(0.06) : .clear))
+            .overlay(Capsule(style: .circular).stroke(focused ? Color.white : .clear, lineWidth: 4))
             // Press sinks the row back to rest size (the ChromeButton press
             // treatment; web .btn:active).
             .scaleEffect(pressed ? 1.0 : (focused ? 1.03 : 1.0))

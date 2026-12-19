@@ -103,11 +103,7 @@ struct ResultsView: View {
         .defaultFocus($focus, .playAgain)
         .onAppear {
             withAnimation(.easeOut(duration: 0.4)) { buttonsShown = true }
-            // Imperative seed alongside .defaultFocus: the buttons insert at
-            // opacity 0 (the entrance fade), and the focus engine skips
-            // entrance-transparent views. Assigning FocusState directly works
-            // even while transparent (LobbyView and ConnectionOverlayView do
-            // the same).
+            // Imperative seed alongside .defaultFocus, as PauseOverlayView does.
             focus = .playAgain
         }
     }
@@ -173,7 +169,9 @@ struct ResultsView: View {
             ChromeButton(text: tr("new_game"), metrics: metrics, action: onNewGame)
                 .focused($focus, equals: .newGame)
         }
-        .opacity(reduceMotion || buttonsShown ? 1 : 0)
+        // Not 0: the focus engine passes over what it takes for hidden, and after a round,
+        // where nothing had the focus, it never came back for the button.
+        .opacity(reduceMotion || buttonsShown ? 1 : 0.02)
     }
 }
 
@@ -268,7 +266,7 @@ private struct WinnerConfetti: View {
                     if hex {
                         RoundedHex(cornerR: 0)
                     } else {
-                        RoundedRectangle(cornerRadius: H * 0.0035)
+                        RoundedRectangle(cornerRadius: H * 0.0035, style: .circular)
                     }
                 }
                 .foregroundColor(UITheme.tileColors[s.tile] ?? .clear)
@@ -364,7 +362,7 @@ private struct BoardRow: View {
                         .fixedSize()
                         .padding(.horizontal, pill * 0.78)
                         .padding(.vertical, pill * 0.3)
-                        .background(Capsule().fill(UITheme.sun))
+                        .background(Capsule(style: .circular).fill(UITheme.sun))
                         .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + m.font * 0.28 }
                 }
                 statText(tr("n_lines", entry.lines), rowFont: m.font)
@@ -372,7 +370,7 @@ private struct BoardRow: View {
         }
         .padding(.horizontal, m.pad)
         .frame(width: rowW, height: rowH)
-        .background(RoundedRectangle(cornerRadius: 20).fill(entry.best ? UITheme.sun.opacity(0.11) : .clear))
+        .background(RoundedRectangle(cornerRadius: 20, style: .circular).fill(entry.best ? UITheme.sun.opacity(0.11) : .clear))
     }
 }
 
@@ -432,12 +430,12 @@ private struct ResultRow: View {
 
     @ViewBuilder private var card: some View {
         if res.joining {
-            RoundedRectangle(cornerRadius: 20)
+            RoundedRectangle(cornerRadius: 20, style: .circular)
                 .fill(UITheme.socket(0.55))
-                .overlay(RoundedRectangle(cornerRadius: 20)
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .circular)
                     .strokeBorder(UITheme.hairline(0.05), lineWidth: 1))
         } else {
-            RoundedRectangle(cornerRadius: 20).fill(UITheme.bgCard.opacity(soft ? 0.6 : 1))
+            RoundedRectangle(cornerRadius: 20, style: .circular).fill(UITheme.bgCard.opacity(soft ? 0.6 : 1))
         }
     }
 }

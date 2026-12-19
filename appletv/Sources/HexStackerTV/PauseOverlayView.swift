@@ -32,7 +32,6 @@ struct PauseOverlayView: View {
                 MusicSwitchView(isOn: musicOn,
                                 tint: hostColorSlot.map { UITheme.player(slot: $0) } ?? UITheme.accentSecondary,
                                 rowHeight: button.height,
-                                focusedForShot: focusMusicForShot,
                                 onToggle: onToggleMusic)
                     .focused($focus, equals: .music)
 
@@ -50,7 +49,7 @@ struct PauseOverlayView: View {
         // Imperative seed alongside .defaultFocus (as ResultsView does): after a
         // match started from the lobby, focus last sat on the now-removed Start
         // button, and .defaultFocus alone left the overlay with nothing focused.
-        .onAppear { focus = focusMusicForShot ? .music : .cont }
+        .onChange(of: focusMusicForShot, initial: true) { _, music in focus = music ? .music : .cont }
     }
 }
 

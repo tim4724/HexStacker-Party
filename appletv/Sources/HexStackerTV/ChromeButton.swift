@@ -78,10 +78,10 @@ private struct ChromeButtonStyle: ButtonStyle {
         // on :disabled).
         let pressed = configuration.isPressed && enabled
         return configuration.label
-            .background(Capsule().fill(fill))
+            .background(Capsule(style: .circular).fill(fill))
             // The white ring shows on the quiet disabled fill too: the cursor
             // must stay visible while the pill waits for players.
-            .overlay(Capsule().stroke(focused ? Color.white : .clear, lineWidth: 4))
+            .overlay(Capsule(style: .circular).stroke(focused ? Color.white : .clear, lineWidth: 4))
             // Press sinks the pill back to rest size (web .btn:active).
             .scaleEffect(pressed ? 1.0 : (focused ? 1.06 : 1.0))
             .animation(PressFeel.focus, value: focused)
