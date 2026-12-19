@@ -6,20 +6,20 @@ display** (web, native tvOS, native Android TV), capture each to a PNG, and
 assemble a single page with the three renders side by side so visual gaps are
 easy to spot and close.
 
-All three platforms execute the same `dist/partycore.js` engine (byte-exact per
-the frame-golden conformance tests), so a difference in this gallery is a
-renderer difference, never an engine difference.
+All three platforms run the same C++ core (`native/`), which also draws the
+boards, so a difference in this gallery is one of the chrome around them.
 
 ## The manifest
 
 `scenarios.json` is the single source of truth: one entry per canonical state
-(`lobby`, `countdown`, `game-lv8`, `results`, ...) mapping to how each platform
-reaches it:
+(`lobby`, `countdown`, `game-lv8`, `results`, ...). Its `fixture` is what the
+core's `hex_fixture` loads (`native/session/hex/fixtures.cc`), and the rest
+says which platforms show it and how they reach it:
 
-- `web` — display-test-harness URL params for `capture-web.mjs`
-- `tvos` — `HEXSHOT`/`HEXPLAYERS` env for `capture-tvos.sh` (the same states
+- `web`: `capture-web.mjs` passes the `fixture` to the display test harness
+- `tvos`: the row's key as `HEXSHOT` for `capture-tvos.sh` (the same states
   `appletv/UITests/ScreenshotTests.swift` captures in CI)
-- `android` — the Roborazzi PNG name emitted by the `:tv` screenshot tests
+- `android`: the Roborazzi PNG name emitted by the `:tv` screenshot tests
   (`android/tv/src/test/.../screenshot/`), normalized by `collect-shots.mjs`
 
 A platform without a mapping shows "no equivalent yet" in the gallery; a
@@ -28,8 +28,8 @@ manifest first, then teach each platform to render them.
 
 An entry with `"clip": true` is a 5s video (`<key>.mp4`) instead of a PNG, for
 reviewing a transition side by side. Every platform plays the same timeline: 1s
-of the boards, then the round ends into results. The web clip is filmed from the
-harness through Chrome's screencast, the tvOS one from the simulator
+of the boards, then the round ends into results. The web clip is shot
+frame by frame on a stopped page clock, the tvOS one from the simulator
 (`capture-tvos-clip.sh`, the app's `HEXCLIP` mode), and Android's frame by frame
 on the Compose test clock (`ComposeScreenshotTest.resultsTransitionClip`), whose
 frames `encode-android-clip.sh` turns into the mp4. The web and Android clips

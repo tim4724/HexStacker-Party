@@ -1,6 +1,6 @@
 'use strict';
 
-// Single source for the gallery page navigation (Display / Phone / Rotations /
+// Single source for the gallery page navigation (Display / Phone / Artwork /
 // TV), shared by all gallery pages. Browser: self-renders into
 // <nav data-gallery-nav> and highlights the entry matching the current path.
 // Node: scripts/gallery/gen-gallery.mjs requires PAGES to emit the same nav
@@ -10,7 +10,6 @@
 var PAGES = [
   { href: '/gallery', label: 'Display' },
   { href: '/gallery-controller', label: 'Phone' },
-  { href: '/gallery-rotations', label: 'Rotations' },
   { href: '/gallery-artwork', label: 'Artwork' },
   { href: '/gallery-tv/', label: 'TV' }
 ];

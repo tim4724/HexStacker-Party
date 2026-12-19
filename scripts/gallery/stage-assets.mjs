@@ -1,9 +1,9 @@
 // Copies every local file the gallery pages (gallery*.html in DIR) reference
 // that DIR lacks: the /gallery-assets/* images, whose URL path is their repo
-// path, and the files the app bundles otherwise replace (theme CSS/JS, engine
-// modules), resolved as the dev server does. DIR is site/ (npm run build:site)
-// or the TV-gallery pod's webshell. Sources missing from the checkout
-// (gitignored local art) are skipped; those cards show "not generated".
+// path, and the theme files, which the app bundles otherwise replace, resolved as
+// the dev server does. DIR is site/ (npm run build:site) or the TV-gallery pod's
+// webshell. Sources missing from the checkout (gitignored local art) are skipped;
+// those cards show "not generated".
 
 import { readFileSync, existsSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';

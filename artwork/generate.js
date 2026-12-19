@@ -8,7 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { PLAYER_COLORS } = require('../public/shared/theme.js');
-const { NAMES } = require('../server/GalleryFixtures.js').GalleryFixtures;
+const NAMES = ['Emma', 'Jake', 'Sofia'];
 const base = 'http://localhost:' + (process.env.PORT || 4100);
 
 async function capture(browser, route, width, height, hide) {
@@ -16,15 +16,12 @@ async function capture(browser, route, width, height, hide) {
   try {
     await page.goto(base + route);
     await page.locator('#game-screen').waitFor({state: 'visible'});
+    // A phone has no state() and is drawn by now.
+    await page.waitForFunction(() => !window.__TEST__.state || window.__TEST__.state().ready);
     await page.addStyleTag({ content: hide + ' { visibility: hidden !important; }' });
     await page.evaluate(async () => {
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      // Capture the board's near-clear pulse at the same phase on every run.
-      if (window.stopRenderLoop) {
-        window.stopRenderLoop();
-        window.renderFrame(150);
-      }
     });
     return 'data:image/png;base64,' + (await page.screenshot({ animations: 'disabled' })).toString('base64');
   } finally {

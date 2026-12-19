@@ -84,7 +84,7 @@ const provenance = nativePlatforms.some(([p]) => shotSource(p))
 
 // Header, nav, and base styling come from the shared gallery chrome
 // (/gallery.css + /gallery-nav.js), so this page is a visual sibling of the
-// live Display/Phone/Rotations galleries; only the comparison grid below is
+// live Display/Phone galleries; only the comparison grid below is
 // page-local. Both assets resolve on the dev server and on the deployed
 // preview host (the gallery pod serves them itself).
 const html = `<!doctype html>
@@ -113,7 +113,7 @@ const html = `<!doctype html>
   <h1>HEX STACKER · TV</h1>
   <nav data-gallery-nav></nav>
 </header>
-<p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state, plus clips of the transitions (fixtures: <code>server/GalleryFixtures.js</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
+<p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state, plus clips of the transitions (fixtures: <code>native/session/hex/fixtures.cc</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
 ${provenance ? `<p class="legend">Native shot source — ${provenance}. Web reference is captured fresh each run.</p>` : ''}
 <main>
 ${sections}
