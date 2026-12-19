@@ -5,6 +5,8 @@ Traps. Everything else is in the code.
 - PowerVR fence queries, GE9215 workarounds and draw-range reuse come with the pin; add no lock or workaround.
 - `sprite.mat` samples with the bare `getUV0()` varying and has no control flow; after any edit run it once on
   the Streamer (the GE9215 rejected a valid material before).
+- `featureLevel : 0` in it keeps Android TV boxes with OpenGL ES 2.0: without it Filament aborts there. Test on an
+  emulator whose app runs on ANGLE, with `setprop debug.filament.es2 1`.
 - Never `-sFULL_ES3`, never `matc -Os`, never a Filament assert as a guard on the 32-bit boxes.
 - Automatic instancing off on Android GL; UBO batching left at the fork default.
 - GL program binaries are persisted (`persistGlPrograms`).

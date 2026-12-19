@@ -1,5 +1,6 @@
 material {
     name : Sprite,
+    featureLevel : 0,
     parameters : [ { type : sampler2d, name : atlas } ],
     requires : [ uv0, color ],
     shadingModel : unlit,

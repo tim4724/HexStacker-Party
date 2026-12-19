@@ -1,0 +1,167 @@
+{
+  "lobby": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-1p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-2p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-5p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-8p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-long-names": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-empty": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "lobby-highscores": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "countdown": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-lv8": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-lv12": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-2p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-garbage": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-3p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-4p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "game-8p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "pause": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "pause-music": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "disconnected-controller": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "create-error-retry": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "create-error": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "reconnecting": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "disconnected-display": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results-solo": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results-8p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results-highscores": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results-highscores-solo": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results-highscores-8p": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "results-transition": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "about": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  },
+  "licenses": {
+    "sha": "1cfa96be",
+    "device": "Google TV Streamer",
+    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+  }
+}

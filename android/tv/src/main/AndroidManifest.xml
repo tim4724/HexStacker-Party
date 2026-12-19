@@ -13,11 +13,6 @@
     <uses-feature
         android:name="android.hardware.screen.landscape"
         android:required="false" />
-    <!-- The engine's material is compiled for ES 3.0 and Filament aborts without it.
-         Play leaves a box that has less on the last version it can run. -->
-    <uses-feature
-        android:glEsVersion="0x00030000"
-        android:required="true" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
