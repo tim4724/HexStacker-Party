@@ -34,7 +34,7 @@ if (displayTestMode) {
     // display. They name no JS object, so the native core can answer them too.
     state: _displayState,
     sent: function() { return _sentFrames.splice(0); },
-    // A new connection to the pinned room, where the RECONNECT button reuses the old one.
+    // A new connection to the pinned room, presenting the same clientId.
     reconnect: function() { connectAndCreateRoom(); },
 
     // Adclip captures keep the render loop's identical-frame skip (prod

@@ -116,6 +116,9 @@ test.describe('Room snapshot as the single source of truth', () => {
     // assertion below would be flaky rather than meaningful.
     await page.waitForTimeout(600);
     await sentFrames(page);
+    // What sent() has returned it does not return again: the join's frames are gone.
+    const again = (await sentFrames(page)).map((f) => f.type);
+    expect(again.filter((type) => type === 'create' || type === 'set_state')).toEqual([]);
 
     // Eight taps as fast as the page will dispatch them.
     await controller.evaluate(() => {
