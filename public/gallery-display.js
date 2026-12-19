@@ -48,8 +48,8 @@ var state = Gallery.loadState();
 
 // Display uses its own cards-per-row and players keys so switching between
 // display and controller pages doesn't clobber each other's preference.
-var DISPLAY_MAX_COLS = 5;
-var DISPLAY_DEFAULT_COLS = 2;   // what a window shows of these can all be live
+var DISPLAY_MAX_COLS = 2;   // a window shows more cards of three columns than can be live
+var DISPLAY_DEFAULT_COLS = 2;
 var DISPLAY_DEFAULT_PLAYERS = 4;
 var stored = parseInt(state.displayCardsPerRow, 10);
 state.displayCardsPerRow = Math.max(1, Math.min(stored || DISPLAY_DEFAULT_COLS, DISPLAY_MAX_COLS));

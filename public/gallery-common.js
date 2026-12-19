@@ -390,15 +390,19 @@ var Gallery = (function() {
   var liveCards = [];
   function updateLive() {
     var height = window.innerHeight;
-    // Cards on screen first, then the nearest to a line that moves down the window
-    // with the scroll position: every card gets its turn, also when the window
-    // shows more than MAX_LIVE.
+    // The cards of which most shows first, then those closest to the window. Among
+    // equals the nearest to a line that moves down the window with the scroll
+    // position: every card gets its turn, also when the window shows more than
+    // MAX_LIVE.
     var line = height * window.scrollY / Math.max(1, document.documentElement.scrollHeight - height);
     var near = liveCards.map(function(card) {
       var r = card.getBoundingClientRect();
-      return { card: card, off: Math.max(0, r.top - height, -r.bottom), far: Math.abs((r.top + r.bottom) / 2 - line) };
-    }).filter(function(c) { return c.off <= LIVE_MARGIN; })
-      .sort(function(a, b) { return a.off - b.off || a.far - b.far; })
+      // Below zero off screen: how far, in pixels.
+      var shown = Math.min(r.bottom, height) - Math.max(r.top, 0);
+      if (shown > 0) shown = Math.round(shown / r.height * 100) / 100;
+      return { card: card, shown: shown, far: Math.abs((r.top + r.bottom) / 2 - line) };
+    }).filter(function(c) { return c.shown >= -LIVE_MARGIN; })
+      .sort(function(a, b) { return b.shown - a.shown || a.far - b.far; })
       .slice(0, MAX_LIVE).map(function(c) { return c.card; });
     liveCards.forEach(function(card) { if (near.indexOf(card) < 0) card._unmount(); });
     near.forEach(function(card) { card._mount(); });

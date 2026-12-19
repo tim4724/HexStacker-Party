@@ -44,6 +44,9 @@ test('scrolling through shows every display while fewer than eight are alive', a
     }), null, { timeout: 30000 });
   }
   await ready(page, -1);
+  // And a card that had its turn comes back.
+  await page.evaluate(() => scrollTo(0, 0));
+  await ready(page, 0);
 
   const { max, titles, cards } = await page.evaluate(() => ({
     max: window.live.max, titles: window.live.titles.size, cards: document.querySelectorAll('.card').length
@@ -51,6 +54,15 @@ test('scrolling through shows every display while fewer than eight are alive', a
   expect(titles).toBe(cards);
   expect(max).toBeLessThan(8);
   expect(errors).toEqual([]);
+});
+
+test('a stored column count leaves no card on screen without a display', async ({ page }) => {
+  // What the page stored while it still offered more columns than can be live.
+  await page.addInitScript(() => localStorage.setItem('hex_gallery_state_v1', JSON.stringify({ displayCardsPerRow: 4 })));
+  await openGallery(page);
+  await page.waitForFunction(() => [...document.querySelectorAll('.card')].every((card) =>
+    card.getBoundingClientRect().top >= innerHeight
+      || card.querySelector('iframe').contentWindow.__TEST__?.state().ready), null, { timeout: 30000 });
 });
 
 test('a changed setting replaces the displays', async ({ page }) => {

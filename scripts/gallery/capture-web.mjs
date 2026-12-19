@@ -81,18 +81,19 @@ for (const s of states.filter((s) => s.clip)) {
   await page.clock.install();
   await open(s);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  // That clock has no hold on CSS. Its animations end here, and every one that starts
+  // from now on stands still until the loop moves it.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Animation.enable');
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
   await page.evaluate(() => window.__TEST__.replay());
   for (let k = 0; k < CLIP_SECONDS * FPS; k++) {
     await page.screenshot({ path: join(dir, `${String(k).padStart(4, '0')}.jpg`), quality: 92 });
     const ms = Math.round((k + 1) * 1000 / FPS) - Math.round(k * 1000 / FPS);
     await page.clock.runFor(ms);
-    // The clock has no hold on CSS: whatever has just started stops at its first
-    // moment and goes on by hand.
     await page.evaluate((ms) => {
-      for (const a of document.getAnimations()) {
-        if (a.playState === 'running') { a.pause(); a.currentTime = 0; }
-        else a.currentTime += ms;
-      }
+      for (const a of document.getAnimations()) a.currentTime += ms;
     }, ms);
   }
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', join(dir, '%04d.jpg'),
