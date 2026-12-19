@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.aboutlibraries)
     // Consumer side of :baselineprofile — merges the generated app profile (plus the
     // library profiles) into the release artifact. Regenerate with
-    // `./gradlew :tv:generateBaselineProfile` after big UI/startup changes.
+    // `./gradlew :tv:generateReleaseBaselineProfile` after big UI/startup changes.
     alias(libs.plugins.baselineprofile)
 }
 
@@ -61,6 +61,11 @@ val checkEngine = tasks.register("checkEngine") {
             )
         }
     }
+}
+
+val galleryScenes = tasks.register<Copy>("galleryScenes") {
+    from(repoRoot.file("scripts/gallery/scenarios.json"))
+    into(layout.buildDirectory.dir("galleryScenes"))
 }
 
 // Release signing is driven by a gitignored `android/keystore.properties` (see
@@ -184,8 +189,9 @@ android {
             isIncludeAndroidResources = true
         }
     }
-    // The atlas pages the engine asks for.
+    // The atlas pages the engine asks for, and the gallery's scenes for `hexShot`.
     sourceSets["main"].assets.directories.add(repoRoot.dir("native/art").asFile.path)
+    sourceSets["main"].assets.directories.add(galleryScenes.get().destinationDir.path)
 }
 
 kotlin {
@@ -193,7 +199,7 @@ kotlin {
 }
 
 tasks.named("preBuild") {
-    dependsOn(checkEngine)
+    dependsOn(checkEngine, galleryScenes)
 }
 
 // The screenshot tests show the recorded chrome documents.

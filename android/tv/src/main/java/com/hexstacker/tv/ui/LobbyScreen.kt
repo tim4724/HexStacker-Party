@@ -137,7 +137,7 @@ fun LobbyScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(vp.vhvw(3.6f, 2.4f).dp)) { // column-gap
                     QrCard(
                         qrBitmap = qrBitmap,
-                        joinHost = room?.let { "${it.joinHost}/" }.orEmpty(),
+                        joinHost = room?.let { if (it.code.isNullOrEmpty()) it.joinHost else "${it.joinHost}/" }.orEmpty(),
                         joinCode = room?.code.orEmpty(),
                         vp = vp,
                         qrW = qrW,

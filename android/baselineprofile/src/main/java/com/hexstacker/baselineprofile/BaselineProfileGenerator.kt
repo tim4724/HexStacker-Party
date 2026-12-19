@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
  * emulator run can't provide. Startup + lobby is where AOT matters most anyway;
  * gameplay code is hot for minutes and JIT-compiles itself quickly.
  *
- * Run with `./gradlew :tv:generateBaselineProfile` (downloads the managed AVD's
+ * Run with `./gradlew :tv:generateReleaseBaselineProfile` (downloads the managed AVD's
  * system image on first run). The profile is written to
  * `tv/src/release/generated/baselineProfiles/` and should be committed.
  */

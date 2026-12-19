@@ -50,7 +50,7 @@ import com.hexstacker.tv.R
 import kotlinx.coroutines.delay
 
 /**
- * Results (web `renderResults` / `#results-screen`): a flat brand background, the
+ * Results (web `renderResults` / `#results-screen`) over the engine's picture: the
  * winner's name as the title in their colour, the standings, and Play again + New
  * game. The winner's piece and confetti sit in the margins beside the standings.
  * The Play again primary CTA is host-tinted (web `applyHostTint`). No anti-misclick
@@ -88,8 +88,8 @@ fun ResultsScreen(
     val buttonsEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
     if (!reduceMotion) LaunchedEffect(Unit) { buttonsEnter.animateTo(1f, tween(400)) }
 
-    // Opaque, like the web's.
-    BoxWithConstraints(modifier.fillMaxSize().background(Tokens.bgPrimary)) {
+    // Transparent: the boards fade out and the winner's tiles fly in the engine's picture.
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val vp = Vp(maxWidth.value, maxHeight.value)
         // #results-list: rows share the 57vh the title and buttons leave, capped at
         // 13.3vh / 11.3vw so 1-4 players don't balloon; gap 1.9vh. At 5+ rows

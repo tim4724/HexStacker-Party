@@ -83,8 +83,8 @@ class HexTextTest {
             """{"key":"ko"}""" to "K.O.",
             """{"key":"double"}""" to "DOUBLE",
             """{"key":"triple"}""" to "TRIPLE!",
-            """{"key":"disconnected"}""" to "GETRENNT",
-            """{"key":"scan_to_rejoin"}""" to "SCANNEN",
+            """{"key":"disconnected"}""" to "Getrennt",
+            """{"key":"scan_to_rejoin"}""" to "Scannen",
         )
         for ((part, text) in texts) assertEquals(part, width("""[{"lit":"$text"}]"""), width("[$part]"))
         assertEquals(width("""[{"lit":"Lv 3  ·  24 Zeilen"}]"""), width("""[{"key":"hud_level","n":3},{"lit":"  ·  "},{"key":"n_lines","n":24}]"""))

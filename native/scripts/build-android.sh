@@ -12,11 +12,6 @@ WHICH="${1:-both}"
 NATIVE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$NATIVE/.." && pwd)"
 
-if [ ! -f "$NATIVE/abi/hex_jni.cc" ]; then
-  echo "build-android.sh: no native/abi/hex_jni.cc yet, so there is no libhexcore.so to link" >&2
-  exit 1
-fi
-
 # shellcheck disable=SC1091
 source "$NATIVE/scripts/filament-checkout.sh"   # sets FILAMENT_SRC at the pinned commit
 require_local_install android-

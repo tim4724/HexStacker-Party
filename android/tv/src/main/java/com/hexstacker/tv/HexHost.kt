@@ -1,5 +1,6 @@
 package com.hexstacker.tv
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -27,12 +28,14 @@ import com.hexstacker.tv.net.WebRtcFastlane
 import com.hexstacker.tv.ui.MAX_PLAYERS
 import com.hexstacker.tv.ui.QrRenderer
 import com.hexstacker.tv.ui.TV_OVERSCAN
+import com.hexstacker.tv.ui.webLabel
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -53,6 +56,7 @@ class HexHost(
     private val context: Context,
     private val music: MusicPlayer,
     reducedMotion: Boolean,
+    private val shot: Shot?,
 ) : SurfaceHolder.Callback, Choreographer.FrameCallback {
 
     private val _chrome = MutableStateFlow(UiModel())
@@ -71,6 +75,16 @@ class HexHost(
 
     private var pumping = false
     private var pending = false // outputs wait for the next frame
+    private var idle = false // the last frame had nothing new to show
+    private var presents = 0 // to this surface
+
+    // adb shell setprop debug.hex.perf 1: a HexPerf line every second.
+    private val logsPerf = debugProperty("debug.hex.perf")
+    private var perfAt = 0L
+
+    // adb shell setprop debug.hex.early 1: a press draws at once when the display has no
+    // frame of ours waiting. InputToDisplayLatencyTest measures whether it is worth it.
+    private val earlyFrame = debugProperty("debug.hex.early")
 
     private val socket = RelaySocket(
         post = ::onGame,
@@ -83,8 +97,8 @@ class HexHost(
         context,
         listOf(RelayConfig.STUN_URL),
         sendFrame = { frame -> onGame { relay(frame) } },
-        onOpen = { peer -> onGame { event(Hex.EV_LANE_RESET, peer) } },
-        onPacket = { peer, packet, answer -> onGame { input(Hex.SRC_LANE, peer, packet, answer) } },
+        onOpen = ::laneOpened,
+        onPacket = ::lane,
         onClosed = { peer -> onGame { event(Hex.EV_LANE_CLOSED, peer) } },
     )
 
@@ -116,6 +130,7 @@ class HexHost(
             live?.end()
             live = this
             check(Hex.boot(config.toString().encodeToByteArray())) { Hex.error().decodeToString() }
+            stage() // before the first drain, or a socket opens
         }
         connectivity.registerDefaultNetworkCallback(networkCallback)
     }
@@ -170,8 +185,32 @@ class HexHost(
     private fun attach(surface: Surface?) {
         val x = SURFACE_W * TV_OVERSCAN
         val y = SURFACE_H * TV_OVERSCAN
+        presents = 0
         _presented.value = false
-        if (!Hex.surface(surface, SURFACE_W, SURFACE_H, 1f, x, y, x, y)) warn("surface")
+        if (!Hex.surface(surface, SURFACE_W, SURFACE_H, 1f, x, y, x, y)) return warn("surface")
+        if (surface != null) stage() // an effect under way is drawn only with a surface there
+    }
+
+    // ---- A screen of the gallery or the benchmark instead of a room ----
+
+    private var awaited = shot // until the picture stands
+
+    private fun stage(replay: Boolean = false) {
+        val fixture = shot?.fixture ?: return
+        val scene = if (replay) JsonObject(fixture + ("replay" to JsonPrimitive(true))) else fixture
+        if (!Hex.fixture(scene.toString().encodeToByteArray())) warn("fixture")
+    }
+
+    private fun announce(shot: Shot) {
+        val state = EngineJson.parseToJsonElement(Hex.state().decodeToString()).jsonObject
+        if (!state.getValue("ready").jsonPrimitive.boolean) return
+        awaited = null
+        Log.i("HexShot", "ready ${shot.name}")
+        if (shot.clip) game.postDelayed({
+            if (live !== this) return@postDelayed
+            Log.i("HexShot", "replay ${shot.name}")
+            stage(replay = true)
+        }, CLIP_LEAD_MS)
     }
 
     // ---- The game thread ----
@@ -185,9 +224,28 @@ class HexHost(
 
     override fun doFrame(frameTimeNanos: Long) {
         choreographer.postFrameCallback(this)
-        val flags = Hex.frame(frameTimeNanos / 1e6)
-        if (flags and Hex.PRESENTED != 0) _presented.value = true
+        frame(frameTimeNanos / 1e6)
+        awaited?.let(::announce)
+        if (logsPerf && frameTimeNanos - perfAt >= 1_000_000_000) {
+            perfAt = frameTimeNanos
+            Log.i("HexPerf", Hex.perf().decodeToString())
+        }
+    }
+
+    private fun frame(nowMs: Double) {
+        val flags = Hex.frame(nowMs)
+        idle = flags and Hex.PRESENTED == 0
+        // Handed over is not yet shown: the driver still compiles its programs, and the
+        // surface is black for as long. Filament takes no third frame before the first is done.
+        if (!idle && ++presents == 3) _presented.value = true
         if (flags and Hex.OUT != 0 || pending) drain()
+    }
+
+    internal fun laneOpened(peer: Int) = onGame { event(Hex.EV_LANE_RESET, peer) }
+
+    internal fun lane(peer: Int, packet: ByteArray, answer: (ByteArray) -> Unit) = onGame {
+        input(Hex.SRC_LANE, peer, packet, answer)
+        if (earlyFrame && idle && pumping) frame(now())
     }
 
     private fun event(event: Int, arg: Int = 0) = called(Hex.event(event, arg, now()))
@@ -225,7 +283,9 @@ class HexHost(
         connectivity.unregisterNetworkCallback(networkCallback)
     }
 
-    private fun warn(call: String) = Log.w(TAG, "$call: ${Hex.error().decodeToString()}")
+    private fun warn(call: String) {
+        Log.w(TAG, "$call: ${Hex.error().decodeToString()}")
+    }
 
     // ---- Performing a drain, in the order of native/session/hex/outputs.h ----
 
@@ -306,6 +366,9 @@ class HexHost(
         const val HIGHSCORES_KEY = "stacker_highscores"
         const val MUTED_KEY = "muted"
 
+        /** How long a clip stands still first: the recorder has to be running by then. */
+        const val CLIP_LEAD_MS = 5_000L
+
         // The engine is one per process, so its thread outlives every Activity.
         val game = Handler(HandlerThread("hex-game", Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper)
 
@@ -313,6 +376,27 @@ class HexHost(
         var live: HexHost? = null
     }
 }
+
+/**
+ * What the `hexShot` launch extra asks for: a row of scripts/gallery/scenarios.json by its
+ * key, or a fixture as JSON (native/session/hex/fixtures.h). Also in a release build, which
+ * is the one to measure, and harmless there: such a session never goes online.
+ */
+class Shot(val name: String, val fixture: JsonObject, val clip: Boolean)
+
+fun readShot(context: Context, extra: String): Shot {
+    if (extra.startsWith("{")) return Shot(extra, EngineJson.parseToJsonElement(extra).jsonObject, clip = false)
+    val gallery = context.assets.open("scenarios.json").use { it.readBytes() }.decodeToString()
+    val row = EngineJson.parseToJsonElement(gallery).jsonObject.getValue("scenarios").jsonArray
+        .map { it.jsonObject }.first { it.string("key") == extra }
+    return Shot(extra, row.getValue("fixture").jsonObject, "clip" in row)
+}
+
+/** Only adb can set one. */
+@SuppressLint("PrivateApi")
+private fun debugProperty(name: String): Boolean = runCatching {
+    Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) == "1"
+}.getOrDefault(false)
 
 /** The buffer of the engine's surface; the TV scales it to its panel. */
 const val SURFACE_W = 1920
@@ -375,8 +459,8 @@ private fun resolve(context: Context, part: JsonObject): String {
         "ko" -> context.getString(R.string.ko)
         "double" -> context.getString(R.string.double_clear)
         "triple" -> context.getString(R.string.triple_clear)
-        "disconnected" -> context.getString(R.string.disconnected)
-        "scan_to_rejoin" -> context.getString(R.string.scan_to_rejoin)
+        "disconnected" -> context.resources.webLabel(R.string.disconnected)
+        "scan_to_rejoin" -> context.resources.webLabel(R.string.scan_to_rejoin)
         else -> error("no text for $key")
     }
 }

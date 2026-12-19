@@ -1,6 +1,6 @@
 // :baselineprofile — generates the app-specific baseline profile for :tv
 // (launch → lobby entrance is the hot path; see BaselineProfileGenerator).
-// Run on a Gradle-managed emulator: `./gradlew :tv:generateBaselineProfile`
+// Run on a Gradle-managed emulator: `./gradlew :tv:generateReleaseBaselineProfile`
 // The result lands in tv/src/release/generated/baselineProfiles/ and is merged
 // into the release artifact alongside the library profiles at build time.
 import com.android.build.api.dsl.ManagedVirtualDevice

@@ -61,7 +61,8 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var picture: SurfaceView
     private lateinit var music: MusicPlayer
-    private lateinit var host: HexHost
+    internal lateinit var host: HexHost
+        private set
 
     // The system "Remove animations" accessibility state, feeding LocalReduceMotion.
     // Compose state so a toggle picked up on resume recomposes the chrome.
@@ -99,7 +100,8 @@ class MainActivity : ComponentActivity() {
 
         reduceMotion = systemAnimationsRemoved(this)
         music = MusicPlayer(this)
-        host = HexHost(this, music, reduceMotion)
+        // adb shell am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity --es hexShot game-8p
+        host = HexHost(this, music, reduceMotion, intent.getStringExtra("hexShot")?.let { readShot(this, it) })
         picture = SurfaceView(this).apply {
             // It must NOT grab D-pad focus, or the Compose buttons never receive it
             // and the remote appears dead.
