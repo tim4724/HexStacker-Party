@@ -58,6 +58,7 @@ bool hasText() { return text; }
 
 // Like the real one: without its texture a batch draws nothing.
 void setBatch(int batch, const Quads& quads) {
+  recording.sets++;
   const bool textured = batch == STATIC_TEXT || batch == OVERLAY_TEXT ? text : page != nullptr;
   if (textured) recording.batches[batch] = quads.v;
   else recording.batches[batch].clear();

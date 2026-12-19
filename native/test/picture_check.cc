@@ -73,8 +73,8 @@ void answer(const TextRequest& r) {
   else picture::placeText(r.id, px + 2 * margin, px + 2 * margin, int(px + margin), pixel);
 }
 
-bool frame(const SceneInput& in, bool answers = true) {
-  now += 16;
+bool frame(const SceneInput& in, bool answers = true, double ms = 16) {
+  now += ms;
   const bool presented = picture::frame(now, 0, in);
   if (const char* page = picture::takeAsset()) {
     pages.push_back(page);
@@ -117,12 +117,12 @@ void stillPicture() {
   host::attach(nullptr, HD);
   settle(in);
   CHECK(pages.size() == 1 && complete(surface()));
-  const int before = recording.presented;
+  const int before = recording.presented, sets = recording.sets;
   for (int i = 0; i < 60; i++) {
     const size_t allocated = allocations;
     CHECK(!frame(in) && allocations == allocated);
   }
-  CHECK(recording.presented == before);
+  CHECK(recording.presented == before && recording.sets == sets);
   host::detach();
 }
 
@@ -213,6 +213,21 @@ void latePage() {
   CHECK(loadPage(1));
   settle(in);
   CHECK(pages.size() == 3 && host::atlas() == &ATLAS_PAGES[1]);
+  host::detach();
+}
+
+// The strings were there first: each buffer of a swap chain still gets the page.
+void pageLast() {
+  const Game game = match(1);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  frame(in, false);
+  for (const TextRequest& r : strings) answer(r);
+  for (int i = 0; i < 5; i++) frame(in, false);
+  CHECK(strings.empty() && !picture::ready() && surface()[0].empty() && !surface()[STATIC_TEXT].empty());
+  CHECK(loadPage(0));
+  for (int i = 0; i < 3; i++) CHECK(!picture::ready() && frame(in, false));
+  CHECK(picture::ready() && complete(surface()));
   host::detach();
 }
 
@@ -372,6 +387,24 @@ void counters() {
   CHECK(frame(in));
   CHECK(json::num_field(perf(), "dropped") == 0);
 
+  // The largest of the frames.
+  const auto drawn = [&] {
+    CHECK(frame(in));
+    size_t quads = 0;
+    for (const std::vector<Vertex>& batch : surface()) quads += batch.size() / 4;
+    return quads;
+  };
+  game.seats[0].queue.push({4, 0, 1000});
+  const size_t most = drawn();
+  game.seats[0].queue.clear();
+  CHECK(drawn() < most && json::num_field(perf(), "quads") == double(most));
+
+  // 24 ms at a pace of 16 is not late yet.
+  for (int i = 0; i < 20; i++) frame(in, true, i == 5 ? 24 : i == 8 || i == 13 ? 40 : 16);
+  p = perf();
+  CHECK(json::num_field(p, "late") == 2);
+  CHECK(json::num_field(*p.find("frameMs"), "p50") == 16 && json::num_field(*p.find("frameMs"), "p95") == 40);
+
   // To its picture, however many frames Filament declines. Without one there is nothing
   // to measure.
   picture::inputArrived(now + 6);
@@ -397,6 +430,7 @@ int main() {
   declined();
   rebuilt();
   latePage();
+  pageLast();
   lateStrings();
   popupComesAndGoes();
   walkedTo();

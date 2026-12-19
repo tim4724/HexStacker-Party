@@ -13,7 +13,7 @@ struct Recording {
   std::vector<Vertex> batches[BATCHES];     // as set
   std::vector<Vertex> onSurface[BATCHES];   // as presented last
   std::string cacheDir;
-  int presented = 0, declined = 0, textures = 0, uploads = 0;
+  int presented = 0, declined = 0, textures = 0, uploads = 0, sets = 0;
 };
 extern Recording recording;
 

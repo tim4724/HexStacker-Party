@@ -19,14 +19,14 @@ int32_t hex_surface(const void* layer, uint32_t widthPx, uint32_t heightPx, floa
   const hex::Surface surface{double(widthPx), double(heightPx), scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
   if (hex::host::attached()) {
     // The engine would keep drawing into the old layer: detach first.
-    if (layer != attachedLayer) return 0;
+    if (layer != attachedLayer) return hex::host::fail("another layer is attached: detach first");
     hex::host::resize(surface);
     return 1;
   }
   void* window = const_cast<void*>(layer);
   // Filament aborts on any other class.
-  if (![(__bridge id)window isKindOfClass:CAMetalLayer.class]) return 0;
-  if (!hex::host::attach(window, surface)) return 0;
+  if (![(__bridge id)window isKindOfClass:CAMetalLayer.class]) return hex::host::fail("the surface is no CAMetalLayer");
+  if (!hex::host::attach(window, surface)) return hex::host::fail("Filament got no engine");
   attachedLayer = layer;
   return 1;
 }

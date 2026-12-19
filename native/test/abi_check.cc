@@ -737,7 +737,25 @@ void fixtures() {
     CHECK(onSurface(OVERLAY_TEXT) == 1 && d.run(1000) == 0);
     show("{\"scenario\":\"bench\",\"players\":2,\"level\":11,\"t\":11300}");
     CHECK(onSurface(OVERLAY_TEXT) == 0);
+
+    // The board that a host from further up left without a player.
+    CHECK(hex_fixture("{\"scenario\":\"pause\",\"players\":4,\"host\":6}") != 0);
+    d.frame();
+    std::string color;
+    for (const Value& r : json::arr_field(d.last, "text").arr) {
+      if (canonical_stringify(*r.find("parts")) == "[{\"lit\":\"Player 4\"}]") color = json::str_field(r, "color");
+    }
+    char fourth[8];
+    std::snprintf(fourth, sizeof fourth, "#%06X", unsigned(theme::PLAYER_COLORS[3]));
+    CHECK(color == fourth);
   }
+
+  // The phones of the room before have no way in.
+  bootRoom(0);
+  hex_event(HEX_EV_LANE_RESET, 1, 1);
+  CHECK(hex_fixture("{\"scenario\":\"playing\",\"players\":2}") != 0);
+  in(HEX_SRC_LANE, 1, "{\"ps\":1,\"t\":7,\"h\":[]}", 2);
+  CHECK(reply.empty() && canonical_stringify(*drain().find("rtc")) == "[{\"close\":true,\"peer\":1}]");
 
   bootRoom(0);
   CHECK(hex_fixture("{\"scenario\":\"no such\"}") == 0 && hasError());

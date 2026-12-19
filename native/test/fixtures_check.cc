@@ -15,6 +15,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "corpus_record.h"
@@ -52,8 +53,10 @@ class Screen {
 
     base_ = session_.fxMs();
     events_ = Value::Arr();
+    looked_ = false;
     const char* error = loadFixture(session_, fixture, [this] { look(); });
     if (error) return Value::Str(error);
+    check(looked_, name + " does not come in by the lobby");
     const std::string shown = picture();
     const double fx = session_.fxMs();
     Value events = events_;
@@ -98,12 +101,9 @@ class Screen {
     for (Value& e : events.arr) all.push(std::move(e));
     out.set("events", std::move(all));
 
-    // Who is gone. Where their code leads is the page's word.
     Value gone = Value::Obj();
     for (const double peer : json::num_list(*document_.find("look"), "disconnected")) {
-      const std::string key = std::to_string(int(peer));
-      const Value* code = line.find("disconnected")->find(key);
-      gone.set(key, code ? *code : Value::Null());
+      gone.set(std::to_string(int(peer)), Value::Str(session_.claimUrl(int(peer))));
     }
     out.set("disconnected", std::move(gone));
     const Value& state = *line.find("state");
@@ -119,6 +119,10 @@ class Screen {
   }
 
   void look() {
+    if (!std::exchange(looked_, true)) {
+      check(!session_.game() && session_.room().state() == RoomState::LOBBY && session_.room().players().empty(),
+            "the scene does not see the empty lobby first");
+    }
     for (const SimEvent& e : session_.frameEvents()) {
       const char* type = e.type == SimEvent::LINE_CLEAR ? "line_clear" : e.type == SimEvent::PIECE_LOCK ? "piece_lock"
           : e.type == SimEvent::GARBAGE_CANCELLED ? "garbage_cancelled" : nullptr;
@@ -165,6 +169,7 @@ class Screen {
   Session& session_ = *booted_;
   std::set<std::string> seen_;         // the states of the lines before
   double now_ = 1000, base_ = 0;
+  bool looked_ = false;                // at the screen that loads
   Value events_, chrome_, document_;
 };
 
@@ -177,7 +182,7 @@ Round bench(int players, int level) {
   const std::string name = "the bench with " + std::to_string(players) + " at level " + std::to_string(level);
   const auto booted = boot();
   Session& session = *booted;
-  std::string out;
+  std::string out, first, chrome;
   session.drain(out);
   Value json = Value::Obj();
   json.set("scenario", Value::Str("bench"));
@@ -185,6 +190,7 @@ Round bench(int players, int level) {
   json.set("level", Value::Num(level));
   check(!loadFixture(session, json), name + " does not load");
   check(session.game()->seatCount == players && session.game()->seats[players - 1].board.level() == level, name + " has other boards");
+  const std::string state = canonical_stringify(session.state());
 
   Round round{};
   double now = 0;
@@ -211,11 +217,16 @@ Round bench(int players, int level) {
       rounds++;
       check(session.frameEvents().count && session.frameEvents()[session.frameEvents().count - 1].type == SimEvent::GAME_END,
             name + " starts over before its end");
-      check(json::str_field(session.state(), "roomState") == "playing", name + " does not start over");
+      check(canonical_stringify(session.state()) == state, name + " starts over with something of the last round");
     }
     if (++frames % 64 == 0) apart |= !session.state().find("disconnected")->arr.empty();
     session.drain(out);
-    for (const auto& kv : json::parse(out.c_str()).obj) check(kv.first == "chrome", name + " puts out " + out.substr(0, 200));
+    for (const auto& kv : json::parse(out.c_str()).obj) {
+      check(kv.first == "chrome", name + " puts out " + out.substr(0, 200));
+      chrome = canonical_stringify(kv.second);
+    }
+    if (first.empty()) first = chrome;
+    if (session.game()->elapsed < elapsed) check(chrome == first, name + " starts over with the chrome of the last round");
   }
   check(rounds == 2, name + " does not end");
   // As long as the frames took, so in real time.
@@ -234,6 +245,60 @@ void benches() {
     check(players == 1 || round.attacks >= 5, name + " has too few attacks");
     check(round.elapsed == higher.elapsed && round.boards == higher.boards, name + " is another match at level 15");
   }
+}
+
+// With a `t` it stands there, and the last of four players is gone for a while.
+void benchStands() {
+  const auto booted = boot();
+  Session& session = *booted;
+  double now = 1000;
+  for (const auto& [t, gone] : {std::pair<int, const char*>{5000, "[4]"}, {25000, "[]"}}) {
+    const std::string name = "the bench at " + std::to_string(t);
+    check(!loadFixture(session, json::parse(("{\"scenario\":\"bench\",\"players\":4,\"t\":" + std::to_string(t) + "}").c_str())), name + " does not load");
+    for (int i = 0; i < 40; i++) session.frame(now += 16);
+    check(std::abs(session.game()->elapsed - t) < 1e-6, name + " stands at " + std::to_string(session.game()->elapsed));
+    check(canonical_stringify(*session.state().find("disconnected")) == gone, name + " has others gone");
+  }
+}
+
+void benchPauses() {
+  const auto booted = boot();
+  Session& session = *booted;
+  check(!loadFixture(session, json::parse("{\"scenario\":\"bench\",\"players\":2}")), "the bench does not load");
+  double now = 1000;
+  const auto play = [&](int frames) {
+    while (frames-- > 0) session.frame(now += 16);
+    return session.game()->elapsed;
+  };
+  const double before = play(100);
+  session.togglePause();
+  check(before > 1000 && play(100) == before, "the bench plays on under a pause");
+  session.togglePause();
+  const double after = play(11);   // the first one starts the clock
+  check(after > before + 140 && after < before + 180, "the bench does not go on from its pause");
+}
+
+// A host that drains every frame sees every digit.
+void countdownDigits() {
+  const auto booted = boot();
+  Session& session = *booted;
+  check(!loadFixture(session, json::parse("{\"scenario\":\"countdown\",\"replay\":true}")), "the countdown does not load");
+  std::string out, digits;
+  for (double now = 1000; now < 5000; now += 16) {
+    session.frame(now);
+    session.drain(out);
+    const Value drained = json::parse(out.c_str());
+    if (const Value* chrome = drained.find("chrome")) digits += canonical_stringify(*chrome->find("countdown"));
+  }
+  check(digits == "3210", "the countdown shows " + digits);
+}
+
+// The first slot without a seat is nobody's yet, so its host takes the last seat too.
+void nextSlotHosts() {
+  const auto booted = boot();
+  Session& session = *booted;
+  check(!loadFixture(session, json::parse("{\"scenario\":\"lobby\",\"players\":4,\"host\":4}")), "the lobby does not load");
+  check(canonical_stringify(*session.state().find("order")) == "[1,2,3,5]" && session.room().host() == 5, "a host in slot 4 has no seat among four");
 }
 
 // A scene that runs takes a stall for 50 ms and a jump back for nothing.
@@ -288,6 +353,7 @@ void overLiveRoom() {
     session.drain(out);
     const Value first = json::parse(out.c_str());
     check(first.has("chrome") && !first.has("send") && !first.has("link"), name + " puts out " + out);
+    check(json::str_field(session.state(), "room").empty(), name + " still names its room");
     check(canonical_stringify(json::arr_field(first, "audio")) == (ms > 3000 ? "[\"music_stop\"]" : "[]"), name + " leaves the music on");
     session.relay("{\"type\":\"peer_joined\",\"index\":6}", reply);
     run(ms + 10000);
@@ -306,5 +372,9 @@ int main(int argc, char** argv) {
   stalls();
   overLiveRoom();
   benches();
+  benchStands();
+  benchPauses();
+  countdownDigits();
+  nextSlotHosts();
   return result || failures ? 1 : 0;
 }

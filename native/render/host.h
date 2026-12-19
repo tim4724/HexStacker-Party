@@ -31,6 +31,9 @@ void resize(const Surface& surface);
 // Android's codeCacheDir, before the first attach: linked GL programs are kept there.
 void setCacheDir(std::string dir);
 
+// Why hex_surface fails, for hex_error(). Returns the 0. Defined in abi/hex_core.cc.
+int32_t fail(const char* why);
+
 // Moves with every successful hex_surface, also one with unchanged arguments:
 // the picture has to be drawn again.
 uint32_t surfaceRevision();

@@ -11,6 +11,8 @@ EM_JS(void, loseCurrentContext, (), { GLctx.getExtension('WEBGL_lose_context')?.
 
 namespace {
 
+constexpr const char* LOST = "the WebGL context of that canvas is lost";
+
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = 0;
 
 void destroyContext() {
@@ -45,12 +47,14 @@ int32_t hex_surface(const void* selector, uint32_t widthPx, uint32_t heightPx, f
   }
   const hex::Surface surface{double(widthPx), double(heightPx), scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
   if (hex::host::attached()) {
-    if (emscripten_is_webgl_context_lost(context)) return 0;
+    if (emscripten_is_webgl_context_lost(context)) return hex::host::fail(LOST);
     hex::host::resize(surface);
     return 1;
   }
-  if (createContext(static_cast<const char*>(selector)) && !emscripten_is_webgl_context_lost(context)
-      && hex::host::attach(nullptr, surface)) return 1;
+  const char* why = !createContext(static_cast<const char*>(selector)) ? "no WebGL2 context on that canvas"
+      : emscripten_is_webgl_context_lost(context) ? LOST
+      : !hex::host::attach(nullptr, surface) ? "Filament got no engine" : nullptr;
+  if (!why) return 1;
   if (context) destroyContext();
-  return 0;
+  return hex::host::fail(why);
 }

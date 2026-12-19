@@ -18,6 +18,8 @@
 #include "host.h"
 #include "picture.h"
 
+using hex::host::fail;
+
 namespace {
 
 constexpr uint32_t MAX_INBOUND = 16 * 1024;   // what the relay takes
@@ -27,11 +29,6 @@ std::unique_ptr<hex::Session> session;
 bool tv = false, reducedMotion = false;
 std::string scratch;
 const char* error = "";
-
-uint32_t fail(const char* why) {
-  error = why;
-  return 0;
-}
 
 // Every call that brings the time: the timers first.
 bool begin(double nowMs) {
@@ -163,6 +160,11 @@ hex::Value layoutValue() {
 }
 
 }  // namespace
+
+int32_t hex::host::fail(const char* why) {
+  error = why;
+  return 0;
+}
 
 // Again in a process that has a session (a recreated Android activity): the old one
 // is gone without a word, its socket is the host's to close.
