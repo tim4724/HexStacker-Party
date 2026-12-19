@@ -17,7 +17,8 @@
 //   versions    gridVersion per seat, which the state leaves out
 //   events      since the previous frame
 //   seats       in board order: id, name, color (slot), level, alive, disconnected, claimUrl
-//   screen, winnerId
+//   screen, winnerId. `lobby`: no match, and what falls behind it ran every 50 ms between
+//               two frames
 //   boards      per seat the settled draws of its board, null when they are the last frame's
 //   draws       what is painted over the boards, every frame in full
 // A list of draws is in paint order, in layout units (CSS px), with positions of centres:
@@ -298,7 +299,8 @@ function installRecorder() {
       if (under >= 0 && opaque(item)) {
         for (let i = out.length - 1; i >= under; i--) {
           const { x, y } = out[i].rect ? { x: out[i].rect[0], y: out[i].rect[1] } : out[i];
-          if (x >= box[0] && x <= box[0] + box[2] && y >= box[1] && y <= box[1] + box[3]) out.splice(i, 1);
+          const inside = (v, from, size) => v >= from - 1e-3 && v <= from + size + 1e-3;
+          if (inside(x, box[0], box[2]) && inside(y, box[1], box[3])) out.splice(i, 1);
         }
       } else if (under >= 0) {
         const mix = [1, 3, 5].map((at) => {
@@ -360,11 +362,13 @@ function installRecorder() {
     window.OffscreenCanvas = Stamp;
     try { return painter(...args); } finally { window.OffscreenCanvas = Canvas; }
   };
-  const stampOf = asStamp(getHexStamp), flatOf = asStamp(getFlatHexStamp);
-  window.getHexStamp = (tier, color, size) => {
-    const { width, height, cssW, cssH } = stampOf(tier, color, size);
+  const named = (painter) => (tier, color, size, dpr) => {
+    const { width, height, cssW, cssH } = asStamp(painter)(tier, color, size, dpr);
     return { width, height, cssW, cssH, tag: { sprite: tier === STYLE_TIERS.NEON_FLAT ? 'neon' : tier, color: hexOf(color), size } };
   };
+  window.getHexStamp = named(getHexStamp);
+  window.createHexStamp = named(createHexStamp);   // the lobby's pieces have their own
+  const flatOf = asStamp(getFlatHexStamp);
   window.getFlatHexStamp = (color, r) => {
     const { width, height, cssW, cssH, radius } = flatOf(color, r);
     return { width, height, cssW, cssH, radius, tag: { sprite: 'hex', color: hexOf(color), size: SQRT3 * radius } };
@@ -533,6 +537,26 @@ function installRecorder() {
       this.game.garbageManager.queues.get(i + 1).forEach((batch, k) => { batch.msLeft = left[k]; });
       return this;
     }
+    // The falling pieces, each frame so many 50 ms after the last one. Of a piece only
+    // the tile it turns about, since the port has the engine's rotations and the page
+    // its own. Pieces outside the screen count too, where the page saves itself the drawing.
+    lobby(...steps) {
+      const canvas = Object.assign(new Canvas(innerWidth, innerHeight), { style: {}, isConnected: true });
+      const opacity = +getComputedStyle(document.getElementById('bg-canvas')).opacity;
+      const background = new WelcomeBackground(canvas, 15, null, true);
+      background.resize(innerWidth, innerHeight);
+      background._loop(now);
+      for (const n of steps) {
+        for (let i = 0; i < n; i++) background._loop(now += 50);
+        canvas.items.length = 0;
+        for (const piece of background.pool) {
+          canvas.ctx.globalAlpha = piece.opacity * opacity;
+          background._drawPiece(canvas.ctx, { ...piece, cells: [[0, 0]] });
+        }
+        this.out.push({ fxMs: now, screen: 'lobby', winnerId: -1, state: null, versions: [], events: [], seats: [], boards: [],
+          draws: canonical(canvas.items, 0, 0) });
+      }
+    }
     // Null: the QR code is still on its way.
     disconnect(i, ready) { disconnectedQRs.set(i + 1, ready ? { qr: true } : null); return this; }
     end(winner) {
@@ -593,6 +617,9 @@ const SCENARIOS = [
     t.input(0, 'hard_drop').still(0, 90);
     t.input(0, 'hold').still(50, 130).step(16);
   }]),
+
+  // Nothing but the turn: the anchor and the grid stay.
+  ['rotate', HD, some(2), (t) => t.nearClear(0, 1).frame().input(0, 'rotate_cw').still(0, 16)],
 
   // What a drop would clear, and the single gaps of a line.
   ['near-clear', HD, some(2), (t) => t.nearClear(0, 2).nearClear(1, 1).still(200, 150, 150, 150, 75)],
@@ -660,6 +687,19 @@ const SCENARIOS = [
   // Delivered rows that a defence removes must not look like a rise.
   ['defence-ready', HD, some(2), (t) => t.nearClear(0, 3).queue(0, [3]).frame().input(0, 'hard_drop').steps(16, 100, 300, 16)],
 
+  // The same over older garbage at the floor, which looks like new.
+  ['defence-over-garbage', HD, some(2), (t) => {
+    t.nearClear(0, 3).queue(0, [3]);
+    const floor = t.boards[0].grid.at(-1);
+    for (const c of floor.keys()) floor[c] = floor[c] && 9;
+    t.frame().input(0, 'hard_drop').steps(16, 100, 300, 16);
+  }],
+  // Ends in the middle of the rise, with rows still waiting above it.
+  ['rise-backlog', HD, some(2), (t) => {
+    t.grid(0, (c, r) => r > 12 && c && 3).queue(0, [3], [1, 2, 2000]).frame();
+    t.input(0, 'hard_drop').still(0, 50);
+  }],
+
   // A second lock ends the first one's effect.
   ['locks', HD, { players: 3, levels: [1, 8, 12] }, (t) => {
     t.frame();
@@ -689,6 +729,9 @@ const SCENARIOS = [
     t.grid(1, (c, r) => r > 12 && c && 3).queue(1, [3]).disconnect(1, false).frame();
     t.input(1, 'hard_drop').still(0, 50, 100, 59, 1, 16);
   }],
+
+  // Pieces falling behind the TV lobby, long enough for all of them to start over.
+  ['ambient', HD, { players: 1, seed: 3 }, (t) => t.lobby(0, 1, 499, 3500)],
 
   ['reduced-motion', HD, { players: 2, levels: [5, 11] }, (t) => {
     t.nearClear(0, 3).queue(1, [2], [0, 2, 3400]).frame();

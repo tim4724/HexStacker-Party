@@ -29,6 +29,8 @@
 //   - an outline that grows (neon echo, defence ring) has one line width in the
 //     atlas. RING_WIDTH bounds the ratio to the web's;
 //   - weights are rounded to the four fonts the TVs ship;
+//   - a piece behind the lobby turns as the engine's do. Its middle tile is recorded,
+//     the others only have to touch it;
 //   - rising tiles are cut off at the foot of the plate, not at its round corners,
 //     and the ends of the line in a counting tile are straight: LINE_ENDS.
 #ifndef CORPUS
@@ -581,7 +583,14 @@ std::string compare(const Value& line, size_t frame, const std::vector<Item>& ex
   for (const Known& k : KNOWN) {
     if (str(line, "name") == k.scenario && frame == k.frame && !line.find("native")) allowed[k.sprite] = k.count;
   }
+  const bool lobby = str(line.find("frames")->arr[frame], "screen") == "lobby";
+  const auto besideMiddle = [&](const Item& a) {
+    return std::any_of(expected.begin(), expected.end(), [&](const Item& e) {
+      return a.name == e.name && sameColor(e, a) && near(std::hypot(a.x - e.x, a.y - e.y), e.size / .94, PLACE);
+    });
+  };
   for (size_t a = 0; a < actual.size(); a++) {
+    if (lobby && match[a] < 0 && besideMiddle(actual[a])) continue;
     if (match[a] < 0 && allowed[actual[a].name]-- <= 0) return "not recorded: " + describe(actual[a]);
   }
   for (const auto& left : allowed) if (left.second > 0) return "the known difference is gone: " + left.first;
@@ -705,9 +714,15 @@ std::string play(const Value& line, F onFrame) {
     for (const Value& e : frame.find("events")->arr) events.push_back(parseEvent(e));
     in.events = events.data();
     in.eventCount = events.size();
-    in.screen = str(frame, "screen") == "results" ? Screen::Results : Screen::Game;
+    const std::string& screen = str(frame, "screen");
+    in.screen = screen == "results" ? Screen::Results : screen == "lobby" ? Screen::Lobby : Screen::Game;
+    in.ambient = in.screen == Screen::Lobby;
     in.winnerId = -1;
     if (num(frame, "winnerId", -1) >= 0) in.winnerId = in.seats[int(num(frame, "winnerId"))].id;
+    while (in.ambient && f && in.fxMs + 50 < num(frame, "fxMs")) {
+      in.fxMs += 50;
+      host.scene.build(in);
+    }
     in.fxMs = num(frame, "fxMs");
     host.draw(in);
 
@@ -903,24 +918,39 @@ void requests() {
   EXPECT(host.build(in) && host.batches[0].count() == 0 && host.batches[DYNAMIC].count() == 0);
 }
 
-// Names of every length are drawn from a bitmap close to their size.
+// Names of every length, and the stats beside them, are drawn from bitmaps close to
+// their size. So are the short stats of the next match after long ones that had to shrink.
 void fits() {
   for (const int players : {2, 4, 6, 8}) {
+    PlayerSpec specs[MAX_PLAYERS];
+    for (int i = 0; i < players; i++) specs[i] = {i + 1, 1};
+    const auto game = std::make_unique<Game>(specs, players, 1);
+    game->init();
     for (size_t length = 1; length < 40; length++) {
       const std::string name(length, 'a');
       Host host(1);
       SceneInput in = surface(1920, 1080);
       in.screen = Screen::Game;
+      in.game = game.get();
       in.seatCount = players;
       for (int i = 0; i < players; i++) in.seats[i] = {i + 1, name, i, 1, false, {}};
-      host.draw(in);
-      const Quad quad = quadAt(host.batches[STATIC_TEXT], 0);
-      const auto placed = std::find_if(host.texts.begin(), host.texts.end(), [&](const Placed& p) { return p.text == name; });
-      EXPECT(placed != host.texts.end());
-      const double scale = (quad.c[3].at.y - quad.c[0].at.y) / (placed->at.h - 2);
-      EXPECT(scale > .895 && scale < 1.015);
+      for (const int lines : {1040, 0}) {
+        for (int i = 0; i < players; i++) game->seats[i].board.lines = lines;
+        host.draw(in);
+        for (const std::string& start : {name, std::string("Lv ")}) {
+          const Quad quad = quadAt(host.batches[STATIC_TEXT], start == name ? 0 : 1);
+          const auto placed = std::find_if(host.texts.begin(), host.texts.end(), [&](const Placed& p) { return p.text.rfind(start, 0) == 0; });
+          EXPECT(placed != host.texts.end());
+          const double scale = (quad.c[3].at.y - quad.c[0].at.y) / (placed->at.h - 2);
+          EXPECT(scale > .895 && scale < 1.015);
+        }
+      }
     }
   }
+}
+
+bool same(const Quads& a, const Quads& b) {
+  return a.v.size() == b.v.size() && (a.v.empty() || !std::memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vertex)));
 }
 
 // One input at a time on boards where nothing else moves. It has to show at once,
@@ -969,9 +999,6 @@ void changes() {
       {"level before the match", before(nothing), [](Game&, SceneInput& in) { in.seats[1].level = 11; }},
       {"start", before(nothing), [](Game& g, SceneInput& in) { in.game = &g; }},
   };
-  const auto same = [](const Quads& a, const Quads& b) {
-    return a.v.size() == b.v.size() && (a.v.empty() || !std::memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vertex)));
-  };
   for (const Case& test : cases) {
     const PlayerSpec players[] = {{1, 1}, {2, 1}};
     const auto game = std::make_unique<Game>(players, 2, 1);
@@ -1007,6 +1034,63 @@ void changes() {
     if (error.empty()) continue;
     failed++;
     std::fprintf(stderr, "FAIL changes: %s: %s\n", test.name, error.c_str());
+  }
+}
+
+// A match that ends in the middle of everything leaves nothing behind: not in the
+// results once they stand, not in the next match, whenever that starts.
+void transitions() {
+  const PlayerSpec players[] = {{1, 1}, {2, 1}};
+  SimEvent triple;
+  triple.type = SimEvent::LINE_CLEAR;
+  triple.playerId = 1;
+  triple.lines = 3;
+  for (int8_t col = 0; col < COLS; col++) triple.cells.push({col, TOTAL_ROWS - 1});
+
+  for (const int resultsMs : {96, 960}) {
+    const auto first = std::make_unique<Game>(players, 2, 1), second = std::make_unique<Game>(players, 2, 2);
+    first->init();
+    second->init();
+    Host host(1), fresh(1);
+    SceneInput in = surface(1920, 1080);
+    in.screen = Screen::Game;
+    in.game = first.get();
+    in.seatCount = 2;
+    for (int i = 0; i < 2; i++) in.seats[i] = {i + 1, "Ann", i, 1, false, {}};
+    Board& board = first->seats[0].board;
+    board.pending.push({2, 0, 1, 0});
+    host.draw(in);
+    // A rise, a tray on its way, confetti and TRIPLE!. Then the winner's tiles and the fade.
+    board.pending.clear();
+    board.grid[TOTAL_ROWS - 1][0] = GARBAGE_CELL;
+    board.gridVersion++;
+    board.hold = 3;
+    in.fxMs += 16;
+    in.events = &triple;
+    in.eventCount = 1;
+    host.draw(in);
+    in.eventCount = 0;
+    in.screen = Screen::Results;
+    in.winnerId = 1;
+    for (int ms = 0; ms < resultsMs; ms += 16) {
+      in.fxMs += 16;
+      EXPECT(host.build(in) || ms > 820);
+    }
+    if (resultsMs > 820) {
+      in.fxMs += 16;
+      EXPECT(!host.build(in));
+      for (const Quads& q : host.batches) EXPECT(q.count() == 0);
+    }
+
+    in.screen = Screen::Game;
+    in.winnerId = -1;
+    in.game = second.get();
+    for (int frame = 0; frame < 20; frame++) {
+      in.fxMs += 16;
+      host.draw(in);
+      fresh.draw(in);
+      for (int i = 0; i < BATCHES; i++) EXPECT(same(host.batches[size_t(i)], fresh.batches[size_t(i)]));
+    }
   }
 }
 
@@ -1070,6 +1154,6 @@ int main(int argc, char** argv) {
   std::string fixtures, out;
   if (corpus::wants_record(argc, argv, &fixtures, &out)) return corpus::record(fixtures + CORPUS, out + CORPUS, recompute);
   if (argc != 2) { std::fprintf(stderr, "usage: %s <fixtures>\n", argv[0]); return 2; }
-  for (const auto check : {ambient, slots, requests, fits, changes, pages, capacity}) check();
+  for (const auto check : {ambient, slots, requests, fits, changes, transitions, pages, capacity}) check();
   return replay(argv[1] + std::string(CORPUS)) || failed ? 1 : 0;
 }

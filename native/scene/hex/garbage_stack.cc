@@ -48,7 +48,7 @@ void drawCountdown(Canvas& c, const Sprite& sprite, const Sprite& gray, float sc
   c.q.quad(xy, uv, Color::rgb(0x10, 0x18, 0x2C, .68f));
 }
 
-// Lays the column out anew only when it changed: a countdown allocates nothing.
+// Lays the column out anew only when it changed.
 void arrange(const Stack& stack, const SeatPicture& p, double rise, StackView& view) {
   bool same = !view.rows.ys.empty() && view.ready == p.ready && view.rise == rise && view.batches.size() == size_t(p.incoming.count);
   for (int i = 0; same && i < p.incoming.count; i++) same = view.batches[size_t(i)] == p.incoming[i].lines;
@@ -57,7 +57,7 @@ void arrange(const Stack& stack, const SeatPicture& p, double rise, StackView& v
   view.rise = rise;
   view.batches.clear();
   for (const Incoming& i : p.incoming) view.batches.push_back(i.lines);
-  view.rows = stackRows(stack, p.ready, view.batches, rise);
+  stackRows(stack, p.ready, view.batches, rise, view.rows);
 }
 
 }  // namespace

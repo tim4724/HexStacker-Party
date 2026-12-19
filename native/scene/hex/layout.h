@@ -73,8 +73,14 @@ Header fitHeader(const Layout& layout, const BoardRects& board, double nameWidth
 
 // Centres of the garbage rows, oldest first: `ready` rows, then each incoming
 // batch. `rise`: rows the stack still has to sink. A backlog that does not fit
-// gets a smaller pitch.
+// gets a smaller pitch. A rise asks for other rows every frame, so the scene keeps
+// its vector.
 struct StackRows { double pitch; std::vector<double> ys; };
-StackRows stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise);
+void stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise, StackRows& rows);
+inline StackRows stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise) {
+  StackRows rows;
+  stackRows(stack, ready, batches, rise, rows);
+  return rows;
+}
 
 }  // namespace hex

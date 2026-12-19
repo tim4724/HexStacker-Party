@@ -165,11 +165,11 @@ Header fitHeader(const Layout& l, const BoardRects& b, double nameWidth, double 
   };
 }
 
-StackRows stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise) {
+void stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise, StackRows& rows) {
   int count = ready;
   for (int lines : batches) count += lines;
   const int gaps = std::max(0, int(batches.size()) + (ready ? 1 : 0) - 1);
-  StackRows rows;
+  rows.ys.clear();
   rows.pitch = std::min(stack.pitch, stack.height / (count + .17 * gaps + rise));
   double y = stack.bottom - rows.pitch * (.5 + rise);
   const auto add = [&](int lines) {
@@ -180,7 +180,6 @@ StackRows stackRows(const Stack& stack, int ready, const std::vector<int>& batch
     if (ready || i > 0) y -= .17 * rows.pitch;
     add(batches[i]);
   }
-  return rows;
 }
 
 }  // namespace hex
