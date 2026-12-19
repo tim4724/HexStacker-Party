@@ -85,11 +85,16 @@ void Session::fire(const Deadlines::Fired& fired) {
 
 void Session::frame(double nowMs) {
   frameEvents_.clear();
+  if (fixture_) return fixture_(nowMs);
   if (!room_.paused()) fxMs_ += std::clamp(nowMs - frameMs_, 0.0, MAX_FRAME_DELTA_MS);
   frameMs_ = nowMs;
   if (!game_) return;
   if (room_.state() != RoomState::PLAYING || room_.paused()) return game_->resetFrameClock();
   game_->frame(nowMs);
+  takeEvents();
+}
+
+void Session::takeEvents() {
   if (game_->events.count == 0) return;
   for (const SimEvent& event : game_->events) frameEvents_.push(event);
   game_->events.clear();
@@ -416,9 +421,12 @@ void Session::runCountdown() {
 }
 
 void Session::startPlaying() {
-  transition(RoomState::PLAYING);
   const double random = rng_.next() / 4294967296.0;
-  const uint32_t seed = uint32_t(random * 0xFFFFFFFF);
+  startMatch(uint32_t(random * 0xFFFFFFFF));
+}
+
+void Session::startMatch(uint32_t seed) {
+  transition(RoomState::PLAYING);
   room_.freezeParticipantOrder();
   PlayerSpec seats[MAX_PLAYERS];
   int count = 0;
@@ -625,10 +633,10 @@ void Session::closeLanes() {
 
 const std::string& Session::claimUrl(int peer) {
   std::string& url = claimUrls_[peer];
-  if (!url.empty() || airconsole_ || link_.room.empty()) return url;
+  if (!url.empty() || airconsole_) return url;
   url = link_.joinUrl();
   // Before the fragment, which carries the instance.
-  url.insert(std::min(url.find('#'), url.size()), "?claim=" + std::to_string(peer));
+  if (!url.empty()) url.insert(std::min(url.find('#'), url.size()), "?claim=" + std::to_string(peer));
   return url;
 }
 

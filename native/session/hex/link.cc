@@ -33,7 +33,7 @@ std::string Link::newClientId() {
 
 // The instance rides in the fragment, which no web server sees.
 std::string Link::joinUrl() const {
-  if (room.empty()) return "";
+  if (room.empty()) return stagedUrl;
   const std::string url = config_.baseUrl + "/" + room;
   if (instance.empty()) return url;
   // relay_frame's encodeURIComponent, through the URL it makes.

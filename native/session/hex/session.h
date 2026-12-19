@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -94,6 +95,8 @@ class Session {
   Value state() const;
 
  private:
+  friend class Fixture;      // fixtures.cc
+
   enum class Music { OFF, PLAYING, PAUSED };
   struct Lane { int peer; std::optional<FastlaneLink> link; };   // no link before the channel opens
 
@@ -117,8 +120,10 @@ class Session {
 
   void startRound();
   void startPlaying();
+  void startMatch(uint32_t seed);
   void showDigit(int digit);
   void runCountdown();
+  void takeEvents();
   void dispatchEvents();
   void endMatch(const SimEvent& end);
   void leaveRound();
@@ -154,6 +159,7 @@ class Session {
   std::vector<Lane> lanes_;
   double frameMs_ = 0, fxMs_ = 0;     // of the last frame
   std::map<int, std::string> claimUrls_;   // of this room
+  std::function<void(double)> fixture_;   // the frames' way through one, in place of the round's
 
   double now_ = 0;                    // of the call, or of the timer that fires in it
   std::optional<Publish> batch_;      // while a batch runs: what it has earned so far

@@ -34,6 +34,7 @@ class Link {
   // The room the relay gave us, empty before it did. While there is one, a new
   // socket joins it, otherwise it creates one.
   std::string room, instance;
+  std::string stagedUrl;                          // a gallery screen's, which has no room
   std::string joinUrl() const;
 
   LinkState state() const { return state_; }

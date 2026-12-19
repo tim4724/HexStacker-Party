@@ -1,0 +1,275 @@
+// The gallery screens against tests/fixtures/fixtures-corpus.jsonl, which the real web
+// display recorded (scripts/gen-fixtures-corpus.mjs describes the lines), and the bench.
+//
+// One session shows every screen after the other, so nothing of one may stay for the
+// next. Each has to stand still, and one with a `t` has to look the same when it got
+// there by running.
+//
+// Not of the session, and copied through: {ambient}, since the scene makes its own
+// falling pieces; AirConsole's `globalBoards`, which its page adds; and the `winner`
+// event, which is the scene entering the results.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "corpus_record.h"
+#include "hex/fixtures.h"
+#include "hex/json_read.h"
+#include "hex/state_json.h"
+
+using namespace hex;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const std::string& what) {
+  if (ok) return;
+  failures++;
+  std::fprintf(stderr, "FAIL %s\n", what.c_str());
+}
+
+SessionConfig config(const char* platform = "web") {
+  SessionConfig c;
+  c.link.platform = platform;
+  c.link.relayUrl = "wss://ws.hexstacker.com";
+  c.link.baseUrl = "https://hexstacker.com";
+  c.seed = 534;
+  return c;
+}
+
+class Screen {
+ public:
+  Screen() : session_(config()) {}
+
+  Value recompute(const Value& line) {
+    if (line.has("ambient")) return line;
+    const Value& fixture = *line.find("fixture");
+    const std::string name = canonical_stringify(fixture);
+    if (fixture.has("t") || json::str_field(fixture, "scenario").find_first_of("-") != std::string::npos) {
+      static const char* const LATER[] = {"effects-combo", "line-clear", "garbage-add", "garbage-defend", "garbage-attack", "results-transition"};
+      for (const char* scene : LATER) if (json::str_field(fixture, "scenario") == scene) return line;
+      if (fixture.has("t")) return line;
+    }
+
+    base_ = session_.fxMs();
+    events_ = Value::Arr();
+    const char* error = loadFixture(session_, fixture, [this] { look(); });
+    if (error) return Value::Str(error);
+    const std::string shown = picture();
+    const double fx = session_.fxMs();
+    Value events = events_;
+    for (int i = 0; i < 40; i++) frame();
+    check(picture() == shown && session_.fxMs() == fx, name + " does not stand still");
+
+    if (const Value* t = fixture.find("t")) {
+      Value running = fixture;
+      running.set("t", Value::Num(0));
+      running.set("replay", Value::Bool(true));
+      loadFixture(session_, running);
+      frame();   // starts the clock
+      for (double at = 0; at < t->num; at += 16) frame();
+      check(picture() == shown, name + " comes out another way when it runs");
+    }
+
+    Value out = line;
+    Value chrome = *document_.find("chrome");
+    // The page names no maximum before its first connection.
+    if (line.find("chrome")->find("link")->find("max")->num == 0) {
+      Value link = *chrome.find("link");
+      check(link.find("max")->num == 5, name + ": link.max");
+      link.set("max", Value::Num(0));
+      chrome.set("link", std::move(link));
+    }
+    // Nor a room code before the first lobby.
+    const Value* room = line.find("chrome")->find("room");
+    if (room->type == Value::OBJ && room->find("code")->type == Value::NUL) {
+      Value staged = *chrome.find("room");
+      check(staged.find("code")->str.empty(), name + ": room.code");
+      staged.set("code", Value::Null());
+      chrome.set("room", std::move(staged));
+    }
+    out.set("chrome", std::move(chrome));
+    out.set("room", *document_.find("room"));
+    out.set("state", *document_.find("state"));
+
+    // It names the winner first, so the rest are in their place.
+    Value expected = json::arr_field(line, "events");
+    Value all = Value::Arr();
+    for (Value& e : expected.arr) if (json::str_field(e, "type") == "winner") all.push(std::move(e));
+    for (Value& e : events.arr) all.push(std::move(e));
+    out.set("events", std::move(all));
+
+    // Who is gone. Where their code leads is the page's word.
+    Value gone = Value::Obj();
+    for (const double peer : json::num_list(*document_.find("look"), "disconnected")) {
+      const std::string key = std::to_string(int(peer));
+      const Value* code = line.find("disconnected")->find(key);
+      gone.set(key, code ? *code : Value::Null());
+    }
+    out.set("disconnected", std::move(gone));
+    return out;
+  }
+
+ private:
+  void frame() {
+    now_ += 16;
+    session_.advance(now_);
+    session_.frame(now_);
+  }
+
+  void look() {
+    for (const SimEvent& e : session_.frameEvents()) {
+      const char* type = e.type == SimEvent::LINE_CLEAR ? "line_clear" : e.type == SimEvent::PIECE_LOCK ? "piece_lock"
+          : e.type == SimEvent::GARBAGE_CANCELLED ? "garbage_cancelled" : nullptr;
+      if (!type) continue;   // the page shows the others by the boards
+      Value event = Value::Obj();
+      event.set("at", Value::Num(session_.fxMs() - base_));
+      event.set("type", Value::Str(type));
+      event.set("playerId", Value::Num(e.playerId));
+      if (e.type != SimEvent::PIECE_LOCK) event.set("lines", Value::Num(e.lines));
+      else event.set("pieceType", Value::Num(e.pieceType));
+      if (e.type != SimEvent::GARBAGE_CANCELLED) {
+        Value cells = Value::Arr();
+        for (const Cell& c : e.cells) {
+          Value cell = Value::Arr();
+          cell.push(Value::Num(c.col));
+          cell.push(Value::Num(c.row));
+          cells.push(std::move(cell));
+        }
+        event.set("cells", std::move(cells));
+      }
+      events_.push(std::move(event));
+    }
+  }
+
+  // Everything the hosts and the scene can see, as text. document_ keeps it.
+  std::string picture() {
+    std::string drained, state = "null";
+    session_.drain(drained);
+    const Value out = json::parse(drained.c_str());
+    for (const auto& kv : out.obj) check(kv.first == "chrome", "a fixture puts out " + drained);
+    document_ = Value::Obj();
+    if (const Value* chrome = out.find("chrome")) chrome_ = *chrome;
+    document_.set("chrome", chrome_);
+    document_.set("look", session_.state());
+    document_.set("room", *document_.find("look")->find("snapshot"));
+    if (session_.game()) dumpState(*session_.game(), state);
+    Value match = json::parse(state.c_str());
+    if (match.type == Value::OBJ) match = said(state, std::move(match));
+    document_.set("state", std::move(match));
+    return canonical_stringify(*document_.find("look")) + canonical_stringify(chrome_) + state;
+  }
+
+  // In full where the corpus has it in full.
+  Value said(const std::string& text, Value state) {
+    const std::string hash = fnv1a_hex(text);
+    return inCorpus_.count(hash) ? Value::Str(hash) : state;
+  }
+
+ public:
+  void remember(const Value& state) {
+    if (state.type == Value::OBJ) inCorpus_.insert(fnv1a_hex(canonical_stringify(state)));
+  }
+
+ private:
+  Session session_;
+  std::set<std::string> inCorpus_;
+  double now_ = 1000, base_ = 0;
+  Value events_, chrome_, document_;
+};
+
+// ---- the bench -----------------------------------------------------------------------------
+
+struct Round { double elapsed; std::string boards; int clears = 0, attacks = 0, knockouts = 0; };
+
+// Two rounds of it on a display whose frames are never on time.
+Round bench(int players, int level) {
+  const std::string name = "the bench with " + std::to_string(players) + " at level " + std::to_string(level);
+  Session session(config());
+  std::string out;
+  session.drain(out);
+  Value json = Value::Obj();
+  json.set("scenario", Value::Str("bench"));
+  json.set("players", Value::Num(players));
+  json.set("level", Value::Num(level));
+  check(!loadFixture(session, json), name + " does not load");
+  check(session.game()->seatCount == players && session.game()->seats[players - 1].board.level() == level, name + " has other boards");
+
+  Round round{};
+  double now = 0;
+  int rounds = 0;
+  bool apart = false;   // a seat was gone
+  Mulberry32 jitter{7};
+  std::string state;
+  while (rounds < 2 && now < 400000) {
+    const double elapsed = session.game()->elapsed;
+    now += 14 + jitter.below(6);
+    session.advance(now);
+    session.frame(now);
+    for (const SimEvent& e : session.frameEvents()) {
+      if (rounds) break;
+      round.clears += e.type == SimEvent::LINE_CLEAR;
+      round.attacks += e.type == SimEvent::GARBAGE_SENT;
+      round.knockouts += e.type == SimEvent::PLAYER_KO;
+      if (e.type == SimEvent::GAME_END) {
+        round.elapsed = e.elapsed;
+        for (const PlayerResult& r : e.results) round.boards += std::to_string(r.playerId) + ":" + std::to_string(r.lines) + " ";
+      }
+    }
+    if (session.game()->elapsed < elapsed) {
+      rounds++;
+      check(session.frameEvents().count && session.frameEvents()[session.frameEvents().count - 1].type == SimEvent::GAME_END,
+            name + " starts over before its end");
+      check(json::str_field(session.state(), "roomState") == "playing", name + " does not start over");
+    }
+    apart |= !session.state().find("disconnected")->arr.empty();
+    session.drain(out);
+    for (const auto& kv : json::parse(out.c_str()).obj) check(kv.first == "chrome", name + " puts out " + out.substr(0, 200));
+  }
+  check(rounds == 2, name + " does not end");
+  // As long as the frames took, so in real time.
+  check(std::abs(now - 2 * round.elapsed) < 200, name + " does not play in real time");
+  check(apart == (players > 1), name + " never shows the rejoin card");
+  return round;
+}
+
+void benches() {
+  for (int players = 1; players <= 8; players++) {
+    const Round round = bench(players, 1), higher = bench(players, 15);
+    const std::string name = "the bench with " + std::to_string(players);
+    check(round.elapsed > 70000, name + " is too short");
+    check(round.clears >= 10 * players && round.knockouts >= std::max(1, players - 1), name + " has too little in it");
+    check(players == 1 || round.attacks >= 5, name + " has too few attacks");
+    check(round.elapsed == higher.elapsed && round.boards == higher.boards, name + " is another match at level 15");
+  }
+}
+
+void refusals() {
+  for (const char* bad : {"{}", "{\"scenario\":\"no such\"}", "{\"scenario\":\"playing\",\"variant\":\"no such\"}", "[]"}) {
+    Session session(config());
+    check(loadFixture(session, json::parse(bad)) != nullptr, std::string("there is a screen for ") + bad);
+    std::string out;
+    session.drain(out);
+    check(out.find("\"link\":[") == std::string::npos, std::string("a room is opened after ") + bad);
+  }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  Screen screen;
+  const int result = corpus::check_lines(argc, argv, "/fixtures-corpus.jsonl", [&](const Value& line) {
+    Value again = screen.recompute(line);
+    if (const Value* state = line.find("state")) screen.remember(*state);
+    return again;
+  });
+  if (argc != 2) return result;
+  refusals();
+  benches();
+  return result || failures ? 1 : 0;
+}
