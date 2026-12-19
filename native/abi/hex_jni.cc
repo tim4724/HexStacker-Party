@@ -1,7 +1,6 @@
-// The JNI half of the Android shell. Also compiled without a Filament SDK
-// (CI's compile check), so it includes nothing of it.
-//
-// Only what the bench app needs; com.hexstacker.tv.Hex does not exist yet.
+// The twelve entry points of hex.h on com.hexstacker.tv.Hex. Text crosses as a
+// ByteArray, never as a jstring, whose UTF-8 is not UTF-8. Also compiled without a
+// Filament SDK (CI's compile check), so it includes nothing of it.
 #include <android/native_window_jni.h>
 #include <jni.h>
 
@@ -9,29 +8,16 @@
 #include <string>
 
 #include "hex.h"
-#include "host.h"
-
-// render/bench.cc
-extern "C" {
-uint32_t hex_bench(double nowMs, int32_t players, int32_t level, int32_t freezeTick);
-const char* hex_bench_drain();
-int32_t hex_bench_asset(const uint8_t* png, uint32_t length);
-void hex_bench_text(int32_t id, uint32_t width, uint32_t height, int32_t baseline, const uint8_t* rgba);
-const char* hex_bench_perf();
-}
 
 namespace {
 
-jint surface(JNIEnv* env, jclass, jobject surface, jint width, jint height, jfloat scale,
-             jfloat left, jfloat top, jfloat right, jfloat bottom) {
-  ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
-  if (surface && !window) return 0;
-  const jint ok = hex_surface(window, uint32_t(width), uint32_t(height), scale, left, top, right, bottom);
-  if (window) ANativeWindow_release(window);   // fromSurface acquired it, hex_surface holds its own
-  return ok;
+std::string text(JNIEnv* env, jbyteArray bytes) {
+  std::string out(size_t(env->GetArrayLength(bytes)), '\0');
+  env->GetByteArrayRegion(bytes, 0, jsize(out.size()), reinterpret_cast<jbyte*>(out.data()));
+  return out;
 }
 
-const uint8_t* direct(JNIEnv* env, jobject buffer) { return static_cast<const uint8_t*>(env->GetDirectBufferAddress(buffer)); }
+const uint8_t* data(const std::string& bytes) { return reinterpret_cast<const uint8_t*>(bytes.data()); }
 
 jbyteArray bytes(JNIEnv* env, const char* text) {
   const jsize length = jsize(std::strlen(text));
@@ -40,30 +26,59 @@ jbyteArray bytes(JNIEnv* env, const char* text) {
   return out;
 }
 
-void cacheDir(JNIEnv* env, jclass, jbyteArray utf8) {
-  std::string dir(size_t(env->GetArrayLength(utf8)), '\0');
-  env->GetByteArrayRegion(utf8, 0, jsize(dir.size()), reinterpret_cast<jbyte*>(dir.data()));
-  hex::host::setCacheDir(std::move(dir));
+jboolean boot(JNIEnv* env, jobject, jbyteArray config) { return hex_boot(text(env, config).c_str()) != 0; }
+
+jboolean surface(JNIEnv* env, jobject, jobject surface, jint width, jint height, jfloat scale,
+                 jfloat left, jfloat top, jfloat right, jfloat bottom) {
+  ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+  if (surface && !window) return false;
+  const bool ok = hex_surface(window, uint32_t(width), uint32_t(height), scale, left, top, right, bottom) != 0;
+  if (window) ANativeWindow_release(window);   // fromSurface acquired it, hex_surface holds its own
+  return ok;
 }
 
-jint bench(JNIEnv*, jclass, jdouble nowMs, jint players, jint level) { return jint(hex_bench(nowMs, players, level, -1)); }
-jbyteArray benchDrain(JNIEnv* env, jclass) { return bytes(env, hex_bench_drain()); }
-jbyteArray benchPerf(JNIEnv* env, jclass) { return bytes(env, hex_bench_perf()); }
-jint benchAsset(JNIEnv* env, jclass, jobject png) {
-  return hex_bench_asset(direct(env, png), uint32_t(env->GetDirectBufferCapacity(png)));
+jboolean asset(JNIEnv* env, jobject, jbyteArray name, jbyteArray png) {
+  const std::string file = text(env, png);
+  return hex_asset(text(env, name).c_str(), data(file), uint32_t(file.size())) != 0;
 }
-void benchText(JNIEnv* env, jclass, jint id, jint width, jint height, jint baseline, jobject rgba) {
-  hex_bench_text(id, uint32_t(width), uint32_t(height), baseline, direct(env, rgba));
+
+jint frame(JNIEnv*, jobject, jdouble nowMs) { return jint(hex_frame(nowMs)); }
+
+jint input(JNIEnv* env, jobject, jint src, jint peer, jbyteArray packet, jdouble nowMs, jbyteArray reply) {
+  const std::string in = text(env, packet);
+  uint8_t out[4096];
+  const uint32_t result = hex_in(src, peer, data(in), uint32_t(in.size()), nowMs, out, sizeof out);
+  env->SetByteArrayRegion(reply, 0, jsize(HEX_REPLY_LEN(result)), reinterpret_cast<const jbyte*>(out));
+  return jint(result);
 }
+
+jint event(JNIEnv*, jobject, jint event, jint arg, jdouble nowMs) { return jint(hex_event(event, arg, nowMs)); }
+
+jbyteArray drain(JNIEnv* env, jobject) { return bytes(env, hex_drain()); }
+
+void textBitmap(JNIEnv* env, jobject, jint id, jint width, jint height, jint baseline, jobject rgba) {
+  hex_text(id, uint32_t(width), uint32_t(height), baseline,
+           static_cast<const uint8_t*>(env->GetDirectBufferAddress(rgba)));
+}
+
+jboolean fixture(JNIEnv* env, jobject, jbyteArray scenario) { return hex_fixture(text(env, scenario).c_str()) != 0; }
+jbyteArray state(JNIEnv* env, jobject) { return bytes(env, hex_state()); }
+jbyteArray perf(JNIEnv* env, jobject) { return bytes(env, hex_perf()); }
+jbyteArray error(JNIEnv* env, jobject) { return bytes(env, hex_error()); }
 
 const JNINativeMethod METHODS[] = {
-    {"surface", "(Landroid/view/Surface;IIFFFFF)I", reinterpret_cast<void*>(surface)},
-    {"cacheDir", "([B)V", reinterpret_cast<void*>(cacheDir)},
-    {"bench", "(DII)I", reinterpret_cast<void*>(bench)},
-    {"benchDrain", "()[B", reinterpret_cast<void*>(benchDrain)},
-    {"benchPerf", "()[B", reinterpret_cast<void*>(benchPerf)},
-    {"benchAsset", "(Ljava/nio/ByteBuffer;)I", reinterpret_cast<void*>(benchAsset)},
-    {"benchText", "(IIIILjava/nio/ByteBuffer;)V", reinterpret_cast<void*>(benchText)},
+    {"boot", "([B)Z", reinterpret_cast<void*>(boot)},
+    {"surface", "(Landroid/view/Surface;IIFFFFF)Z", reinterpret_cast<void*>(surface)},
+    {"asset", "([B[B)Z", reinterpret_cast<void*>(asset)},
+    {"frame", "(D)I", reinterpret_cast<void*>(frame)},
+    {"input", "(II[BD[B)I", reinterpret_cast<void*>(input)},
+    {"event", "(IID)I", reinterpret_cast<void*>(event)},
+    {"drain", "()[B", reinterpret_cast<void*>(drain)},
+    {"text", "(IIIILjava/nio/ByteBuffer;)V", reinterpret_cast<void*>(textBitmap)},
+    {"fixture", "([B)Z", reinterpret_cast<void*>(fixture)},
+    {"state", "()[B", reinterpret_cast<void*>(state)},
+    {"perf", "()[B", reinterpret_cast<void*>(perf)},
+    {"error", "()[B", reinterpret_cast<void*>(error)},
 };
 
 }  // namespace
