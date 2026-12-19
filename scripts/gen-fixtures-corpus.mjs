@@ -19,7 +19,8 @@
 //   names        'long', or the list of names to use. Default: the short ones
 //   host         the colour slot of the host. One that is not seated takes the last
 //                seat. Default: the room elects
-//   highscores   true: this display's board has scores
+//   highscores   true: this display's board has scores. 'results-transition' always
+//                ends with them
 //   stacked      true: the attack of 'garbage-attack' gets a second one on top
 //   t            ms since the screen's replay was started, in a match since its first
 //                frame. Default: the still it shows before. A match runs in frames of
@@ -42,6 +43,9 @@
 // does not tell: the gap of a batch is the one GalleryFixtures gives that seat,
 // (slot * 3 + 5) % 9, and the timer of a clear runs down from LINE_CLEAR_DELAY_MS.
 // The ghost is left out: the page keeps the one from before the staging.
+//
+// No line tells GalleryFixtures.JOIN.host, since the document has the host from the join
+// URL, or the `elapsed` of GalleryFixtures.results(), which no screen shows.
 //
 // Not here: 'transitions' plays the real flow and 'bail-*' are toasts over 'welcome'.
 import { createRequire } from 'node:module';
@@ -68,22 +72,6 @@ const SEATS = [1, 2, 3, 4, 5, 6, 7, 8];
 // Wide, narrow, right to left, combining, outside the BMP, and 16 code points.
 const WORLD = ['Zoë Łukasz', 'Александра Петро', 'さくら', '李小龍', 'محمد', 'אורי', 'प्रिया', '🎉 Max 👩‍🚀'];
 const full = { players: 8, host: 0 };
-
-// What the rows show that only a TV has: the native pages and the focus are the shell's.
-const TV_ROWS = {
-  'pause-music': { scenario: 'pause', players: 4, host: 0 },
-  about: { scenario: 'lobby', players: 0 },
-  licenses: { scenario: 'lobby', players: 0 },
-};
-
-function galleryRow({ key, web }) {
-  if (!web) {
-    if (!TV_ROWS[key]) throw new Error('no fixture known for the gallery row ' + key);
-    return TV_ROWS[key];
-  }
-  const { highscores, ...params } = web.params ?? {};
-  return { scenario: web.scenario, players: web.players, ...params, ...(highscores && { highscores: true }) };
-}
 
 const SCREENS = [
   ...SEATS.map((players) => [{ scenario: 'lobby', players, host: 0 }]),
@@ -154,7 +142,7 @@ function plan() {
     if (!pages.has(key)) pages.set(key, { fixture, rows: [], times: new Set() });
     return pages.get(key);
   };
-  for (const row of scenarios) page(galleryRow(row)).rows.push(row.key);
+  for (const { key, fixture } of scenarios) page(fixture).rows.push(key);
   for (const [fixture, times = []] of SCREENS) {
     const { times: all } = page(fixture);
     for (const t of times) all.add(t);
@@ -230,7 +218,12 @@ function installRecorder({ names }) {
     for (const name of ['showGlobalBoards', 'showLobbyRecords']) {
       const show = window[name];
       window[name] = (boards) => {
-        if (boards.month) globalBoards = boards;
+        // The lobby's rows come with bare slots.
+        const id = ({ playerId }) => (typeof playerId === 'number' ? 'debug' + playerId : playerId);
+        if (boards.month) {
+          globalBoards = Object.fromEntries(Object.entries(boards).map(([key, rows]) =>
+            [key, rows.map((row) => ({ ...row, playerId: id(row) }))]));
+        }
         return show(boards);
       };
     }

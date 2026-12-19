@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -33,28 +34,21 @@ void check(bool ok, const std::string& what) {
   std::fprintf(stderr, "FAIL %s\n", what.c_str());
 }
 
-SessionConfig config(const char* platform = "web") {
+// On the heap: it is too large for the stack of a wasm check.
+std::unique_ptr<Session> boot() {
   SessionConfig c;
-  c.link.platform = platform;
+  c.link.platform = "web";
   c.link.relayUrl = "wss://ws.hexstacker.com";
   c.link.baseUrl = "https://hexstacker.com";
-  c.seed = 534;
-  return c;
+  return std::make_unique<Session>(c);
 }
 
 class Screen {
  public:
-  Screen() : session_(config()) {}
-
   Value recompute(const Value& line) {
     if (line.has("ambient")) return line;
     const Value& fixture = *line.find("fixture");
     const std::string name = canonical_stringify(fixture);
-    if (fixture.has("t") || json::str_field(fixture, "scenario").find_first_of("-") != std::string::npos) {
-      static const char* const LATER[] = {"effects-combo", "line-clear", "garbage-add", "garbage-defend", "garbage-attack", "results-transition"};
-      for (const char* scene : LATER) if (json::str_field(fixture, "scenario") == scene) return line;
-      if (fixture.has("t")) return line;
-    }
 
     base_ = session_.fxMs();
     events_ = Value::Arr();
@@ -112,6 +106,8 @@ class Screen {
       gone.set(key, code ? *code : Value::Null());
     }
     out.set("disconnected", std::move(gone));
+    const Value& state = *line.find("state");
+    if (state.type == Value::OBJ) seen_.insert(fnv1a_hex(canonical_stringify(state)));
     return out;
   }
 
@@ -159,26 +155,15 @@ class Screen {
     document_.set("look", session_.state());
     document_.set("room", *document_.find("look")->find("snapshot"));
     if (session_.game()) dumpState(*session_.game(), state);
-    Value match = json::parse(state.c_str());
-    if (match.type == Value::OBJ) match = said(state, std::move(match));
-    document_.set("state", std::move(match));
+    // In full where the corpus has it in full.
+    const std::string hash = fnv1a_hex(state);
+    document_.set("state", seen_.count(hash) ? Value::Str(hash) : json::parse(state.c_str()));
     return canonical_stringify(*document_.find("look")) + canonical_stringify(chrome_) + state;
   }
 
-  // In full where the corpus has it in full.
-  Value said(const std::string& text, Value state) {
-    const std::string hash = fnv1a_hex(text);
-    return inCorpus_.count(hash) ? Value::Str(hash) : state;
-  }
-
- public:
-  void remember(const Value& state) {
-    if (state.type == Value::OBJ) inCorpus_.insert(fnv1a_hex(canonical_stringify(state)));
-  }
-
- private:
-  Session session_;
-  std::set<std::string> inCorpus_;
+  const std::unique_ptr<Session> booted_ = boot();
+  Session& session_ = *booted_;
+  std::set<std::string> seen_;         // the states of the lines before
   double now_ = 1000, base_ = 0;
   Value events_, chrome_, document_;
 };
@@ -190,7 +175,8 @@ struct Round { double elapsed; std::string boards; int clears = 0, attacks = 0, 
 // Two rounds of it on a display whose frames are never on time.
 Round bench(int players, int level) {
   const std::string name = "the bench with " + std::to_string(players) + " at level " + std::to_string(level);
-  Session session(config());
+  const auto booted = boot();
+  Session& session = *booted;
   std::string out;
   session.drain(out);
   Value json = Value::Obj();
@@ -202,10 +188,9 @@ Round bench(int players, int level) {
 
   Round round{};
   double now = 0;
-  int rounds = 0;
+  int rounds = 0, frames = 0;
   bool apart = false;   // a seat was gone
   Mulberry32 jitter{7};
-  std::string state;
   while (rounds < 2 && now < 400000) {
     const double elapsed = session.game()->elapsed;
     now += 14 + jitter.below(6);
@@ -227,7 +212,7 @@ Round bench(int players, int level) {
             name + " starts over before its end");
       check(json::str_field(session.state(), "roomState") == "playing", name + " does not start over");
     }
-    apart |= !session.state().find("disconnected")->arr.empty();
+    if (++frames % 64 == 0) apart |= !session.state().find("disconnected")->arr.empty();
     session.drain(out);
     for (const auto& kv : json::parse(out.c_str()).obj) check(kv.first == "chrome", name + " puts out " + out.substr(0, 200));
   }
@@ -251,7 +236,8 @@ void benches() {
 
 void refusals() {
   for (const char* bad : {"{}", "{\"scenario\":\"no such\"}", "{\"scenario\":\"playing\",\"variant\":\"no such\"}", "[]"}) {
-    Session session(config());
+    const auto booted = boot();
+    Session& session = *booted;
     check(loadFixture(session, json::parse(bad)) != nullptr, std::string("there is a screen for ") + bad);
     std::string out;
     session.drain(out);
@@ -263,11 +249,7 @@ void refusals() {
 
 int main(int argc, char** argv) {
   Screen screen;
-  const int result = corpus::check_lines(argc, argv, "/fixtures-corpus.jsonl", [&](const Value& line) {
-    Value again = screen.recompute(line);
-    if (const Value* state = line.find("state")) screen.remember(*state);
-    return again;
-  });
+  const int result = corpus::check_lines(argc, argv, "/fixtures-corpus.jsonl", [&](const Value& line) { return screen.recompute(line); });
   if (argc != 2) return result;
   refusals();
   benches();

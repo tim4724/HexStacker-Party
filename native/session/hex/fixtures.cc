@@ -89,10 +89,10 @@ void depositStack(Grid& grid, Mulberry32& rng, int rows) {
 // Deposited stacks with a few real drops on top, so that the crest, the held piece and
 // the queue come out of play. Everybody plays at level 1 and the stack hangs on the slot
 // alone, so the variants share their boards.
-Game boardsOf(const Variant& v) {
+void playBoards(std::optional<Game>& match, const Variant& v) {
   PlayerSpec seats[MAX_PLAYERS];
   for (int i = 0; i < v.players; i++) seats[i] = {i + 1, 1};
-  Game game(seats, v.players, SEED);
+  Game& game = match.emplace(seats, v.players, SEED);
   game.init();
   const auto run = [&](double ms) {
     for (double t = 0; t < ms; t += MAX_FRAME_DELTA_MS) game.update(MAX_FRAME_DELTA_MS);
@@ -129,7 +129,90 @@ Game boardsOf(const Variant& v) {
   }
   game.elapsed = v.elapsed;
   game.events.clear();
-  return game;
+}
+
+// ---- staged effects --------------------------------------------------------------------
+
+constexpr double EFFECTS_AT = 500, COLLAPSE_AT = EFFECTS_AT + LINE_CLEAR_DELAY_MS;
+constexpr int NEAR_CLEAR_ROWS = 2;
+constexpr int NEAR_CLEAR_GAPS[NEAR_CLEAR_ROWS] = {2, 6};   // even, so no line is complete
+
+int filler(int row, int col) { return (col + row - BUFFER_ROWS) % PIECE_TYPES + 1; }
+
+// The bottom rows, full but for one cell each.
+void stageNearClear(Board& board) {
+  for (int i = 0; i < NEAR_CLEAR_ROWS; i++) {
+    const int row = TOTAL_ROWS - 1 - i;
+    for (int col = 0; col < COLS; col++) {
+      if (!board.grid[row][col]) board.grid[row][col] = uint8_t(filler(row, col));
+    }
+    board.grid[row][NEAR_CLEAR_GAPS[i]] = 0;
+  }
+  board.gridVersion++;
+}
+
+// The piece that is falling has no part in it.
+SimEvent clearRows(Seat& seat) {
+  SimEvent event;
+  event.type = SimEvent::LINE_CLEAR;
+  event.playerId = seat.id;
+  event.lines = NEAR_CLEAR_ROWS;
+  for (int i = 0; i < NEAR_CLEAR_ROWS; i++) {
+    const int row = TOTAL_ROWS - 1 - i;
+    seat.board.grid[row][NEAR_CLEAR_GAPS[i]] = uint8_t(filler(row, NEAR_CLEAR_GAPS[i]));
+    for (int col = 0; col < COLS; col++) {
+      seat.board.clearingCells.push({int8_t(col), int8_t(row)});
+      event.cells.push({int8_t(col), int8_t(row - BUFFER_ROWS)});
+    }
+  }
+  seat.board.gridVersion++;
+  return event;
+}
+
+void collapse(Board& board) {
+  board.clearingCells.clear();
+  board.clearingTimer = 0;
+  uint8_t* top = board.grid[BUFFER_ROWS];
+  std::memmove(top + NEAR_CLEAR_ROWS * COLS, top, size_t(VISIBLE_ROWS - NEAR_CLEAR_ROWS) * COLS);
+  std::memset(top, 0, size_t(NEAR_CLEAR_ROWS) * COLS);
+  board.gridVersion++;
+}
+
+// ---- the attack ------------------------------------------------------------------------
+
+// On the clock of the match, which starts with both pieces in view.
+constexpr double ATTACK_FROM = 2350, SEND_AT = ATTACK_FROM + 400, LOCK_AT = SEND_AT + GARBAGE_DELAY_MS + 260;
+
+// The first seat's piece completes three lines, and stacked its next one two more.
+void stageAttack(std::optional<Game>& match, const std::vector<int>& ids, bool stacked) {
+  // The receiver's stack is low enough for its piece to fall through the whole countdown.
+  uint8_t stacks[2][6][COLS];
+  constexpr int ROWS[] = {6, 4};
+  playBoards(match, {"", 2, {1, 1}});
+  for (int i : {0, 1}) std::memcpy(stacks[i], match->seats[i].board.grid[TOTAL_ROWS - ROWS[i]], size_t(ROWS[i]) * COLS);
+
+  const PlayerSpec seats[] = {{ids[0], 1}, {ids[1], 1}};
+  Game& game = match.emplace(seats, 2, 7);   // opens with an I3
+  game.init();
+  for (int i : {0, 1}) {
+    Board& board = game.seats[i].board;
+    std::memcpy(board.grid[TOTAL_ROWS - ROWS[i]], stacks[i], size_t(ROWS[i]) * COLS);
+    board.gridVersion++;
+  }
+  Board& sender = game.seats[0].board;
+  sender.rotateCW();
+  const int gap = sender.piece.anchorCol;
+  if (stacked) sender.next[0] = 1;   // another I3
+  for (int row = TOTAL_ROWS - (stacked ? 5 : 3); row < TOTAL_ROWS; row++) {
+    for (int col = 0; col < COLS; col++) {
+      uint8_t& cell = sender.grid[row][col];
+      if (!cell) cell = col ? sender.grid[row][col - 1] : 3;
+    }
+  }
+  for (int row = TOTAL_ROWS - ROWS[0]; row < TOTAL_ROWS; row++) sender.grid[row][gap] = 0;
+
+  game.update(ATTACK_FROM);
+  game.events.clear();
 }
 
 }  // namespace
@@ -143,6 +226,9 @@ class Fixture {
 
  private:
   bool is(const char* scenario) const { return scenario_ == scenario; }
+  bool isGarbage() const { return !std::strcmp(boards_.name, "garbage"); }
+  // The variant's still is a poster of it.
+  bool isAttack() const { return is("garbage-attack") || (is("playing") && isGarbage() && (t_ || runs_)); }
   void clear();
   void begin();
   void seat();
@@ -150,6 +236,8 @@ class Fixture {
   void showResults();
   void frame(double nowMs);
   void moveTo(double t);
+  void playEffects(double t);
+  void playAttack(double ms);
   void playTape(double t);
 
   Session& s;
@@ -158,12 +246,13 @@ class Fixture {
   int level_ = 1;
   int host_ = NO_PEER;                  // a slot
   std::vector<std::string> names_;
-  bool highscores_ = false;
+  bool highscores_ = false, stacked_ = false;
   std::optional<double> t_;
   bool runs_ = false;
 
   double at_ = -1;                      // the scene's time, -1 before its first moment
   std::optional<double> prevFrameMs_;
+  bool started_ = false;                // the effects
   size_t op_ = 0;                       // of the tape
   int tick_ = 0, wait_ = 0;             // wait: ticks until that op
   double tapeAt_ = 0;                   // when this round of it started
@@ -172,7 +261,8 @@ class Fixture {
 const char* Fixture::read(const Value& json) {
   static constexpr const char* LOBBIES[] = {"lobby", "welcome", "airconsole-lobby", "create-error", "create-error-retry"};
   static constexpr const char* OTHERS[] = {"countdown", "playing", "pause", "disconnected-controller", "reconnecting", "disconnected",
-                                           "ko", "results", "airconsole-results", "bench"};
+                                           "ko", "effects-combo", "line-clear", "garbage-add", "garbage-defend", "garbage-attack",
+                                           "results", "airconsole-results", "results-transition", "bench"};
   const auto isOneOf = [&](const auto& names) {
     return std::any_of(std::begin(names), std::end(names), [&](const char* name) { return is(name); });
   };
@@ -188,6 +278,7 @@ const char* Fixture::read(const Value& json) {
     if (found == std::end(VARIANTS)) return "there is no such variant";
     boards_ = *found;
   }
+  if (is("garbage-attack")) boards_.players = 2;
 
   if (json.has("host")) host_ = std::clamp(int(json::num_field(json, "host")), 0, MAX_PLAYERS - 1);
   const auto& names = json::str_field(json, "names") == "long" ? LONG_NAMES : NAMES;
@@ -195,7 +286,8 @@ const char* Fixture::read(const Value& json) {
   const std::vector<std::string> own = json::str_list(json, "names");
   std::copy_n(own.begin(), std::min(own.size(), names_.size()), names_.begin());
 
-  highscores_ = json::truthy(json, "highscores");
+  highscores_ = json::truthy(json, "highscores") || is("results-transition");
+  stacked_ = json::truthy(json, "stacked");
   if (json.has("t")) t_ = std::max(0., json::num_field(json, "t"));
   runs_ = json::truthy(json, "replay") || (is("bench") && !t_);
   return nullptr;
@@ -204,11 +296,13 @@ const char* Fixture::read(const Value& json) {
 void Fixture::load(const std::function<void()>& draw) {
   s.fixture_ = nullptr;
   clear();
+  s.frameEvents_.clear();
   draw();   // so it takes the boards for those of a new match
   begin();
   if (t_ || runs_) {
-    constexpr double FRAME_MS = 20;
-    for (double t = 0, end = t_.value_or(0); draw(), at_ < end; t = std::min(t + FRAME_MS, end)) moveTo(t);
+    // The attack hangs on how long its frames are. The others have every cue on a frame.
+    const double frameMs = isAttack() ? 16 : 20, end = t_.value_or(0);
+    for (double t = 0; draw(), at_ < end; t = std::min(t + frameMs, end)) moveTo(t);
   } else if (is("results") || is("airconsole-results")) {
     moveTo(0);
   }
@@ -258,14 +352,21 @@ void Fixture::begin() {
     return s.startMatch(BENCH_TAPES[boards_.players - 1].seed);
   }
   s.room_.transitionTo(RoomState::PLAYING);
-  s.game_ = boardsOf(boards_);
+  if (isAttack()) return stageAttack(s.game_, s.room_.participants(), stacked_);
+  playBoards(s.game_, boards_);
+  Seat* seats = s.game_->seats;
+  const int count = s.game_->seatCount;
+  const auto setPending = [&](int seat, int lines) {
+    seats[seat].board.pending.clear();
+    if (lines) seats[seat].board.pending.push(garbage(seat, lines));
+  };
 
-  if (is("playing") && !std::strcmp(boards_.name, "garbage")) {
+  if (isGarbage()) {
     // One of the four lines is still counting down.
-    Seat& receiver = s.game_->seats[1];
-    receiver.board.pending[0].lines--;
-    receiver.queue.push({1, gapOf(1), 0, GARBAGE_COUNTDOWN_MS / 2});
-  } else if (is("pause")) {
+    seats[1].board.pending[0].lines--;
+    seats[1].queue.push({1, gapOf(1), 0, GARBAGE_COUNTDOWN_MS / 2});
+  }
+  if (is("pause")) {
     s.room_.pause(PauseReason::MANUAL);
     s.overlay_ = true;
   } else if (is("disconnected-controller")) {
@@ -276,8 +377,16 @@ void Fixture::begin() {
   } else if (is("disconnected")) {
     s.link_.show(LinkState::GAVE_UP);
   } else if (is("ko")) {
-    for (Seat& seat : s.game_->seats) seat.board.alive = false;
+    for (int i = 0; i < count; i++) seats[i].board.alive = false;
     s.game_->aliveCount = 0;
+  } else if (is("garbage-add")) {
+    for (int i = 0; i < count; i++) setPending(i, 0);
+  } else if (is("garbage-defend")) {
+    setPending(0, 3);
+  } else if (is("line-clear") || is("effects-combo")) {
+    stageNearClear(seats[0].board);
+    if (is("effects-combo") && count > 1) setPending(1, 0);
+    if (is("effects-combo") && count > 2) setPending(2, 3);
   }
 }
 
@@ -348,9 +457,77 @@ void Fixture::moveTo(double t) {
 
   if (is("results") || is("airconsole-results")) {
     if (turns(0)) showResults();
+  } else if (is("results-transition")) {
+    if (turns(1000)) showResults();
+  } else if (is("countdown")) {
+    s.digit_ = std::max(0, COUNTDOWN_SECONDS - int(t / COUNTDOWN_STEP_MS));
+    s.chromeStale_ = true;
+  } else if (!s.game_) {
+    return;   // somebody went back to the lobby
   } else if (is("bench")) {
     playTape(t);
+  } else if (isAttack()) {
+    playAttack(t - std::max(0., before));
+  } else {
+    playEffects(t);
   }
+}
+
+// What a match does to one board each, all at EFFECTS_AT. The boards stand still under it.
+void Fixture::playEffects(double t) {
+  Game& game = *s.game_;
+  const bool combo = is("effects-combo"), attacked = is("garbage-add") || (combo && game.seatCount > 2);
+  const int clearer = 0, receiver = combo ? 1 : 0, sender = combo ? 2 : std::min(1, game.seatCount - 1), defender = combo ? 2 : 0;
+  const bool clears = combo || is("line-clear"), defends = is("garbage-defend") || (combo && game.seatCount > 2);
+
+  if (t >= EFFECTS_AT && !started_) {
+    started_ = true;
+    if (clears) game.events.push(clearRows(game.seats[clearer]));
+    if (attacked) game.seats[receiver].queue.push({3, gapOf(receiver), sender, GARBAGE_DELAY_MS});
+    if (defends) {
+      game.seats[defender].board.pending[0].lines = 1;
+      SimEvent event;
+      event.type = SimEvent::GARBAGE_CANCELLED;
+      event.playerId = game.seats[defender].id;
+      event.lines = 2;
+      game.events.push(event);
+    }
+    if (combo && game.seatCount > 3) {
+      game.seats[3].board.alive = false;
+      game.aliveCount--;
+    }
+  }
+
+  Board& board = game.seats[clearer].board;
+  if (board.clearingCells.count) {
+    board.clearingTimer = COLLAPSE_AT - t;
+    if (t >= COLLAPSE_AT) collapse(board);
+  }
+  Seat& target = game.seats[receiver];
+  if (attacked && target.queue.count) {
+    target.queue[0].msLeft = EFFECTS_AT + GARBAGE_DELAY_MS - t;
+    if (target.queue[0].msLeft <= 0) target.board.pending.push(target.queue.shift());
+  }
+  s.takeEvents();
+}
+
+// A real match of two, and the few presses in it.
+void Fixture::playAttack(double ms) {
+  Game& game = *s.game_;
+  if (game.elapsed >= LOCK_AT + (stacked_ ? 1600 : 600)) return;
+  const double before = game.elapsed;
+  game.update(ms);
+  const auto press = [&](double at, int seat, Input input) {
+    if (before < at && game.elapsed >= at) game.input(game.seats[seat].id, input);
+  };
+  press(SEND_AT, 0, Input::HARD_DROP);
+  if (stacked_) {
+    press(SEND_AT + 500, 0, Input::ROTATE_CW);
+    press(SEND_AT + 1000, 0, Input::HARD_DROP);
+    press(LOCK_AT + 1000, 1, Input::HARD_DROP);
+  }
+  press(LOCK_AT, 1, Input::HARD_DROP);
+  s.takeEvents();
 }
 
 // In whole ticks, on which the presses lie. Rounded, so that frames a little early or
@@ -358,7 +535,6 @@ void Fixture::moveTo(double t) {
 void Fixture::playTape(double t) {
   // The last of several players is gone for a while, for the rejoin card.
   constexpr int GONE = 120, BACK = 300;
-  if (!s.game_) return;   // somebody went back to the lobby
   Game& game = *s.game_;
   const BenchTape& tape = BENCH_TAPES[boards_.players - 1];
   for (const long due = std::lround((t - tapeAt_) * 60 / 1000); tick_ < due && !game.ended; tick_++) {

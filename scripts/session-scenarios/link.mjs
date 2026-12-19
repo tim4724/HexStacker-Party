@@ -359,6 +359,21 @@ export const scenarios = {
       await s.run(200);
     },
   },
+  // The same while a digit is up: the countdown goes with the old room.
+  'replacement-room-in-countdown': {
+    async run(s) {
+      await pair(s);
+      await s.say(1, 'start_game');
+      await s.run(1600);
+      await s.quiet();
+      await s.created('MNOP', 'eu3');
+      await s.run(2500);
+      await s.join(1, 'Ann');
+      await s.run(200);
+      await s.say(1, 'start_game');
+      await s.run(1200);
+    },
+  },
   // The socket stays open and goes deaf. Six seconds without an echo end it, and
   // a join that stays unanswered is cut off at the next beat.
   'heartbeat-dead': {
