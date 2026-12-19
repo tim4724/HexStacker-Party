@@ -2,7 +2,7 @@
 // gen-gallery.mjs (and the CI artifact) see one canonical name per scenario.
 //
 //   node collect-shots.mjs android [srcDir]   # Roborazzi PNGs (flat dir)
-//   node collect-shots.mjs tvos [srcDir]      # tvos.yml's xcresulttool export (uuid-suffixed)
+//   node collect-shots.mjs tvos [srcDir]      # xcresulttool's export of ScreenshotTests
 //   node collect-shots.mjs device <android|tvos> "<device>" [key ...]
 //
 // Default srcDir is where each toolchain drops its output locally:
@@ -12,8 +12,7 @@
 // Missing scenarios are reported but not fatal: the gallery renders the gap.
 //
 // `device` goes the other way, from shots/<platform> into shots-device/<platform>, which
-// is committed: what a capture-*-device.mjs has just photographed, every row or the named
-// ones, for the gallery to show where CI cannot draw the boards. The name of the device is
+// is committed: what was just photographed on a device, every row or the named ones, for the gallery to show where CI cannot draw the boards. The name of the device is
 // published. Needs cwebp (brew install webp).
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
@@ -50,7 +49,7 @@ function keepDeviceShots(platform, device, ...keys) {
   const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: here, encoding: 'utf8' }).trim();
   const native = sourceHash(root);
   for (const { key, clip } of scenarios.filter((s) => !keys.length || keys.includes(s.key))) {
-    if (clip && platform === 'tvos') continue;   // what lies there is the simulator's: capture-tvos-device takes stills
+    if (clip && platform === 'tvos') continue;   // what lies there is the simulator's: ScreenshotTests takes stills
     const src = join(from, `${key}.${clip ? 'mp4' : 'png'}`);
     if (!existsSync(src)) { console.warn(`  missing ${key} (not in ${from})`); continue; }
     if (clip) copyFileSync(src, join(to, `${key}.mp4`));
@@ -75,13 +74,19 @@ const walk = (dir) => readdirSync(dir).flatMap((name) => {
   const p = join(dir, name);
   return statSync(p).isDirectory() ? walk(p) : p.endsWith('.png') ? [p] : [];
 });
-const pngs = walk(srcDir);
+// An export as xcresulttool leaves it: the files have random names, its manifest the
+// real ones. tvos.yml has renamed them already.
+const exported = join(srcDir, 'manifest.json');
+const pngs = existsSync(exported)
+  ? JSON.parse(readFileSync(exported, 'utf8')).flatMap((test) => test.attachments)
+    .map((a) => ({ path: join(srcDir, a.exportedFileName), name: a.suggestedHumanReadableName }))
+  : walk(srcDir).map((path) => ({ path, name: basename(path) }));
 
 // Both name a shot by its row's key, but the tvOS export may suffix it
 // (`<key>_<n>_<uuid>.png`); an underscore suffix can't collide across keys
 // because key variants use dashes (lobby vs lobby-2p).
-const findFor = (s) => pngs.find((p) => basename(p) === `${s.key}.png`)
-  ?? pngs.find((p) => basename(p).startsWith(`${s.key}_`));
+const findFor = (s) => (pngs.find(({ name }) => name === `${s.key}.png`)
+  ?? pngs.find(({ name }) => name.startsWith(`${s.key}_`) && name.endsWith('.png')))?.path;
 
 const outDir = join(here, 'shots', platform);
 mkdirSync(outDir, { recursive: true });

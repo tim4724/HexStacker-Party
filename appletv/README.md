@@ -94,8 +94,8 @@ preview phone and a prod-relay TV land in the same room. To test a *relay*
 change, set `HEXRELAY` as well.
 
 The web/tvOS/Android screenshot gallery lives at the repo root in
-`scripts/gallery/` (`capture-tvos.sh` on a simulator, `capture-tvos-device.mjs` on an
-Apple TV; the `HEXGALLERY` carousel in CI).
+`scripts/gallery/` (`capture-tvos.sh` on a simulator; `ScreenshotTests`, which walks the `HEXGALLERY`
+carousel, on an Apple TV and in CI).
 
 ## Brand assets
 

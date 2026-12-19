@@ -44,8 +44,13 @@ HEX_SIM=<udid> bash scripts/gallery/capture-tvos.sh            # or: ... game-8p
 #    reuse the last build with:  HEX_SKIP_BUILD=1
 #    another app language with:  HEX_LANG=de  (-> shots/tvos-de/, for artwork/store/)
 
-# a real Apple TV, stills only (app installed, television on)
-node scripts/gallery/capture-tvos-device.mjs --device <name|udid>
+# a real Apple TV, stills only: ScreenshotTests on the device (devicectl takes no pictures of every model)
+bash appletv/scripts/prepare-native.sh device
+xcodebuild test -project appletv/HexStacker.xcodeproj -scheme HexStackerTV -destination id=<udid> \
+  -only-testing:HexStackerTVUITests/ScreenshotTests -resultBundlePath /tmp/shots.xcresult -allowProvisioningUpdates \
+  DEVELOPMENT_TEAM=<team> CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" PROVISIONING_PROFILE_SPECIFIER=
+xcrun xcresulttool export attachments --path /tmp/shots.xcresult --output-path /tmp/shots
+node scripts/gallery/collect-shots.mjs tvos /tmp/shots
 
 # a real Android TV box or an emulator (tv-release.apk installed; ffmpeg for the clip)
 node scripts/gallery/capture-android-device.mjs --serial <adb serial>
