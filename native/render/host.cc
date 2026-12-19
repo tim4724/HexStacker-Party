@@ -52,10 +52,10 @@ const uint8_t SPRITE[] = {
 };
 
 constexpr int RING = 3;   // never write a buffer a queued frame may still read
-constexpr size_t MAX_QUADS = 4096;
+constexpr size_t MAX_QUADS = BATCH_QUADS[DYNAMIC];   // the indices cover the largest batch
 constexpr float background(int shift) { return float(theme::BG_PRIMARY >> shift & 0xFF) / 255.f; }
 
-struct Batch {
+struct Buffers {
   VertexBuffer* ring[RING];
   int next = 0;
   bool shown = false;
@@ -73,15 +73,18 @@ struct Host {
   Engine* engine;
   SwapChain* swapChain;
   Renderer* renderer;
-  Scene* scene;
+  filament::Scene* scene;
   View* view;
   utils::Entity camera;
   Material* material;
   IndexBuffer* indices;
   Sheet atlas, text;
   const AtlasPage* page = nullptr;
-  Batch batches[BATCH_COUNT];
+  uint32_t timedFrame = 0;       // the last one gpuMs() reported
+  Buffers batches[BATCHES];
 };
+
+bool samplesText(int batch) { return batch == STATIC_TEXT || batch == OVERLAY_TEXT; }
 
 Host* host = nullptr;
 Surface current{};
@@ -257,10 +260,10 @@ bool attach(void* window, const Surface& surface) {
   h.indices = IndexBuffer::Builder().indexCount(MAX_QUADS * 6).bufferType(IndexBuffer::IndexType::USHORT).build(*engine);
   h.indices->setBuffer(*engine, IndexBuffer::BufferDescriptor(index, indexBytes, freeBuffer));
 
-  for (int i = 0; i < BATCH_COUNT; i++) {
-    Batch& b = h.batches[i];
+  for (int i = 0; i < BATCHES; i++) {
+    Buffers& b = h.batches[i];
     for (auto& vertices : b.ring)
-      vertices = VertexBuffer::Builder().vertexCount(uint32_t(BATCHES[i].quads * 4)).bufferCount(1)
+      vertices = VertexBuffer::Builder().vertexCount(uint32_t(BATCH_QUADS[i] * 4)).bufferCount(1)
           .attribute(VertexAttribute::POSITION, 0, VertexBuffer::AttributeType::FLOAT2, offsetof(Vertex, x), sizeof(Vertex))
           .attribute(VertexAttribute::UV0, 0, VertexBuffer::AttributeType::USHORT2, offsetof(Vertex, u), sizeof(Vertex))
           .normalized(VertexAttribute::UV0)
@@ -270,7 +273,7 @@ bool attach(void* window, const Surface& surface) {
     b.entity = utils::EntityManager::get().create();
     RenderableManager::Builder(1).boundingBox({{0, 0, 0}, {1, 1, 1}})
         .culling(false).castShadows(false).receiveShadows(false)
-        .material(0, BATCHES[i].text ? h.text.instance : h.atlas.instance)
+        .material(0, samplesText(i) ? h.text.instance : h.atlas.instance)
         .geometry(0, RenderableManager::PrimitiveType::TRIANGLES, b.ring[0], h.indices, 0, 6)
         .blendOrder(0, uint16_t(i)).globalBlendOrderEnabled(0, true)
         .build(*engine, b.entity);
@@ -282,7 +285,7 @@ bool attach(void* window, const Surface& surface) {
 void detach() {
   if (!host) return;
   Engine* engine = host->engine;
-  for (Batch& b : host->batches) {
+  for (Buffers& b : host->batches) {
     engine->destroy(b.entity);
     utils::EntityManager::get().destroy(b.entity);
     for (auto* vertices : b.ring) engine->destroy(vertices);
@@ -309,7 +312,7 @@ bool attached() { return host != nullptr; }
 void resize(const Surface& surface) {
   current = surface;
   revision++;
-  host->view->setViewport({0, 0, surface.widthPx, surface.heightPx});
+  host->view->setViewport({0, 0, uint32_t(surface.widthPx), uint32_t(surface.heightPx)});
 }
 
 void setCacheDir(std::string dir) { cacheDir = std::move(dir); }
@@ -352,9 +355,9 @@ bool hasText() { return host && host->text.texture; }
 
 void setBatch(int batch, const Quads& quads) {
   if (!host) return;
-  Batch& b = host->batches[batch];
-  const bool textured = (BATCHES[batch].text ? host->text : host->atlas).texture;
-  const size_t count = textured ? std::min(quads.count(), BATCHES[batch].quads) : 0;
+  Buffers& b = host->batches[batch];
+  const bool textured = (samplesText(batch) ? host->text : host->atlas).texture;
+  const size_t count = textured ? std::min(quads.count(), BATCH_QUADS[batch]) : 0;
   if (count) {
     const size_t bytes = count * 4 * sizeof(Vertex);
     void* copy = std::malloc(bytes);
@@ -386,6 +389,17 @@ bool present() {
   host->engine->execute();   // no driver thread
 #endif
   return true;
+}
+
+double gpuMs() {
+  if (!host) return -1;
+  for (const Renderer::FrameInfo& frame : host->renderer->getFrameInfoHistory(4)) {
+    if (frame.frameId <= host->timedFrame) break;
+    if (frame.gpuFrameDuration <= 0) continue;   // pending, or not measured here
+    host->timedFrame = frame.frameId;
+    return double(frame.gpuFrameDuration) / 1e6;
+  }
+  return -1;
 }
 
 }  // namespace hex::host

@@ -16,7 +16,7 @@ int32_t hex_surface(const void* layer, uint32_t widthPx, uint32_t heightPx, floa
     hex::host::detach();
     return 1;
   }
-  const hex::host::Surface surface{widthPx, heightPx, scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
+  const hex::Surface surface{double(widthPx), double(heightPx), scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
   if (hex::host::attached()) {
     // The engine would keep drawing into the old layer: detach first.
     if (layer != attachedLayer) return 0;

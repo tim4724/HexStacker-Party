@@ -1,13 +1,24 @@
 // The JNI half of the Android shell. Also compiled without a Filament SDK
 // (CI's compile check), so it includes nothing of it.
 //
-// Only what the smoke picture needs; com.hexstacker.tv.Hex does not exist yet.
+// Only what the bench app needs; com.hexstacker.tv.Hex does not exist yet.
 #include <android/native_window_jni.h>
 #include <jni.h>
 
-#include "hex.h"
+#include <cstring>
+#include <string>
 
-extern "C" int32_t hex_smoke(const uint8_t* atlasPng, uint32_t length);   // render/smoke.cc
+#include "hex.h"
+#include "host.h"
+
+// render/bench.cc
+extern "C" {
+uint32_t hex_bench(double nowMs, int32_t players, int32_t level, int32_t freezeTick);
+const char* hex_bench_drain();
+int32_t hex_bench_asset(const uint8_t* png, uint32_t length);
+void hex_bench_text(int32_t id, uint32_t width, uint32_t height, int32_t baseline, const uint8_t* rgba);
+const char* hex_bench_perf();
+}
 
 namespace {
 
@@ -20,14 +31,39 @@ jint surface(JNIEnv* env, jclass, jobject surface, jint width, jint height, jflo
   return ok;
 }
 
-jint smoke(JNIEnv* env, jclass, jobject atlasPng) {
-  return hex_smoke(static_cast<const uint8_t*>(env->GetDirectBufferAddress(atlasPng)),
-                   uint32_t(env->GetDirectBufferCapacity(atlasPng)));
+const uint8_t* direct(JNIEnv* env, jobject buffer) { return static_cast<const uint8_t*>(env->GetDirectBufferAddress(buffer)); }
+
+jbyteArray bytes(JNIEnv* env, const char* text) {
+  const jsize length = jsize(std::strlen(text));
+  jbyteArray out = env->NewByteArray(length);
+  if (out) env->SetByteArrayRegion(out, 0, length, reinterpret_cast<const jbyte*>(text));
+  return out;
+}
+
+void cacheDir(JNIEnv* env, jclass, jbyteArray utf8) {
+  std::string dir(size_t(env->GetArrayLength(utf8)), '\0');
+  env->GetByteArrayRegion(utf8, 0, jsize(dir.size()), reinterpret_cast<jbyte*>(dir.data()));
+  hex::host::setCacheDir(std::move(dir));
+}
+
+jint bench(JNIEnv*, jclass, jdouble nowMs, jint players, jint level) { return jint(hex_bench(nowMs, players, level, -1)); }
+jbyteArray benchDrain(JNIEnv* env, jclass) { return bytes(env, hex_bench_drain()); }
+jbyteArray benchPerf(JNIEnv* env, jclass) { return bytes(env, hex_bench_perf()); }
+jint benchAsset(JNIEnv* env, jclass, jobject png) {
+  return hex_bench_asset(direct(env, png), uint32_t(env->GetDirectBufferCapacity(png)));
+}
+void benchText(JNIEnv* env, jclass, jint id, jint width, jint height, jint baseline, jobject rgba) {
+  hex_bench_text(id, uint32_t(width), uint32_t(height), baseline, direct(env, rgba));
 }
 
 const JNINativeMethod METHODS[] = {
     {"surface", "(Landroid/view/Surface;IIFFFFF)I", reinterpret_cast<void*>(surface)},
-    {"smoke", "(Ljava/nio/ByteBuffer;)I", reinterpret_cast<void*>(smoke)},
+    {"cacheDir", "([B)V", reinterpret_cast<void*>(cacheDir)},
+    {"bench", "(DII)I", reinterpret_cast<void*>(bench)},
+    {"benchDrain", "()[B", reinterpret_cast<void*>(benchDrain)},
+    {"benchPerf", "()[B", reinterpret_cast<void*>(benchPerf)},
+    {"benchAsset", "(Ljava/nio/ByteBuffer;)I", reinterpret_cast<void*>(benchAsset)},
+    {"benchText", "(IIIILjava/nio/ByteBuffer;)V", reinterpret_cast<void*>(benchText)},
 };
 
 }  // namespace

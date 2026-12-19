@@ -1,14 +1,20 @@
 // hex_surface in a browser: a WebGL2 context on the canvas the selector names.
+#include <emscripten/em_js.h>
 #include <emscripten/html5_webgl.h>
 
 #include "hex.h"
 #include "host.h"
+
+// The browser counts a context against its limit until the canvas is collected,
+// unless the page loses it on purpose. The canvas is spent after that.
+EM_JS(void, loseCurrentContext, (), { GLctx.getExtension('WEBGL_lose_context')?.loseContext(); });
 
 namespace {
 
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = 0;
 
 void destroyContext() {
+  loseCurrentContext();
   emscripten_webgl_destroy_context(context);
   context = 0;
 }
@@ -37,7 +43,7 @@ int32_t hex_surface(const void* selector, uint32_t widthPx, uint32_t heightPx, f
     if (context) destroyContext();
     return 1;
   }
-  const hex::host::Surface surface{widthPx, heightPx, scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
+  const hex::Surface surface{double(widthPx), double(heightPx), scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
   if (hex::host::attached()) {
     if (emscripten_is_webgl_context_lost(context)) return 0;
     hex::host::resize(surface);

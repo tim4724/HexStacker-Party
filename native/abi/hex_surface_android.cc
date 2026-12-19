@@ -17,7 +17,7 @@ int32_t hex_surface(const void* nativeWindow, uint32_t widthPx, uint32_t heightP
     window = nullptr;
     return 1;
   }
-  const hex::host::Surface surface{widthPx, heightPx, scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
+  const hex::Surface surface{double(widthPx), double(heightPx), scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx};
   auto* next = static_cast<ANativeWindow*>(const_cast<void*>(nativeWindow));
   if (hex::host::attached()) {
     // A recreated surface is a new window; the engine would keep drawing into

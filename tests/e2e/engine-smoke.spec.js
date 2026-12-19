@@ -1,72 +1,126 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
-// The picture of native/render/smoke.cc, checked against what a 2D canvas makes
-// of the same colours and the same PNG.
-async function look(page) {
-  return page.evaluate(async () => {
-    const { presented, pixels } = window.smoke.shot();
-    const at = (x, y) => Array.from(pixels.slice((y * 640 + x) * 4, (y * 640 + x) * 4 + 4));
+const BACKGROUND = [0x14, 0x1C, 0x33];
 
-    const png = new Image();
-    png.src = '/display/engine/atlas-1x.png';
-    await png.decode();
-    const want = new OffscreenCanvas(640, 360).getContext('2d');
-    want.fillStyle = '#141C33';
-    want.fillRect(0, 0, 640, 360);
-    want.drawImage(png, 0, 0, 256, 256, 32, 32, 256, 256);
-    const expected = want.getImageData(32, 32, 256, 256).data;
-    let worst = 0, painted = 0;
-    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-      const got = ((y + 32) * 640 + x + 32) * 4, i = (y * 256 + x) * 4;
-      let fromBackground = 0;
-      for (let c = 0; c < 3; c++) {
-        worst = Math.max(worst, Math.abs(pixels[got + c] - expected[i + c]));
-        fromBackground = Math.max(fromBackground, Math.abs(pixels[got + c] - at(4, 4)[c]));
-      }
-      if (fromBackground > 8) painted++;
-    }
-    return {
-      presented, worst, painted,
-      background: at(4, 4), solid: at(370, 100), dimmed: at(430, 100),
-      textTop: at(400, 236), textBottom: at(400, 268),
-      hash: new Uint8Array(await crypto.subtle.digest('SHA-256', pixels)).join(),
-    };
-  });
-}
-
-function expectPicture(picture) {
-  expect(picture.presented).toBe(1);
-  expect(picture.background).toEqual([0x14, 0x1C, 0x33, 255]);
-  // The atlas at scale 1: every texel where it belongs, blended like a canvas.
-  expect(picture.painted).toBeGreaterThan(20000);
-  expect(picture.worst).toBeLessThanOrEqual(3);
-  // A later batch lies over an earlier one.
-  expect(picture.solid).toEqual([0xFF, 0xCF, 0x55, 255]);
-  expect(picture.dimmed).toEqual([0x7F, 0x67, 0x2A, 255]);
-  // The text texture, row 0 on top.
-  expect(picture.textTop).toEqual([255, 255, 255, 255]);
-  expect(picture.textBottom).toEqual([0xFF, 0x44, 0x44, 255]);
-}
-
-test('the engine draws the atlas and comes back from a lost context', async ({ page }) => {
+async function open(page, query) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto('/engine-smoke.html');
-  await page.waitForFunction(() => window.smoke.ready);
-  const before = await look(page);
-  expectPicture(before);
+  // Chromium says so when a page holds more contexts than it may.
+  page.on('console', (m) => { if (/WebGL contexts|CONTEXT_LOST/.test(m.text())) errors.push(m.text()); });
+  await page.goto(`/engine-smoke.html?${query}`);
+  await ready(page);
+  return errors;
+}
+const ready = (page) => page.waitForFunction(() => window.smoke?.ready);
 
-  await page.evaluate(() => {
-    window.lostCanvas = document.getElementById('board');
-    window.lostCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+// What is on the surface. `band`: painted pixels of the strip with the timer, where
+// nothing but text is drawn. `boards`: the share of the rest that is not background.
+async function look(page) {
+  return page.evaluate(async (background) => {
+    const { presented, width, height, pixels } = window.smoke.shot();
+    const strip = Math.floor(height * .06);
+    let band = 0, rest = 0;
+    const colors = new Set();
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (background.every((v, c) => Math.abs(pixels[i + c] - v) < 4)) continue;
+      if (i < strip * width * 4) band++;
+      else rest++;
+      colors.add(pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2]);
+    }
+    return {
+      presented, width, height, band, boards: rest / (width * (height - strip)), colors: colors.size,
+      corner: Array.from(pixels.slice(0, 3)),
+      hash: new Uint8Array(await crypto.subtle.digest('SHA-256', pixels)).join()
+    };
+  }, BACKGROUND);
+}
+
+// One per style tier. At tick 1500 every board holds tiles.
+for (const [players, level, least] of [[1, 11, .15], [4, 6, .45], [8, 1, .3]]) {
+  test(`the engine draws ${players} board(s) at level ${level}, with text`, async ({ page }) => {
+    const errors = await open(page, `players=${players}&level=${level}&t=1500`);
+    const picture = await look(page);
+    expect(picture.presented).toBe(true);
+    expect(picture.corner).toEqual(BACKGROUND);
+    expect(picture.boards).toBeGreaterThan(least);
+    expect(picture.colors).toBeGreaterThan(500);
+    expect(picture.band).toBeGreaterThan(400);
+    const perf = await page.evaluate(() => window.smoke.perf());
+    expect(perf.dropped).toBe(0);
+    // Ten glyphs and a colon, eight labels, a name and a stats line per board.
+    expect(perf.textUploads).toBeGreaterThanOrEqual(19 + 2 * players);
+    expect(errors).toEqual([]);
   });
-  await page.waitForFunction(() => window.smoke.rebuilds === 1);
-  expect(await page.evaluate(() => window.lostCanvas.isConnected)).toBe(false);
-  // Building an engine on the lost context would abort the module.
-  expect(await page.evaluate(() => window.smoke.attachOnLost)).toBe(0);
-  const after = await look(page);
-  expectPicture(after);
-  expect(after.hash).toBe(before.hash);
+}
+
+test('a frozen match draws nothing, a running one every frame', async ({ page }) => {
+  await open(page, 'players=2&t=1500');
+  // Level 1 without a gap to pulse and without garbage: nothing a clock moves.
+  await page.evaluate(() => window.smoke.perf());
+  await page.evaluate(() => new Promise((done) => { setTimeout(done, 300); }));
+  const still = await page.evaluate(() => window.smoke.perf());
+  await open(page, 'players=2');
+  await page.waitForFunction(() => window.smoke.perf().presented > 5);
+  expect(still.frameMs.p50).toBeGreaterThan(0);
+  expect(still.presented).toBe(0);
+});
+
+test('the engine follows a resize', async ({ page, context }) => {
+  await open(page, 'players=4&t=1500');
+  const wide = await look(page);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.waitForFunction(() => document.getElementById('board').width === 900);
+  await page.evaluate(() => new Promise(requestAnimationFrame));   // the strings of the new layout
+  await ready(page);
+  const resized = await look(page);
+  expect([wide.width, wide.height, resized.width, resized.height]).toEqual([1280, 720, 900, 700]);
+
+  const fresh = await context.newPage();
+  await fresh.setViewportSize({ width: 900, height: 700 });
+  await open(fresh, 'players=4&t=1500');
+  expect((await look(fresh)).hash).toBe(resized.hash);
+});
+
+const loseContext = (page) => page.evaluate(() => {
+  window.lostCanvas = document.getElementById('board');
+  window.lostCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+});
+
+test('the engine comes back from lost contexts, but not without end', async ({ page }) => {
+  await open(page, 'players=4&t=1500');
+  const before = await look(page);
+  for (let n = 1; n <= 3; n++) {
+    await loseContext(page);
+    await page.waitForFunction((count) => window.smoke.rebuilds === count, n);
+    expect(await page.evaluate(() => window.lostCanvas.isConnected)).toBe(false);
+    // Building an engine on the lost context would abort the module.
+    expect(await page.evaluate(() => window.smoke.attachOnLost)).toBe(0);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await ready(page);
+    expect((await look(page)).hash).toBe(before.hash);
+  }
+  await loseContext(page);
+  await page.waitForFunction(() => !window.smoke.ready);
+  await page.evaluate(() => new Promise((done) => { setTimeout(done, 1200); }));
+  expect(await page.evaluate(() => window.smoke.rebuilds)).toBe(3);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(() => window.smoke.rebuilds === 4 && window.smoke.ready);
+  expect((await look(page)).hash).toBe(before.hash);
+});
+
+test('twenty rebuilds leak neither contexts nor memory', async ({ page }) => {
+  const errors = await open(page, 'players=8&t=1500');
+  const before = await look(page);
+  let warm = 0;
+  for (let n = 1; n <= 20; n++) {
+    await page.evaluate(() => window.smoke.rebuild());
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await ready(page);
+    if (n === 3) warm = await page.evaluate(() => window.smoke.heap());
+  }
+  expect((await look(page)).hash).toBe(before.hash);
+  // An atlas page alone is 4 MB.
+  expect(await page.evaluate(() => window.smoke.heap())).toBe(warm);
   expect(errors).toEqual([]);
 });

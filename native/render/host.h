@@ -1,6 +1,6 @@
 // The Filament host: one engine on one surface, the atlas page and the text
-// texture, and a fixed list of quad batches. It knows textures and vertices,
-// nothing of the game.
+// texture, and the batches of hex::Scene, one draw call each in the order of
+// hex::Batch. It knows textures and vertices, nothing of the game.
 //
 // No Filament type appears here: abi/hex_core.cc includes this in builds
 // without an SDK too.
@@ -15,23 +15,11 @@
 #include <string>
 
 #include "hex/atlas_table.h"
+#include "hex/layout.h"
 #include "hex/quads.h"
+#include "hex/scene.h"
 
 namespace hex::host {
-
-// What hex_surface was told: device pixels, scale = device pixels per layout unit.
-struct Surface {
-  uint32_t widthPx, heightPx;
-  float scale, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx;
-};
-
-// Drawn in this order, one draw call each.
-struct BatchSpec { size_t quads; bool text; };   // capacity, and which texture it samples
-inline constexpr int STATIC_TEXT = 8, DYNAMIC = 9, OVERLAY_TEXT = 10, BATCH_COUNT = 11;
-inline constexpr BatchSpec BATCHES[BATCH_COUNT] = {
-    {512, false}, {512, false}, {512, false}, {512, false},   // one static batch per board
-    {512, false}, {512, false}, {512, false}, {512, false},
-    {512, true}, {4096, false}, {512, true}};
 
 // ---- For abi/hex_surface_*.cc ----
 // window: CAMetalLayer*, ANativeWindow*, or null for the current WebGL context.
@@ -40,7 +28,6 @@ void detach();
 bool attached();
 void resize(const Surface& surface);
 
-// ---- For abi/hex_core.cc ----
 // Android's codeCacheDir, before the first attach: linked GL programs are kept there.
 void setCacheDir(std::string dir);
 
@@ -49,6 +36,7 @@ void setCacheDir(std::string dir);
 uint32_t surfaceRevision();
 const Surface& surface();
 
+// ---- For picture.cc ----
 // Decodes and uploads a page. False when the bytes are not a page of ATLAS_PAGES.
 bool loadAtlas(const uint8_t* png, uint32_t length);
 const AtlasPage* atlas();
@@ -64,5 +52,7 @@ void setBatch(int batch, const Quads& quads);
 
 // False when Filament declined the frame: the surface still shows the last one.
 bool present();
+// Of the newest frame the GPU has finished since the last call, or negative.
+double gpuMs();
 
 }  // namespace hex::host

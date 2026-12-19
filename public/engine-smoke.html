@@ -3,54 +3,170 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex">
 <title>Engine smoke</title>
-<style>body { margin: 0; background: #000; } canvas { display: block; }</style>
-<canvas id="board" width="640" height="360"></canvas>
+<link rel="stylesheet" href="/shared/fonts/outfit.css">
+<style>body { margin: 0; background: #000; overflow: hidden; } canvas { display: block; width: 100vw; height: 100vh; }</style>
+<canvas id="board"></canvas>
+<script src="/shared/theme.js"></script>
+<script src="/shared/i18n.js"></script>
+<script src="/shared/qrcode-generator.js"></script>
 <script src="/display/engine/hexcore.js"></script>
 <script>
-// The engine on its own: quads from the atlas through the Filament host, and the
-// rebuild after a lost WebGL context. Driven by tests/e2e/engine-smoke.spec.js.
+// The engine without the display around it: the recorded match of
+// native/render/bench.cc. Driven by tests/e2e/engine-smoke.spec.js.
+//   ?players=1..8 &level=1..15   the boards
+//   ?t=<tick>                    the match stands still there
+//   ?perf=1                      a HexPerf line every second
+const params = new URLSearchParams(location.search);
+const players = +(params.get('players') ?? 8), level = +(params.get('level') ?? 1), freeze = +(params.get('t') ?? -1);
+const HEX_OUT = 1 << 16, HEX_PRESENTED = 1 << 17;   // native/abi/hex.h
 const smoke = window.smoke = { ready: false, rebuilds: 0, attachOnLost: null };
 
+// ---- text: the contract is in native/scene/hex/text_slots.h
+
+const pen = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+
+function rasteriseText({ parts, px, weight, color, spacing, outline }) {
+  const text = parts.map(({ key, lit, n }) => (key ? t(key, { level: n, count: n }) : lit)).join('');
+  const style = () => {
+    pen.font = `${weight} ${px}px Outfit, sans-serif`;
+    pen.letterSpacing = `${spacing * px}px`;
+  };
+  style();
+  const size = pen.measureText(text), margin = 2 + Math.ceil(outline);
+  const ascent = Math.ceil(Math.max(size.fontBoundingBoxAscent, size.actualBoundingBoxAscent));
+  const descent = Math.ceil(Math.max(size.fontBoundingBoxDescent, size.actualBoundingBoxDescent));
+  pen.canvas.width = Math.ceil(size.width) + 2 * margin;
+  pen.canvas.height = ascent + descent + 2 * margin;
+  style();   // the new size reset it
+  if (outline) {
+    pen.strokeStyle = THEME.color.bg.board;
+    pen.lineWidth = 2 * outline;
+    pen.lineJoin = 'round';
+    pen.strokeText(text, margin, margin + ascent);
+  }
+  pen.fillStyle = color;
+  pen.fillText(text, margin, margin + ascent);
+  return margin + ascent;
+}
+
+function rasteriseQr({ qr, px }) {
+  const code = qrcode(0, 'L');
+  code.addData(qr);
+  code.make();
+  const count = code.getModuleCount(), cell = Math.floor(px / (count + 2)), left = (px - count * cell) >> 1;
+  pen.canvas.width = pen.canvas.height = px;
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, px, px);
+  pen.fillStyle = '#000';
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (code.isDark(row, col)) pen.fillRect(left + col * cell, left + row * cell, cell, cell);
+    }
+  }
+  return 0;
+}
+
 (async () => {
-  const [core, png] = await Promise.all([
-    createHexCore(),
-    fetch('/display/engine/atlas-1x.png').then((r) => r.arrayBuffer()),
-  ]);
-  const toHeap = (bytes) => {
+  setLocale('en');
+  const [core] = await Promise.all([createHexCore(), document.fonts.load('800 40px Outfit')]);
+  const withBytes = (bytes, call) => {
     const at = core._malloc(bytes.length);
     core.HEAPU8.set(bytes, at);
-    return at;
+    try { return call(at, bytes.length); } finally { core._free(at); }
   };
-  const atlas = toHeap(new Uint8Array(png));
-  const selector = toHeap(new TextEncoder().encode('#board\0'));
-  const board = () => document.getElementById('board');
-  const attach = () => core._hex_surface(selector, board().width, board().height, 1, 0, 0, 0, 0);
-  const frame = () => core._hex_smoke(atlas, png.byteLength);
 
-  // Synchronous: after an await the pump could run on the dead engine.
-  function rebuild() {
-    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
-    smoke.attachOnLost = attach();
-    const fresh = board().cloneNode();
-    fresh.addEventListener('webglcontextlost', rebuild);
-    board().replaceWith(fresh);
-    if (attach()) smoke.rebuilds++;
+  // ---- the surface
+
+  const board = () => document.getElementById('board');
+  function attach() {
+    const canvas = board(), width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    return withBytes(new TextEncoder().encode('#board\0'), (at) => core._hex_surface(at, width, height, devicePixelRatio, 0, 0, 0, 0));
   }
-  board().addEventListener('webglcontextlost', rebuild);
+  function detach() {
+    board().removeEventListener('webglcontextlost', lost);
+    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
+    attached = false;
+  }
+  let attached = false;
+  // On a fresh canvas: a lost context never comes back to life for the engine.
+  function rebuild() {
+    const fresh = board().cloneNode();
+    fresh.addEventListener('webglcontextlost', lost);
+    board().replaceWith(fresh);
+    attached = !!attach();
+    smoke.rebuilds++;
+  }
+  // Synchronous: after an await the pump could run on the dead engine. Bounded, or
+  // pages above the browser's limit of contexts evict each other without end: one
+  // a second, and after three within ten seconds not before the page is shown again.
+  let recent = [];
+  function lost() {
+    detach();
+    smoke.attachOnLost = attach();
+    const now = performance.now();
+    recent = recent.filter((at) => now - at < 10000);
+    if (recent.length >= 3) return;
+    const wait = recent.length ? recent.at(-1) + 1000 - now : 0;
+    recent.push(now + Math.max(0, wait));
+    if (wait > 0) setTimeout(rebuild, wait); else rebuild();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    recent = [];
+    if (attached) attach(); else rebuild();   // attach: the picture has to be drawn again
+  });
+  addEventListener('resize', () => { if (attached) attach(); });
+
+  // ---- a frame, and what the engine asks for in it
+
+  const pages = new Map();
+  async function load(name) {
+    if (!pages.has(name)) pages.set(name, fetch(`/display/engine/${name}.png`).then((r) => r.arrayBuffer()));
+    const png = new Uint8Array(await pages.get(name));
+    if (attached && !withBytes(png, core._hex_bench_asset)) throw new Error(`${name} refused`);
+  }
+  function frame(now) {
+    const result = core._hex_bench(now, players, level, freeze);
+    smoke.ready = !!core._hex_bench_ready();
+    if (result & HEX_OUT) perform(JSON.parse(core.UTF8ToString(core._hex_bench_drain())));
+    return !!(result & HEX_PRESENTED);
+  }
+  function perform({ asset, text }) {
+    asset.forEach(load);
+    for (const request of text) {
+      const baseline = request.qr ? rasteriseQr(request) : rasteriseText(request);
+      const { width, height } = pen.canvas, pixels = pen.getImageData(0, 0, width, height).data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        for (let c = i; c < i + 3; c++) pixels[c] = pixels[c] * pixels[i + 3] / 255;   // clamped arrays round
+      }
+      withBytes(pixels, (at) => core._hex_bench_text(request.id, width, height, baseline, at));
+    }
+  }
+
+  // ---- for the spec
 
   // One frame, read back in the same task: the drawing buffer is gone after it.
   smoke.shot = () => {
-    const presented = frame();
-    const copy = new OffscreenCanvas(640, 360).getContext('2d');
+    attach();
+    const presented = frame(performance.now());
+    const { width, height } = board(), copy = new OffscreenCanvas(width, height).getContext('2d');
     copy.drawImage(board(), 0, 0);
-    return { presented, pixels: copy.getImageData(0, 0, 640, 360).data };
+    return { presented, width, height, pixels: copy.getImageData(0, 0, width, height).data };
   };
+  smoke.rebuild = () => { detach(); rebuild(); };
+  smoke.perf = () => JSON.parse(core.UTF8ToString(core._hex_bench_perf()));
+  smoke.heap = () => core.HEAPU8.length;
 
-  if (!attach()) throw new Error('hex_surface failed');
-  requestAnimationFrame(function pump() {
+  rebuild();
+  smoke.rebuilds = 0;
+  if (!attached) throw new Error('hex_surface failed');
+  requestAnimationFrame(function pump(now) {
     requestAnimationFrame(pump);
-    if (frame()) smoke.ready = true;
+    frame(now);
   });
+  if (params.get('perf')) setInterval(() => console.log('HexPerf ' + JSON.stringify(smoke.perf())), 1000);
 })();
 </script>
 </html>
