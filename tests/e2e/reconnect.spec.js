@@ -257,24 +257,20 @@ test.describe('Reconnection', () => {
   // waiting, could grace-return a live match to the lobby.
   //
   // The other drop tests never reach this window because a healthy relay answers
-  // in milliseconds; delaying `joined` opens it deterministically. Same contract
-  // as tvOS roomLinkRestored and Android handleJoined.
+  // in milliseconds; holding the display's `join` back opens it. Holding only the
+  // reply would not: the relay would already route the controllers' pings again.
+  // Same contract as tvOS roomLinkRestored and Android handleJoined.
   test('rejoin in flight: display keeps its roster and stays paused until joined lands', async ({ page, context }) => {
-    const JOINED_DELAY_MS = 5000;   // > LIVENESS_TIMEOUT_MS so the sweep can bite
-    let delayJoined = false;
+    let holdJoin = false;
+    let sendJoin = null;
     const links = [];
     await page.routeWebSocket(/ws\.hexstacker\.com/, (ws) => {
       const server = ws.connectToServer();
-      ws.onMessage((msg) => server.send(msg));
-      server.onMessage((msg) => {
-        let parsed;
-        try { parsed = JSON.parse(msg); } catch { parsed = null; }
-        if (delayJoined && parsed && parsed.type === 'joined') {
-          setTimeout(() => ws.send(msg), JOINED_DELAY_MS);
-          return;
-        }
-        ws.send(msg);
+      ws.onMessage((msg) => {
+        if (holdJoin && JSON.parse(String(msg)).type === 'join') sendJoin = () => server.send(msg);
+        else server.send(msg);
       });
+      server.onMessage((msg) => ws.send(msg));
       links.push(server);
     });
 
@@ -285,17 +281,21 @@ test.describe('Reconnection', () => {
     await waitForDisplayGame(page);
     expect((await displayState(page)).disconnected).toEqual([]);
 
-    // Sever the link; the reconnect's `joined` is withheld for JOINED_DELAY_MS.
-    delayJoined = true;
+    // Sever the link; the reconnect opens its socket but does not get to join.
+    holdJoin = true;
     links[links.length - 1].close();
     await page.waitForSelector('#reconnect-overlay:not(.hidden)', { timeout: 15000 });
 
     // Mid-window: socket is back but we are not in the room yet. The controller
     // has been silent only because WE were unreachable, so it must not be
     // flagged, and the sim must stay frozen.
-    await page.waitForTimeout(JOINED_DELAY_MS - 1000);
+    await page.waitForTimeout(4200);   // LIVENESS_TIMEOUT_MS and one sweep, so it can bite
     expect((await displayState(page)).disconnected).toEqual([]);
     expect((await displayState(page)).paused).toBe(true);
+
+    expect(sendJoin).not.toBeNull();
+    holdJoin = false;
+    sendJoin();
 
     // `joined` lands: roster reconciled, overlay clears, sim resumes.
     await expect(page.locator('#reconnect-overlay')).toBeHidden({ timeout: 15000 });
