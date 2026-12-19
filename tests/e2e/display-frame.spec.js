@@ -266,6 +266,70 @@ test('a lost WebGL context costs the match nothing, and is not rebuilt without e
   expect((await picture(page)).equals(before)).toBe(true);
 });
 
+test('a context lost twice in a row is rebuilt once when the page is shown meanwhile', async ({ page }) => {
+  await openScenario(page, 'scenario=playing&variant=4p');
+  await ready(page);
+  const before = await picture(page);
+  const lose = () => page.evaluate(() => {
+    window.lostCanvas = document.getElementById('game-canvas');
+    window.lostCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  });
+  await lose();
+  await page.waitForFunction(() => !window.lostCanvas.isConnected);
+  await lose();   // rebuilt a second later
+  await page.waitForFunction(() => !window.__TEST__.state().ready);
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.rebuiltCanvas = document.getElementById('game-canvas');
+  });
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => window.rebuiltCanvas.isConnected)).toBe(true);
+  await ready(page);
+  expect((await picture(page)).equals(before)).toBe(true);
+});
+
+test('an atlas page that failed to load is asked for again', async ({ page }) => {
+  let requests = 0;
+  await page.route(/\/atlas-[^/]+\.png/, (route) => (requests++ ? route.continue() : route.abort()));
+  await openScenario(page, 'scenario=playing&variant=4p');
+  await ready(page);
+  expect(requests).toBe(2);
+});
+
+// The crash of a GPU process clears 2D canvases as well, the one the strings are drawn on
+// among them.
+test('the strings come back when their canvas was lost', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, options) {
+      if (type === '2d' && options?.willReadFrequently) window.pen = this;
+      return getContext.call(this, type, options);
+    };
+  });
+  await openScenario(page, 'scenario=playing&variant=4p');
+  await ready(page);
+  const drawn = await page.evaluate(() => {
+    const ctx = window.pen.getContext('2d'), fillText = ctx.fillText;
+    window.strings = [];
+    ctx.fillText = function(text, ...at) { window.strings.push(text); fillText.call(this, text, ...at); };
+    window.pen.dispatchEvent(new Event('contextrestored'));
+  }).then(() => page.waitForFunction(() => window.strings.length >= 19 && window.strings));
+  expect(await drawn.jsonValue()).toEqual(expect.arrayContaining(['Emma', 'Hold', 'Next', ':', '7']));
+});
+
+test('Enter on Continue resumes, and a second one while the overlay fades does nothing', async ({ page }) => {
+  await openScenario(page, 'scenario=bench&players=2&lang=en');
+  await page.locator('#pause-btn').dispatchEvent('click');
+  await expect(page.locator('#pause-overlay')).toBeVisible();
+  await page.locator('#pause-continue-btn').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !window.__TEST__.state().paused);
+  await frames(page);
+  await page.keyboard.press('Enter');
+  await frames(page);
+  expect((await displayState(page)).paused).toBe(false);
+});
+
 test('a cross-device claim during manual pause keeps both ready and incoming rows', async ({ page }) => {
   await openScenario(page, 'scenario=playing&variant=garbage');
   const before = (await displayState(page)).seats[1];

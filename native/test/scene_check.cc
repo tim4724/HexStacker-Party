@@ -1068,7 +1068,8 @@ void changes() {
 }
 
 // A match that ends in the middle of everything leaves nothing behind: not in the
-// results once they stand, not in the next match, whenever that starts.
+// results once they stand, not in the next match, whenever that starts. Without any
+// results: a hidden display saw neither them nor the lobby.
 void transitions() {
   const PlayerSpec players[] = {{1, 1}, {2, 1}};
   SimEvent triple;
@@ -1077,7 +1078,7 @@ void transitions() {
   triple.lines = 3;
   for (int8_t col = 0; col < COLS; col++) triple.cells.push({col, TOTAL_ROWS - 1});
 
-  for (const int resultsMs : {96, 960}) {
+  for (const int resultsMs : {0, 96, 960}) {
     const auto first = std::make_unique<Game>(players, 2, 1), second = std::make_unique<Game>(players, 2, 2);
     first->init();
     second->init();
@@ -1100,7 +1101,7 @@ void transitions() {
     in.eventCount = 1;
     host.draw(in);
     in.eventCount = 0;
-    in.screen = Screen::Results;
+    if (resultsMs) in.screen = Screen::Results;
     in.winnerId = 1;
     for (int ms = 0; ms < resultsMs; ms += 16) {
       in.fxMs += 16;

@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
             -> {
                 // repeatCount == 0: act on the first press only; a held key auto-repeats
                 // KeyDown, which would otherwise toggle pause/start over and over.
-                if (event.repeatCount == 0) host.playPause()
+                if (event.repeatCount == 0 && !host.chrome.value.link.down) host.playPause()
                 return true
             }
             KeyEvent.KEYCODE_MENU -> {
@@ -330,8 +330,8 @@ private fun HexStackerApp(host: HexHost, picture: SurfaceView, inFront: Boolean,
         // Back from the background, the room may have died meanwhile; until the rejoin
         // is confirmed the code may lead nowhere.
         qrPending = !inFront || (returned && model.link.state != "ok"),
-        onStart = host::startMatch,
-        onNewGame = host::returnToLobby,
+        onStart = { if (!model.link.down) host.startMatch() },
+        onNewGame = { if (!model.link.down) host.returnToLobby() },
         onContinue = host::togglePause,
         onToggleMusic = { host.setMuted(!model.muted) },
         onReconnect = host::reconnect,
@@ -468,7 +468,7 @@ internal fun DisplayChrome(
         // connection to the relay drops). Hold the last overlay-worthy state so the
         // exiting overlay keeps its content through the fade-out instead of
         // recomposing to nothing when the link reopens.
-        val linkVisible = model.link.state in setOf("reconnecting", "gave_up", "replaced")
+        val linkVisible = model.link.down
         var lastLink by remember { mutableStateOf(model.link) }
         if (linkVisible) lastLink = model.link
         AnimatedVisibility(

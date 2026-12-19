@@ -1,6 +1,7 @@
 #include "hex/canonical.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "hex/jsonnum.h"
@@ -80,7 +81,8 @@ void stringify_into(const Value& v, std::string& o) {
       o += v.b ? "true" : "false";
       return;
     case Value::NUM:
-      js_number_into(v.num, o);
+      if (std::isfinite(v.num)) js_number_into(v.num, o);
+      else o += "null";
       return;
     case Value::STR:
       quote_into(v.str, o);

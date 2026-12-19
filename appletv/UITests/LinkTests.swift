@@ -50,6 +50,8 @@ final class LinkTests: XCTestCase {
         relay.dropCurrentConnection()
         // It is up for a second, the time to the first attempt.
         XCTAssertTrue(host.wait { overlay(host.app).exists }, "no RECONNECTING")
+        // The overlay has no button, so the one beneath it keeps the focus.
+        XCUIRemote.shared.press(.select)
         XCTAssertTrue(host.wait { relay.connectionCount == 2 })
         XCTAssertTrue(overlay(host.app).waitForNonExistence(timeout: 5))
         XCTAssertTrue(host.app.buttons["Start game"].exists)

@@ -253,6 +253,8 @@ void Session::reconnect() {
   if (airconsole_ || suspended_ || link_.state() == LinkState::REPLACED) return;
   chromeStale_ = true;
   inRoom_ = false;
+  // An empty room died with its socket.
+  if (room_.state() == RoomState::LOBBY && room_.players().empty()) link_.room = link_.instance = "";
   link_.restart();
   link_.show(LinkState::CONNECTING);
   link_.open();
@@ -500,8 +502,9 @@ void Session::returnToLobby() {
   room_.admitWaiting();
   room_.setResults(std::nullopt);
   room_.clearAlive();
-  transition(RoomState::LOBBY);
-  leaveRound();
+  const Publish hint = room_.transitionTo(RoomState::LOBBY).publish;
+  leaveRound();   // first: nobody counts as gone any more, so the room has a host to name
+  publish(hint);
 }
 
 // What is left of the round once the room is back in the lobby.

@@ -155,6 +155,43 @@ test('a pre-created room waits for the LAN address before painting and copying i
   await expect(page.locator('#lobby-join-url')).toHaveText(base + '/WXYZ');
 });
 
+test('the welcome screen loads no atlas, the lobby behind it does', async ({page}) => {
+  const pages = [];
+  page.on('request', (request) => { if (/\/atlas-/.test(request.url())) pages.push(request.url()); });
+  await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.goto('/?test=1&bg=1');
+  await page.waitForFunction(() => window.__TEST__.state().preCreated);
+  await page.evaluate(async () => { for (let n = 0; n < 5; n++) await new Promise(requestAnimationFrame); });
+  expect(pages).toEqual([]);
+  await page.locator('#new-game-btn').click();
+  await expect.poll(() => pages.length).toBe(1);
+  await page.waitForFunction(() => window.__TEST__.state().ready);
+});
+
+test('the relay chip shows the round trip in whole milliseconds', async ({page}) => {
+  await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.goto('/?test=1&bg=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#relay-chip')).toHaveAttribute('data-tooltip', /^FRA · \d+ ms RTT$/);
+});
+
+test('Back leaves the lobby while the engine is still loading, and the next game works', async ({page}) => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route(/hexcore\.[^/]*wasm/, async route => { await pending; await route.continue(); });
+  await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.goto('/?test=1&bg=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#lobby-screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#welcome-screen')).toBeVisible();
+  await expect(page.locator('#lobby-screen')).toBeHidden();
+  release();
+  await page.waitForFunction(() => window.__TEST__.state().preCreated);
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url')).toContainText('WXYZ');
+});
+
 test('a mid-game rejoin paints the new QR at full lobby resolution', async ({page}) => {
   await page.setViewportSize({width:1920, height:1080});
   const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu1'});

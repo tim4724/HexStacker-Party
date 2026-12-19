@@ -8,6 +8,8 @@
 
 const DisplayText = (function () {
   const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  // A crash of the GPU process clears this canvas as well as the picture.
+  pen.canvas.addEventListener('contextrestored', () => DisplayCore.event(HEX_EV.RETEXT));
 
   function partText(part) {
     switch (part.key) {

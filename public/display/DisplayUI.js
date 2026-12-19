@@ -569,7 +569,7 @@ function renderRelayChip(relay) {
     return;
   }
 
-  var rttText = relay.rtt !== null ? relay.rtt + ' ms' : 'measuring…';
+  var rttText = relay.rtt !== null ? Math.round(relay.rtt) + ' ms' : 'measuring…';
   if (relay.region) {
     var code = String(relay.region).toLowerCase();
     var meta = RELAY_REGION_META[code];

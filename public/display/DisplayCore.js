@@ -71,7 +71,11 @@ const DisplayCore = (function () {
       else fastlane.handleSignal(peer, signal);
     }
     for (const cue of out.audio || []) playCue(cue);
-    for (const page of out.asset || []) loadAsset(page);
+    for (const page of out.asset || []) {
+      // Not behind the welcome screen: a phone sees nothing else.
+      if (welcomeUp) heldPage = page;
+      else loadAsset(page);
+    }
     for (const request of out.text || []) {
       const { width, height, baseline, pixels } = DisplayText.rasterise(request);
       withBytes(pixels, (at) => core._hex_text(request.id, width, height, baseline, at));
@@ -146,6 +150,7 @@ const DisplayCore = (function () {
 
   // On a fresh canvas: the old one's context never comes back for the engine.
   function rebuild() {
+    if (attached) return;   // the page was shown before a rebuild that had to wait
     const fresh = canvas().cloneNode();
     fresh.addEventListener('webglcontextlost', contextLost);
     canvas().replaceWith(fresh);
@@ -171,6 +176,12 @@ const DisplayCore = (function () {
   }
 
   const pages = new Map();   // atlas page -> its bytes, kept for a rebuilt surface
+  let heldPage = null;       // the one asked for behind the welcome screen
+
+  function welcomeLeft() {
+    if (heldPage) loadAsset(heldPage);
+    heldPage = null;
+  }
 
   function assetUrl(name) {
     return assetUrls.find((url) => url.split('/').pop().startsWith(name + '.'));
@@ -190,6 +201,7 @@ const DisplayCore = (function () {
     } catch (err) {
       pages.delete(name);
       console.error('[core] no atlas page:', err);
+      setTimeout(loadAsset, 2000, name);   // without it no board shows
     }
   }
 
@@ -259,5 +271,5 @@ const DisplayCore = (function () {
   // What the core says of itself, for the specs. Nothing before it has booted.
   const state = () => (core ? JSON.parse(string(core._hex_state())) : {});
 
-  return { boot, event, resize, relay, lane: (peer, text) => receive(HEX_SRC_LANE, peer, text), playFixture, state };
+  return { boot, event, resize, relay, welcomeLeft, lane: (peer, text) => receive(HEX_SRC_LANE, peer, text), playFixture, state };
 })();

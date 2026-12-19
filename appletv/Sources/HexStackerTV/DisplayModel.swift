@@ -97,9 +97,11 @@ final class DisplayModel: ObservableObject {
 
     // MARK: - Intents (remote / focus-engine driven)
 
+    // The button beneath the link overlay keeps the focus, so it takes Select there.
+
     /// Start in the lobby, Play again on the results.
-    func startMatch() { host.event(HEX_EV_START) }
-    func newGame() { host.event(HEX_EV_LOBBY) }
+    func startMatch() { if !ui.linkOverlay { host.event(HEX_EV_START) } }
+    func newGame() { if !ui.linkOverlay { host.event(HEX_EV_LOBBY) } }
     func togglePause() { host.event(HEX_EV_PAUSE) }
     func toggleMusic() { host.event(HEX_EV_MUTE, ui.chrome.muted ? 0 : 1) }
     func reconnect() { host.event(HEX_EV_RECONNECT) }
@@ -135,7 +137,7 @@ final class DisplayModel: ObservableObject {
         switch ui.chrome.screen {
         case .lobby: return false
         case .game: if !ui.linkOverlay { togglePause() }
-        case .results: if !ui.linkOverlay { newGame() }
+        case .results: newGame()
         }
         return true
     }

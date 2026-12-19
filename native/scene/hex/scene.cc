@@ -354,7 +354,9 @@ bool Scene::build(const SceneInput& in) {
     t.redraw = false;
     return true;
   }
-  if (in.screen == Screen::Game) moved |= t.readMatch(in, entered || relaid);
+  // A hidden display may miss the lobby between two matches.
+  const bool over = !in.game && t.seconds >= 0;
+  if (in.screen == Screen::Game) moved |= t.readMatch(in, entered || relaid || over);
   moved |= t.text.revision != t.textRevision;
   if (!moved && !(t.animating && ticked)) return false;
   t.drawBoards(in, t.redraw || relaid || entered);

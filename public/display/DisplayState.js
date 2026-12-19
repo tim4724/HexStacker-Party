@@ -177,6 +177,7 @@ function showScreen(name) {
   welcomeUp = name === SCREEN.WELCOME;
   screenStale = true;
   refreshChrome();
+  if (!welcomeUp) DisplayCore.welcomeLeft();
 }
 
 // The switch itself, run by renderChrome. The lobby's content is rendered

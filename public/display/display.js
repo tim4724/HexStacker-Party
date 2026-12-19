@@ -287,6 +287,7 @@ window.addEventListener('popstate', function(e) {
       suppressPopstate = true;
       history.back();
     } else {
+      showScreen(SCREEN.WELCOME);   // by itself: the core may not run yet, or not at all
       DisplayCore.event(HEX_EV.RESET);
     }
   } else if (currentScreen === SCREEN.GAME || currentScreen === SCREEN.RESULTS) {
@@ -347,7 +348,8 @@ pauseBtn.addEventListener('click', function() {
 });
 
 pauseContinueBtn.addEventListener('click', function() {
-  DisplayCore.event(HEX_EV.PAUSE);
+  // It keeps the keyboard focus while the overlay fades: a second Enter would pause again.
+  if (coreDoc.pause && coreDoc.pause.overlay) DisplayCore.event(HEX_EV.PAUSE);
 });
 
 pauseNewGameBtn.addEventListener('click', function() {

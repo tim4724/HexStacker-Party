@@ -31,7 +31,10 @@ data class UiModel(
 
     /** [state]: "connecting" | "ok" | "reconnecting" | "gave_up" | "replaced" */
     @Serializable
-    data class Link(val state: String = "connecting", val attempt: Int = 0, val max: Int = 0)
+    data class Link(val state: String = "connecting", val attempt: Int = 0, val max: Int = 0) {
+        /** The overlay is up. The button beneath it keeps the focus, so nothing there may act. */
+        val down: Boolean get() = state == "reconnecting" || state == "gave_up" || state == "replaced"
+    }
 
     @Serializable
     data class Player(val id: Int, val name: String, val color: Int, val level: Int)

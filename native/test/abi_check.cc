@@ -152,6 +152,22 @@ void staleSocket() {
   CHECK(sent(drain(), "\"create\"") == 1);
 }
 
+// An empty room dies with its socket: the button makes a new one instead of asking
+// for it.
+void reconnectWithoutPlayers() {
+  CHECK(hex_boot(config().c_str()) != 0);
+  hex_drain();
+  hex_event(HEX_EV_SOCKET_OPEN, 0, 10);
+  relay("{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0}", 11);
+  hex_event(HEX_EV_SOCKET_CLOSED, 1006, 20);
+  hex_drain();
+  hex_event(HEX_EV_RECONNECT, 0, 30);
+  hex_drain();
+  hex_event(HEX_EV_SOCKET_OPEN, 0, 40);
+  const Value out = drain();
+  CHECK(sent(out, "\"create\"") == 1 && sent(out, "\"join\"") == 0);
+}
+
 void bootAgain() {
   bootRoom(0);
   CHECK(hex_boot("nonsense") == 0 && hasError());
@@ -203,6 +219,15 @@ void replies() {
 }
 
 // ---- hostile input -----------------------------------------------------------------------------
+
+// JSON has no infinity. One in a drain would lose all of it.
+void endlessNumber() {
+  bootRoom(0);
+  say(1, "{\"__rtc\":\"x\",\"v\":1e999,\"w\":[-1e999,1.5]}", 10);
+  CHECK(std::string(hex_drain()).find("\"v\":null,\"w\":[null,1.5]") != std::string::npos);
+  say(1, "{\"type\":\"ping\",\"t\":1e999}", 11);
+  CHECK(reply == "{\"data\":{\"t\":null,\"type\":\"pong\"},\"to\":1,\"type\":\"send\"}");
+}
 
 void hostile() {
   bootRoom(0);
@@ -772,8 +797,10 @@ int main() {
   cacheDir();
   pendingUntilDrained();
   staleSocket();
+  reconnectWithoutPlayers();
   bootAgain();
   replies();
+  endlessNumber();
   hostile();
   idleFrames();
   stalledHost();
