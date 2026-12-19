@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         // Debug-only QR retarget, for testing a branch preview of the controller:
-        //   adb shell am start -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
+        //   adb shell am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
         //     --es hexHost preview-<branch>.hexstacker.com
         // Must happen before the engine boots, which takes the origin.
         // Unset => production, so a launcher start is always

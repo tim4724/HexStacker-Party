@@ -194,7 +194,7 @@ untouched, so the preview phone and the TV still meet in the same room:
 HEXHOST=preview-<branch>.hexstacker.com
 
 # Android TV (debuggable builds only; a launcher start is always production)
-adb shell am start -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
+adb shell am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
   --es hexHost preview-<branch>.hexstacker.com
 ```
 

@@ -13,6 +13,11 @@
     <uses-feature
         android:name="android.hardware.screen.landscape"
         android:required="false" />
+    <!-- The engine's material is compiled for ES 3.0 and Filament aborts without it.
+         Play leaves a box that has less on the last version it can run. -->
+    <uses-feature
+        android:glEsVersion="0x00030000"
+        android:required="true" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -26,9 +31,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.HexStackerTV">
+        <!-- singleTop: there is one engine per process, and a second activity on top would
+             leave the first with a dead lobby. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|density|fontScale|fontWeightAdjustment"
             android:screenOrientation="landscape">
             <!-- LEANBACK_LAUNCHER makes it appear on the Android TV home row. -->
