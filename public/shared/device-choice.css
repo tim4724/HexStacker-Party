@@ -85,16 +85,28 @@ body.airconsole .device-choice { display: none !important; }
   font-size: clamp(1.125rem, 5.25vw, 1.4375rem);
 }
 .device-choice__banner-url { letter-spacing: -.02em; }
+/* Locales the brand font lacks fall back to a system font of unknown width.
+   When the label leaves no room for the icon, it wraps to a second row that
+   the fixed height clips away. */
 .device-choice__share {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: .46em;
+  column-gap: .46em;
   padding: 0 .9em;
-  min-height: clamp(44px, 6.6svh, 52px);
+  height: clamp(44px, 6.6svh, 52px);
+  min-width: min-content;
+  overflow: hidden;
   border-radius: 14px;
   background: var(--coral);
   color: var(--btn-primary-text);
   font-size: clamp(.9375rem, 4.25vw, 1.125rem);
+}
+.device-choice__share > span {
+  display: flex;
+  align-items: center;
+  height: 100%;
 }
 .device-choice__continue {
   justify-content: center;
