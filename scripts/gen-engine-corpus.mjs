@@ -809,6 +809,13 @@ function hardDrop(t) {
   });
   t.input(1, 'hard_drop');
   t.updates(4, 50);
+  // With no piece to drop it still ends a soft drop.
+  t.seat(([b]) => { blank(b); seatClear(t.engine, b, SINGLE); });
+  t.input(1, 'hard_drop');
+  t.op('soft', 1, 5);
+  t.updates(3, 50);
+  t.input(1, 'hard_drop');
+  t.updates(6, 50);
 }
 
 function ko(t) {
@@ -844,6 +851,16 @@ function ko(t) {
   t.op('pause');
   t.op('resume');
   t.update();
+  // A release for a board that topped out with the soft drop held changes nothing.
+  t.seat((boards, state) => {
+    reset(boards, state);
+    Object.assign(boards[1], {
+      grid: TOPPED_OUT, piece: pieceOn(e, ...IN_THE_CORNER, FLOOR), lockTimer: 10,
+      softDropping: true, softDropSpeed: 5, softDropDeadlineMs: 300
+    });
+  });
+  t.update();
+  t.op('softEnd', 2);
 }
 
 function koSimultaneous(t) {
@@ -944,6 +961,11 @@ function lateJoin(t) {
   }
   t.input(1, 'hard_drop');
   t.updates(5);
+  // A rekey takes the hard drop cooldown along: whoever gets the freed id next
+  // does not inherit it.
+  t.op('rekey', 1, 5);
+  t.op('rekey', 2, 1);
+  t.input(1, 'hard_drop');
 }
 
 function frameClock(t) {
@@ -1039,6 +1061,12 @@ function garbageAttack(t) {
   });
   t.input(2, 'hard_drop');
   t.updates(30, 20);
+  // Two batches landing with the same update stay in the order they were sent.
+  t.seat((boards, state) => {
+    reset(boards, state);
+    boards[0].queue = [{ gap: 1, lines: 1, msLeft: 10, senderId: 2 }, { gap: 5, lines: 2, msLeft: 12, senderId: 3 }];
+  });
+  t.update();
   // A batch for a seat that died in the meantime is dropped.
   t.seat((boards, state) => {
     reset(boards, state);
@@ -1130,6 +1158,26 @@ function garbageRise(t) {
   t.op('garbage', 2, 25, 3);
   t.input(2, 'hard_drop');
   t.updates(3);
+  // A full row in the buffer is no clear, so it does not count when the gap is
+  // chosen.
+  t.seat((boards, state) => {
+    reset(boards, state);
+    boards[0].grid = fillRows(comb, [3]);
+    boards[0].pending = [{ gap: 1, lines: 1 }];
+    boards[0].piece = pieceOn(e, ...IN_THE_CORNER, 10);
+  });
+  t.input(1, 'hard_drop');
+  t.updates(3);
+  // At the end of a clear hold the garbage rises first and the piece spawns into
+  // what is left: here it tops out.
+  t.seat((boards, state) => {
+    reset(boards, state);
+    boards[0].grid = fillCols(EMPTY, [3, 4, 5], 2);
+    seatClear(e, boards[0], SINGLE);
+    boards[0].pending = [{ gap: 0, lines: 3 }];
+  });
+  t.input(1, 'hard_drop');
+  t.updates(9, 50);
 }
 
 // Random reachable-looking states, random presses. No lines to speak of, but
@@ -1443,6 +1491,22 @@ function vectors(engine) {
     board.applyGarbage(n, gap);
     add('garbageGap', { grid, lines: n, gap, after: toGrid(board.grid) });
   }
+
+  // The clear preview: the lines a ghost would complete, and not the ones that
+  // are full without it.
+  for (let i = 0; i < 120; i++) {
+    const type = C.PIECE_TYPES[int(6)];
+    const ghost = pieceOn(engine, type, int(PIECE_ROTATIONS[type].length), 1 + int(7), FLOOR - int(3));
+    const blocks = pieceBlocks(engine, ghost);
+    let grid = fillRows(EMPTY, [15, 16, 17, 18], 1 + int(6));
+    if (rng() < 0.5) grid = setCells(grid, [1, 3, 5, 7].map((col) => [col, 14]), 9);
+    for (let holes = int(4); holes > 0; holes--) grid = setCells(grid, [[int(COLS), 15 + int(4)]], 0);
+    grid = setCells(grid, blocks, 0);
+    const rows = toRows(grid);
+    const ghosted = (col, row) => blocks.some((b) => b[0] === col && b[1] === row);
+    const clear = C.findClearableZigzags(C.COLS, C.TOTAL_ROWS, (col, row) => filled(rows)(col, row) || ghosted(col, row), ghosted, C.BUFFER_ROWS);
+    add('preview', { grid, piece: ghost, lines: clear.linesCleared, cells: clear.clearCells });
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -1510,9 +1574,7 @@ const UNREACHED = [
   "PlayerBoard.js _tryRotate: if (dir === 'cw') test.rotateCW(); else test.rotateCCW();",
   'PlayerBoard.js getGhostY: getGhostY() {',
   'GarbageManager.js removePlayer: removePlayer(playerId) {',
-  // Renderer-side: the clear preview's ghost filter and the board geometry.
-  'constants.js findClearableZigzags: if (!ghostContributes || down.some(function(c) { return ghostContributes(c[0], c[1]); })) {',
-  'constants.js findClearableZigzags: if (!ghostContributes || up.some(function(c) { return ghostContributes(c[0], c[1]); })) {',
+  // Renderer-side: the board geometry.
   'constants.js computeHexGeometry: function computeHexGeometry(boardCols, visRows, cellSize) {',
   'constants.js computeHexOutlineVerts: function computeHexOutlineVerts(bx, by, hs, hexH, colW, cols, visRows, outset) {',
   // Defaults Game never leaves open: it always passes a seed, a start level (the

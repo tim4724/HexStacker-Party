@@ -7,8 +7,10 @@
 // `step === 1` return of dropToFloor, the floor shortcut of _isOnSurface, the
 // ended guard of Game.resume, `>> 1` against a truncating division in
 // _absoluteBlocksFast and _move (the dividend is even or the column is off the
-// board), and playerState.alive in toCommands (a board is never dead on the
-// frame of its own line clear).
+// board), playerState.alive in toCommands (a board is never dead on the frame of
+// its own line clear), the number of gaps applyGarbage may try past two (only an
+// odd gap can complete a zigzag, and the one after it is even), and
+// board.playerId, which nothing reads.
 //
 // Usage: node scripts/mutate-engine.mjs
 
@@ -40,6 +42,8 @@ const MUTATIONS = [
   ['constants.js', 'return (bMax - aMax) || (bMin - aMin);', 'return (bMax - aMax) || (aMin - bMin);'],
   ['constants.js', "var rr = (type === 'up' && (c & 1)) ? r - 1 : r;", "var rr = (type === 'up' && (c & 1)) ? r + 1 : r;"],
   ['constants.js', 'if (!overlaps) {', 'if (true) {'],
+  ['constants.js', 'down.some(', 'down.every('],
+  ['constants.js', 'up.some(', 'up.every('],
 
   // ---- Piece.js: shapes, rotation table, kicks, coordinates, ghost
   ['Piece.js', '[-1,0], [1,0], [0,-1], [0,1],', '[1,0], [-1,0], [0,-1], [0,1],'],
@@ -83,6 +87,7 @@ const MUTATIONS = [
   ['PlayerBoard.js', 'if (speed != null) {', 'if (true) {'],
   ['PlayerBoard.js', '    this.softDropSpeed = SOFT_DROP_MULTIPLIER;\n    this.softDropDeadlineMs = 0;   // clear', '    this.softDropDeadlineMs = 0;   // clear'],
   ['PlayerBoard.js', '    this.softDropEnd();\n    if (!this.currentPiece || !this.alive) return null;', '    if (!this.currentPiece || !this.alive) return null;'],
+  ['PlayerBoard.js', '    this.softDropEnd();\n    if (!this.currentPiece || !this.alive) return null;', '    if (!this.currentPiece || !this.alive) return null;\n    this.softDropEnd();'],
   // ---- PlayerBoard.js: moves, rotation, hold, spawn
   ['PlayerBoard.js', 'piece._anchorY += 2;', 'piece._anchorY += 1;'],
   ['PlayerBoard.js', 'const aboveAnchor = currentY < anchorY;', 'const aboveAnchor = currentY <= anchorY;'],
@@ -103,6 +108,9 @@ const MUTATIONS = [
   ['PlayerBoard.js', '      this._applyPendingGarbage();\n      this.spawnPiece();\n    }\n\n    return {', '      this.spawnPiece();\n      this._applyPendingGarbage();\n    }\n\n    return {'],
   ['PlayerBoard.js', 'lines = Math.min(lines, TOTAL_ROWS);', 'lines = Math.min(lines, TOTAL_ROWS - 1);'],
   ['PlayerBoard.js', 'gap = (gapColumn + attempt) % COLS;', 'gap = (gapColumn + COLS - attempt) % COLS;'],
+  ['PlayerBoard.js', 'const baseline = findClearableZigzags(COLS, TOTAL_ROWS, isFilled, null, BUFFER_ROWS);', 'const baseline = findClearableZigzags(COLS, TOTAL_ROWS, isFilled, null, 0);'],
+  ['PlayerBoard.js', 'const result = findClearableZigzags(COLS, TOTAL_ROWS, isFilled, null, BUFFER_ROWS);', 'const result = findClearableZigzags(COLS, TOTAL_ROWS, isFilled, null, 0);'],
+  ['PlayerBoard.js', 'this.clearingTimer = null;\n    this._applyPendingGarbage();\n    this.spawnPiece();', 'this.clearingTimer = null;\n    this.spawnPiece();\n    this._applyPendingGarbage();'],
   ['PlayerBoard.js', 'if (result.linesCleared <= baseline.linesCleared) break;', 'if (result.linesCleared < baseline.linesCleared) break;'],
   ['PlayerBoard.js', 'if (this.grid[row][col] !== 0) return TOTAL_ROWS - row;', 'if (this.grid[row][col] !== 0) return TOTAL_ROWS - row - 1;'],
   ['PlayerBoard.js', 'return Math.floor(this.lines / 10) + this.startLevel;', 'return Math.floor(this.lines / 10) + this.startLevel - 1;'],
@@ -128,6 +136,8 @@ const MUTATIONS = [
   ['Game.js', 'return b && b.alive ? b.getStackHeight() : -1;', 'return b && b.alive ? b.getStackHeight() : 0;'],
   ['Game.js', 'if (totalCancelled > 0) {', 'if (totalCancelled >= 0) {'],
   ['Game.js', 'if (board && board.alive) {\n        board.addPendingGarbage', 'if (board) {\n        board.addPendingGarbage'],
+  ['Game.js', 'for (const g of readyGarbage) {', 'for (const g of readyGarbage.slice().reverse()) {'],
+  ['Game.js', 'if (!board || !board.alive || this.ended) return;\n    board.softDropEnd();', 'if (!board || this.ended) return;\n    board.softDropEnd();'],
   ['Game.js', 'if (this.ended || this.paused) return;', 'if (this.ended) return;'],
   ['Game.js', '  pause() {\n    if (this.ended) return;', '  pause() {'],
   ['Game.js', '        if (!board._koEmitted) {', '        if (true) {'],
@@ -137,6 +147,7 @@ const MUTATIONS = [
   ['Game.js', 'if (a.alive !== b.alive) return b.alive ? 1 : -1;', 'if (a.alive !== b.alive) return b.alive ? -1 : 1;'],
   ['Game.js', 'results.forEach((r, i) => { r.rank = i + 1; });', 'results.forEach((r, i) => { r.rank = i; });'],
   ['Game.js', '      this._hardDropCooldownMs.set(newId, this._hardDropCooldownMs.get(oldId));\n', ''],
+  ['Game.js', '      this._hardDropCooldownMs.delete(oldId);\n', ''],
   ['Game.js', '    this.garbageManager.rekeyPlayer(oldId, newId);\n', ''],
   ['Game.js', '    if (this.boards.has(newId)) return false;\n', ''],
 
