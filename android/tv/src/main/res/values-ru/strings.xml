@@ -1,10 +1,10 @@
 <resources>
     <!-- Russian — values from public/shared/i18n.js `ru`. Only keys the :tv app uses.
          ru uses one/few/many/other plural categories (CLDR). -->
-    <string name="hold">ЗАПАС</string>
-    <string name="next">ОЧЕРЕДЬ</string>
-    <string name="level">УРОВЕНЬ</string>
-    <string name="lines">ЛИНИИ</string>
+    <string name="hud_hold">Запас</string>
+    <string name="hud_next">Очередь</string>
+    <string name="hud_empty">Пусто</string>
+    <string name="hud_level">Ур. %1$d</string>
     <string name="ko">K.O.</string>
     <string name="go">СТАРТ</string>
     <string name="scan_to_rejoin">СКАНИРУЙ</string>

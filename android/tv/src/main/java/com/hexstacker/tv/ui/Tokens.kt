@@ -5,8 +5,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The chrome's colours and radii as literals, mirroring `public/shared/theme.css`
- * `:root` and `public/shared/theme.js`. The chrome owns its palette: nothing under
- * `ui/` reads the board renderer's.
+ * `:root` and `public/shared/theme.js`.
  */
 object Tokens {
     val bgPrimary = Color(0xFF141C33) // --bg-primary rgb(20,28,51)
@@ -60,7 +59,7 @@ private val PLAYER_COLORS = listOf(
     Color(0xFFF178D8), // magenta
 )
 
-/** theme.js TILE_COLORS by piece id (1..6): the falling pieces and the winner's scraps. */
+/** theme.js TILE_COLORS by piece id (1..6): the winner's scraps. */
 val TILE_COLORS = mapOf(
     1 to Color(0xFFFF7666),
     2 to Color(0xFF40DFC7),
@@ -78,5 +77,5 @@ const val TV_OVERSCAN = 0.05f
 fun playerColor(slot: Int): Color = PLAYER_COLORS.getOrElse(slot) { PLAYER_COLORS[0] }
 
 /** The action colour (web `--action-color`): the host's, or coral without a host. */
-fun hostTint(hostColorIndex: Int?): Color =
-    hostColorIndex?.let { playerColor(it) } ?: Tokens.coral
+fun hostTint(hostColor: Int?): Color =
+    hostColor?.let { playerColor(it) } ?: Tokens.coral

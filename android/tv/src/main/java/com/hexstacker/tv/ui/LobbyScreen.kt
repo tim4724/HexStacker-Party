@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
+import com.hexstacker.core.UiModel
 import com.hexstacker.tv.R
 import kotlinx.coroutines.launch
 
@@ -61,8 +62,8 @@ import kotlinx.coroutines.launch
  * Full lobby (web `#lobby-screen` / `updatePlayerList`): the wordmark, then the join
  * card beside the player grid with the host-coloured Start button under both, as
  * one centred block, and this display's highscore along the bottom edge. Rendered
- * over the host chrome's lobby backdrop. Stateless: [data] is supplied by the
- * integrator (players pre-sorted by join time); [onStart] fires `remoteStartMatch()`.
+ * over the engine's picture of the lobby. Before the room exists the join card stays
+ * invisible.
  *
  * Every length is the web's `min(vh, vw)` math, so the block needs no fitting: at
  * its widest (eight seats) it spans 89% of the screen, inside the TV title-safe area.
@@ -76,7 +77,7 @@ private const val QR_PENDING_ALPHA = 0.4f
 
 @Composable
 fun LobbyScreen(
-    data: LobbyData,
+    model: UiModel,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
     qrOverride: androidx.compose.ui.graphics.ImageBitmap? = null,
@@ -88,31 +89,26 @@ fun LobbyScreen(
     // screen (Privacy / Imprint QR + Licenses); null keeps it a plain,
     // non-focusable glyph (previews / screenshot fixtures with no navigation).
     onOpenAbout: (() -> Unit)? = null,
-    // This display's highscore #1, the score to beat (web #lobby-records); null
-    // while the board is empty.
-    record: HighscoreRow? = null,
 ) {
     val startFocus = remember { FocusRequester() }
-    val generatedQr by rememberLobbyQrBitmap(data.joinUrl) // called unconditionally (Compose rule)
-    val qrBitmap = qrOverride ?: generatedQr?.takeIf { data.joinUrl.isNotBlank() }
-    val hasPlayers = data.players.isNotEmpty()
+    val room = model.room
+    val generatedQr by rememberLobbyQrBitmap(room?.joinUrl.orEmpty()) // called unconditionally (Compose rule)
+    val qrBitmap = qrOverride ?: generatedQr?.takeIf { room != null }
 
     // Seat D-pad focus on Start (the main action) on entry: the disabled Start is
     // still a stable focus target (ChromeButton gates the action, not the focus
     // node), so the engine doesn't grab the info button in an empty lobby.
     LaunchedEffect(Unit) { startFocus.requestFocus() }
 
-    // Transparent: the host chrome owns the lobby backdrop (brand fill +
-    // falling-piece ambient), shared with the About/Licenses pages so page
-    // swaps fade only the content. Screenshot fixtures wrap this in the same
-    // backdrop with frozen pieces.
+    // Transparent: the engine's picture is the backdrop, shared with the About/Licenses
+    // pages so page swaps fade only the content.
     BoxWithConstraints(modifier.fillMaxSize()) {
         val vp = Vp(maxWidth.value, maxHeight.value)
 
         // The lobby has exactly two shapes, chosen by the roster alone: a 2x2 grid,
         // opening to all eight seats in two rows once a fifth player joins
         // (web .full-roster). Empty sockets past the roster stay visible as free seats.
-        val full = data.players.size > 4
+        val full = model.players.size > 4
         val cardW = (if (full) vp.vhvw(37f, 16.4f) else vp.vhvw(43f, 29f)).dp // --card-w
         val cardGap = vp.vhvw(2.2f, 1.4f).dp // --card-gap
         val rosterH = (if (full) vp.vhvw(41f, 24f) else vp.vhvw(44f, 30f)).dp // --roster-h
@@ -141,8 +137,8 @@ fun LobbyScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(vp.vhvw(3.6f, 2.4f).dp)) { // column-gap
                     QrCard(
                         qrBitmap = qrBitmap,
-                        joinHost = data.joinHost,
-                        joinCode = data.joinCode,
+                        joinHost = room?.let { "${it.joinHost}/" }.orEmpty(),
+                        joinCode = room?.code.orEmpty(),
                         vp = vp,
                         qrW = qrW,
                         height = rosterH,
@@ -150,7 +146,7 @@ fun LobbyScreen(
                         modifier = Modifier.alpha(if (qrPending) QR_PENDING_ALPHA else 1f),
                     )
                     PlayerGrid(
-                        players = data.players,
+                        players = model.players,
                         vp = vp,
                         visibleSlots = if (full) MAX_PLAYERS else 4,
                         cols = if (full) 4 else 2,
@@ -163,10 +159,10 @@ fun LobbyScreen(
                 // needs past min(47vh, 41vw).
                 val startFont = vp.vhvw(3.55f, 3.2f)
                 ChromeButton(
-                    text = stringResource(if (hasPlayers) R.string.lobby_start else R.string.waiting_for_players),
+                    text = stringResource(if (model.canStart) R.string.lobby_start else R.string.waiting_for_players),
                     primary = true,
-                    tint = hostTint(data.hostColorIndex),
-                    enabled = hasPlayers,
+                    tint = hostTint(model.hostColor),
+                    enabled = model.canStart,
                     focusRequester = startFocus,
                     style = AppType.startLabel,
                     fontSize = startFont.sp,
@@ -181,7 +177,7 @@ fun LobbyScreen(
         // The highscore #1 along the bottom edge, clear of the actions (web
         // #lobby-records: bottom max(5.5vh, 36px), 12vw to either side). Out of the
         // layout, so it moves nothing.
-        if (record != null) {
+        model.record?.let { record ->
             FadeIn(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -210,7 +206,7 @@ fun LobbyScreen(
 
 /** "Highscore  Name · 30 lines" (web .lobby-record), on one baseline. */
 @Composable
-private fun LobbyRecord(record: HighscoreRow, vp: Vp) {
+private fun LobbyRecord(record: UiModel.Record, vp: Vp) {
     // clamp(10px, min(1.6vw, 2.2vh), 32px)
     val size = vp.vhvw(2.2f, 1.6f).coerceIn(vp.px(10f).value, vp.px(32f).value)
     val label = AppType.recordLabel.lineBox(1.1f).copy(fontSize = size.sp, color = Tokens.textSecondary)
@@ -316,22 +312,22 @@ private fun InfoButton(
  * scrolling disabled), which cuts off the join-pop's scale overshoot on cards
  * along the grid's outer edge. The join-pop replays only for genuinely new
  * players, tracked by an explicit seen-set (web `lobbyKnownPlayers`):
- * `key(peerIndex)` alone is not enough, because keyed siblings only match
+ * `key(id)` alone is not enough, because keyed siblings only match
  * within the same Row, so a card pushed across a row boundary by a grid
  * reflow (5th player joins, someone leaves) would lose its composition state
  * and re-pop.
  */
 @Composable
-private fun PlayerGrid(players: List<LobbyPlayer>, vp: Vp, visibleSlots: Int, cols: Int, cardW: Dp, cardH: Dp, gap: Dp) {
+private fun PlayerGrid(players: List<UiModel.Player>, vp: Vp, visibleSlots: Int, cols: Int, cardW: Dp, cardH: Dp, gap: Dp) {
     val rows = visibleSlots / cols
 
-    // Seen peerIndexes, seeded with the entry roster so returning to the lobby
+    // Seen ids, seeded with the entry roster so returning to the lobby
     // (About, results) doesn't re-drop every seat (tvOS seenPeers parity).
     // Pruned to the live roster first, so a departed player's index pops again
     // if it is ever reassigned. Mutating a remembered set during composition is
     // safe here: both operations are idempotent per roster state.
-    val knownPlayers = remember { players.mapTo(mutableSetOf()) { it.peerIndex } }
-    knownPlayers.retainAll(players.mapTo(mutableSetOf()) { it.peerIndex })
+    val knownPlayers = remember { players.mapTo(mutableSetOf()) { it.id } }
+    knownPlayers.retainAll(players.mapTo(mutableSetOf()) { it.id })
 
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         for (row in 0 until rows) {
@@ -339,11 +335,11 @@ private fun PlayerGrid(players: List<LobbyPlayer>, vp: Vp, visibleSlots: Int, co
                 for (col in 0 until cols) {
                     val slot = row * cols + col
                     val player = players.getOrNull(slot)
-                    key(player?.peerIndex ?: "empty-$slot") {
+                    key(player?.id ?: "empty-$slot") {
                         if (player != null) {
                             // add() is true only the first time this player is
                             // composed; a reflowed (re-created) card skips the pop.
-                            val isNew = remember(player.peerIndex) { knownPlayers.add(player.peerIndex) }
+                            val isNew = remember(player.id) { knownPlayers.add(player.id) }
                             JoinDrop(play = isNew, player = player, vp = vp, cardW = cardW, cardH = cardH)
                         } else {
                             PlayerCard(null, vp, cardW, cardH)
@@ -370,7 +366,7 @@ private const val JOIN_RING_MS = 480
  *  card, not inside it: the socket clips its content. [play] = false (or
  *  Reduce Motion) seats the card settled. */
 @Composable
-private fun JoinDrop(play: Boolean, player: LobbyPlayer, vp: Vp, cardW: Dp, cardH: Dp) {
+private fun JoinDrop(play: Boolean, player: UiModel.Player, vp: Vp, cardW: Dp, cardH: Dp) {
     val animate = play && !LocalReduceMotion.current
     // Offset in hex heights; read only in the draw phase, so the fall redraws
     // the Canvas without recomposing the card.
@@ -388,7 +384,7 @@ private fun JoinDrop(play: Boolean, player: LobbyPlayer, vp: Vp, cardW: Dp, card
         if (landed) JoinPop(play = play) { PlayerCard(player, vp, cardW, cardH, landName = animate) }
         else PlayerCard(null, vp, cardW, cardH)
         if (!done) {
-            val color = playerColor(player.colorIndex)
+            val color = playerColor(player.color)
             // Same box and path as the socket opening (PlayerCard.SocketOpening).
             Canvas(Modifier.size(socketOpeningWidth(vp)).aspectRatio(SOCKET_ASPECT)) {
                 val path = Path().apply { addRoundedHex(center.x, center.y, size.width * 0.45f) }
@@ -494,25 +490,18 @@ private fun EntranceBand(
 @Composable
 private fun LobbyPreview() {
     Box(Modifier.fillMaxSize().background(Tokens.bgPrimary)) {
-        LobbyBackground(Modifier.fillMaxSize(), active = true)
-        LobbyPreviewContent()
-    }
-}
-
-@Composable
-private fun LobbyPreviewContent() {
-    LobbyScreen(
-        data = LobbyData(
-            joinHost = "play.hexstacker.com/",
-            joinCode = "WXYZ",
-            joinUrl = "https://play.hexstacker.com/WXYZ",
-            players = listOf(
-                LobbyPlayer(0, "Alex", 0, 3),
-                LobbyPlayer(1, "Sam", 4, 1),
-                LobbyPlayer(2, "Jordan", 6, 5),
+        LobbyScreen(
+            model = UiModel(
+                room = UiModel.Room("WXYZ", "play.hexstacker.com", "https://play.hexstacker.com/WXYZ"),
+                players = listOf(
+                    UiModel.Player(1, "Alex", 0, 3),
+                    UiModel.Player(2, "Sam", 4, 1),
+                    UiModel.Player(3, "Jordan", 6, 5),
+                ),
+                host = 1,
+                canStart = true,
             ),
-            hostColorIndex = 0,
-        ),
-        onStart = {},
-    )
+            onStart = {},
+        )
+    }
 }

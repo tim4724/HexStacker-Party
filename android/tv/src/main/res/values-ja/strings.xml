@@ -1,10 +1,10 @@
 <resources>
     <!-- Japanese — values from public/shared/i18n.js `ja`. Only keys the :tv app uses.
          ja has only the `other` plural category (CLDR). -->
-    <string name="hold">ホールド</string>
-    <string name="next">ネクスト</string>
-    <string name="level">レベル</string>
-    <string name="lines">ライン</string>
+    <string name="hud_hold">ホールド</string>
+    <string name="hud_next">ネクスト</string>
+    <string name="hud_empty">空</string>
+    <string name="hud_level">Lv %1$d</string>
     <string name="ko">K.O.</string>
     <string name="go">GO</string>
     <string name="scan_to_rejoin">スキャン</string>

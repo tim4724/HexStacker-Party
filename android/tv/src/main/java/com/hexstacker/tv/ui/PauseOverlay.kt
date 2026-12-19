@@ -29,13 +29,11 @@ import com.hexstacker.tv.R
  * addition (the display has no toolbar mute on TV).
  * Default focus = Continue; D-pad Up from the buttons reaches the music switch.
  *
- * Stateless: [musicOn] (= !isMuted) and [hostColorIndex] from the coordinator;
- * [onToggleMusic] flips mute, [onContinue] = `remoteTogglePause()`,
- * [onNewGame] = `remoteReturnToLobby()`.
+ * Stateless: [hostColor] is the host's colour slot.
  */
 @Composable
 fun PauseOverlay(
-    hostColorIndex: Int?,
+    hostColor: Int?,
     musicOn: Boolean,
     onToggleMusic: () -> Unit,
     onContinue: () -> Unit,
@@ -45,7 +43,7 @@ fun PauseOverlay(
 ) {
     val continueFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { continueFocus.requestFocus() }
-    val hostColor = hostTint(hostColorIndex)
+    val tint = hostTint(hostColor)
 
     BoxWithConstraints(modifier.fillMaxSize().background(Tokens.overlayBg)) {
         val vp = Vp(maxWidth.value, maxHeight.value)
@@ -78,7 +76,7 @@ fun PauseOverlay(
             // the button pair left a large dead gap between them).
             MusicSwitch(
                 isOn = musicOn,
-                tint = hostColor,
+                tint = tint,
                 rowHeight = vp.vhDp(66f, 7f, 108f),
                 onToggle = onToggleMusic,
                 focusedForShot = musicFocusedForShot,
@@ -91,7 +89,7 @@ fun PauseOverlay(
                 ChromeButton(
                     text = stringResource(R.string.continue_btn),
                     primary = true,
-                    tint = hostColor,
+                    tint = tint,
                     focusRequester = continueFocus,
                     fontSize = btnFont,
                     contentPadding = btnPad,
@@ -117,7 +115,7 @@ fun PauseOverlay(
 private fun PausePreview() {
     var on by remember { mutableStateOf(true) }
     PauseOverlay(
-        hostColorIndex = 4,
+        hostColor = 4,
         musicOn = on,
         onToggleMusic = { on = !on },
         onContinue = {},

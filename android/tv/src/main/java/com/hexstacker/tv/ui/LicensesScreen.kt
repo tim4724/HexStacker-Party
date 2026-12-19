@@ -44,8 +44,7 @@ import kotlin.math.max
  * Licenses list (drilled into from the About screen). One focusable row per
  * shipped component; Select opens that license's text as its own page
  * ([LicenseTextScreen]) and Back returns here via the app-level BackHandler
- * (see MainActivity). Renders transparent, over the lobby backdrop the host
- * chrome keeps beneath every lobby page.
+ * (see MainActivity). Renders transparent, over the engine's picture.
  *
  * A page rather than the old fold-open-in-place (tvOS parity): an expanded
  * body grew the list by thousands of dp and needed hand-rolled key handling

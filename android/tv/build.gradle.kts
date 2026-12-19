@@ -1,7 +1,6 @@
-// :tv — the Android TV app (Leanback). Renders natively (Jetpack Compose for TV
-// + android.graphics.Canvas) and drives the canonical game engine that runs in
-// QuickJS inside :core. AGP 9 compiles Kotlin built-in (no separate kotlin
-// plugin needed).
+// :tv is the Android TV app (Leanback): the shell around libhexcore.so (native/),
+// with its chrome in Jetpack Compose. AGP 9 compiles Kotlin built-in (no separate
+// kotlin plugin needed).
 import java.util.Properties
 
 plugins {
@@ -23,8 +22,8 @@ plugins {
 // license text (the Apache-2.0 body covering ~94 of the deps) into the report; it
 // does NOT enable the GitHub remote-license API (fetchRemoteLicense stays off), so
 // no per-repo network calls happen. Licenses the plugin can't resolve to embedded
-// text (the WebRTC BSD-3-Clause) and non-dependency attributions (Orbitron font,
-// lobby music, the MIT QuickJS engine bundled in quickjs-kt) are supplied by the
+// text (the WebRTC BSD-3-Clause) and non-dependency attributions (font, lobby
+// music, what libhexcore.so is built from) are supplied by the
 // screen itself (see Licenses.kt) — if the plugin ever can't fetch a body, the
 // screen falls back to the license name + URL, so the build never hard-fails.
 // includePlatform=false drops the Compose BOM (a platform artifact, no code).
@@ -38,36 +37,30 @@ aboutLibraries {
     }
 }
 
-// The canonical engine bundle (dist/partycore.js, the HexCore iife) is the EXACT
-// same JS artifact the web/tests use. It is git-ignored and built from the JS
-// sources, so it cannot drift; the app bundles it into assets and loads it in
-// QuickJS at runtime.
-val engineBundleAssets = layout.buildDirectory.dir("generated/engineAssets")
 val repoRoot = rootProject.layout.projectDirectory.dir("..")
-val engineBundle = repoRoot.file("dist/partycore.js")
+val engineAbis = listOf("arm64-v8a", "armeabi-v7a")
 
-// Regenerate the bundle from source at build time, the Gradle analog of the Xcode
-// "Sync engine JS" pre-build phase: a fresh clone builds and runs the APK with no
-// manual `npm run build` first, and the bundle can never be stale. Node resolution
-// and the fresh-clone `npm ci` bootstrap live in scripts/build-engine.sh, the SAME
-// script sync-engine.sh runs, so the toolchain handling can't drift between the two
-// native phases. Declared inputs/outputs let Gradle skip this when nothing changed.
-val buildEngineBundle = tasks.register<Exec>("buildEngineBundle") {
-    workingDir = repoRoot.asFile
-    // /bin/bash by absolute path so locating the shell itself doesn't depend on the
-    // (possibly minimal) PATH Gradle inherits; the script resolves node from there.
-    commandLine("/bin/bash", "scripts/build-engine.sh", "build:core")
-    // The core bundle's module graph is server/*.js + partyplug/RoomFlow.js, driven
-    // by scripts/build.js — any change there must rebuild it (see server/core-entry.js).
-    inputs.dir(repoRoot.dir("server")).withPropertyName("engineSources")
-    inputs.file(repoRoot.file("partyplug/RoomFlow.js")).withPropertyName("roomFlow")
-    inputs.file(repoRoot.file("scripts/build.js")).withPropertyName("buildScript")
-    inputs.file(repoRoot.file("scripts/build-engine.sh")).withPropertyName("buildEngineScript")
-    outputs.file(engineBundle)
-}
-val syncEngineBundle = tasks.register<Copy>("syncEngineBundle") {
-    from(buildEngineBundle)
-    into(engineBundleAssets)
+// The engine is built by native/scripts/build-android.sh, not by Gradle: the Filament
+// SDK and its pinned NDK stay out of an IDE's idea of when to build. Forgetting that
+// step would package the previous engine, so it is checked here.
+val checkEngine = tasks.register("checkEngine") {
+    group = "verification"
+    description = "Fails when libhexcore.so is missing or older than native/."
+    val sources = fileTree(repoRoot.dir("native")) {
+        include("**/*.cc", "**/*.h", "**/*.inc", "**/*.mat", "**/*.map", "**/CMakeLists.txt", "**/*.cmake", "filament.pin")
+        exclude("build/**", "test/**")
+    }
+    val engines = engineAbis.map { file("src/main/jniLibs/$it/libhexcore.so") }
+    doLast {
+        val newest = sources.files.maxBy { it.lastModified() }
+        val stale = engines.filter { it.lastModified() < newest.lastModified() } // 0 when it is missing
+        if (stale.isNotEmpty()) {
+            throw GradleException(
+                "No engine from the current native/ for ${stale.joinToString { it.parentFile.name }}" +
+                    " (newest source: ${newest.name}). Build it: bash native/scripts/build-android.sh both",
+            )
+        }
+    }
 }
 
 // Release signing is driven by a gitignored `android/keystore.properties` (see
@@ -93,8 +86,8 @@ android {
     compileSdkMinor = 2
     // Nothing here compiles native code. The pin is for stripping the prebuilt .so
     // files of a release build: when no installed NDK matches it, AGP only warns and
-    // packages libquickjs.so with its debug info. Keep it on a version the CI runner
-    // image preinstalls (release.yml fails the release if the strip was skipped).
+    // packages them as they are (release.yml fails the release if the strip was
+    // skipped). It is the version build-android.sh compiles the engine with.
     ndkVersion = "30.0.16248370"
     signingConfigs {
         if (hasReleaseKeystore) {
@@ -132,10 +125,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // armeabi-v7a is NOT legacy here: the Google TV Streamer (and the older
         // Chromecast with Google TV) run a 32-bit-only userspace, so an
-        // arm64-only APK cannot install on them at all. x86_64 is for the
-        // emulator. x86 stays dropped (no current TV or emulator needs it).
+        // arm64-only APK cannot install on them at all.
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += engineAbis
         }
     }
     // Controller/QR origin, chosen at BUILD time:
@@ -186,15 +178,14 @@ android {
         resValues = true // for controller_host_override above; off by default in AGP 9
     }
     // Robolectric-backed screenshot tests (Roborazzi) need the merged resources +
-    // assets (Orbitron fonts, localized strings) on the JVM unit-test classpath.
+    // localized strings on the JVM unit-test classpath.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
         }
     }
-    // Plain path (not a Provider): AGP 9 disallows Provider in the legacy
-    // SourceSet API. Ordering is carried by the preBuild dependency below.
-    sourceSets["main"].assets.directories.add(engineBundleAssets.get().asFile.path)
+    // The atlas pages the engine asks for.
+    sourceSets["main"].assets.directories.add(repoRoot.dir("native/art").asFile.path)
 }
 
 kotlin {
@@ -202,36 +193,16 @@ kotlin {
 }
 
 tasks.named("preBuild") {
-    dependsOn(syncEngineBundle)
+    dependsOn(checkEngine)
 }
 
-// The screenshot tests derive their fixture data by running the canonical engine
-// bundle (dist/partycore.js) in QuickJS on the Robolectric host JVM, exactly as
-// :core:jvmTest does. Point them at the repo-root bundle by absolute path so the
-// test is hermetic regardless of the working directory.
+// The screenshot tests show the recorded chrome documents.
 tasks.withType<Test>().configureEach {
-    val repoRoot = rootProject.layout.projectDirectory.dir("..")
-    val bundle = repoRoot.file("dist/partycore.js")
-    systemProperty("hexcore.bundle", bundle.asFile.absolutePath)
-    // A systemProperty is NOT a file input, so without this a rebuilt bundle leaves these
-    // tests UP-TO-DATE and they never re-run against it. Same reasoning as :core, including
-    // why this is `files` rather than `file` (dist/ is generated and untracked).
-    inputs.files(bundle)
-        .withPropertyName("hexcoreBundle")
-        .withPathSensitivity(PathSensitivity.NONE)
-}
-
-// :tv resolves the ANDROID variant of the QuickJS binding transitively through :core,
-// whose AAR only bundles Android ELF .so files — those can't load on the host JVM the
-// Robolectric unit tests run on. Drop it from the unit-test runtime classpath and
-// substitute the desktop-JVM variant (added as testImplementation below), which ships the
-// host natives (libquickjs.dylib / .so / .dll) behind the identical API.
-//
-// The exclude is not optional hygiene: both variants install `jni/<abi>/libquickjs.so`, so
-// a classpath carrying two of them keeps one and the loser's JNI symbols go missing —
-// UnsatisfiedLinkError from a native method that plainly exists.
-configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
-    exclude(group = "app.cash.zipline", module = "zipline-android")
+    val fixtures = repoRoot.file("tests/fixtures/fixtures-corpus.jsonl")
+    systemProperty("hexcore.fixtures", fixtures.asFile.absolutePath)
+    // A systemProperty is not a file input: without this a re-recorded corpus leaves
+    // the tests up to date.
+    inputs.file(fixtures).withPropertyName("hexcoreFixtures").withPathSensitivity(PathSensitivity.NONE)
 }
 
 dependencies {
@@ -261,8 +232,8 @@ dependencies {
     implementation(libs.androidx.media3.common)
     implementation(libs.zxing.core)
     implementation(libs.kotlinx.coroutines.android)
-    // JSON types cross the :core Fastlane interface (JsonObject) + the WebRTC binding builds
-    // signaling/ack envelopes; the runtime API only (no serialization compiler plugin needed).
+    // The boot config, the drain and the WebRTC signals. The runtime API only: the one
+    // @Serializable model lives in :core.
     implementation(libs.kotlinx.serialization.json)
 
     // WebRTC fast-lane: prebuilt libwebrtc (org.webrtc.*) for low-latency P2P
@@ -270,15 +241,9 @@ dependencies {
     implementation(libs.webrtc.sdk)
 
     // ── Screenshot tests (JVM, no emulator): Roborazzi renders the Compose screens
-    // and the Canvas BoardRenderer under Robolectric's native-graphics mode and
-    // writes PNGs for CI artifacts + golden diffing. `./gradlew :tv:recordRoborazziDebug`.
+    // under Robolectric's native-graphics mode and writes PNGs for CI artifacts + golden diffing. `./gradlew :tv:recordRoborazziDebug`.
     testImplementation(composeBom)
     testImplementation(libs.junit)
-    // Runs the canonical engine bundle in QuickJS on the host JVM to source the
-    // cross-platform gallery fixtures (see GalleryFixtures test helper). The -jvm
-    // variant carries the desktop natives the android AAR lacks.
-    testImplementation(libs.zipline.jvm)
-    testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
@@ -292,9 +257,4 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.uiautomator)
-    // EnginePerfTest drives its own QuickJS with a measurement shim, to separate
-    // engine compute from JSON.stringify (the shipping shim only ever returns JSON).
-    // :core keeps quickjs-kt `implementation`, so it isn't on this classpath already.
-    androidTestImplementation(libs.zipline)
-    androidTestImplementation(libs.kotlinx.coroutines.core)
 }

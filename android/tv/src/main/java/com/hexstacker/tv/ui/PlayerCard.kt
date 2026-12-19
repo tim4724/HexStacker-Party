@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hexstacker.core.UiModel
 import com.hexstacker.tv.R
 
 /**
@@ -56,7 +57,7 @@ import com.hexstacker.tv.R
  */
 @Composable
 fun PlayerCard(
-    player: LobbyPlayer?,
+    player: UiModel.Player?,
     vp: Vp,
     cardW: Dp,
     cardH: Dp,
@@ -111,10 +112,10 @@ fun PlayerCard(
         land.animateTo(1f, tween(340, delayMillis = 120, easing = LinearEasing))
     }
 
-    Box(modifier.size(cardW, cardH).clip(shape).background(playerColor(player.colorIndex))) {
+    Box(modifier.size(cardW, cardH).clip(shape).background(playerColor(player.color))) {
         // The larger silhouette starts 57% across the card: a short name gets it
         // beside the text, a long one the small mark in the corner.
-        CardPiece(player.colorIndex, roomy = namePx < cardPx * 0.45f, cardW = cardW, cardH = cardH)
+        CardPiece(player.color, roomy = namePx < cardPx * 0.45f, cardW = cardW, cardH = cardH)
         Column(Modifier.align(Alignment.CenterStart).padding(horizontal = cardW * 0.08f)) {
             Text(
                 text = player.name,

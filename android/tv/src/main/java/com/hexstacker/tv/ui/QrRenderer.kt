@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /**
- * Renders a join URL into a QR [ImageBitmap], mirroring the web `renderQR`
+ * Renders a join URL into a QR bitmap, mirroring the web `renderQR`
  * (DisplayUI.js) and `QRCode.swift` — unstyled black square modules on white,
  * EC level **L**, 1-module quiet zone.
  *
@@ -30,7 +30,7 @@ object QrRenderer {
     private const val DARK = 0xFF000000.toInt()
     private const val LIGHT = 0xFFFFFFFF.toInt()
 
-    fun render(content: String, sizePx: Int, dark: Int = DARK, light: Int = LIGHT): ImageBitmap {
+    fun render(content: String, sizePx: Int, light: Int = LIGHT): Bitmap {
         val hints = mapOf(
             EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L,
             EncodeHintType.CHARACTER_SET to "UTF-8",
@@ -49,7 +49,7 @@ object QrRenderer {
 
         // Unstyled: standard black square modules, edge-to-edge (no inset gap /
         // rounded corners), matching the web renderQR — maximizes scan reliability.
-        val paint = Paint().apply { color = dark }
+        val paint = Paint().apply { color = DARK }
 
         for (y in 0 until n) {
             for (x in 0 until n) {
@@ -59,7 +59,7 @@ object QrRenderer {
                 canvas.drawRect(px, py, px + cell, py + cell, paint)
             }
         }
-        return bmp.asImageBitmap()
+        return bmp
     }
 }
 
@@ -77,7 +77,7 @@ object QrRenderer {
 fun rememberQrBitmap(content: String, sizePx: Int = 600): State<ImageBitmap?> =
     produceState<ImageBitmap?>(initialValue = null, content, sizePx) {
         value = withContext(Dispatchers.Default) {
-            runCatching { QrRenderer.render(content, sizePx, light = 0x00000000) }.getOrNull()
+            runCatching { QrRenderer.render(content, sizePx, light = 0x00000000).asImageBitmap() }.getOrNull()
         }
     }
 
@@ -102,7 +102,7 @@ fun rememberLobbyQrBitmap(content: String, sizePx: Int = 600): State<ImageBitmap
         // the real join URL). Always resolve THIS key: slot hit, else render.
         val cached = lobbyQrBitmap.takeIf { lobbyQrKey == key }
         value = cached ?: withContext(Dispatchers.Default) {
-            runCatching { QrRenderer.render(content, sizePx, light = 0x00000000) }.getOrNull()
+            runCatching { QrRenderer.render(content, sizePx, light = 0x00000000).asImageBitmap() }.getOrNull()
         }?.also {
             lobbyQrKey = key
             lobbyQrBitmap = it

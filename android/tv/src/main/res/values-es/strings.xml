@@ -1,9 +1,9 @@
 <resources>
     <!-- Spanish — values from public/shared/i18n.js `es`. Only keys the :tv app uses. -->
-    <string name="hold">RESERVA</string>
-    <string name="next">PRÓXIMAS</string>
-    <string name="level">NIVEL</string>
-    <string name="lines">LÍNEAS</string>
+    <string name="hud_hold">Reserva</string>
+    <string name="hud_next">Próximas</string>
+    <string name="hud_empty">Vacía</string>
+    <string name="hud_level">Nv. %1$d</string>
     <string name="ko">K.O.</string>
     <string name="go">¡YA!</string>
     <string name="scan_to_rejoin">ESCANEA</string>

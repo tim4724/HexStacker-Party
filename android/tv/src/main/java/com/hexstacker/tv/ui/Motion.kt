@@ -13,7 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *
  * Decorative motion reads this and renders settled: entrance staggers, the
  * join pop, the socket breathe, the countdown pop/beat, the results stagger,
- * the lobby's falling-piece drift. State crossfades (screen swaps, QR dim)
+ * and, through the engine, what it draws. State crossfades (screen swaps, QR dim)
  * and the focus/press feedback stay: fades are the sanctioned reduced-motion
  * fallback and the focus cursor is functional, mirroring the web's
  * prefers-reduced-motion handling and the tvOS Reduce Motion gates.

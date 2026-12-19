@@ -77,9 +77,8 @@ fun AboutScreen(
         }.getOrDefault("")
     }
 
-    // Transparent: the host chrome keeps the lobby backdrop (brand fill +
-    // falling-piece ambient) beneath every lobby page, so the About push fades
-    // only this content over a continuous background.
+    // Transparent: the engine's picture is beneath every lobby page, so the About
+    // push fades only this content over a continuous background.
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val vp = Vp(maxWidth.value, maxHeight.value)

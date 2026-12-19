@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
@@ -27,12 +28,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,6 +45,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hexstacker.core.UiModel
 import com.hexstacker.tv.R
 import kotlinx.coroutines.delay
 
@@ -51,28 +57,25 @@ import kotlinx.coroutines.delay
  * gate on the TV (a couch remote, not a phone): buttons are live and focusable
  * immediately.
  *
- * Stateless: [results] from the coordinator's `showResults`, [hostColorIndex] the
- * current host's color slot; [onPlayAgain] = `remoteStartMatch()`, [onNewGame] =
- * `remoteReturnToLobby()`.
- *
- * Once this display's highscore board has a score ([highscores], web
+ * Once this display's highscore board has a score (web
  * `#results-screen.has-global`), the standings and the board's top 10 sit side by
  * side in two equal columns under their headings and the buttons shrink to a slim
- * row. There and with 5+ rows (web `.dense`) the title grows and the bands tighten.
+ * row, with the confetti all over the screen and showing softly through the lists.
+ * There and with 5+ rows (web `.dense`) the title grows and the bands tighten.
  */
 @Composable
 fun ResultsScreen(
-    results: List<ResultCard>,
-    hostColorIndex: Int?,
+    results: UiModel.Results,
+    hostColor: Int?,
     onPlayAgain: () -> Unit,
     onNewGame: () -> Unit,
     modifier: Modifier = Modifier,
-    highscores: List<HighscoreRow> = emptyList(),
 ) {
+    val rows = results.rows
+    val highscores = results.highscores
     val withBoard = highscores.isNotEmpty()
-    val sorted = remember(results) { results.sortedBy { it.rank ?: 999 } }
-    val solo = sorted.size == 1
-    val winner = sorted.firstOrNull()
+    val solo = results.solo
+    val winner = results.winner
 
     val playAgainFocus = remember { FocusRequester() }
     // Buttons are live immediately: no anti-misclick gate on the TV. Grab D-pad
@@ -85,14 +88,13 @@ fun ResultsScreen(
     val buttonsEnter = remember { Animatable(if (reduceMotion) 1f else 0f) }
     if (!reduceMotion) LaunchedEffect(Unit) { buttonsEnter.animateTo(1f, tween(400)) }
 
-    // Opaque, like the web's: the host chrome still keeps the lobby backdrop alive
-    // beneath this screen.
+    // Opaque, like the web's.
     BoxWithConstraints(modifier.fillMaxSize().background(Tokens.bgPrimary)) {
         val vp = Vp(maxWidth.value, maxHeight.value)
         // #results-list: rows share the 57vh the title and buttons leave, capped at
         // 13.3vh / 11.3vw so 1-4 players don't balloon; gap 1.9vh. At 5+ rows
         // (web #results-screen.dense) the list gets 62vh, gap 1.1vh.
-        val n = maxOf(1, sorted.size)
+        val n = maxOf(1, rows.size)
         val dense = n > 4
         val listH = vp.hDp * if (dense) 0.62f else 0.57f
         // Beside the board: --col-w min(42vw, 75vh) per column, and each list sizes its
@@ -104,26 +106,55 @@ fun ResultsScreen(
         val gap: Float
         val rowH: Float
         if (withBoard) {
-            rowH = boardRowH(sorted.size, colW, vp)
+            rowH = boardRowH(rows.size, colW, vp)
             gap = rowH * 0.14f
         } else {
             gap = vp.hDp * if (dense) 0.011f else 0.019f
             rowH = minOf(vp.hDp * 0.133f, vp.wDp * 0.113f, (listH - (n - 1) * gap) / n)
         }
 
+        // #round-winner: "{name} wins!" in the winner's colour; a lone player's title
+        // is just their name.
+        val winnerName = winner?.name?.ifEmpty { stringResource(R.string.player) }.orEmpty()
+        val title = if (solo) winnerName else stringResource(R.string.round_winner, winnerName)
+        val titleStyle = AppType.resultsTitle.lineBox(1.12f).copy(
+            // clamp(1.6rem, 6vmin, 4.4rem); dense / beside the board min(7vw, 7.8vh)
+            fontSize = if (dense || withBoard) vp.vhvw(7.8f, 7f).sp else vp.vminSp(25.6f, 6f, 70.4f),
+            color = winner?.color?.let { playerColor(it) } ?: Color(0xFFFFD700),
+        )
+
         // Only a won round celebrates: more than one row, and the top one ranked
         // first (a lone player, or a round of late joiners, has no winner).
-        if (!solo && winner?.rank == 1 && winner.colorIndex != null) {
-            WinnerConfetti(winner.colorIndex, standingsW.dp)
+        val winnerColor = winner?.color?.takeIf { !solo && rows.first().rank == 1 }
+        if (winnerColor != null) {
+            if (withBoard) {
+                // .wide-winner: the upper pieces reach 22% in from either edge, so a
+                // title past 55% of the width takes their place.
+                val titleWidth = rememberTextMeasurer().measure(title, titleStyle, softWrap = false, maxLines = 1).size.width
+                HighscoreConfetti(winnerColor, upperPieces = titleWidth <= constraints.maxWidth * 0.55f)
+            } else {
+                WinnerConfetti(winnerColor, standingsW.dp)
+            }
         }
 
         val standings: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
-                sorted.forEachIndexed { i, res ->
-                    // Keyed like LobbyScreen's PlayerGrid: late joiners append to `sorted` at
+            Column(
+                // #results-list beside the board: the confetti shows softly through.
+                if (withBoard) Modifier.background(Tokens.bgPrimary.copy(alpha = 0.5f)) else Modifier,
+                verticalArrangement = Arrangement.spacedBy(gap.dp),
+            ) {
+                rows.forEachIndexed { i, row ->
+                    // Keyed like LobbyScreen's PlayerGrid: late joiners append at
                     // runtime, and the key keeps each row's entrance Animatable with its player.
-                    key(res.playerId) {
-                        ResultRow(res = res, index = i, solo = solo, rowH = rowH, vp = vp)
+                    key(row.id) {
+                        ResultRow(
+                            row = row,
+                            index = i,
+                            solo = solo,
+                            rowH = rowH,
+                            card = if (withBoard) Tokens.bgCard.copy(alpha = 0.6f) else Tokens.bgCard,
+                            vp = vp,
+                        )
                     }
                 }
             }
@@ -140,19 +171,31 @@ fun ResultsScreen(
             },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // #round-winner: "{name} wins!" in the winner's colour; a lone player's
-            // title is just their name.
-            val winnerName = winner?.name?.ifEmpty { stringResource(R.string.player) }.orEmpty()
             Text(
-                text = if (solo) winnerName else stringResource(R.string.round_winner, winnerName),
-                style = AppType.resultsTitle.lineBox(1.12f).copy(
-                    // clamp(1.6rem, 6vmin, 4.4rem); dense / beside the board min(7vw, 7.8vh)
-                    fontSize = if (dense || withBoard) vp.vhvw(7.8f, 7f).sp else vp.vminSp(25.6f, 6f, 70.4f),
-                    color = winner?.colorIndex?.let { playerColor(it) } ?: Color(0xFFFFD700),
-                ),
+                text = title,
+                style = titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = (vp.wDp * 0.89f).dp),
+                modifier = Modifier
+                    .widthIn(max = (vp.wDp * 0.89f).dp)
+                    .then(
+                        // Keeps the confetti off the title: a box .12em taller than the
+                        // line on both sides, and box-shadow 0 0 1.5vw 1vw.
+                        if (withBoard) {
+                            val box = GenericShape { size, _ ->
+                                val more = size.height / 1.12f * 0.12f
+                                addRect(Rect(0f, -more, size.width, size.height + more))
+                            }
+                            Modifier
+                                .dropShadow(
+                                    box,
+                                    Shadow(radius = (vp.wDp * 0.015f).dp, color = Tokens.bgPrimary, spread = (vp.wDp * 0.01f).dp),
+                                )
+                                .background(Tokens.bgPrimary, box)
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
 
             if (withBoard) {
@@ -165,7 +208,7 @@ fun ResultsScreen(
                         BoardHead(stringResource(R.string.leaderboard_round), vp)
                         standings()
                     }
-                    HighscoreBoard(highscores, standings = results.size, colW = colW, vp = vp)
+                    HighscoreBoard(highscores, standings = rows.size, colW = colW, vp = vp)
                 }
             } else {
                 Box(Modifier.width(standingsW.dp)) { standings() }
@@ -193,7 +236,7 @@ fun ResultsScreen(
                 ChromeButton(
                     text = webLabel(R.string.play_again),
                     primary = true,
-                    tint = hostTint(hostColorIndex), // web tints the primary CTA with the host color (applyHostTint)
+                    tint = hostTint(hostColor), // web tints the primary CTA with the host color (applyHostTint)
                     focusRequester = playAgainFocus,
                     fontSize = btnFont,
                     contentPadding = btnPadding,
@@ -218,11 +261,11 @@ fun ResultsScreen(
 private fun rowFont(rowH: Float, vp: Vp): Float = maxOf(vp.px(16f).value, vp.hDp * 0.025f, rowH * 0.36f)
 
 /**
- * One standings row (web `.result-row`): a neutral card whose name carries the
+ * One standings row (web `.result-row`): a neutral [card] whose name carries the
  * player's colour, with everything sized off the row height [rowH] (web `--row-h`).
  */
 @Composable
-private fun ResultRow(res: ResultCard, index: Int, solo: Boolean, rowH: Float, vp: Vp) {
+private fun ResultRow(row: UiModel.Row, index: Int, solo: Boolean, rowH: Float, card: Color, vp: Vp) {
     val shape = RoundedCornerShape(Tokens.radiusCard) // .result-row 20px
     val font = rowFont(rowH, vp)
 
@@ -239,27 +282,27 @@ private fun ResultRow(res: ResultCard, index: Int, solo: Boolean, rowH: Float, v
         .fillMaxWidth()
         .height(rowH.dp)
         .graphicsLayer {
-            alpha = enter.value * if (res.newPlayer) 0.75f else 1f
+            alpha = enter.value * if (row.joining) 0.75f else 1f
             translationY = (1f - enter.value) * 5.dp.toPx() // resultRowIn translateY(10px)
         }
         .clip(shape)
 
     // Late joiners get the recessed socket treatment (.result-row--joining)
     // instead of the card.
-    val card = if (res.newPlayer) {
+    val box = if (row.joining) {
         base.background(Tokens.socketEmpty, shape).border(0.5.dp, Tokens.hairlineFaint, shape)
     } else {
-        base.background(Tokens.bgCard, shape)
+        base.background(card, shape)
     }
 
     Row(
-        card.padding(horizontal = (rowH * 0.25f).dp),
+        box.padding(horizontal = (rowH * 0.25f).dp),
         horizontalArrangement = Arrangement.spacedBy((rowH * 0.22f).dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!solo) {
             RowRank(
-                text = if (res.newPlayer) stringResource(R.string.late_joiner_rank) else res.rank?.toString().orEmpty(),
+                text = if (row.joining) stringResource(R.string.late_joiner_rank) else row.rank?.toString().orEmpty(),
                 font = font,
                 minEm = 1.1f,
             )
@@ -267,15 +310,15 @@ private fun ResultRow(res: ResultCard, index: Int, solo: Boolean, rowH: Float, v
         // .result-info: one baseline-aligned line, the name takes the room and
         // lines/level sit at the right end.
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy((font * 0.5f).dp)) {
-            RowName(res.name.ifEmpty { stringResource(R.string.player) }, res.colorIndex, font)
-            if (res.newPlayer) {
+            RowName(row.name.ifEmpty { stringResource(R.string.player) }, row.color, font)
+            if (row.joining) {
                 RowStat(stringResource(R.string.new_player), font)
             } else {
-                val lines = res.lines ?: 0
+                val lines = row.lines ?: 0
                 // .result-stats gap 1em of its own font, less the .5em the row adds.
                 RowStat(pluralStringResource(R.plurals.n_lines, lines, lines), font)
                 RowStat(
-                    stringResource(R.string.level_n, res.level ?: 1),
+                    stringResource(R.string.level_n, row.level ?: 1),
                     font,
                     Modifier.padding(start = (font * (STATS_EM - 0.5f)).dp),
                 )
@@ -301,10 +344,10 @@ private fun RowRank(text: String, font: Float, minEm: Float) {
 /** The name (.result-name): the player's colour, shrinking to fit like the web's name
  *  fitter, then the ellipsis. */
 @Composable
-private fun RowScope.RowName(name: String, colorIndex: Int?, font: Float) {
+private fun RowScope.RowName(name: String, color: Int?, font: Float) {
     Text(
         text = name,
-        style = AppType.resultName.lineBox(1.1f).copy(color = colorIndex?.let { playerColor(it) } ?: Tokens.textPrimary),
+        style = AppType.resultName.lineBox(1.1f).copy(color = color?.let { playerColor(it) } ?: Tokens.textPrimary),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         autoSize = TextAutoSize.StepBased(minFontSize = (font * NAME_FIT_MIN_SCALE).sp, maxFontSize = font.sp),
@@ -324,12 +367,12 @@ private fun RowScope.RowStat(text: String, font: Float, modifier: Modifier = Mod
     )
 }
 
-/** A column heading (web `.board-head`): the label over a 2px card-coloured rule. */
+/** A column heading (web `.board-head`): the label over a 2px card-coloured rule, clear of the confetti. */
 @Composable
 private fun BoardHead(text: String, vp: Vp) {
     val size = maxOf(vp.px(13.6f).value, vp.hDp * 0.0325f) // max(.85rem, 3.25vh)
     val rule = vp.px(2f)
-    Column {
+    Column(Modifier.background(Tokens.bgPrimary)) {
         Text(
             text = text,
             style = AppType.boardHead.copy(fontSize = size.sp, color = Tokens.textPrimary),
@@ -371,7 +414,7 @@ private fun boardRowH(count: Int, colW: Float, vp: Vp): Float =
  * first row a beat after the last standing, then its rows 60ms apart.
  */
 @Composable
-private fun HighscoreBoard(entries: List<HighscoreRow>, standings: Int, colW: Float, vp: Vp) {
+private fun HighscoreBoard(entries: List<UiModel.Highscore>, standings: Int, colW: Float, vp: Vp) {
     val rowH = boardRowH(entries.size, colW, vp)
     val gap = rowH * 0.14f
     val leadMs = 200L + standings * 80L + 120L
@@ -390,7 +433,10 @@ private fun HighscoreBoard(entries: List<HighscoreRow>, standings: Int, colW: Fl
         ) {
             BoardHead(stringResource(R.string.local_scores), vp)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
+        Column(
+            Modifier.background(Tokens.bgPrimary.copy(alpha = 0.72f)), // #global-board-list
+            verticalArrangement = Arrangement.spacedBy(gap.dp),
+        ) {
             entries.forEachIndexed { i, e -> HighscoreBoardRow(e, delayMs = leadMs + i * 60L, rowH = rowH, vp = vp) }
         }
     }
@@ -402,7 +448,7 @@ private fun HighscoreBoard(entries: List<HighscoreRow>, standings: Int, colW: Fl
  * wash and the "New best" pill (web `.new-best`).
  */
 @Composable
-private fun HighscoreBoardRow(entry: HighscoreRow, delayMs: Long, rowH: Float, vp: Vp) {
+private fun HighscoreBoardRow(entry: UiModel.Highscore, delayMs: Long, rowH: Float, vp: Vp) {
     val shape = RoundedCornerShape(Tokens.radiusCard)
     val font = rowFont(rowH, vp)
     val reduceMotion = LocalReduceMotion.current
@@ -427,7 +473,7 @@ private fun HighscoreBoardRow(entry: HighscoreRow, delayMs: Long, rowH: Float, v
     ) {
         RowRank(entry.rank.toString(), font, minEm = 1.5f) // room for "10", so the names line up
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy((font * 0.5f).dp)) {
-            RowName(entry.name, entry.colorIndex, font)
+            RowName(entry.name, entry.color, font)
             if (entry.best) {
                 val tag = font * 0.69f // .global-board-best
                 Text(
@@ -450,12 +496,17 @@ private fun HighscoreBoardRow(entry: HighscoreRow, delayMs: Long, rowH: Float, v
 @Composable
 private fun ResultsPreview() {
     ResultsScreen(
-        results = listOf(
-            ResultCard(0, 1, "Alex", 0, 12, 4),
-            ResultCard(1, 2, "Sam", 4, 8, 3),
-            ResultCard(2, null, "Jordan", 6, null, null, newPlayer = true),
+        results = UiModel.Results(
+            solo = false,
+            winner = UiModel.Winner("Alex", 0),
+            rows = listOf(
+                UiModel.Row(1, 1, "Alex", 0, 12, 4, joining = false),
+                UiModel.Row(2, 2, "Sam", 4, 8, 3, joining = false),
+                UiModel.Row(null, 3, "Jordan", 6, null, null, joining = true),
+            ),
+            highscores = emptyList(),
         ),
-        hostColorIndex = 0,
+        hostColor = 0,
         onPlayAgain = {},
         onNewGame = {},
     )

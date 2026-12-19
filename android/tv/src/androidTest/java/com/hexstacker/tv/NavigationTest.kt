@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 
 /**
  * Drives the lobby's D-pad focus + the About/Licenses page stack against the
@@ -33,6 +34,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
 
+    /** The chrome recases some labels of the catalogue (ui/WebLabels.kt). */
+    private fun label(text: String) = By.text(Pattern.compile(Pattern.quote(text), Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))
+
     @Test
     fun downFromMusicReturnsToContinue() {
         val instr = InstrumentationRegistry.getInstrumentation()
@@ -41,22 +45,22 @@ class NavigationTest {
         val activity = instr.startActivitySync(
             Intent(ctx, ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as ComponentActivity
-        fun assertFocused(label: String) {
-            val selector = By.focused(true).hasDescendant(By.text(label))
-            assertTrue("Expected focus on $label", device.wait(Until.hasObject(selector), 5000))
+        fun assertFocused(text: String) {
+            val selector = By.focused(true).hasDescendant(label(text))
+            assertTrue("Expected focus on $text", device.wait(Until.hasObject(selector), 5000))
         }
         try {
             instr.runOnMainSync {
                 activity.setContent {
                     PauseOverlay(
-                        hostColorIndex = 0, musicOn = true,
+                        hostColor = 0, musicOn = true,
                         onToggleMusic = {}, onContinue = {}, onNewGame = {},
                     )
                 }
             }
-            val resume = ctx.getString(R.string.continue_btn).uppercase()
+            val resume = ctx.getString(R.string.continue_btn)
             val music = ctx.getString(R.string.settings_game_music)
-            assertTrue("pause menu not visible", device.wait(Until.hasObject(By.text(music)), 15000))
+            assertTrue("pause menu not visible", device.wait(Until.hasObject(label(music)), 15000))
             // A standalone ComponentActivity can have no initial focus. Navigate
             // to Music from either row before checking the two directions below.
             device.pressDPadUp()
@@ -65,7 +69,7 @@ class NavigationTest {
             device.pressDPadDown()
             assertFocused(resume)
             device.pressDPadRight()
-            assertFocused(ctx.getString(R.string.new_game).uppercase())
+            assertFocused(ctx.getString(R.string.new_game))
         } finally {
             instr.runOnMainSync { activity.finish() }
             instr.waitForIdleSync()
@@ -83,19 +87,19 @@ class NavigationTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
 
-        // Labels from the app's own resources (ChromeButton uppercases; the
-        // emulator locale governs which translation both sides see).
-        val waiting = ctx.getString(R.string.waiting_for_players).uppercase()
-        val privacy = ctx.getString(R.string.privacy).uppercase()
-        val licenses = ctx.getString(R.string.licenses_title).uppercase()
+        // Labels from the app's own resources (the emulator locale governs which
+        // translation both sides see).
+        val waiting = ctx.getString(R.string.waiting_for_players)
+        val privacy = ctx.getString(R.string.privacy)
+        val licenses = ctx.getString(R.string.licenses_title)
 
         // Entrance stagger + the deferred focus seed (requestFocus applies once
         // the window gains focus) settle before the first press. The focusable
         // node and its label are separate nodes in the a11y tree (the clickable
         // wrapper carries focus, the Text child carries the string), so focus
         // checks match "focused node with the label as descendant".
-        fun focusedWithText(text: String) = By.focused(true).hasDescendant(By.text(text))
-        assertTrue("lobby START button not found", device.wait(Until.hasObject(By.text(waiting)), 15_000))
+        fun focusedWithText(text: String) = By.focused(true).hasDescendant(label(text))
+        assertTrue("lobby START button not found", device.wait(Until.hasObject(label(waiting)), 15_000))
         assertTrue(
             "START must hold focus after the entrance",
             device.wait(Until.hasObject(focusedWithText(waiting)), 5_000),
@@ -108,7 +112,7 @@ class NavigationTest {
         device.pressDPadCenter()
         assertTrue(
             "About did not open (Up must reach the info button)",
-            device.wait(Until.hasObject(By.text(privacy)), 5_000),
+            device.wait(Until.hasObject(label(privacy)), 5_000),
         )
         assertTrue(
             "LICENSES must hold focus on About entry",
@@ -130,16 +134,16 @@ class NavigationTest {
         device.pressBack()
         assertTrue(
             "Back did not pop to the Licenses list",
-            device.wait(Until.hasObject(By.textContains("Baloo 2")), 5_000),
+            device.wait(Until.hasObject(By.textContains("Outfit")), 5_000),
         )
         device.pressBack()
-        assertTrue("Back did not pop to About", device.wait(Until.hasObject(By.text(privacy)), 5_000))
+        assertTrue("Back did not pop to About", device.wait(Until.hasObject(label(privacy)), 5_000))
         assertFalse(
             "Back from Licenses must stop at About, not fall through to the lobby",
-            device.hasObject(By.text(waiting)),
+            device.hasObject(label(waiting)),
         )
         device.pressBack()
-        assertTrue("Back did not return to the lobby", device.wait(Until.hasObject(By.text(waiting)), 5_000))
+        assertTrue("Back did not return to the lobby", device.wait(Until.hasObject(label(waiting)), 5_000))
         assertTrue(
             "focus must re-seat on START after the pop",
             device.wait(Until.hasObject(focusedWithText(waiting)), 5_000),

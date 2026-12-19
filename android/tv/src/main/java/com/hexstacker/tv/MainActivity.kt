@@ -1,16 +1,12 @@
 package com.hexstacker.tv
 
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
-import android.provider.Settings
 import android.util.Log
-import android.view.Choreographer
 import android.view.KeyEvent
-import android.view.View
+import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,159 +32,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import com.hexstacker.core.display.CountdownValue
-import com.hexstacker.core.display.DisplayCoordinator
-import com.hexstacker.core.display.DisplayOutput
-import com.hexstacker.core.display.DisplayScreen
-import com.hexstacker.core.display.ResultEntry
-import com.hexstacker.core.engine.EngineBridge
-import com.hexstacker.core.model.EngineConstants
-import com.hexstacker.core.model.GameEvent
-import com.hexstacker.core.model.GameSnapshot
-import com.hexstacker.core.net.RelayClient
+import com.hexstacker.core.UiModel
 import com.hexstacker.core.net.RelayConfig
-import com.hexstacker.core.net.RelayTransport
-import com.hexstacker.core.room.HighscoreEntry
-import com.hexstacker.core.room.PlayerRecord
 import com.hexstacker.tv.audio.MusicPlayer
-import com.hexstacker.tv.net.WebRtcFastlane
-import com.hexstacker.tv.render.BoardSurfaceView
-import com.hexstacker.tv.render.SeatMeta
 import com.hexstacker.tv.ui.AboutScreen
 import com.hexstacker.tv.ui.ConnectionOverlay
 import com.hexstacker.tv.ui.CountdownOverlay
-import com.hexstacker.tv.ui.FallingPiece
 import com.hexstacker.tv.ui.LicenseTextScreen
 import com.hexstacker.tv.ui.LicensesScreen
-import com.hexstacker.tv.ui.LobbyBackground
-import com.hexstacker.tv.ui.LobbyData
-import com.hexstacker.tv.ui.LobbyPlayer
 import com.hexstacker.tv.ui.LobbyScreen
 import com.hexstacker.tv.ui.LocalReduceMotion
-import com.hexstacker.tv.ui.Tokens
-import com.hexstacker.tv.ui.systemAnimationsRemoved
-import com.hexstacker.tv.ui.rememberLicenseEntries
 import com.hexstacker.tv.ui.PauseOverlay
-import com.hexstacker.tv.ui.HighscoreRow
-import com.hexstacker.tv.ui.ResultCard
 import com.hexstacker.tv.ui.ResultsScreen
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.android.asCoroutineDispatcher
+import com.hexstacker.tv.ui.Tokens
+import com.hexstacker.tv.ui.rememberLicenseEntries
+import com.hexstacker.tv.ui.systemAnimationsRemoved
 import kotlinx.coroutines.android.awaitFrame
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
-import com.hexstacker.tv.ui.CountdownValue as UiCountdownValue
 
 /**
- * Android TV entry point. Wires the headless [DisplayCoordinator] (which drives the
- * QuickJS engine + relay + room FSM) to the native renderer ([BoardSurfaceView]),
- * the Compose-for-TV chrome, and the Media3 [MusicPlayer], via a [TvDisplayOutput]
- * bridge. The coordinator and the QuickJS engine share ONE dedicated game thread
- * ([gameDispatcher]), so an engine call costs no thread handoff and input handling never
- * queues behind Compose. [TvDisplayOutput] posts View changes and audio commands
- * to Main, and [MusicPlayer] runs the audio work on its own looper.
+ * Android TV entry point: the engine's surface under the Compose chrome, the remote's
+ * keys and the lifecycle, all of it handed to [HexHost].
  */
 class MainActivity : ComponentActivity() {
 
-    private lateinit var board: BoardSurfaceView
+    private lateinit var picture: SurfaceView
     private lateinit var music: MusicPlayer
-    private lateinit var relay: RelayClient
-    private lateinit var fastlane: WebRtcFastlane
-    private lateinit var coordinator: DisplayCoordinator
-    private lateinit var ui: TvDisplayOutput
-    private lateinit var advertiser: RoomAdvertiser
-    private val prefs by lazy { getSharedPreferences("hexstacker", MODE_PRIVATE) }
-
-    // One QuickJS runtime for the whole app: the session-lived room core plus a game
-    // re-inited per match (Bridge.create, no bundle re-parse). Started as soon as the
-    // coordinator's consumer asks for it, because the room core has to exist before the
-    // first relay room event is handled; everyone awaits the SAME deferred, so a START
-    // that beats the bootstrap just joins it instead of racing a second runtime into being.
-    // @Volatile because the writer is now the game thread and onDestroy reads it on Main.
-    @Volatile private var engineDeferred: Deferred<EngineBridge>? = null
-
-    /**
-     * THE game thread: the coordinator's dispatcher AND the engine's, one thread for both.
-     *
-     * An input used to cross three threads to be seen — the fastlane's executor, then the
-     * coordinator's action channel on Main, then the engine's own dispatcher and back.
-     * Sharing one dispatcher removes the last two: `withContext` to the dispatcher you are
-     * already on does not dispatch, so every engine call is a plain call. Measured at eight
-     * seats: 5.5-6.0ms -> 4.0ms p50 to the renderer (`InputLatencyTest.shapeComparison*`
-     * measures both shapes against each other on device).
-     *
-     * It also takes input handling off the thread Compose and the Choreographer share,
-     * which is where the p95 tail was coming from.
-     *
-     * QuickJS is created on this thread and only ever entered from it. That is load-bearing,
-     * not incidental: the C runtime calibrates its stack-overflow guard against the creating
-     * thread's stack, so a call from anywhere else turns a catchable JS error into a SIGSEGV
-     * (measured, on the device, by doing it — see EngineBridge's threading note).
-     *
-     * A HandlerThread rather than a bare executor so the thread has a Looper, which gives it
-     * its own Choreographer: the tick loop runs HERE, driven by this thread's vsync callback,
-     * so a tick no longer pays the Main-to-game channel dispatch plus the ack dispatch back
-     * that driving it from Main's Choreographer cost (that pair measured ~0.7-0.8 ms per
-     * frame; a same-thread send/ack is a Handler post, an order of magnitude cheaper).
-     * Relay callbacks post here too, for the same reason fastlane input already lands here:
-     * fallback input must not queue behind Compose on Main.
-     */
-    private val gameThread = HandlerThread("hex-game").apply { start() }
-    private val gameHandler = Handler(gameThread.looper)
-    private val gameDispatcher = gameHandler.asCoroutineDispatcher("hex-game")
+    private lateinit var host: HexHost
 
     // The system "Remove animations" accessibility state, feeding LocalReduceMotion.
     // Compose state so a toggle picked up on resume recomposes the chrome.
     private var reduceMotion by mutableStateOf(false)
 
-    /**
-     * Await this thread's next Choreographer frame. The stock `awaitFrame()` always uses
-     * MAIN's Choreographer (it caches the first one it resolves), so the game thread's
-     * vsync callback needs its own await. Runs on the game thread by construction (the
-     * tick loop is inside `withContext(gameDispatcher)`), where `getInstance()` returns
-     * that thread's Choreographer.
-     */
-    private suspend fun awaitGameFrame(): Long = suspendCancellableCoroutine { cont ->
-        val choreographer = Choreographer.getInstance()
-        val cb = Choreographer.FrameCallback { nanos -> cont.resume(nanos) }
-        choreographer.postFrameCallback(cb)
-        cont.invokeOnCancellation { choreographer.removeFrameCallback(cb) }
-    }
-
-    /** Get-or-start the runtime creation. Called only from the coordinator's
-     *  bridgeProvider, i.e. only from the game thread, so no lock is needed. */
-    private fun engineAsync(): Deferred<EngineBridge> =
-        engineDeferred ?: lifecycleScope.async(Dispatchers.IO) {
-            // The asset read stays off the game thread; create() hops to [gameDispatcher]
-            // itself, so the 168ms bundle parse — and every later call — happens there.
-            val bundle = assets.open("partycore.js").bufferedReader().use { it.readText() }
-            EngineBridge.create(bundle, gameDispatcher)
-        }.also { engineDeferred = it }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Debug-only QR retarget, for testing a branch preview of the controller:
-        //   adb shell am start -n com.hexstacker.tv/.MainActivity \
+        //   adb shell am start -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
         //     --es hexHost preview-<branch>.hexstacker.com
-        // Must happen before the relay connects (the origin also rides `create` as the
-        // controller-URL template). Unset => production, so a launcher start is always
+        // Must happen before the engine boots, which takes the origin.
+        // Unset => production, so a launcher start is always
         // production. Debuggable builds only: any app on the device can send an extra,
         // and a release build must never let one repoint the QR.
         // Build-time origin first (`-PhexControllerHost=...`), so a RELEASE build can point
@@ -207,77 +93,25 @@ class MainActivity : ComponentActivity() {
         // Hold the screensaver off for the whole session, lobby included. A lobby
         // that screensavers over hides the QR and the room code, and on the TV it is
         // worse than cosmetic: nothing here gets remote input during a match, and a
-        // covered app stops rendering, which stalls the engine tick the render loop
-        // pumps. On the window, not the board view: the board is GONE in the lobby,
-        // so a view-level flag could never have held there. Mirrors tvOS's
+        // covered app stops rendering, which stalls the engine. Mirrors tvOS's
         // isIdleTimerDisabled and the web wake lock, which hold for the same span.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        board = BoardSurfaceView(this)
-        // The board must NOT grab D-pad focus, or the Compose lobby/results buttons
-        // never receive it and the remote appears dead.
-        board.isFocusable = false
-        board.isFocusableInTouchMode = false
-        // Start hidden: the app always launches into the lobby, and a VISIBLE SurfaceView
-        // would create its surface + start the render thread at first layout, only for
-        // showScreen(LOBBY) to join the thread and destroy the surface a few hundred ms
-        // later (when the relay answers `created`) — a main-thread stall + window
-        // recomposite right in the middle of the lobby entrance animation.
-        board.visibility = View.GONE
+        reduceMotion = systemAnimationsRemoved(this)
         music = MusicPlayer(this)
-        val mainHandler = Handler(Looper.getMainLooper())
-        // The coordinator now calls DisplayOutput from the game thread, so the parts that
-        // need Main (ordered audio commands, View lifecycle) get posted there.
-        advertiser = RoomAdvertiser(this)
-        ui = TvDisplayOutput(board, music, runOnMain = { block -> mainHandler.post(block) }, advertiser = advertiser)
-        // Relay callbacks land on the game thread, not Main: every consumer is thread-safe
-        // (coordinator actions are a channel send, UI state goes through _state.update),
-        // and relay-fallback INPUT otherwise queues behind Compose/Choreographer on Main,
-        // the exact contention moving the coordinator off Main was for. The single handler
-        // keeps the relay's in-order delivery guarantee.
-        relay = RelayClient(callbackPoster = { block -> gameHandler.post(block) })
-        // Surface the display's own relay link state: drives the RECONNECTING / DISCONNECTED
-        // overlay AND tells the coordinator to pause/resume the running game on link loss
-        // (coordinator is assigned just below; the first callback can't fire before connect()).
-        relay.onConnectionState = { state, reconnectAttempt ->
-            ui.setConnectionState(state, reconnectAttempt)
-            coordinator.onLinkStateChanged(state)
+        host = HexHost(this, music, reduceMotion)
+        picture = SurfaceView(this).apply {
+            // It must NOT grab D-pad focus, or the Compose buttons never receive it
+            // and the remote appears dead.
+            isFocusable = false
+            isFocusableInTouchMode = false
+            holder.setFixedSize(SURFACE_W, SURFACE_H)
+            holder.addCallback(host)
         }
-        // Slot-0 eviction (relay close 4000): another display took over this room.
-        // RelayClient already disables reconnect and emits CLOSED; flag it as the
-        // terminal "replaced" state so the overlay drops the RECONNECT button (re-arming
-        // reconnect would only be evicted again). Fires right after the CLOSED state above.
-        // Terminal: another display owns the room now, so ours must stop advertising
-        // it (the new display advertises its own). Mirrors appletv relay.onReplaced.
-        relay.onReplaced = { advertiser.withdraw(); ui.setReplaced() }
-
-        // Low-latency P2P controller input over a WebRTC DataChannel; the relay stays the
-        // fallback (a controller whose fastlane can't open just sends input over the socket).
-        fastlane = WebRtcFastlane(this, listOf(RelayConfig.STUN_URL))
-
-        coordinator = DisplayCoordinator(
-            transport = relay,
-            output = ui,
-            // ONE runtime for the session: the room core lives in it from
-            // coordinator.start() onwards and each match's game is created in the same
-            // context. Awaiting it is also what orders the bootstrap — room events can
-            // arrive before the bundle has finished compiling, and they queue behind this.
-            bridgeProvider = { engineAsync().await() },
-            fastlane = fastlane,
-            // Surface boundary errors the coordinator swallows to keep its loop alive
-            // (engine/parse failures would otherwise vanish without a trace).
-            onError = { label, e -> Log.w("DisplayCoordinator", label, e) },
-            // This display's local highscore board (web localStorage `stacker_highscores`).
-            loadHighscores = { prefs.getString(HIGHSCORES_KEY, null) },
-            saveHighscores = { prefs.edit().putString(HIGHSCORES_KEY, it).apply() },
-            dispatcher = gameDispatcher,
-        )
 
         requestLowLatencyDisplayMode()
 
-        reduceMotion = systemAnimationsRemoved(this)
         setContent {
-            val model by ui.state.collectAsStateWithLifecycle()
             // Pin fontScale: the chrome is a fixed proportional canvas (every dimension
             // is viewport x constant, see ui/Dimens.kt's Vp), so text that scales
             // independently of it has nowhere to go: the one overflow guard
@@ -289,71 +123,14 @@ class MainActivity : ComponentActivity() {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f),
                 LocalReduceMotion provides reduceMotion,
             ) {
-                HexStackerApp(
-                    board = board,
-                    model = model,
-                    onStart = { coordinator.remoteStartMatch() },
-                    onPlayAgain = { coordinator.remoteStartMatch() },
-                    onNewGame = { coordinator.remoteReturnToLobby() },
-                    onContinue = { lifecycleScope.launch { coordinator.remoteTogglePause() } },
-                    // The coordinator's TOGGLE_MUTE drives output.setMuted (music + UI),
-                    // so the overlay switch just needs to trigger it.
-                    onToggleMusic = { lifecycleScope.launch { coordinator.remoteToggleMute() } },
-                    onReconnect = { relay.reconnect() },
-                )
-            }
-        }
-
-        coordinator.start()
-
-        // Render clock: drive coordinator.tick() once per frame ON THE GAME THREAD, from
-        // that thread's own Choreographer (the HandlerThread's Looper hosts one). Driving
-        // it from Main's Choreographer cost two cross-thread dispatches per frame (the
-        // channel send in and the ack back) and put the tick cadence at the mercy of
-        // whatever Compose had queued on Main. Scoped to repeatOnLifecycle(STARTED) so it
-        // stops requesting frames (and ticking the QuickJS engine) while the app is
-        // backgrounded, and restarts with a fresh delta on return — mirroring the web
-        // freezing the game when the tab is hidden.
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                withContext(gameDispatcher) {
-                    var last = 0L
-                    while (isActive) {
-                        // Lobby/results only need liveness and trailing snapshot
-                        // work. Stop subscribing to every vsync there. A countdown
-                        // wakes us immediately and starts a fresh frame clock.
-                        if (ui.state.value.screen != DisplayScreen.GAME) {
-                            last = 0L
-                            val started = withTimeoutOrNull(IDLE_TICK_MS) {
-                                ui.state.first { it.screen == DisplayScreen.GAME }
-                            }
-                            if (started == null && ui.state.value.screen != DisplayScreen.GAME) {
-                                coordinator.tick(IDLE_TICK_MS.toDouble(), idleOnly = true)
-                            }
-                            continue
-                        }
-                        val now = awaitGameFrame()
-                        val dt = if (last == 0L) 0.0 else (now - last) / 1_000_000.0
-                        last = now
-                        // Branch rather than time unconditionally: the tick path is the
-                        // one this app spends its effort defending, and a disabled HUD
-                        // should cost it a volatile read, not two clock calls a frame.
-                        if (board.perfHudEnabled) {
-                            val t0 = System.nanoTime()
-                            coordinator.tick(dt)
-                            board.recordTick(System.nanoTime() - t0)
-                        } else {
-                            coordinator.tick(dt)
-                        }
-                    }
-                }
+                HexStackerApp(host, picture, inFront = inFront, returned = returned)
             }
         }
 
         // A room may stay empty indefinitely. Only prepare the decoder once there
         // is someone to play, with the whole countdown still in hand before GO.
         lifecycleScope.launch {
-            ui.state.first { !it.muted && it.lobby?.players?.isNotEmpty() == true }
+            host.chrome.first { !it.muted && it.players.isNotEmpty() }
             music.warmUp()
         }
 
@@ -361,28 +138,17 @@ class MainActivity : ComponentActivity() {
         // "fully drawn" once the real room's lobby (QR + join code) has rendered, not
         // at the first frame of the waiting lobby.
         lifecycleScope.launch {
-            ui.state.first { it.lobby != null }
+            host.chrome.first { it.room != null }
             awaitFrame()
             reportFullyDrawn()
         }
     }
 
-    // True between a Home-press suspend (onStop) and the matching onStart resume,
-    // so the first onStart of the process doesn't "resume" a connection that the
-    // onCreate connect() is already opening.
-    private var suspendedForBackground = false
+    // What dims the QR (see [HexStackerApp]): [inFront] is false from onPause to
+    // onResume, [returned] stays true once the app has been in the background.
+    private var inFront by mutableStateOf(true)
+    private var returned by mutableStateOf(false)
 
-    // True between onStop and the next onResume, telling a real background
-    // round-trip (rejoin in flight, roomReady will re-confirm the QR) apart from a
-    // transient onPause with no onStop (e.g. a system dialog), where onResume must
-    // undo the precautionary QR dim itself because no rejoin will.
-    private var stoppedSincePause = false
-
-    /** Frames drawn between here and onStop feed the system's task snapshot — the
-     *  image shown during the whole return transition. Dim the QR now, while frames
-     *  still render, so a possibly-stale room code never presents as live on resume;
-     *  by onStop it would miss the snapshot, and the happy-path rejoin clears the
-     *  dim (roomReady) before the first live frame, making it invisible. */
     /**
      * Ask the display to switch into its low-latency mode (HDMI ALLM / "game mode"):
      * drop motion interpolation, noise reduction and the rest of the picture pipeline,
@@ -410,99 +176,50 @@ class MainActivity : ComponentActivity() {
         Log.i("MainActivity", "requested minimal post-processing (ALLM); display reports supported=$supported")
     }
 
-    /**
-     * Pick up the debug frame-cost HUD switch (see [com.hexstacker.tv.render.PerfHud]):
+    /** Frames drawn between here and onStop feed the system's task snapshot, the
+     *  image shown during the whole return transition. Dim the QR now, while frames
+     *  still render, so a possibly stale room code never presents as live on resume.
      *
-     *   adb shell settings put global hexstacker_perf 1   # 0 (or delete) turns it off
-     *
-     * `Settings.Global` rather than a system property: an app can read it with no
-     * permission and no hidden API, whereas reaching a `debug.*` prop means either the
-     * @hide SystemProperties class or shelling out to `getprop` — one is a platform-version gamble, the other
-     * spawns a process from an app SELinux keeps on a short leash.
-     *
-     * Deliberately NOT the `hexHost` launch extra used above: that one is debuggable-only
-     * by design, and the point of this HUD is measuring the RELEASE build — R8 on,
-     * baseline profile installed — which is the only build whose numbers describe what a
-     * player actually gets.
-     *
-     * Re-read on every foreground, so toggling it is settings-put + Home + back rather
-     * than a reinstall. One cached provider read per onStart, off the main thread.
-     */
-    private fun refreshPerfHudSetting() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val on = runCatching {
-                Settings.Global.getInt(contentResolver, "hexstacker_perf", 0) != 0
-            }.getOrDefault(false)
-            if (on != board.perfHudEnabled) {
-                board.perfHudEnabled = on
-                Log.i("MainActivity", "perf HUD ${if (on) "enabled" else "disabled"}")
-            }
-        }
-    }
-
+     *  A finishing display says goodbye here already: [onDestroy] can be ten seconds
+     *  away, and Android has cut the hidden app off the network by then. */
     override fun onPause() {
         super.onPause()
-        if (!isFinishing) ui.setQrPending(true)
+        if (isFinishing) host.quit() else inFront = false
     }
 
     override fun onResume() {
         super.onResume()
+        inFront = true
         // The accessibility "Remove animations" toggle lives outside the app;
         // re-read it on every return to the foreground.
-        reduceMotion = systemAnimationsRemoved(this)
-        // Transient pause (no onStop): the socket never suspended and the room is
-        // unchanged, so lift onPause's precautionary dim — unless the link is
-        // genuinely down, where roomReady clears it after the reconnect instead.
-        if (!stoppedSincePause && ui.state.value.connection == RelayTransport.ConnectionState.OPEN) {
-            ui.setQrPending(false)
-        }
-        stoppedSincePause = false
+        val reduce = systemAnimationsRemoved(this)
+        if (reduce != reduceMotion) host.setReducedMotion(reduce)
+        reduceMotion = reduce
     }
 
-    /** Background: silence music and suspend the relay socket (the tick loop already
-     *  stops via repeatOnLifecycle). Backgrounding is recoverable (Home and back), so
-     *  the party survives: closing the socket hands controllers an immediate
-     *  peer_left(0) and they wait on their reconnect overlay instead of sitting in a
-     *  live-looking room with a frozen display behind it. Skipped when finishing:
-     *  onDestroy's coordinator.stop() must still send close_room over a live socket. */
+    /** Backgrounding is recoverable (Home and back), so the party survives it: the
+     *  engine closes the socket, which the controllers see at once, and rejoins in
+     *  [onStart]. */
     override fun onStop() {
         super.onStop()
-        stoppedSincePause = true
         music.pauseForBackground()
-        // A backgrounded display is not something to offer a one-tap join into: the socket
-        // suspends below and the room is only reachable again after the rejoin, which
-        // republishes through roomReady. Mirrors appletv appDidEnterBackground.
-        advertiser.withdraw()
-        if (!isFinishing) {
-            fastlane.closeAll() // controllers re-offer their P2P channels on rejoin
-            relay.suspendSocket()
-            suspendedForBackground = true
-            // Graceful resume exists for rooms with PLAYERS. An empty lobby's room dies
-            // with our socket at the relay (rooms live on members), so reopening would
-            // rejoin a dead room, bounce off "Room not found", and visibly swap the QR
-            // mid-lobby. Forget it and reset the card instead.
-            if (ui.lobbyIsEmpty()) {
-                relay.unpinRoom()
-                ui.roomClosed()
-            }
-        }
+        returned = true
+        host.background()
     }
 
-    /** Foreground: rejoin the suspended room (slot 0; the coordinator re-welcomes the
-     *  waiting controllers on `joined`, or recovers via createFresh if the relay
-     *  retired the room), and restore music only if a match is actively running. */
     override fun onStart() {
         super.onStart()
-        refreshPerfHudSetting()
         // Every foreground entry (launch included): hold the audio output out of
         // standby so the countdown "3" — the first real sound of a session — doesn't
         // play over the output path's cold start (audible as a distorted first tick).
         // onStop undoes this via music.pauseForBackground().
         music.resumeFromBackground()
-        if (suspendedForBackground) {
-            suspendedForBackground = false
-            relay.reconnect()
-        }
+        host.foreground()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        host.retext()
     }
 
     /**
@@ -529,12 +246,12 @@ class MainActivity : ComponentActivity() {
             -> {
                 // repeatCount == 0: act on the first press only; a held key auto-repeats
                 // KeyDown, which would otherwise toggle pause/start over and over.
-                if (event.repeatCount == 0) coordinator.remotePlayPause()
+                if (event.repeatCount == 0) host.playPause()
                 return true
             }
             KeyEvent.KEYCODE_MENU -> {
-                if (ui.state.value.screen == DisplayScreen.GAME) {
-                    if (event.repeatCount == 0) lifecycleScope.launch { coordinator.remoteTogglePause() }
+                if (host.chrome.value.screen == "game") {
+                    if (event.repeatCount == 0) host.togglePause()
                     return true
                 }
             }
@@ -544,312 +261,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        advertiser.withdraw() // the room closes below; take its record down with it
-        coordinator.stop()
-        relay.shutdown() // stop the RelayClient serial executor so its worker thread dies
-        fastlane.dispose() // release peer connections + the WebRTC factory
+        host.quit()
         music.release()
-        // close() suspends (takes the engine lock, frees on the engine thread), so block
-        // briefly here: teardown must not race an in-flight frame() on the way out.
-        // A warm-up still in flight was already cancelled with lifecycleScope (create()'s
-        // catch closes the runtime itself); await() then throws and there is nothing to
-        // close, which runCatching swallows. Bounded so a wedged engine thread leaks the
-        // runtime (the process is exiting anyway) instead of ANRing the main thread.
-        runBlocking {
-            engineDeferred?.let { d -> runCatching { withTimeout(1000) { d.await().close() } } }
-        }
-        // Strictly AFTER the close above: close() hops to this thread, and quitting its
-        // Looper first would reject that task and leak the runtime instead of freeing it.
-        gameThread.quitSafely()
     }
 }
-
-/** Immutable UI state the Compose tree renders from. */
-data class UiModel(
-    val screen: DisplayScreen = DisplayScreen.LOBBY,
-    val lobby: LobbyData? = null,
-    val countdown: UiCountdownValue? = null,
-    val results: List<ResultCard> = emptyList(),
-    // This display's local highscore board, best first: its #1 in the lobby strip,
-    // the whole board beside the results once it has a score.
-    val highscores: List<HighscoreRow> = emptyList(),
-    val paused: Boolean = false,
-    val muted: Boolean = false,
-    val connection: RelayTransport.ConnectionState = RelayTransport.ConnectionState.IDLE,
-    // Current retry number while RECONNECTING, for the "Attempt N of M" status (web parity).
-    val reconnectAttempt: Int = 0,
-    // Terminal slot-0 eviction: another display took over this room. Distinguishes a
-    // "replaced" CLOSED (no reconnect affordance) from an ordinary give-up CLOSED.
-    val replaced: Boolean = false,
-    // The relay link dropped and the room hasn't been re-confirmed yet: the shown
-    // QR/code may point at a dead room (a rejoin can bounce off "Room not found"
-    // into a fresh room), so the lobby dims the QR card until `joined`/`created`
-    // lands (roomReady).
-    val qrPending: Boolean = false,
-)
-
-/**
- * Bridges the coordinator's [DisplayOutput] side-effects to the native renderer,
- * audio, and Compose state.
- *
- * Every method here runs on the GAME thread (the coordinator's dispatcher), NOT Main.
- * Most of it is fine there and must stay there — [renderSnapshot] and [handleGameEvent]
- * are the input path, and posting them to Main would put back the hop the game thread
- * exists to remove. [BoardSurfaceView]'s ingress is built for it (volatile fields,
- * concurrent collections, `bumpContent` under a lock) and `MutableStateFlow` is
- * thread-safe, with Compose collecting whatever it publishes.
- *
- * [runOnMain] sequences audio commands with Activity callbacks and owns changes to
- * View properties and the render thread's lifecycle. A posted block runs after work
- * done inline on the game thread, so anything that must be sequenced against a
- * snapshot stays inline (see [showScreen]).
- */
-class TvDisplayOutput(
-    private val board: BoardSurfaceView,
-    private val music: MusicPlayer,
-    private val runOnMain: (Runnable) -> Unit,
-    /** null in the instrumentation harness, which hosts no real room. */
-    private val advertiser: RoomAdvertiser? = null,
-) : DisplayOutput {
-
-    // Writers span two threads (the game thread for coordinator callbacks, Main for the
-    // Activity's lifecycle hooks and relay link-state), so every write goes through
-    // _state.update {}: a plain read-copy-write pair racing from both sides would
-    // silently drop one side's field change.
-    private val _state = MutableStateFlow(UiModel())
-    val state: StateFlow<UiModel> get() = _state
-
-    // Written on the game thread (roomReady/updateLobby/roomClosed) and on Main (onStop's
-    // suspend of an empty lobby), read on both. @Volatile is the happens-before; the
-    // values are individually atomic and no reader needs them as a consistent set.
-    @Volatile private var room: String = ""
-    @Volatile private var joinUrl: String = ""
-    @Volatile private var roster: List<PlayerRecord> = emptyList()
-    @Volatile private var hostSlot: Int? = null
-
-    override fun showScreen(screen: DisplayScreen) {
-        // Board CONTENT inline, on the game thread. This has to stay inline: renderSnapshot
-        // runs here too, and posting the clear to Main would let the countdown's first
-        // snapshot land BEFORE the clear that is supposed to precede it, wiping it.
-        //
-        // Entering GAME (at COUNTDOWN): reset the boards to empty first, so the previous
-        // match's frozen frame doesn't linger and no piece/ghost shows during the 3-2-1
-        // (web nulls its render state during countdown; pieces appear only once PLAYING ticks).
-        if (screen == DisplayScreen.GAME) { board.clear(); configureBoards() }
-        if (screen == DisplayScreen.LOBBY) board.clear()
-        board.setAnimationsEnabled(screen == DisplayScreen.GAME && !_state.value.paused)
-        // View + render-thread lifecycle on Main, in one block so their order holds.
-        // Only render the board surface during GAME/RESULTS; hiding it in the lobby
-        // stops its render thread (the surface is destroyed) and saves the GPU.
-        //
-        // Stop the render thread BEFORE hiding: tearing the SurfaceView down while the thread
-        // still holds a dequeued buffer stalls the main thread on return-to-lobby (see
-        // stopRenderThread), so the lobby wouldn't paint for ~1-2s.
-        runOnMain {
-            if (screen == DisplayScreen.LOBBY) board.stopRenderThread()
-            board.visibility = if (screen == DisplayScreen.LOBBY) View.GONE else View.VISIBLE
-        }
-        _state.update {
-            it.copy(
-                screen = screen,
-                countdown = if (screen == DisplayScreen.LOBBY) null else it.countdown,
-            )
-        }
-    }
-
-    override fun roomReady(room: String, joinUrl: String) {
-        this.room = room
-        this.joinUrl = joinUrl
-        // The relay confirmed the room (`created`, or `joined` after a rejoin), so the
-        // QR is trustworthy again — this is the ONLY place that clears the pending dim.
-        _state.update { it.copy(lobby = buildLobby(), qrPending = false) }
-        syncAdvertisement()
-    }
-
-    override fun updateLobby(players: List<PlayerRecord>, hostPeerIndex: Int?) {
-        roster = players
-        hostSlot = hostPeerIndex?.let { players.firstOrNull { p -> p.peerIndex == it }?.colorSlot }
-        _state.update { it.copy(lobby = buildLobby()) }
-        syncAdvertisement()
-    }
-
-    /**
-     * Offer the room to Paper Balloon launchers on the LAN, for exactly as long as it is
-     * joinable (contract §8). A full room is withdrawn and republished when a slot frees:
-     * the launcher does hide a full room when it resolves the code, but it only re-resolves
-     * when a record appears, so going quiet is what takes the stale card down. Mirrors
-     * appletv DisplayModel.syncAdvertisement.
-     */
-    private fun syncAdvertisement() {
-        val advertiser = advertiser ?: return
-        if (room.isEmpty() || roster.size >= EngineConstants.MAX_PLAYERS) advertiser.withdraw()
-        else advertiser.advertise(room)
-    }
-
-    override fun showCountdown(value: CountdownValue) {
-        val ui = when (value) {
-            is CountdownValue.Number -> UiCountdownValue.Number(value.n)
-            CountdownValue.Go -> UiCountdownValue.Go
-        }
-        _state.update { it.copy(countdown = ui) }
-    }
-
-    override fun renderSnapshot(snapshot: GameSnapshot) {
-        board.submitSnapshot(snapshot)
-        // Real gameplay frames mean the 3/2/1/GO sequence is over, so dismiss the
-        // overlay. (During COUNTDOWN the engine isn't ticked, so the only snapshot
-        // pushed is the one static frame at countdown start, which precedes the
-        // first showCountdown — clearing a null/stale countdown there is harmless.)
-        if (_state.value.countdown != null) {
-            _state.update { it.copy(countdown = null) }
-        }
-    }
-
-    override fun showResults(results: List<ResultEntry>) {
-        _state.update { model ->
-            model.copy(
-                results = results.map {
-                    ResultCard(
-                        playerId = it.playerId,
-                        rank = it.rank,
-                        name = it.playerName ?: resources.getString(R.string.player),
-                        colorIndex = it.colorIndex,
-                        lines = it.lines,
-                        level = it.level,
-                        newPlayer = it.newPlayer,
-                    )
-                },
-                countdown = null,
-            )
-        }
-    }
-
-    override fun showHighscores(entries: List<HighscoreEntry>) {
-        // This round's entries take their player's colour, read off the roster like the
-        // web's players.get(playerId).
-        val rows = entries.map { e ->
-            HighscoreRow(
-                rank = e.rank,
-                name = e.name ?: resources.getString(R.string.player),
-                lines = e.lines,
-                colorIndex = e.playerId?.let { id -> roster.firstOrNull { it.peerIndex == id }?.colorSlot },
-                best = e.best,
-            )
-        }
-        _state.update { it.copy(highscores = rows) }
-    }
-
-    // ── Audio: order with Activity lifecycle callbacks on Main ───────────────
-
-    override fun playCountdownBeep(go: Boolean) {
-        runOnMain { if (go) music.playGoTone() else music.playCountdownBeep() }
-    }
-
-    override fun startMusic() { runOnMain { music.start() } }
-    override fun stopMusic() { runOnMain { music.stop() } }
-    override fun pauseMusic() { runOnMain { music.pause() } }
-    override fun resumeMusic() { runOnMain { music.resume() } }
-
-    override fun setMuted(muted: Boolean) {
-        runOnMain { music.setMuted(muted) }
-        // The switch state is ours, not ExoPlayer's, so it publishes without waiting for
-        // Main or the audio looper.
-        setMutedState(muted) // reflect in the pause-overlay switch
-    }
-
-    override fun handleGameEvent(event: GameEvent) {
-        board.onGameEvent(event)
-    }
-
-    override fun setDisconnected(playerId: Int, joinUrl: String?) {
-        board.setDisconnected(playerId, joinUrl)
-    }
-
-    override fun setPaused(paused: Boolean) {
-        board.setAnimationsEnabled(!paused && _state.value.screen == DisplayScreen.GAME)
-        _state.update { it.copy(paused = paused) }
-    }
-
-    /** Reflect a mute toggle (from the pause-overlay switch) in the UI immediately. */
-    fun setMutedState(muted: Boolean) {
-        _state.update { it.copy(muted = muted) }
-    }
-
-    /** Direct QR-pending control for the Activity's pause/resume hooks (see
-     *  MainActivity.onPause); link-state transitions set it via setConnectionState. */
-    fun setQrPending(pending: Boolean) {
-        _state.update { it.copy(qrPending = pending) }
-    }
-
-    /** No players seated: the relay room is memberless and dies with our socket. */
-    fun lobbyIsEmpty(): Boolean = roster.isEmpty()
-
-    /** Drop the room card so the next open presents fresh (blank card, then the new
-     *  room's QR) instead of a dimmed stale code that swaps once the replacement
-     *  lands. Driven by the coordinator when the room is lost, and by the Activity
-     *  when it suspends an empty lobby (paired with RelayClient.unpinRoom, see
-     *  MainActivity.onStop). Mirrors appletv DisplayModel.roomClosed. */
-    override fun roomClosed() {
-        room = ""
-        joinUrl = ""
-        roster = emptyList()
-        hostSlot = null
-        // Blank card, not a dimmed stale one.
-        _state.update { it.copy(lobby = buildLobby(), qrPending = false) }
-        syncAdvertisement()
-    }
-
-    fun setConnectionState(state: RelayTransport.ConnectionState, reconnectAttempt: Int = 0) {
-        // Any non-CLOSED transition (a fresh/re-established link) clears a stale terminal
-        // "replaced" flag. onReplaced sets it right after this posts CLOSED, so a CLOSED
-        // transition preserves whatever was there.
-        _state.update {
-            it.copy(
-                connection = state,
-                reconnectAttempt = reconnectAttempt,
-                replaced = if (state == RelayTransport.ConnectionState.CLOSED) it.replaced else false,
-                // Any link loss makes the shown QR untrusted. OPEN does NOT clear it —
-                // the socket opens before the relay answers the join, and a "Room not
-                // found" bounce swaps the room; only roomReady re-confirms.
-                qrPending = if (state == RelayTransport.ConnectionState.OPEN) it.qrPending else true,
-            )
-        }
-    }
-
-    /** Terminal slot-0 eviction (relay close 4000): another display took over this room. */
-    fun setReplaced() {
-        _state.update { it.copy(replaced = true) }
-    }
-
-    private fun configureBoards() {
-        val seats = roster.map { SeatMeta(it.peerIndex, it.playerName, it.colorSlot, it.startLevel) }
-        val w = if (board.width > 0) board.width else resources.displayMetrics.widthPixels
-        val h = if (board.height > 0) board.height else resources.displayMetrics.heightPixels
-        board.setViewport(w, h, seats.size, seats)
-    }
-
-    private val resources get() = board.resources
-
-    private fun buildLobby(): LobbyData {
-        val host = joinUrl.substringAfter("://", "").substringBefore("/").ifEmpty {
-            RelayConfig.controllerBaseUrl.substringAfter("://")
-        }
-        return LobbyData(
-            joinHost = "$host/",
-            joinCode = room,
-            joinUrl = joinUrl.ifEmpty { RelayConfig.controllerBaseUrl },
-            players = roster.map { LobbyPlayer(it.peerIndex, it.playerName, it.colorSlot, it.startLevel) },
-            hostColorIndex = hostSlot,
-        )
-    }
-}
-
-/** The web display's localStorage key, so both name the board the same. */
-private const val HIGHSCORES_KEY = "stacker_highscores"
-
-// Lobby-idle coordinator tick interval (the tick work there is 1s-granularity
-// liveness/grace polling; see the render-clock loop in MainActivity.onCreate).
-private const val IDLE_TICK_MS = 250L
 
 // The one fade token for every screen, page, and overlay change (tvOS parity:
 // its single 300ms token, shared with the board layer's fades).
@@ -866,17 +281,6 @@ private fun screenCrossfade(): ContentTransform =
         sizeTransform = null,
     )
 
-// Pre-room lobby: shown from launch until the relay answers `created`. Empty
-// joinUrl => blank QR panel; empty roster => empty player grid + "waiting for
-// players". The create-failure overlay renders on top of this (web / tvOS parity).
-private val WAITING_LOBBY = LobbyData(
-    joinHost = "",
-    joinCode = "",
-    joinUrl = "",
-    players = emptyList(),
-    hostColorIndex = null,
-)
-
 /** Lobby-local page stack: About opens from the lobby ⓘ, Licenses drills in from
  *  About, and a Licenses row pushes that license's full text as its own page. */
 internal sealed interface LobbyPage {
@@ -887,22 +291,15 @@ internal sealed interface LobbyPage {
 }
 
 @Composable
-private fun HexStackerApp(
-    board: BoardSurfaceView,
-    model: UiModel,
-    onStart: () -> Unit,
-    onPlayAgain: () -> Unit,
-    onNewGame: () -> Unit,
-    onContinue: () -> Unit,
-    onToggleMusic: () -> Unit,
-    onReconnect: () -> Unit,
-) {
-    // About + Open Source Licenses are lobby-only local pages (not coordinator
-    // screens). Force back to the lobby whenever the game leaves it so none of
-    // them lingers over a countdown/results.
+private fun HexStackerApp(host: HexHost, picture: SurfaceView, inFront: Boolean, returned: Boolean) {
+    val model by host.chrome.collectAsStateWithLifecycle()
+    val presented by host.presented.collectAsStateWithLifecycle()
+    // About + Open Source Licenses are lobby-only local pages (not engine screens).
+    // Force back to the lobby whenever the game leaves it so none of them lingers
+    // over a countdown/results.
     var page by remember { mutableStateOf<LobbyPage>(LobbyPage.Lobby) }
     LaunchedEffect(model.screen) {
-        if (model.screen != DisplayScreen.LOBBY) page = LobbyPage.Lobby
+        if (model.screen != "lobby") page = LobbyPage.Lobby
     }
     // Back steps back one level (license text -> Licenses -> About -> Lobby) via
     // the OnBackPressedDispatcher, which consumes the press. A manual Compose Back
@@ -920,18 +317,22 @@ private fun HexStackerApp(
     // from BOTH pausing and finishing the Activity. Disabled on the lobby/results,
     // so Back there falls through to the default finish() and exits to the
     // launcher (Android TV: Back must eventually reach the home screen).
-    BackHandler(enabled = model.screen == DisplayScreen.GAME) { onContinue() }
+    BackHandler(enabled = model.screen == "game") { host.togglePause() }
 
     DisplayChrome(
         model = model,
-        // z0: the live board (visible during GAME + RESULTS, behind overlays).
-        board = { AndroidView(factory = { board }, modifier = Modifier.fillMaxSize()) },
-        onStart = onStart,
-        onPlayAgain = onPlayAgain,
-        onNewGame = onNewGame,
-        onContinue = onContinue,
-        onToggleMusic = onToggleMusic,
-        onReconnect = onReconnect,
+        picture = {
+            AndroidView(factory = { picture }, modifier = Modifier.fillMaxSize())
+            if (!presented) Box(Modifier.fillMaxSize().background(Tokens.bgPrimary))
+        },
+        // Back from the background, the room may have died meanwhile; until the rejoin
+        // is confirmed the code may lead nowhere.
+        qrPending = !inFront || (returned && model.link.state != "ok"),
+        onStart = host::startMatch,
+        onNewGame = host::returnToLobby,
+        onContinue = host::togglePause,
+        onToggleMusic = { host.setMuted(!model.muted) },
+        onReconnect = host::reconnect,
         page = page,
         onOpenAbout = { page = LobbyPage.About },
         onOpenLicenses = { page = LobbyPage.Licenses },
@@ -940,27 +341,23 @@ private fun HexStackerApp(
 }
 
 /**
- * The display's full visual tree for a given [UiModel], in z-order: the board
- * layer, the countdown scrim directly above it (beneath the screens, so screen
- * fades reveal already-dimmed boards), the lobby backdrop (lobby + results), the
- * active screen (lobby / results — GAME shows only the board), and the additive
- * overlays (pause and the relay-link connection overlay) on top.
+ * The display's full visual tree for a given [UiModel], in z-order: the engine's
+ * picture (boards, lobby ambient), the countdown scrim directly above it (beneath the
+ * screens, so screen fades reveal already-dimmed boards), the active screen (lobby /
+ * results; the game shows only the picture), and the additive overlays (pause and the
+ * relay-link connection overlay) on top.
  *
- * This is the SINGLE SOURCE OF TRUTH for "what's on screen for this state", shared by:
- *  - the live app ([HexStackerApp]), which passes the real [BoardSurfaceView] as
- *    [board] and drives [page] from local state, and
- *  - the screenshot gallery ([ComposeScreenshotTest]), which passes a baked board
- *    bitmap and a constructed [UiModel].
- * So the gallery shots render the real layering + the real derived logic (e.g. the
- * reconnect overlay stacked over the waiting lobby) instead of a hand-assembled
- * reconstruction that could silently drift from the app.
+ * Shared by the live app ([HexStackerApp]) and the screenshot gallery
+ * ([ComposeScreenshotTest]), which has no engine and passes the bare background as
+ * [picture], so the gallery shots render the real layering and the real derived logic.
  */
 @Composable
 internal fun DisplayChrome(
     model: UiModel,
-    board: @Composable () -> Unit,
+    picture: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    qrPending: Boolean = false,
     onStart: () -> Unit = {},
-    onPlayAgain: () -> Unit = {},
     onNewGame: () -> Unit = {},
     onContinue: () -> Unit = {},
     onToggleMusic: () -> Unit = {},
@@ -971,18 +368,9 @@ internal fun DisplayChrome(
     onOpenAbout: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
     onOpenLicense: (Int) -> Unit = {},
-    // Frozen lobby ambient for the gallery shots — purely a determinism seam, unlike
-    // [page], which is hoisted so the host owns Back and focus. The backdrop's
-    // falling pieces are seeded from the default RNG, so a
-    // capture of a LOBBY state through this chrome came out different on every run —
-    // churn in the very shots the gallery exists to make comparable, and ambient that
-    // didn't match the web/tvOS galleries' shared fixture either. Production passes
-    // nothing and gets the live field.
-    ambientPieces: List<FallingPiece>? = null,
-    modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
-        board()
+        picture()
 
         // Countdown 3-2-1-GO, INSERTED COMPLETE (no enter fade) BENEATH the
         // screen layer: match start reads as a fade-through — the outgoing
@@ -990,9 +378,7 @@ internal fun DisplayChrome(
         // never show undimmed (tvOS parity: the countdown composite sits under
         // the exiting screen on a static z-order). The exit still fades: the
         // scrim lifts off the running boards. Hold the last non-null value so
-        // that exit keeps rendering it. (The dismissal rides the first PLAYING
-        // snapshot — GO + the coordinator's ~500ms hold — so the scrim never
-        // lifts before gameplay actually renders.)
+        // that exit keeps rendering it.
         var lastCountdown by remember { mutableStateOf(model.countdown) }
         model.countdown?.let { lastCountdown = it }
         AnimatedVisibility(
@@ -1000,41 +386,20 @@ internal fun DisplayChrome(
             enter = EnterTransition.None,
             exit = fadeOut(tween(FADE_MS)),
         ) {
-            lastCountdown?.let { CountdownOverlay(value = it) }
+            lastCountdown?.let { CountdownOverlay(it) }
         }
 
-        // The relay-link overlay outranks the pause overlay below it: both are
-        // full-screen scrims, so stacking them doubles the dim (the web fadeHides
-        // the pause overlay when the reconnect overlay comes up for the same
-        // reason). paused survives underneath, so the pause overlay fades back in
-        // when the link recovers.
-        val connectionVisible = model.connection == RelayTransport.ConnectionState.RECONNECTING ||
-            model.connection == RelayTransport.ConnectionState.CLOSED
+        // The results leave the model with their screen, which still has to fade.
+        var lastResults by remember { mutableStateOf(model.results) }
+        model.results?.let { lastResults = it }
 
-        // The lobby backdrop (brand fill + falling-piece ambient with the accent
-        // vignette), shared by LOBBY and RESULTS (web #bg-canvas.over-game): opaque
-        // over the frozen boards, it fades out with the results on PLAY AGAIN and
-        // carries on unbroken into the lobby on NEW GAME. It sits BENEATH the screen
-        // and lobby-page cross-fades, so those fade only their content over a
-        // continuous background (tvOS parity), and above the countdown, which the
-        // outgoing screen fades through to.
-        AnimatedVisibility(
-            visible = model.screen != DisplayScreen.GAME,
-            enter = fadeIn(tween(FADE_MS)),
-            exit = fadeOut(tween(FADE_MS)),
-        ) {
-            Box(Modifier.fillMaxSize().background(Tokens.bgPrimary)) {
-                LobbyBackground(Modifier.fillMaxSize(), active = true, fixedPieces = ambientPieces)
-            }
-        }
-
-        // One dissolve for every screen/page swap: LOBBY / GAME / RESULTS and the
+        // One dissolve for every screen/page swap: lobby, game, results and the
         // window background all share the plum backdrop, so a uniform cross-fade
         // reads clean everywhere (the web's per-screen timings are not mirrored).
         // The lobby replays its own entrance stagger whenever it re-enters.
         AnimatedContent(
             targetState = model.screen,
-            // Always fullscreen: the GAME branch composes nothing, so the
+            // Always fullscreen: the game branch composes nothing, so the
             // container size must not follow the content (see also the disabled
             // sizeTransform in screenCrossfade).
             modifier = Modifier.fillMaxSize(),
@@ -1045,7 +410,7 @@ internal fun DisplayChrome(
                 // About / Licenses / license text each replace the lobby chrome (rather
                 // than layering over it) so D-pad focus can't escape back to the buttons
                 // underneath.
-                DisplayScreen.LOBBY -> AnimatedContent(
+                "lobby" -> AnimatedContent(
                     targetState = page,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = { screenCrossfade() },
@@ -1058,43 +423,38 @@ internal fun DisplayChrome(
                             LicensesScreen(entries = rememberLicenseEntries(), onOpenLicense = onOpenLicense)
                         LobbyPage.About -> AboutScreen(onOpenLicenses = onOpenLicenses)
                         LobbyPage.Lobby ->
-                            // Render the lobby scaffold even before the room exists (model.lobby
-                            // still null): a waiting lobby with a blank QR, so the create-failure
-                            // overlay sits on top of the lobby (web / tvOS parity) instead of a
-                            // bare screen. roomReady swaps in the real room + QR.
                             LobbyScreen(
-                                data = model.lobby ?: WAITING_LOBBY,
+                                model = model,
                                 onStart = onStart,
-                                qrPending = model.qrPending,
+                                qrPending = qrPending,
                                 onOpenAbout = onOpenAbout,
-                                record = model.highscores.firstOrNull(),
                             )
                     }
                 }
-                DisplayScreen.RESULTS -> ResultsScreen(
-                    results = model.results,
-                    highscores = model.highscores,
-                    hostColorIndex = model.lobby?.hostColorIndex,
-                    onPlayAgain = onPlayAgain,
-                    onNewGame = onNewGame,
-                )
-                DisplayScreen.GAME -> Unit // board only; the countdown layers on top below
+                "results" -> lastResults?.let {
+                    ResultsScreen(
+                        results = it,
+                        hostColor = model.hostColor,
+                        onPlayAgain = onStart,
+                        onNewGame = onNewGame,
+                    )
+                }
             }
         }
 
         // Additive overlays on top of any screen. Content keeps rendering through
-        // the exit fade: the pause fields stay valid, so read them directly.
+        // the exit fade: the fields they read stay valid.
         // Callbacks are gated on visibility (the web's .closing pointer-events
         // guard): a fading-out overlay keeps D-pad focus for the exit fade, and an
         // un-gated CONTINUE would re-pause the game it just resumed on a double press.
-        val pauseVisible = model.paused && model.screen == DisplayScreen.GAME && !connectionVisible
+        val pauseVisible = model.pause?.overlay == true
         AnimatedVisibility(
             visible = pauseVisible,
             enter = fadeIn(tween(FADE_MS)),
             exit = fadeOut(tween(FADE_MS)),
         ) {
             PauseOverlay(
-                hostColorIndex = model.lobby?.hostColorIndex,
+                hostColor = model.hostColor,
                 musicOn = !model.muted,
                 onToggleMusic = { if (pauseVisible) onToggleMusic() },
                 onContinue = { if (pauseVisible) onContinue() },
@@ -1106,42 +466,22 @@ internal fun DisplayChrome(
         // connection to the relay drops). Hold the last overlay-worthy state so the
         // exiting overlay keeps its content through the fade-out instead of
         // recomposing to nothing when the link reopens.
-        var lastConnection by remember { mutableStateOf(model.connection) }
-        var lastReplaced by remember { mutableStateOf(model.replaced) }
-        var lastReconnectAttempt by remember { mutableStateOf(model.reconnectAttempt) }
-        if (connectionVisible) {
-            lastConnection = model.connection
-            lastReplaced = model.replaced
-            lastReconnectAttempt = model.reconnectAttempt
-        }
+        val linkVisible = model.link.state in setOf("reconnecting", "gave_up", "replaced")
+        var lastLink by remember { mutableStateOf(model.link) }
+        if (linkVisible) lastLink = model.link
         AnimatedVisibility(
-            visible = connectionVisible,
+            visible = linkVisible,
             enter = fadeIn(tween(FADE_MS)),
             exit = fadeOut(tween(FADE_MS)),
         ) {
-            when (lastConnection) {
-                RelayTransport.ConnectionState.RECONNECTING ->
-                    ConnectionOverlay(
-                        disconnected = false,
-                        // Gated like the pause callbacks: RECONNECT stays focusable
-                        // through the exit fade, and firing it against the
-                        // just-recovered link would re-kick the reconnect machinery.
-                        onReconnect = { if (connectionVisible) onReconnect() },
-                        attempt = lastReconnectAttempt,
-                        maxAttempts = RelayConfig.MAX_RECONNECT_ATTEMPTS,
-                    )
-                RelayTransport.ConnectionState.CLOSED ->
-                    // A "replaced" eviction is terminal: show DISCONNECTED with no RECONNECT
-                    // button (re-arming reconnect would only be evicted again), mirroring the
-                    // web dropping the reconnect affordance in that state.
-                    if (lastReplaced) ConnectionOverlay(disconnected = true, showReconnect = false)
-                    else ConnectionOverlay(
-                        disconnected = true,
-                        onReconnect = { if (connectionVisible) onReconnect() },
-                        hostColorIndex = model.lobby?.hostColorIndex,
-                    )
-                else -> Unit
-            }
+            ConnectionOverlay(
+                link = lastLink,
+                hostColor = model.hostColor,
+                // Gated like the pause callbacks: RECONNECT stays focusable through
+                // the exit fade, and firing it against the just-recovered link would
+                // open another socket.
+                onReconnect = { if (linkVisible) onReconnect() },
+            )
         }
     }
 }

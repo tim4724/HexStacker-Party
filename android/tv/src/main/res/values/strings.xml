@@ -11,11 +11,11 @@
     <string name="wordmark_main" translatable="false">HexStacker</string>
     <string name="wordmark_sub" translatable="false">PARTY</string>
 
-    <!-- Canvas HUD labels (already-uppercase in the i18n data; drawn verbatim). -->
-    <string name="hold">HOLD</string>
-    <string name="next">NEXT</string>
-    <string name="level">LEVEL</string>
-    <string name="lines">LINES</string>
+    <!-- The labels of the boards, drawn by the engine (HexHost.kt), and GO. -->
+    <string name="hud_hold">Hold</string>
+    <string name="hud_next">Next</string>
+    <string name="hud_empty">Empty</string>
+    <string name="hud_level">Lv %1$d</string>
     <string name="ko">KO</string>
     <string name="go">GO</string>
     <string name="scan_to_rejoin">SCAN</string>

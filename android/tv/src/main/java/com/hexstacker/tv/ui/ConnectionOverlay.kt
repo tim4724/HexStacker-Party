@@ -16,41 +16,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
+import com.hexstacker.core.UiModel
 import com.hexstacker.tv.R
 
 /**
  * Full-screen overlay shown when the display's own relay link drops. Mirrors the
- * web: while auto-retrying it reads Reconnecting / "Attempt N of M"; once the
- * client gives up it reads Disconnected with a focusable Reconnect button. Copy is
- * the web i18n source (no TV-only strings). A failed first-launch create drives the
- * same overlay as a lost room (Reconnecting, then Disconnected).
- *
- * When [showReconnect] is false (a terminal slot-0 eviction: another display took over
- * the room), the Disconnected copy is shown with no reconnect affordance, mirroring the
- * web dropping the reconnect button in that state.
+ * web: while auto-retrying it reads Reconnecting / "Attempt N of M"; once the engine
+ * has given up it reads Disconnected with a focusable Reconnect button, and without
+ * one when another display took the room over. Copy is the web i18n source (no TV-only
+ * strings). A failed first-launch create drives the same overlay as a lost room.
  */
 @Composable
 fun ConnectionOverlay(
-    disconnected: Boolean,
-    onReconnect: () -> Unit = {},
-    showReconnect: Boolean = true,
-    // Current retry / max, shown as "Attempt N of M" while reconnecting (web parity).
-    // 0 = the heartbeat path's unnumbered immediate retry (status line hidden).
-    attempt: Int = 0,
-    maxAttempts: Int = 0,
+    link: UiModel.Link,
+    onReconnect: () -> Unit,
     // Host tint for the Reconnect CTA (web: #reconnect-btn reads --player-color).
-    // With the relay down no roster change can arrive, so the last-known host
-    // color is exactly what the web shows too.
-    hostColorIndex: Int? = null,
+    hostColor: Int?,
     modifier: Modifier = Modifier,
 ) {
+    val disconnected = link.state != "reconnecting"
+    val showReconnect = link.state == "gave_up"
     val focus = remember { FocusRequester() }
     // Take focus when the Reconnect button appears: nothing else on screen is focusable
     // in the gave-up state, so without this the D-pad can't activate the button at all.
-    // Keyed on the same flags that compose the button, so the effect runs after the
-    // recomposition that attached its focus target.
-    LaunchedEffect(disconnected, showReconnect) {
-        if (disconnected && showReconnect) runCatching { focus.requestFocus() }
+    LaunchedEffect(showReconnect) {
+        if (showReconnect) runCatching { focus.requestFocus() }
     }
 
     BoxWithConstraints(
@@ -78,25 +68,24 @@ fun ConnectionOverlay(
             )
             // Status line only while reconnecting (web/tvOS show none in the terminal
             // disconnected state: that screen is just heading + Reconnect button).
-            // attempt == 0 is the heartbeat path's unnumbered immediate retry:
+            // Attempt 0 is the heartbeat path's unnumbered immediate retry:
             // heading-only, matching the web's empty status line.
-            if (!disconnected && attempt > 0) {
+            if (!disconnected && link.attempt > 0) {
                 Spacer(Modifier.height(gap))
                 Text(
-                    // "Attempt N of M" (web clamps N to M).
-                    text = stringResource(R.string.attempt_n_of_m, attempt.coerceAtMost(maxAttempts), maxAttempts),
+                    text = stringResource(R.string.attempt_n_of_m, link.attempt, link.max),
                     style = AppType.overlayStatus,
                     color = Tokens.textSecondary,
                     // .game-overlay__status clamp(1.2rem,2.4vh,1.6rem)
                     fontSize = vp.vhSp(19.2f, 2.4f, 25.6f),
                 )
             }
-            if (disconnected && showReconnect) {
+            if (showReconnect) {
                 Spacer(Modifier.height(gap * 2))
                 ChromeButton(
                     text = webLabel(R.string.reconnect),
                     primary = true,
-                    tint = hostTint(hostColorIndex),
+                    tint = hostTint(hostColor),
                     fontSize = vp.vhSp(17.6f, 2.4f, 27.2f),
                     contentPadding = PaddingValues(
                         horizontal = vp.vwDp(24f, 3f, 48f),

@@ -2,15 +2,11 @@ package com.hexstacker.tv.net
 
 import android.content.Context
 import android.util.Log
-import com.hexstacker.core.net.Fastlane
-import com.hexstacker.core.net.FastlaneReceiver
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.webrtc.DataChannel
@@ -25,43 +21,36 @@ import org.webrtc.SessionDescription
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.ScheduledFuture
-import java.util.concurrent.TimeUnit
 
 /**
- * Android ([org.webrtc]) implementation of the display side of the WebRTC fast-lane
- * (port of the receiving half of `partyplug/PartyFastlane.js`). The display is the
- * ANSWERER: controllers create the DataChannel + offer, we auto-accept, decode inputs
- * (via the pure [FastlaneReceiver]), and ack. We never initiate or send data packets.
+ * The transport of the WebRTC fast lane ([org.webrtc]). The display is the answerer:
+ * controllers create the DataChannel and offer, we accept. What is in a packet, what
+ * answers it and when a silent lane is given up is the engine's business.
  *
- * Threading: all peer state + signaling runs on one serial [exec] (like RelayClient's
- * executor), so the peer map / receiver / watchdog are single-threaded. WebRTC observer
- * callbacks re-post onto it; DataChannel `onMessage` copies the buffer synchronously
- * (it is reused after return) then hands the text to [exec].
- *
- * The channel is `{ ordered:false, maxRetransmits:0 }` (set by the controller); app-layer
- * dedup + rolling-window resend replace SCTP retransmits. [WATCHDOG_MS] of inbound silence
- * tears the peer down so the controller falls back to the relay.
+ * All peer state lives on one serial [exec]: its native calls block, some for 100 ms.
+ * The callbacks come from there and from WebRTC's own threads, in order per peer.
  */
-class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fastlane {
-
-    override var onInput: ((from: Int, data: JsonObject) -> Unit)? = null
-    override var sendSignal: ((to: Int, data: JsonObject) -> Unit)? = null
-
+class WebRtcFastlane(
+    context: Context,
+    private val iceUrls: List<String>,
+    /** A complete relay frame: our half of the signaling. */
+    private val sendFrame: (String) -> Unit,
+    /** A new DataChannel of that peer, which starts counting from one again. */
+    private val onOpen: (peer: Int) -> Unit,
+    /** One packet. `answer` goes back on the same channel. */
+    private val onPacket: (peer: Int, packet: ByteArray, answer: (ByteArray) -> Unit) -> Unit,
+    /** Gone without [close]. */
+    private val onClosed: (peer: Int) -> Unit,
+) {
     private val appContext = context.applicationContext
-    private val exec = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "fastlane") }
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true; explicitNulls = false }
+    private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "fastlane") }
     private val peers = HashMap<Int, Peer>()
     private var factory: PeerConnectionFactory? = null
 
-    private inner class Peer(val pc: PeerConnection) {
+    private class Peer(val pc: PeerConnection) {
         var channel: DataChannel? = null
-        // Replaced whenever a new DataChannel is adopted — see onDataChannel.
-        var receiver = FastlaneReceiver()
         val pending = ArrayList<IceCandidate>()
         var remoteSet = false
-        var watchdog: ScheduledFuture<*>? = null
-        var inputCount = 0 // for a one-time "first input over P2P" log
     }
 
     init {
@@ -77,13 +66,11 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
         }
     }
 
-    // ── Fastlane API (all posted onto the serial executor) ────────────────────
+    /** An `__rtc` envelope (offer / ice) from a controller. */
+    fun handleSignal(peer: Int, signal: JsonObject) = post { onSignal(peer, signal) }
 
-    override fun handleSignal(from: Int, data: JsonObject) = post { onSignal(from, data) }
-    override fun close(peerIndex: Int) = post { teardown(peerIndex) }
-    override fun closeAll() = post { peers.keys.toList().forEach { teardown(it) } }
+    fun close(peer: Int) = post { teardown(peer) }
 
-    /** Release the factory + all peers (Activity onDestroy). */
     fun dispose() {
         post {
             peers.keys.toList().forEach { teardown(it) }
@@ -95,7 +82,7 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
     /**
      * Post to the serial executor, swallowing RejectedExecutionException so a late WebRTC
      * native-thread callback that fires after [dispose] shut the executor down is a no-op
-     * (mirrors RelayClient.executeSafe) instead of crashing the process during teardown.
+     * instead of crashing the process during teardown.
      */
     private fun post(block: () -> Unit) {
         try {
@@ -108,7 +95,7 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
     // ── Signaling (answerer) ──────────────────────────────────────────────────
 
     private fun onSignal(from: Int, data: JsonObject) {
-        val kind = (data[Fastlane.RTC_KEY] as? JsonPrimitive)?.contentOrNull ?: return
+        val kind = (data[RTC_KEY] as? JsonPrimitive)?.contentOrNull ?: return
         val peer = ensurePeer(from) ?: run { Log.w(TAG, "peer $from: no factory, dropping $kind"); return }
         when (kind) {
             "offer" -> {
@@ -146,10 +133,10 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
                     peer.pc.setLocalDescription(
                         setObserver {
                             Log.i(TAG, "peer $from: answer sent")
-                            sendSignal?.invoke(
+                            sendSignal(
                                 from,
                                 buildJsonObject {
-                                    put(Fastlane.RTC_KEY, "answer")
+                                    put(RTC_KEY, "answer")
                                     putJsonObject("sdp") { put("type", "answer"); put("sdp", desc.description) }
                                 },
                             )
@@ -177,36 +164,23 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
         return peer
     }
 
-    private fun onChannelMessage(from: Int, text: String) {
-        val peer = peers[from] ?: return
-        resetWatchdog(from, peer)
-        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-        if (!FastlaneReceiver.isDataPacket(obj)) return // display only receives data packets
-        val res = peer.receiver.onDataPacket(obj)
-        if (res.events.isNotEmpty() && peer.inputCount == 0) Log.i(TAG, "peer $from: first input over P2P")
-        peer.inputCount += res.events.size
-        res.events.forEach { onInput?.invoke(from, it) }
-        res.ack?.let { sendRaw(peer, it) }
+    private fun sendSignal(to: Int, signal: JsonObject) = sendFrame("""{"type":"send","to":$to,"data":$signal}""")
+
+    private fun answer(from: Int, dc: DataChannel, bytes: ByteArray) = post {
+        // A disposed channel would throw, so only the one still in use.
+        if (peers[from]?.channel === dc) dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
     }
 
-    private fun sendRaw(peer: Peer, obj: JsonObject) {
-        val dc = peer.channel ?: return
-        runCatching { dc.send(DataChannel.Buffer(ByteBuffer.wrap(obj.toString().encodeToByteArray()), false)) }
-    }
-
-    private fun resetWatchdog(from: Int, peer: Peer) {
-        peer.watchdog?.cancel(false)
-        peer.watchdog = exec.schedule(
-            { Log.w(TAG, "peer $from: watchdog fired (no inbound ${WATCHDOG_MS}ms)"); teardown(from) },
-            WATCHDOG_MS,
-            TimeUnit.MILLISECONDS,
-        )
+    /** It ended by itself, so the engine does not know yet. */
+    private fun lost(from: Int) {
+        if (from !in peers) return
+        teardown(from)
+        onClosed(from)
     }
 
     private fun teardown(from: Int) {
         val peer = peers.remove(from) ?: return
-        Log.i(TAG, "peer $from: teardown (had channel=${peer.channel != null}, inputs=${peer.inputCount})")
-        peer.watchdog?.cancel(false)
+        Log.i(TAG, "peer $from: teardown (had channel=${peer.channel != null})")
         // dispose() only releases the DataChannel ref — it does NOT free the observer
         // registered in onDataChannel, so skipping this leaks the native observer plus
         // the Kotlin object graph it pins (the anonymous Observer captures this fastlane)
@@ -227,10 +201,10 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
         override fun onIceCandidate(candidate: IceCandidate) {
             Log.i(TAG, "peer $from: local ICE ${summarizeCand(candidate.sdp)}")
             post {
-                sendSignal?.invoke(
+                sendSignal(
                     from,
                     buildJsonObject {
-                        put(Fastlane.RTC_KEY, "ice")
+                        put(RTC_KEY, "ice")
                         putJsonObject("candidate") {
                             put("candidate", candidate.sdp)
                             put("sdpMid", candidate.sdpMid)
@@ -243,48 +217,27 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
 
         override fun onDataChannel(dc: DataChannel) {
             Log.i(TAG, "peer $from: data channel received (label=${dc.label()})")
-            // Register the message observer SYNCHRONOUSLY (no dropped early packets); only the
-            // per-message handling and state mutation hop onto the serial executor.
+            post { peers[from]?.channel = dc }
+            onOpen(from)
+            // Registered here and not on the executor, or the first packets are lost.
             dc.registerObserver(object : DataChannel.Observer {
                 override fun onMessage(buffer: DataChannel.Buffer) {
                     val bytes = ByteArray(buffer.data.remaining())
-                    buffer.data.get(bytes) // must copy here — the buffer is reused after return
-                    val text = bytes.decodeToString()
-                    post { onChannelMessage(from, text) }
+                    buffer.data.get(bytes) // must copy here: the buffer is reused after return
+                    onPacket(from, bytes) { answer(from, dc, it) }
                 }
 
-                // A closed channel tears the peer down, so a controller that re-offers
-                // gets a FRESH peer (and a fresh receiver) instead of racing the 3 s
-                // watchdog. Web does this via `channel.onclose -> _teardownPeer`;
-                // appletv via onChannelState(.closed). Read the state here (valid on
-                // the WebRTC thread), act on the serial executor.
+                // A closed channel tears the peer down, so a controller that offers
+                // again gets a fresh peer. Read the state here (valid on the WebRTC
+                // thread), act on the serial executor.
                 override fun onStateChange() {
                     val state = runCatching { dc.state() }.getOrNull()
                     if (state != DataChannel.State.CLOSED) return
-                    post {
-                        val peer = peers[from] ?: return@post
-                        // Ignore an orphan channel that was already replaced.
-                        if (peer.channel != null && peer.channel !== dc) return@post
-                        Log.i(TAG, "peer $from: data channel closed")
-                        teardown(from)
-                    }
+                    post { if (peers[from]?.channel === dc) lost(from) }
                 }
 
                 override fun onBufferedAmountChange(previousAmount: Long) {}
             })
-            post {
-                peers[from]?.let {
-                    it.channel = dc
-                    // Fresh channel means a fresh sender: the controller's event seq
-                    // restarts at 1, so a carried-over lastAppliedEs would dedupe every
-                    // new input away AND ack it as applied, silently killing P2P input
-                    // for the rest of the session. Mirrors appletv's peerChannelOpened,
-                    // which rebuilds the whole per-peer netcode state.
-                    it.receiver = FastlaneReceiver()
-                    it.inputCount = 0
-                    resetWatchdog(from, it)
-                }
-            }
         }
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
@@ -292,7 +245,7 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
             if (newState == PeerConnection.PeerConnectionState.FAILED ||
                 newState == PeerConnection.PeerConnectionState.CLOSED
             ) {
-                post { teardown(from) }
+                post { lost(from) }
             }
         }
 
@@ -330,6 +283,9 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
     companion object {
         private const val TAG = "Fastlane"
 
+        /** The envelope key that marks a relay message as signaling (PartyFastlane.js). */
+        private const val RTC_KEY = "__rtc"
+
         /** Condense an ICE candidate line to "type addr:port [mdns]" for logging. */
         private fun summarizeCand(sdp: String): String {
             val p = sdp.substringAfter("candidate:", sdp).split(" ")
@@ -338,9 +294,6 @@ class WebRtcFastlane(context: Context, private val iceUrls: List<String>) : Fast
             val port = p.getOrNull(5) ?: "?"
             return "$typ $addr:$port" + if (addr.endsWith(".local")) " [mdns]" else ""
         }
-
-        // Mirror PartyFastlane WATCHDOG_MS: inbound silence before tearing the peer down.
-        private const val WATCHDOG_MS = 3000L
 
         @Volatile private var factoryInitialized = false
 

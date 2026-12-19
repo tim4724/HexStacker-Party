@@ -2,32 +2,28 @@ package com.hexstacker.tv.ui
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.toArgb
 import kotlin.math.sqrt
 
 private val SQRT3 = sqrt(3f)
 
 /**
- * The six pieces as the chrome draws them: the lobby cards' silhouettes, the
- * winner's confetti and the falling backdrop. The cell table is a fixed game
- * constant (`server/Piece.js` PIECES), so it lives here and the chrome needs
- * nothing from the engine.
+ * The six pieces as the chrome draws them: the lobby cards' silhouettes and the
+ * winner's confetti. The cell table is a fixed game constant (`server/Piece.js`
+ * PIECES), so it lives here and the chrome needs nothing from the engine.
  */
 object PieceShapes {
 
-    private class Shape(val id: Int, vararg qr: Int) {
-        val cells: List<IntArray> = qr.toList().chunked(2) { intArrayOf(it[0], it[1]) }
-    }
-
-    /** Axial cells `[q, r]` per type with the piece id (`constants.js` PIECE_TYPE_TO_ID). */
+    /** Axial cells `[q, r]` per type. */
     private val shapes = mapOf(
-        "I3" to Shape(1, -1, 0, 0, 0, 1, 0),
-        "V3" to Shape(2, 1, -1, 0, 0, -1, 0),
-        "T3" to Shape(3, 1, 0, 0, 0, 0, 1),
-        "o" to Shape(4, -1, 0, 0, 0, 0, -1, 1, -1),
-        "d" to Shape(5, 1, 0, 0, 0, -1, 0, -1, 1),
-        "b" to Shape(6, -1, 1, 0, 0, 1, -1, 1, 0),
+        "I3" to cells(-1, 0, 0, 0, 1, 0),
+        "V3" to cells(1, -1, 0, 0, -1, 0),
+        "T3" to cells(1, 0, 0, 0, 0, 1),
+        "o" to cells(-1, 0, 0, 0, 0, -1, 1, -1),
+        "d" to cells(1, 0, 0, 0, -1, 0, -1, 1),
+        "b" to cells(-1, 1, 0, 0, 1, -1, 1, 0),
     )
+
+    private fun cells(vararg qr: Int): List<IntArray> = qr.toList().chunked(2) { intArrayOf(it[0], it[1]) }
 
     /**
      * One silhouette per colour slot (web `PLAYER_PIECES`, DisplayUI.js): the lobby
@@ -42,36 +38,14 @@ object PieceShapes {
     /** The cells of colour [slot]'s piece, or null for a slot without one. */
     fun playerPieceCells(slot: Int): List<IntArray>? {
         val (type, turns) = PLAYER_PIECES.getOrNull(slot) ?: return null
-        var cells = shapes.getValue(type).cells
+        var cells = shapes.getValue(type)
         repeat(turns) { cells = turnClockwise(cells) }
         return cells
     }
 
-    /** A falling-backdrop piece kind: its unique rotations and tile colour. */
-    class Kind(val rotations: List<List<IntArray>>, val colorArgb: Int)
-
-    val pieces: List<Kind> = shapes.values.map { Kind(rotationsOf(it.cells), tileColorArgb(it.id)) }
-
-    fun tileColorArgb(pieceId: Int): Int = TILE_COLORS.getValue(pieceId).toArgb()
-
     /** Axial 60 degrees clockwise: `(q, r) -> (-r, q + r)`. */
     private fun turnClockwise(cells: List<IntArray>): List<IntArray> =
         cells.map { intArrayOf(-it[1], it[0] + it[1]) }
-
-    /** Unique rotations, dedup on exact ordered cell coords (`_generateHexRotations`). */
-    private fun rotationsOf(baseCells: List<IntArray>): List<List<IntArray>> {
-        val out = mutableListOf(baseCells)
-        val sigs = mutableSetOf(sig(baseCells))
-        var cur = baseCells
-        repeat(5) {
-            cur = turnClockwise(cur)
-            if (sigs.add(sig(cur))) out.add(cur)
-        }
-        return out
-    }
-
-    private fun sig(cells: List<IntArray>): String =
-        cells.joinToString(";") { "${it[0]},${it[1]}" }
 }
 
 /**
