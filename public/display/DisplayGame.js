@@ -127,9 +127,11 @@ function connectionPause() {
 
 // The relay answered created/joined: we are back IN the room, not merely holding
 // an open socket. Lifts only a link-drop freeze, so a blip during a manual pause
-// leaves that pause standing.
+// leaves that pause standing, and puts back the overlay that made way for the
+// reconnect overlay.
 function connectionResume() {
   var res = roomCore.resume(PAUSE.CONNECTION);
+  if (pauseReason === PAUSE.MANUAL) showPauseOverlay();
   if (!res.changed) return;
   thawGame();
   publishAs(res.publish);
@@ -322,7 +324,7 @@ function stopDisplayGame() {
 }
 
 function runGameLocally() {
-  runGameLocallyWithSeed((Math.random() * 0xFFFFFFFF) >>> 0);
+  runGameLocallyWithSeed((displayRng() * 0xFFFFFFFF) >>> 0);
 }
 
 function runGameLocallyWithSeed(seed) {

@@ -90,6 +90,27 @@
     {
       "m": "setName",
       "a": [
+        1,
+        "fifteen units..😀"
+      ]
+    },
+    {
+      "m": "setName",
+      "a": [
+        1,
+        "fourteen units😀!"
+      ]
+    },
+    {
+      "m": "setName",
+      "a": [
+        1,
+        " ﻿ Ann ﻿ "
+      ]
+    },
+    {
+      "m": "setName",
+      "a": [
         2,
         "   "
       ]
@@ -356,6 +377,24 @@
     {
       "m": "allParticipantsDisconnected",
       "a": []
+    },
+    {
+      "m": "markReconnected",
+      "a": [
+        1
+      ]
+    },
+    {
+      "m": "markReconnected",
+      "a": [
+        1
+      ]
+    },
+    {
+      "m": "markDisconnected",
+      "a": [
+        1
+      ]
     },
     {
       "m": "peerJoined",
@@ -680,6 +719,10 @@
           {
             "name": "__proto__",
             "lines": 2
+          },
+          {
+            "name": "Émile",
+            "lines": 8
           }
         ],
         [
@@ -706,6 +749,12 @@
             "playerName": "__proto__",
             "rank": 4,
             "lines": 3
+          },
+          {
+            "playerId": 5,
+            "playerName": "émile",
+            "rank": 5,
+            "lines": 10
           }
         ]
       ]
@@ -1230,6 +1279,87 @@
     {
       "result": {
         "changed": true,
+        "name": "fifteen units..",
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "fifteen units..",
+            "color": 5
+          },
+          "2": {
+            "name": "Bo‍b",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "name": "fourteen units😀",
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "fourteen units😀",
+            "color": 5
+          },
+          "2": {
+            "name": "Bo‍b",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "name": "Ann",
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 5
+          },
+          "2": {
+            "name": "Bo‍b",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
         "name": "HX-71",
         "publish": "now"
       },
@@ -1244,7 +1374,7 @@
         ],
         "players": {
           "1": {
-            "name": "ThisNameIsFarToo",
+            "name": "Ann",
             "color": 5
           },
           "2": {
@@ -2841,6 +2971,127 @@
     },
     {
       "result": {
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": true,
+        "participants": [
+          1,
+          2,
+          3,
+          4711
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 5,
+            "startLevel": 9
+          },
+          "2": {
+            "name": "HX-71",
+            "color": 3,
+            "alive": false
+          },
+          "3": {
+            "name": "HX-7",
+            "color": 0
+          },
+          "5": {
+            "name": "Late",
+            "color": 2
+          },
+          "4711": {
+            "name": "Sparse",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "publish": "none"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": true,
+        "participants": [
+          1,
+          2,
+          3,
+          4711
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 5,
+            "startLevel": 9
+          },
+          "2": {
+            "name": "HX-71",
+            "color": 3,
+            "alive": false
+          },
+          "3": {
+            "name": "HX-7",
+            "color": 0
+          },
+          "5": {
+            "name": "Late",
+            "color": 2
+          },
+          "4711": {
+            "name": "Sparse",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 2,
+        "paused": false,
+        "displayMuted": true,
+        "participants": [
+          1,
+          2,
+          3,
+          4711
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 5,
+            "startLevel": 9
+          },
+          "2": {
+            "name": "HX-71",
+            "color": 3,
+            "alive": false
+          },
+          "3": {
+            "name": "HX-7",
+            "color": 0
+          },
+          "5": {
+            "name": "Late",
+            "color": 2
+          },
+          "4711": {
+            "name": "Sparse",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
         "added": true,
         "colorIndex": 4,
         "joinedLobby": false,
@@ -4355,12 +4606,20 @@
             "lines": 11
           },
           {
+            "name": "émile",
+            "lines": 10
+          },
+          {
             "name": "Cy",
             "lines": 9
           },
           {
             "name": "Di",
             "lines": 9
+          },
+          {
+            "name": "Émile",
+            "lines": 8
           },
           {
             "name": "__proto__",
@@ -4384,20 +4643,34 @@
           },
           {
             "rank": 3,
+            "name": "émile",
+            "lines": 10,
+            "playerId": 5,
+            "best": false
+          },
+          {
+            "rank": 4,
             "name": "Cy",
             "lines": 9,
             "playerId": null,
             "best": false
           },
           {
-            "rank": 4,
+            "rank": 5,
             "name": "Di",
             "lines": 9,
             "playerId": 3,
             "best": false
           },
           {
-            "rank": 5,
+            "rank": 6,
+            "name": "Émile",
+            "lines": 8,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 7,
             "name": "__proto__",
             "lines": 3,
             "playerId": 4,

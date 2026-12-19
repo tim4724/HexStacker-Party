@@ -45,6 +45,10 @@ const OPS = [
   { m: 'setName', a: [1, 'A\u0000n\u001Fn\u007F'] },   // control chars are stripped
   { m: 'setName', a: [2, 'Bo\u200Db'] },                 // a zero-width joiner is KEPT
   { m: 'setName', a: [1, 'ThisNameIsFarTooLongToFit'] },
+  // The cap counts UTF-16 units and never halves a character.
+  { m: 'setName', a: [1, 'fifteen units..\u{1F600}'] },  // straddles unit 16: dropped
+  { m: 'setName', a: [1, 'fourteen units\u{1F600}!'] },  // ends on unit 16: kept
+  { m: 'setName', a: [1, '\u00A0\uFEFF\u2028Ann\u2028\uFEFF\u00A0'] },  // all of it is whitespace to trim()
   { m: 'setName', a: [2, '   '] },              // whitespace-only -> auto name
   { m: 'setName', a: [1, 'P3'] },               // legacy slot name -> auto name
   { m: 'setName', a: [1, 'Ann'] },
@@ -108,6 +112,9 @@ const OPS = [
   { m: 'isDisconnected', a: [1] },
   { g: 'host' },                                // falls back to a present player
   { m: 'allParticipantsDisconnected', a: [] },
+  { m: 'markReconnected', a: [1] },             // the host role comes back: publish 'now'
+  { m: 'markReconnected', a: [1] },             // nothing left to move
+  { m: 'markDisconnected', a: [1] },
   // A different device claims the dropped seat under a FRESH peer index.
   { m: 'peerJoined', a: [6, 2500] },
   { m: 'hello', a: [6, { name: 'Ann', rejoinToken: '1' }, 2500] },
@@ -169,14 +176,16 @@ const OPS = [
       { playerId: 9, playerName: 'Nil', rank: 3, lines: 0 }, { playerId: 5, playerName: 'New', newPlayer: true }],
   ] },
   { m: 'addHighscores', a: ['not a board', [{ playerId: 6, playerName: 'Zoe', rank: 1, lines: 4 }]] },
-  // One row per name, matched ignoring case: a stored duplicate folds into its
+  // One row per name, matched ignoring ASCII case: a stored duplicate folds into its
   // best, a lower round leaves the row alone, a higher one moves it, a tie
-  // keeps the older row ahead, unnamed rows are dropped.
+  // keeps the older row ahead, unnamed rows are dropped. Case beyond ASCII
+  // makes two names.
   { m: 'addHighscores', a: [
     [{ name: 'Ann', lines: 12 }, { name: 'ANN', lines: 15 }, { name: 'Bo', lines: 9 }, { name: 'Cy', lines: 9 },
-      { name: null, lines: 4 }, { lines: 4 }, { name: '__proto__', lines: 2 }],
+      { name: null, lines: 4 }, { lines: 4 }, { name: '__proto__', lines: 2 }, { name: '\u00C9mile', lines: 8 }],
     [{ playerId: 1, playerName: 'ann', rank: 1, lines: 14 }, { playerId: 2, playerName: 'bo', rank: 2, lines: 11 },
-      { playerId: 3, playerName: 'Di', rank: 3, lines: 9 }, { playerId: 4, playerName: '__proto__', rank: 4, lines: 3 }],
+      { playerId: 3, playerName: 'Di', rank: 3, lines: 9 }, { playerId: 4, playerName: '__proto__', rank: 4, lines: 3 },
+      { playerId: 5, playerName: '\u00E9mile', rank: 5, lines: 10 }],
   ] },
 
   // --- back to the lobby, pruning and admitting ---------------------------

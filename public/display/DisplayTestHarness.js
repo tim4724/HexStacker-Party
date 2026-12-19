@@ -8,21 +8,15 @@
 
 var _adclipMode = urlParams.get('adclip') === '1';
 
-// Deterministic Math.random override when ?seed=<int> is present. The engine
-// has its own seed plumbed via bootLocalGame; this catches non-engine
-// randomness (animations, particles, micro-jitter) so captured frames are
-// identical across runs.
+// ?seed=<int> restarts displayRng (auto-names, match seed) and, as a stream of
+// its own, Math.random: the non-engine randomness (animations, particles,
+// micro-jitter), so captured frames are identical across runs. bootLocalGame
+// takes the engine's seed directly.
 if (urlParams.get('seed') !== null) {
   var _seedParam = parseInt(urlParams.get('seed'), 10);
   if (!isNaN(_seedParam)) {
-    var _s = _seedParam >>> 0;
-    Math.random = function() {
-      _s |= 0; _s = (_s + 0x6D2B79F5) | 0;
-      var t = _s;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    displayRng = window.GameRandomizer.mulberry32(_seedParam);
+    Math.random = window.GameRandomizer.mulberry32(_seedParam);
   }
 }
 

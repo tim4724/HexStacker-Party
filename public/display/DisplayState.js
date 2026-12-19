@@ -25,6 +25,9 @@ var lastRoomCode = null;
 var lastInstance = null;       // relay instance id from `created` — pins reconnect / controller WS to the same shard
 var displayClientId = null;    // slot-0 secret the room was created with (genDisplayClientId); every rejoin presents it
 var gameState = null;
+// The room's and the match's one random stream: auto-names and the match seed
+// draw from it, effects use Math.random. The test harness restarts it for ?seed=.
+var displayRng = window.GameRandomizer.mulberry32(crypto.getRandomValues(new Uint32Array(1))[0]);
 // RoomCore (server/RoomCore.js, shipped in dist/partycore.js) is the single
 // source of truth for everything a controller renders: roster identity and join
 // order, auto-naming, colour slots, host election, the pause/mute/results facts,
@@ -36,6 +39,7 @@ var gameState = null;
 // predicates; this file keeps the EFFECTS (QR fetch, pause/resume, returnToLobby).
 var roomCore = new window.GameEngine.RoomCore({
   maxPlayers: GameConstants.MAX_PLAYERS,
+  rng: function () { return displayRng(); },  // late-bound: the harness replaces it
   masterProvider: function () {
     return (party && typeof party.getMasterPeerIndex === 'function')
       ? party.getMasterPeerIndex() : null;

@@ -80,9 +80,10 @@ var PAUSE_REASONS = [PAUSE_MANUAL, PAUSE_AUTO, PAUSE_CONNECTION];
 // serialization: the controller's host banner uses \x00 as a template-split
 // sentinel, so a \x00 surviving into a player name would reach that split.
 // Every inbound name (HELLO + SET_NAME) passes through here. Single chokepoint.
+// A character the cap would halve goes whole: half a surrogate pair has no UTF-8.
 function cleanInboundName(raw) {
   return typeof raw === 'string'
-    ? raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, NAME_MAX_LEN)
+    ? raw.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, NAME_MAX_LEN).replace(/[\uD800-\uDBFF]$/, '')
     : '';
 }
 
@@ -105,10 +106,10 @@ function RoomCore(opts) {
   // Auto-name picks are deliberately random: sequential picks made every room
   // read HX-1, HX-2, HX-3, which looks assigned rather than chosen. Randomness
   // is also the one thing a cross-platform golden test cannot diff, so it is
-  // injectable two ways. `rng` takes a function (in-process callers). `rngSeed`
-  // takes a NUMBER, which is what the conformance harness uses, because the
-  // native bridges are JSON-only and cannot pass a function across. Production
-  // supplies neither and gets Math.random on all three platforms.
+  // injectable two ways. `rng` takes a function (the web display's displayRng).
+  // `rngSeed` takes a NUMBER, which is what the conformance harness uses,
+  // because the native bridges are JSON-only and cannot pass a function across.
+  // The TVs supply neither and get Math.random.
   if (opts.rngSeed != null) {
     // mulberry32: tiny, deterministic, and identical wherever the bundle runs.
     var seed = opts.rngSeed >>> 0;
@@ -911,7 +912,7 @@ RoomCore.prototype.enrichResults = function (ranking) {
 // ranking. A home TV sees the same few people, so each name holds one row,
 // its best round: a round only lands when it beats that name's row, which
 // then moves to the new score under the name as now spelled. Names match
-// ignoring case; a renamed player starts a new row and the old one stays. A
+// ignoring ASCII case; a renamed player starts a new row and the old one stays. A
 // round without lines adds nothing; a tie keeps the older entry ahead.
 // Returns the board to store and the rows to show: { rank, name, lines,
 // playerId, best }, playerId set on rows this round set so they take the
@@ -919,14 +920,14 @@ RoomCore.prototype.enrichResults = function (ranking) {
 var HIGHSCORE_SIZE = 10;
 
 RoomCore.prototype.addHighscores = function (board, ranking) {
-  // Keyed by name ignoring case. A better round re-inserts its name, so the
+  // Keyed by name ignoring ASCII case. A better round re-inserts its name, so the
   // insertion order the stable sort below keeps puts the older entry ahead on
   // a tie. Rows without a name or a positive whole number of lines (a
   // corrupt store) are dropped.
   var byName = new Map();
   function add(e) {
     if (typeof e.name !== 'string' || !e.name || !Number.isInteger(e.lines) || e.lines <= 0) return;
-    var key = e.name.toLowerCase();
+    var key = e.name.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); });
     var old = byName.get(key);
     if (old && old.lines >= e.lines) return;
     byName.delete(key);
@@ -981,7 +982,13 @@ RoomCore.prototype.onSeen = function (peerIndex, nowMs) {
 RoomCore.prototype.isExpired = function (peerIndex, nowMs) { return this.flow.isExpired(peerIndex, nowMs); };
 RoomCore.prototype.expiredPeers = function (nowMs) { return this.flow.expiredPeers(nowMs); };
 RoomCore.prototype.markDisconnected = function (peerIndex) { this.flow.markDisconnected(peerIndex); };
-RoomCore.prototype.markReconnected = function (peerIndex) { this.flow.markReconnected(peerIndex); };
+// The flag was holding the host role away from a flagged host, so clearing it can
+// hand the role back.
+RoomCore.prototype.markReconnected = function (peerIndex) {
+  var host = this.flow.host;
+  this.flow.markReconnected(peerIndex);
+  return { publish: this.flow.host === host ? 'none' : 'now' };
+};
 RoomCore.prototype.clearDisconnected = function (nowMs) { this.flow.clearDisconnected(nowMs); };
 RoomCore.prototype.allParticipantsDisconnected = function () { return this.flow.allParticipantsDisconnected(); };
 RoomCore.prototype.hasLateJoiners = function () { return this.flow.hasLateJoiners(); };

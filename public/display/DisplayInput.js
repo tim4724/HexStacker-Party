@@ -15,7 +15,7 @@ function handleControllerMessage(fromId, msg) {
     // Any message from a controller proves it's alive
     var wasDisconnected = disconnectedQRs.has(fromId);
     disconnectedQRs.delete(fromId);
-    if (wasDisconnected) roomCore.markReconnected(fromId);
+    if (wasDisconnected) publishAs(roomCore.markReconnected(fromId).publish);
     roomCore.onSeen(fromId, Date.now());
 
     switch (msg.type) {
@@ -129,8 +129,10 @@ function onSoftDrop(fromId, speed) {
   if (!displayGame) return;
 
   // The engine arms its own auto-end fallback in case the explicit
-  // SOFT_DROP_END is lost (PlayerBoard.softDropDeadlineMs).
-  displayGame.handleSoftDropStart(fromId, speed);
+  // SOFT_DROP_END is lost (PlayerBoard.softDropDeadlineMs). It divides gravity by
+  // the speed, so a malformed one (a 0 stalls the piece) keeps the current speed.
+  var s = typeof speed === 'number' ? Math.trunc(speed) : 0;
+  displayGame.handleSoftDropStart(fromId, s >= 1 && s <= GameConstants.SOFT_DROP_MULTIPLIER ? s : null);
 }
 
 // End a player's soft drop now: stop the accelerated fall. Driven by the
