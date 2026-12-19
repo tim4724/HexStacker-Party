@@ -204,3 +204,5 @@ body.airconsole .device-choice { display: none !important; }
 .device-choice.fit-4 .device-choice__hero { display: none; }
 .device-choice.fit-5 .store-badges { display: none; }
 .device-choice.fit-6 .device-choice__intro { display: none; }
+/* Landscape's left column is empty now: give the legal links the full width. */
+.device-choice.fit-6 { --chooser-layout: flex; }
