@@ -107,8 +107,10 @@ std::vector<TextRequest> takeText() {
 }
 
 bool loadAtlas(const uint8_t* png, uint32_t length) {
+  if (!host::loadAtlas(png, length)) return false;
+  asked = nullptr;   // a late page replaces the right one: that is asked for again
   due = SETTLE;
-  return host::loadAtlas(png, length);
+  return true;
 }
 
 void placeText(int id, uint32_t width, uint32_t height, int baseline, const uint8_t* rgbaPremultiplied) {

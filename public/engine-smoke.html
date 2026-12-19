@@ -15,11 +15,13 @@
 // native/render/bench.cc. Driven by tests/e2e/engine-smoke.spec.js.
 //   ?players=1..8 &level=1..15   the boards
 //   ?t=<tick>                    the match stands still there
+//   ?safe=<l>,<t>,<r>,<b>        the insets, in pixels of the surface
 //   ?perf=1                      a HexPerf line every second
 const params = new URLSearchParams(location.search);
 const players = +(params.get('players') ?? 8), level = +(params.get('level') ?? 1), freeze = +(params.get('t') ?? -1);
+const safe = (params.get('safe') ?? '0,0,0,0').split(',').map(Number);
 const HEX_OUT = 1 << 16, HEX_PRESENTED = 1 << 17;   // native/abi/hex.h
-const smoke = window.smoke = { ready: false, rebuilds: 0, attachOnLost: null };
+const smoke = window.smoke = { ready: false, rebuilds: 0, attachOnLost: null, pages: [] };
 
 // ---- text: the contract is in native/scene/hex/text_slots.h
 
@@ -82,7 +84,7 @@ function rasteriseQr({ qr, px }) {
     const canvas = board(), width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio);
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    return withBytes(new TextEncoder().encode('#board\0'), (at) => core._hex_surface(at, width, height, devicePixelRatio, 0, 0, 0, 0));
+    return withBytes(new TextEncoder().encode('#board\0'), (at) => core._hex_surface(at, width, height, devicePixelRatio, ...safe));
   }
   function detach() {
     board().removeEventListener('webglcontextlost', lost);
@@ -125,7 +127,9 @@ function rasteriseQr({ qr, px }) {
   async function load(name) {
     if (!pages.has(name)) pages.set(name, fetch(`/display/engine/${name}.png`).then((r) => r.arrayBuffer()));
     const png = new Uint8Array(await pages.get(name));
-    if (attached && !withBytes(png, core._hex_bench_asset)) throw new Error(`${name} refused`);
+    if (!attached) return;
+    if (!withBytes(png, core._hex_bench_asset)) throw new Error(`${name} refused`);
+    smoke.pages.push(name);
   }
   function frame(now) {
     const result = core._hex_bench(now, players, level, freeze);

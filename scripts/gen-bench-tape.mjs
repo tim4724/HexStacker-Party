@@ -22,15 +22,15 @@ import { createPlayer, makeRng, STACKER, STEADY } from './lib/corpus-ai.mjs';
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../native/session/hex/bench_tape.inc');
 const TICK_MS = 1000 / 60;
-const SECONDS = 60;
+const SECONDS = 70;
 const LEVELS = Array.from({ length: 15 }, (_, i) => i + 1);
 const ACTIONS = ['left', 'right', 'rotate_cw', 'hard_drop', 'hold'];
 const SOFT = 5, WAIT = 6;
 
 // One per player count. The first seat to give up does so after GIVE_UP ticks, so
 // nearly the whole tape has every board alive.
-const SEEDS = [1, 6, 1, 1, 1, 1, 1, 3];
-const GIVE_UP = 58 * 60;
+const SEEDS = [1, 6, 1, 1, 1, 1, 3, 3];
+const GIVE_UP = (SECONDS - 1) * 60;
 
 const engine = loadEngine();
 const { Game } = engine.Game;
