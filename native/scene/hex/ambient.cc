@@ -12,6 +12,8 @@ namespace {
 constexpr int COLUMNS = 5, ROWS = (Ambient::PIECES + COLUMNS - 1) / COLUMNS;
 const double SQRT3 = std::sqrt(3.0);
 
+constexpr double CANVAS_OPACITY = .24;   // public/display/display.css, #bg-canvas
+
 double random(Mulberry32& rng) { return rng.next() / 4294967296.0; }
 
 }  // namespace
@@ -22,7 +24,7 @@ Ambient::Piece Ambient::make(Mulberry32& rng) const {
   p.shape = pieceShape(p.type, rng.below(rotationsOf(p.type)));
   p.radius = 12 + random(rng) * 20;
   p.speed = 15 + (32 - p.radius) / 20 * 25;   // px/s: the small ones fall faster
-  p.opacity = .14 + random(rng) * .08;
+  p.opacity = (.14 + random(rng) * .08) * CANVAS_OPACITY;
   return p;
 }
 

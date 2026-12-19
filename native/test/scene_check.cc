@@ -14,7 +14,7 @@
 //   ladder     at rest a tile is up to .75 px taller: the atlas' rung, unscaled
 //   TEXT       a bitmap is as wide as its advance rounded up, which the fit of a
 //              header passes on to its size. The timer is a bitmap per glyph
-//   colour     one step of 255 per channel
+//   colour     one step of 255 per channel; what is fainter than a step may be missing
 //
 // Paint order is compared for every two draws that overlap.
 //
@@ -39,7 +39,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <new>
@@ -389,10 +391,10 @@ bool readBack(const Host& host, const AtlasPage& page, const std::vector<Named>&
           i--;
           item.kind = Item::OUTLINE;
           item.path = outlineOf(hexes);
-        } else if (c[0].at.x == c[3].at.x) {
+        } else if (item.color != 0x10182C) {
           item.kind = Item::RECT;
           item.x = c[0].at.x; item.y = c[0].at.y; item.w = w; item.h = h;
-        } else {
+        } else {   // the level of a counting tile
           item.kind = Item::LINE;
           item.x = (c[0].at.x + c[3].at.x) / 2; item.w = (c[1].at.x + c[2].at.x) / 2 - item.x;
           item.y = c[0].at.y; item.h = c[3].at.y - c[0].at.y;
@@ -536,8 +538,7 @@ std::string describe(const Item& i) {
   return s;
 }
 
-// The recorded draws the way the port layers them: see the top of the file. And
-// what rounds to no opacity at all is no draw.
+// The recorded draws the way the port layers them: see the top of the file.
 void settle(std::vector<Item>& items, double width) {
   for (size_t i = 0; i + 2 < items.size(); i++) {
     Item &first = items[i], &ko = items[i + 1], &second = items[i + 2];
@@ -547,16 +548,15 @@ void settle(std::vector<Item>& items, double width) {
   }
   const auto veil = std::find_if(items.begin(), items.end(), [&](const Item& i) { return i.kind == Item::RECT && i.w >= width; });
   for (auto i = items.begin(); veil != items.end() && i != veil; i++) {
-    const bool overlay = i->kind == Item::CODE || (i->kind == Item::STRING && (i->name == "KO" || i->name == "Disconnected" || i->name == "Scan"));
-    if (overlay) i->alpha *= 1 - veil->alpha;
+    const auto is = [&](const char* name) { return i->kind == Item::STRING && i->name == name; };
+    if (i->kind == Item::CODE || is("KO") || is("Disconnected") || is("Scan") || is("DOUBLE") || is("TRIPLE!")) i->alpha *= 1 - veil->alpha;
   }
-  items.erase(std::remove_if(items.begin(), items.end(), [](const Item& i) { return i.alpha < .5 / 255; }), items.end());
 }
 
 // Empty when the frame is the recorded one.
 std::string compare(const Value& line, size_t frame, const std::vector<Item>& expected, const std::vector<Item>& actual) {
   std::vector<int> match(actual.size(), -1);
-  std::vector<int> order;   // index in `actual` per expected item
+  std::vector<int> order;   // index in `actual` per expected item, -1: too faint to be drawn
   for (size_t e = 0; e < expected.size(); e++) {
     int found = -1, closest = -1;
     double distance = 1e18;
@@ -565,6 +565,10 @@ std::string compare(const Value& line, size_t frame, const std::vector<Item>& ex
       const double d = std::hypot(actual[a].x - expected[e].x, actual[a].y - expected[e].y);
       if (d < distance) { distance = d; closest = int(a); }
       if (!differs(expected[e], actual[a])) found = int(a);
+    }
+    if (found < 0 && expected[e].alpha < 1. / 255) {
+      order.push_back(-1);
+      continue;
     }
     if (found < 0) {
       return "missing: " + describe(expected[e]) +
@@ -586,7 +590,7 @@ std::string compare(const Value& line, size_t frame, const std::vector<Item>& ex
   for (const Item& i : expected) bounds.push_back(boundsOf(i));
   for (size_t i = 0; i < expected.size(); i++) {
     for (size_t j = i + 1; j < expected.size(); j++) {
-      if (order[i] < order[j]) continue;
+      if (order[i] < 0 || order[j] < 0 || order[i] < order[j]) continue;
       const Box &a = bounds[i], &b = bounds[j];
       if (a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0) continue;
       const bool tile = expected[j].kind == Item::SPRITE, veil = expected[j].kind == Item::RECT && expected[j].r == 0;
@@ -804,6 +808,8 @@ void ambient() {
   std::map<uint32_t, int> sprites;
   for (const Vertex& v : q.v) sprites[uint32_t(v.u) << 16 | v.v]++;
   EXPECT(sprites.size() > 30);   // six types in many sizes
+  // .14 to .22, behind the canvas' own .24.
+  for (const Vertex& v : q.v) EXPECT(v.c[3] >= 8 && v.c[3] <= 14);
   const std::vector<Vertex> before = q.v;
   in.fxMs += 20;
   EXPECT(!host.build(in));
@@ -897,6 +903,113 @@ void requests() {
   EXPECT(host.build(in) && host.batches[0].count() == 0 && host.batches[DYNAMIC].count() == 0);
 }
 
+// Names of every length are drawn from a bitmap close to their size.
+void fits() {
+  for (const int players : {2, 4, 6, 8}) {
+    for (size_t length = 1; length < 40; length++) {
+      const std::string name(length, 'a');
+      Host host(1);
+      SceneInput in = surface(1920, 1080);
+      in.screen = Screen::Game;
+      in.seatCount = players;
+      for (int i = 0; i < players; i++) in.seats[i] = {i + 1, name, i, 1, false, {}};
+      host.draw(in);
+      const Quad quad = quadAt(host.batches[STATIC_TEXT], 0);
+      const auto placed = std::find_if(host.texts.begin(), host.texts.end(), [&](const Placed& p) { return p.text == name; });
+      EXPECT(placed != host.texts.end());
+      const double scale = (quad.c[3].at.y - quad.c[0].at.y) / (placed->at.h - 2);
+      EXPECT(scale > .895 && scale < 1.015);
+    }
+  }
+}
+
+// One input at a time on boards where nothing else moves. It has to show at once,
+// and every frame after it has to be what a forced redraw paints.
+void changes() {
+  using Change = std::function<void(Game&, SceneInput&)>;
+  const Change nothing = [](Game&, SceneInput&) {};
+  const auto gone = [](const char* url) {
+    return [url](Game&, SceneInput& in) { in.seats[0].disconnected = true; in.seats[0].claimUrl = url; };
+  };
+  const auto before = [](Change change) {
+    return [change](Game& g, SceneInput& in) { change(g, in); in.game = nullptr; };
+  };
+  const Change back = [](Game&, SceneInput& in) { in.seats[0].disconnected = false; in.seats[0].claimUrl = {}; };
+  // `first` is on the screen already. `moves`: a clock moves it.
+  struct Case { const char* name; Change first, change; bool moves = false; };
+  const Case cases[] = {
+      {"piece", nothing, [](Game& g, SceneInput&) { g.seats[0].board.piece.anchorCol--; }},
+      {"grid", nothing, [](Game& g, SceneInput&) { g.seats[0].board.grid[TOTAL_ROWS - 1][0] = 1; g.seats[0].board.gridVersion++; }},
+      {"hold", nothing, [](Game& g, SceneInput&) { g.seats[0].board.hold = 3; }},
+      {"next", nothing, [](Game& g, SceneInput&) { uint8_t& type = g.seats[0].board.next[2]; type = type % PIECE_TYPES + 1; }},
+      {"ready rows", nothing, [](Game& g, SceneInput&) { g.seats[0].board.pending.push({2, 0, 1, 0}); }},
+      {"incoming", nothing, [](Game& g, SceneInput&) { g.seats[0].queue.push({2, 0, 1, 2000}); }},
+      {"countdown", [](Game& g, SceneInput&) { g.seats[0].queue.push({2, 0, 1, 2000}); }, nothing, true},
+      {"partly cancelled", [](Game& g, SceneInput&) { g.seats[0].board.pending.push({2, 0, 1, 0}); },
+       [](Game& g, SceneInput&) { g.seats[0].board.pending[0].lines = 1; }},
+      {"gap", [](Game& g, SceneInput&) {
+         std::fill_n(g.seats[0].board.grid[TOTAL_ROWS - 1], COLS - 1, uint8_t(1));
+         g.seats[0].board.gridVersion++;
+       }, nothing, true},
+      {"clear", [](Game& g, SceneInput&) {
+         Board& b = g.seats[0].board;
+         for (int8_t c = 0; c < COLS; c++) { b.grid[TOTAL_ROWS - 1][c] = 1; b.clearingCells.push({c, TOTAL_ROWS - 1}); }
+         b.clearingTimer = LINE_CLEAR_DELAY_MS;
+         b.gridVersion++;
+       }, nothing, true},
+      {"second", nothing, [](Game& g, SceneInput&) { g.elapsed += 1000; }},
+      {"level", nothing, [](Game& g, SceneInput&) { g.seats[0].board.startLevel = 11; }},
+      {"colour", nothing, [](Game&, SceneInput& in) { in.seats[0].color = 5; }},
+      {"knocked out", [](Game& g, SceneInput&) { g.seats[0].board.piece.type = 0; }, [](Game& g, SceneInput&) { g.seats[0].board.alive = false; }},
+      {"disconnected", nothing, gone("")},
+      {"disconnected, code", nothing, gone("https://hexstacker.com/ABCD")},
+      {"back", gone(""), back},
+      {"disconnected before the match", before(nothing), gone("")},
+      {"back before the match", before(gone("")), back},
+      {"level before the match", before(nothing), [](Game&, SceneInput& in) { in.seats[1].level = 11; }},
+      {"start", before(nothing), [](Game& g, SceneInput& in) { in.game = &g; }},
+  };
+  const auto same = [](const Quads& a, const Quads& b) {
+    return a.v.size() == b.v.size() && (a.v.empty() || !std::memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vertex)));
+  };
+  for (const Case& test : cases) {
+    const PlayerSpec players[] = {{1, 1}, {2, 1}};
+    const auto game = std::make_unique<Game>(players, 2, 1);
+    game->init();
+    Host host(1);
+    SceneInput in = surface(1920, 1080);
+    in.screen = Screen::Game;
+    in.game = game.get();
+    in.seatCount = 2;
+    for (int i = 0; i < 2; i++) in.seats[i] = {i + 1, "Ann", i, 1, false, {}};
+    const auto tick = [&] {
+      in.fxMs += 16;
+      game->elapsed += 16;
+      for (GarbageBatch& g : game->seats[0].queue) g.msLeft -= 16;
+      game->seats[0].board.clearingTimer -= 16;
+    };
+    test.first(*game, in);
+    host.draw(in);
+    tick();
+    std::string error;
+    if (host.build(in) != test.moves) error = test.moves ? "stands still" : "is no quiet board";
+    test.change(*game, in);
+    for (int frame = 0; frame < 20 && error.empty(); frame++) {
+      tick();
+      if (frame == 10) host.draw(in);   // the strings and codes it asked for
+      if (!host.build(in) && frame == 0) error = "not drawn";
+      host.scene.redraw();
+      host.scene.build(in);
+      for (int i = 0; i < BATCHES; i++) {
+        if (!same(host.batches[size_t(i)], host.scene.batch(i))) error += " frame " + std::to_string(frame) + " has an old batch " + std::to_string(i);
+      }
+    }
+    if (error.empty()) continue;
+    failed++;
+    std::fprintf(stderr, "FAIL changes: %s: %s\n", test.name, error.c_str());
+  }
+}
+
 // One page per surface, whoever joins.
 void pages() {
   const auto pageOf = [](double w, double h, double scale, int players) {
@@ -957,6 +1070,6 @@ int main(int argc, char** argv) {
   std::string fixtures, out;
   if (corpus::wants_record(argc, argv, &fixtures, &out)) return corpus::record(fixtures + CORPUS, out + CORPUS, recompute);
   if (argc != 2) { std::fprintf(stderr, "usage: %s <fixtures>\n", argv[0]); return 2; }
-  for (const auto check : {ambient, slots, requests, pages, capacity}) check();
+  for (const auto check : {ambient, slots, requests, fits, changes, pages, capacity}) check();
   return replay(argv[1] + std::string(CORPUS)) || failed ? 1 : 0;
 }

@@ -29,11 +29,13 @@ double ease(double t) {
   return bezier(low, .1, 1);
 }
 
+uint32_t trays(const SeatPicture& p) { return uint32_t(p.hold << 12 | p.next[0] << 8 | p.next[1] << 4 | p.next[2]); }
+
 // What a board looked like when it was last drawn, and what is under way on it.
 struct SeatTrack {
   bool seen = false;                        // the rest is of an earlier frame of this match
-  std::array<uint32_t, 10> settled = {};    // what its static batch was built from
-  std::array<uint32_t, 8> moving = {};      // what is drawn over it, the clocks aside
+  std::array<uint32_t, 9> settled = {};     // what its static batch was built from
+  std::array<uint32_t, 10> inputs = {};     // what else its picture depends on, clocks and strings aside
   int ready = 0, hold = 0, next[3] = {};
   uint32_t gridVersion = 0;
   int riseRows = 0;
@@ -164,9 +166,15 @@ bool Scene::State::readMatch(const SceneInput& in, bool fresh) {
     moved = true;
   }
 
-  for (int i = 0; i < seatCount && in.game; i++) {
+  for (int i = 0; i < seatCount; i++) {
     const SeatPicture& p = pictures[i];
     SeatTrack& t = tracks[i];
+    const std::array<uint32_t, 10> inputs = {p.pieceKey, p.gridVersion, uint32_t(p.clearing.count), trays(p), uint32_t(p.ready),
+                                             uint32_t(p.incoming.count), uint32_t(p.tier()), uint32_t(colors[i]), p.alive, disconnected[i]};
+    moved |= inputs != t.inputs;
+    t.inputs = inputs;
+    if (!in.game) continue;
+
     const bool animates = t.seen && p.alive && !in.reducedMotion;
 
     // Delivered rows also disappear through a defence. Only new garbage at the floor is a rise.
@@ -185,13 +193,6 @@ bool Scene::State::readMatch(const SceneInput& in, bool fresh) {
     t.gridVersion = p.gridVersion;
     t.hold = p.hold;
     std::copy(p.next, p.next + 3, t.next);
-
-    uint32_t incoming = 0;
-    for (const Incoming& g : p.incoming) incoming = incoming * 31 + uint32_t(g.lines);
-    const std::array<uint32_t, 8> look = {p.pieceKey, uint32_t(p.ready), uint32_t(p.incoming.count), incoming,
-                                          uint32_t(p.clearing.count), p.gridVersion, uint32_t(p.alive), disconnected[i]};
-    moved |= look != t.moving;
-    t.moving = look;
   }
 
   const int second = in.game ? int(elapsed / 1000) : -1;
@@ -216,9 +217,8 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
     SeatTrack& t = tracks[i];
     rising[i] = now < t.riseEnd;
     const bool clears = p.clearing.count && !in.reducedMotion, hold = p.alive && now < t.holdEnd, queue = p.alive && now < t.queueEnd;
-    const std::array<uint32_t, 10> look = {
-        i < shown, p.gridVersion, uint32_t(p.tier()), p.alive, uint32_t(p.hold), uint32_t(p.next[0] << 8 | p.next[1] << 4 | p.next[2]),
-        uint32_t(colors[i]), clears, rising[i], uint32_t(hold) << 1 | queue};
+    const std::array<uint32_t, 9> look = {
+        i < shown, p.gridVersion, uint32_t(p.tier()), p.alive, trays(p), uint32_t(colors[i]), clears, rising[i], uint32_t(hold) << 1 | queue};
     if (look == t.settled && !all) continue;
     t.settled = look;
     words = true;

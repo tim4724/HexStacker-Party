@@ -248,6 +248,7 @@ function installRecorder() {
         for (const key of ['size', 'px', 'width', 'maxWidth', 'stroke', 'lw', 'outlinePx']) if (key in copy) copy[key] *= scale;
         if (copy.rect) copy.rect = [X(copy.rect[0]), Y(copy.rect[1]), ...copy.rect.slice(2).map((v) => v * scale)];
         if (copy.qr) copy.qr = [X(copy.qr[0]), Y(copy.qr[1]), copy.qr[2] * scale, copy.qr[3] * scale];
+        if (copy.clip) copy.clip = copy.clip.map(Y);
         if (copy.outline) copy.outline = copy.outline.map(([x, y]) => [X(x), Y(y)]);
         if (board >= 0) copy.board = board;
         this.emit(copy);
@@ -677,6 +678,17 @@ const SCENARIOS = [
   ['results-burst', HD, { players: 4, levels: [1, 8, 1, 12], ko: [0] }, (t) => t.frame().end(1).still(0, 20, 130, 200, 149, 1, 200, 119, 1, 16)],
   ['results-burst-neon', HD, { players: 2, levels: [12, 1] }, (t) => t.frame().end(0).still(0, 300, 300)],
   ['results-solo', HD, some(1, { ko: [0] }), (t) => t.frame().end(-1).still(0, 200, 300, 16)],
+
+  // The match ends while DOUBLE and TRIPLE! still stand.
+  ['results-popups', HD, some(2), (t) => {
+    t.nearClear(0, 2).nearClear(1, 3).frame().input(0, 'hard_drop').input(1, 'hard_drop').frame(0);
+    t.still(150).end(0).still(0, 100, 150, 150, 60, 60);
+  }],
+  // A board whose player is gone rises too.
+  ['rise-disconnected', HD, some(4), (t) => {
+    t.grid(1, (c, r) => r > 12 && c && 3).queue(1, [3]).disconnect(1, false).frame();
+    t.input(1, 'hard_drop').still(0, 50, 100, 59, 1, 16);
+  }],
 
   ['reduced-motion', HD, { players: 2, levels: [5, 11] }, (t) => {
     t.nearClear(0, 3).queue(1, [2], [0, 2, 3400]).frame();
