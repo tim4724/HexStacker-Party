@@ -1,5 +1,5 @@
 {
-  "inputs": "a1938e40885298e003cae4ca52263197380e8d6739c3b27b5eb508ecbe61e129",
+  "inputs": "f112bab22ff568e0570edffb39e907aef7ababdd6c546f3ef2d366d8818476d4",
   "toolchain": "chromium 160.0.8195.19, zlib 1.2.12, darwin-arm64",
   "outputs": {
     "native/art/atlas-1x.png": "193a2811856d0d7fea6ce9987cba28f63a061d98b80d1f3de8cd9f302b158631",

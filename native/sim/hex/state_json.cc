@@ -1,6 +1,5 @@
 #include "hex/state_json.h"
 
-
 #include "hex/jsonnum.h"
 
 namespace hex {

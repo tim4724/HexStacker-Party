@@ -28,8 +28,8 @@ const TABLE = 'native/scene/hex/atlas_table.h';
 // tile of 1 to 8 players at 1080p: web, Android TV (5 % overscan) and tvOS (safe
 // area). The renderer draws those at scale 1.
 const LADDER_1X = [16, 19, 22.4, 24.9, 27.1, 29.5, 32.5, 35.4, 40.4, 44.9, 46.4, 51.5];
-// Above 1080p the same holds for a 4K Apple TV. Other sizes (4K browser windows)
-// are minified by up to 1.2, which an outline of two pixels and more survives.
+// Above 1080p the same holds for a 4K Apple TV. Other sizes (1440p, HiDPI and 4K
+// browser windows) are minified by up to 1.23, which softens only the ghost's outline.
 const LADDER_FULL = [...LADDER_1X, 54.1, 65, 80, 91.7, 108, 128];
 // Confetti is a few pixels tall, far below the ladder.
 const SPARKS = [2, 2.8, 4, 5.7, 8, 11.3];

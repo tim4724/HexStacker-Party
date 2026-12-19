@@ -42,6 +42,7 @@ enum class Tier { Normal, Pillow, Neon };
 constexpr Tier styleTier(int level) {
   return level >= NEON_LEVEL ? Tier::Neon : level >= PILLOW_LEVEL ? Tier::Pillow : Tier::Normal;
 }
+static_assert(styleTier(PILLOW_LEVEL) == Tier::Pillow && styleTier(NEON_LEVEL) == Tier::Neon);
 
 inline Color color(uint32_t rgb, float opacity = 1) {
   return Color::rgb(uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb), opacity);

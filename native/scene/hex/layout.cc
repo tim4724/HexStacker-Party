@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cmath>
 
+#include "hex/constants.h"
 #include "hex/theme.h"
 
 namespace hex {
 
 namespace {
 
-constexpr int COLS = 9, VISIBLE_ROWS = 15;
 const double SQRT3 = std::sqrt(3.0);
 
 // computeHexGeometry() of server/constants.js.

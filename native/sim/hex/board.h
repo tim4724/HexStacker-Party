@@ -23,6 +23,8 @@ struct Clears { int lines = 0; Cells cells; };
 // The complete lines, bottom first; of two that share a cell only the first.
 // With `ghost`, its blocks count as filled and only lines it completes are found:
 // what dropping the piece there would clear.
+// Cells are absolute rows. The top visible row's "up" line counts, as it does in a
+// real clear; the web renderer's own scan misses it. Callers drop rows above BUFFER_ROWS.
 Clears findClears(const Grid& grid, const Blocks* ghost = nullptr);
 
 // The empty cells that are the only gap of a line.

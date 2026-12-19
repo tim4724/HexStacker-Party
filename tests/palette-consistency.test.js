@@ -26,7 +26,7 @@ function readVar(css, name) {
 function readNativeTheme() {
   const header = fs.readFileSync(path.join(ROOT, 'native/scene/hex/theme.h'), 'utf8').replace(/\/\/.*/g, '');
   const constants = {};
-  for (const [, declared] of header.matchAll(/constexpr (?:uint32_t|double|int) ([^;]+);/g)) {
+  for (const [, declared] of header.matchAll(/constexpr \w+ ([^;(]+);/g)) {
     for (const [, name, list, value] of declared.matchAll(/(\w+)(?:\[\d+\])? = (?:\{([^}]*)\}|([^,\s]+))/g)) {
       constants[name] = list ? list.split(',').map(Number) : Number(value);
     }

@@ -40,6 +40,8 @@
 #include "stb_image.h"
 #pragma clang diagnostic pop
 
+#include "hex/theme.h"
+
 namespace hex::host {
 namespace {
 
@@ -51,7 +53,7 @@ const uint8_t SPRITE[] = {
 
 constexpr int RING = 3;   // never write a buffer a queued frame may still read
 constexpr size_t MAX_QUADS = 4096;
-constexpr float BACKGROUND[3] = {0x14 / 255.f, 0x1C / 255.f, 0x33 / 255.f};   // THEME.color.bg.primary
+constexpr float background(int shift) { return float(theme::BG_PRIMARY >> shift & 0xFF) / 255.f; }
 
 struct Batch {
   VertexBuffer* ring[RING];
@@ -234,7 +236,7 @@ bool attach(void* window, const Surface& surface) {
   engine->setAutomaticInstancingEnabled(false);
   h.swapChain = engine->createSwapChain(window);
   h.renderer = engine->createRenderer();
-  h.renderer->setClearOptions({.clearColor = {BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 1.f}, .clear = true});
+  h.renderer->setClearOptions({.clearColor = {background(16), background(8), background(0), 1.f}, .clear = true});
   h.scene = engine->createScene();
   h.view = engine->createView();
   h.camera = utils::EntityManager::get().create();

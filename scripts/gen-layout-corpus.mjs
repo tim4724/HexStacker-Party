@@ -109,7 +109,7 @@ function recordLayout() {
     const code = one(qr, 'drawImage').args;
 
     const stack = ui.garbageStack;
-    const stackCases = [[2, [3], 0], [0, [1, 2], 0.5], [5, [5, 5, 5], 0]].map(([ready, batches, rise]) => {
+    const stackCases = [[2, [3], 0], [0, [1, 2], 0.5], [5, [5, 5, 5], 0], [0, [5, 5, 5, 5], 0]].map(([ready, batches, rise]) => {
       // No sender, already counting down: the rows sit in their slots.
       stack.draw(rec, ready, batches.map((lines) => ({ lines, senderId: null, msLeft: 1500 })), rise);
       return { ready, batches, rise, pitch: stack.drawnPitch, ys: stack.centers.slice() };

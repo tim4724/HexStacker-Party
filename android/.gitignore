@@ -12,6 +12,8 @@
 /build
 /captures
 .externalNativeBuild
+# Built by native/scripts/build-android.sh
+/tv/src/main/jniLibs/
 .cxx
 local.properties
 
