@@ -3,15 +3,14 @@
 // =====================================================================
 // AirConsole Display Bootstrap
 // Loaded AFTER all normal display scripts but BEFORE display.js init runs.
-// Overrides PartyConnection so that connectAndCreateRoom() — which sets up
-// callbacks and calls party.connect() — works with AirConsole instead.
+// AirConsole takes the relay's place: what its SDK says reaches the core as
+// relay frames, and the core's frames go out through the SDK.
 // =====================================================================
 
 // DisplayState.js already read muted from real localStorage before this
-// bootstrap ran — reset it here so AC starts unmuted regardless. The
-// storage shim is installed below but excludes stacker_muted, so future
-// reads return null and music defaults on every session.
-muted = false;
+// bootstrap ran: AC starts unmuted regardless. The storage shim installed
+// below knows no stacker_muted, so the core boots unmuted too.
+coreDoc.muted = false;
 
 var airconsole = new AirConsole({
   orientation: AirConsole.ORIENTATION_LANDSCAPE,
@@ -26,89 +25,114 @@ document.querySelectorAll('#lobby-footer a').forEach(function (link) {
   };
 });
 
-// The display reads/writes no allowlisted keys (muted is reset above), so the
+// The display reads/writes no allowlisted keys (nothing is stored here), so the
 // shim installs with an empty allowlist purely to no-op incidental
 // localStorage calls inside the AC iframe storage partition.
 AirConsoleStorage.install(airconsole, { allowlist: [] });
 
-// Apply the AC-profile locale before the lobby's first paint. Part of the
+// Apply the AC-profile locale as soon as the SDK knows it. Part of the
 // adapter's onReady hook so the kit stays i18n-agnostic.
 function applyAcLocale() {
   if (typeof airconsole.getLanguage !== 'function') return;
-  if (typeof LOCALES === 'undefined' || typeof setLocale !== 'function' || typeof translatePage !== 'function') return;
   var acLang = airconsole.getLanguage();
   var acCode = acLang && acLang.toLowerCase().split('-')[0];
-  if (acCode && LOCALES[acCode]) { setLocale(acLang); translatePage(); }
+  if (!acCode || !LOCALES[acCode]) return;
+  setLocale(acLang);
+  translatePage();
+  // What the chrome wrote itself: the cards are built once, the rest follows
+  // from showing the lobby again.
+  playerListEl.textContent = '';
+  showScreen(SCREEN.LOBBY);
+  DisplayCore.event(HEX_EV.RETEXT);
 }
 
 // The locale first, so the lobby's records line renders in it, then the
-// boards for that line. Runs again for each fresh adapter (New Game,
-// reconnect), which keeps the line current.
+// boards for that line.
 function onAcReady() {
   applyAcLocale();
   requestBoards(hsVersions());
 }
 
-// AirConsole fires onReady at most once per page load. The display needs
-// multi-shot replay because New Game / reconnect creates fresh adapters; the
-// controller can use AirConsoleAdapter.captureEarlyReady's one-shot replay.
-var _cachedAcReadyCode;
-airconsole.onReady = function(code) { _cachedAcReadyCode = code; };
+// --- The relay's place ---
+
+// The core's frames, which are only ever for one controller or for the
+// retained snapshot. There is no socket, so it never asks for one.
+const DisplaySocket = {
+  send(text) {
+    const frame = JSON.parse(text);
+    if (frame.type === 'set_state') adapter.setState(frame.data);
+    else adapter.sendTo(frame.to, frame.data);
+  }
+};
+
+const adapter = new AirConsoleAdapter(airconsole, { role: 'display', onReady: onAcReady });
+adapter.onProtocol = function(type, msg) { hear(Object.assign({ type: type }, msg)); };
+adapter.onMessage = function(from, data) { hear({ type: 'message', from: from, data: data }); };
+
+// The SDK says everything once, onReady included, and does not wait for the core
+// to boot: what comes before that is kept here, in order.
+let unheard = [];
+
+function hear(frame) {
+  if (unheard) unheard.push(frame);
+  else tell(frame);
+}
+
+// The master can change with everyone who comes or goes. `master_changed` itself
+// (a premium upgrade) is no frame the core knows, and it ignores it.
+let master = null;
+
+function tell(frame) {
+  if (frame.type !== 'message' && adapter.getMasterPeerIndex() !== master) {
+    master = adapter.getMasterPeerIndex();
+    DisplayCore.event(HEX_EV.MASTER, master === null ? -1 : master);
+  }
+  DisplayCore.relay(JSON.stringify(frame));
+}
+
+const bootCore = DisplayCore.boot;
+DisplayCore.boot = async function(urls, fixture) {
+  await bootCore(urls, fixture);
+  sendHold();
+  const frames = unheard;
+  unheard = null;
+  frames.forEach(tell);
+};
+
+adapter.connect();
 
 // The SDK can interrupt the lobby or results too. Remember both signals
 // across rounds so a quick Start or Play Again cannot run behind an ad.
-// RoomCore ignores autoPause outside a match and preserves a manual pause.
-// During a match freezeGame also pauses the music.
+// The core freezes the round, and neither Continue nor a returning player gets
+// past a hold. A manual pause remains the player's to lift once it is over.
 var _acPaused = false;
 var _adPaused = false;
 
-airconsole.onPause = function() {
-  _acPaused = true;
-  autoPause();
-};
+function sendHold() {
+  DisplayCore.event(HEX_EV.HOLD, _acPaused || _adPaused ? 1 : 0);
+}
 
-airconsole.onResume = function() {
-  if (!_acPaused) return;
-  _acPaused = false;
-  checkAutoResume();
-};
+airconsole.onPause = function() { _acPaused = true; sendHold(); };
+airconsole.onResume = function() { _acPaused = false; sendHold(); };
+airconsole.onAdShow = function() { _adPaused = true; sendHold(); };
+airconsole.onAdComplete = function() { _adPaused = false; sendHold(); };
 
-airconsole.onAdShow = function() {
-  _adPaused = true;
-  autoPause();
-};
-
-airconsole.onAdComplete = function() {
-  if (!_adPaused) return;
-  _adPaused = false;
-  checkAutoResume();
-};
-
-// Neither reconnects nor Continue can restart play during an interruption.
-// A manual pause remains the player's to lift once both signals clear.
-var _origCheckAutoResume = checkAutoResume;
-checkAutoResume = function() {
-  if (!_adPaused && !_acPaused) _origCheckAutoResume();
-};
-
-var _origResumeGame = resumeGame;
-resumeGame = function() {
-  if (!_adPaused && !_acPaused) _origResumeGame();
-};
-
-// Request the break once at game end, before the next countdown.
-var _origSetRoomState = setRoomState;
-setRoomState = function(newState) {
-  var before = roomState;
-  var ok = _origSetRoomState(newState);
-  if (ok && newState === ROOM_STATE.COUNTDOWN && (_adPaused || _acPaused)) autoPause();
-  if (ok && before !== ROOM_STATE.RESULTS && newState === ROOM_STATE.RESULTS) {
+// As the results open: request the ad break, once and before the next countdown,
+// and lay out the global board, empty, in the same task (before they paint), so it
+// fills in later without anything moving. After the standings render, which times
+// its entrance.
+const renderCoreChrome = renderChrome;
+renderChrome = function(doc, prev) {
+  renderCoreChrome(doc, prev);
+  const was = prev && prev.screen;
+  if (doc.screen === was) return;
+  if (doc.screen === SCREEN.RESULTS) {
     try { airconsole.showAd(); } catch (e) {}
-  }
-  if (ok && before === ROOM_STATE.RESULTS && newState !== ROOM_STATE.RESULTS) {
+    reserveGlobalBoard();
+    storeHighScores(doc.results.rows);
+  } else if (was === SCREEN.RESULTS) {
     stopGlobalBoards();
   }
-  return ok;
 };
 
 // =====================================================================
@@ -151,17 +175,6 @@ function hsNext() {
   }
 }
 
-// onGameEnd is the one funnel into results (match end and the engine-error
-// salvage both call it once per round). The board is laid out, empty, in the
-// same task as the results (before they paint), so it fills in later without
-// anything moving. After the standings render, which times its entrance.
-var _origOnGameEnd = onGameEnd;
-onGameEnd = function(msg) {
-  _origOnGameEnd(msg);
-  reserveGlobalBoard();
-  storeHighScores(msg.results || []);
-};
-
 function hsVersions() {
   var d = new Date();
   var m = d.getUTCMonth() + 1;
@@ -175,7 +188,8 @@ function requestBoards(versions) {
   hsRun({ board: 'month', version: versions.month });
 }
 
-function storeHighScores(results) {
+// rows: the standings of the core's document.
+function storeHighScores(rows) {
   var versions = hsVersions();
   _hsQueue = [];
   _hsOp = null;
@@ -183,12 +197,12 @@ function storeHighScores(results) {
   _hsBoards = {};
   _hsMine = {};
   _hsNewBest = {};
-  for (var i = 0; i < results.length; i++) {
-    var r = results[i];
-    if (r.newPlayer) continue;  // sat this round out
-    var uid = airconsole.getUID(r.playerId);
-    if (!uid) continue;         // gone, no account to file it under
-    _hsPlayers[uid] = r.playerId;
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (r.joining) continue;  // sat this round out
+    var uid = airconsole.getUID(r.id);
+    if (!uid) continue;       // gone, no account to file it under
+    _hsPlayers[uid] = r.id;
     if (!(r.lines > 0)) continue;  // a 0 would only add an empty entry
     // Month first: onHighScoreStored may drop the all-time store.
     hsRun({ store: true, board: 'month', version: versions.month, uid: uid, lines: r.lines });
@@ -223,9 +237,9 @@ airconsole.onHighScores = function(list) {
   if (board === 'month') {
     if (hsSameBoard(_hsBoards.all, _hsBoards.month)) delete _hsBoards.month;
     showLobbyRecords(_hsBoards);  // once both have answered: built in one go
-    if (roomState === ROOM_STATE.RESULTS) sendMyHighScores();
+    if (coreDoc.screen === SCREEN.RESULTS) sendMyHighScores();
   }
-  if (roomState === ROOM_STATE.RESULTS) showGlobalBoards(_hsBoards);
+  if (coreDoc.screen === SCREEN.RESULTS) showGlobalBoards(_hsBoards);
 };
 
 // Each of this round's players gets their own entries on their phone. The
@@ -236,7 +250,7 @@ function sendMyHighScores() {
     var all = _hsMine.all && _hsMine.all[playerId];
     var month = _hsMine.month && _hsMine.month[playerId];
     if (all && month && all.lines === month.lines && all.rank === month.rank) month = undefined;
-    if (all || month) party.sendTo(playerId, { type: MSG.HIGHSCORE, all: all, month: month });
+    if (all || month) adapter.sendTo(playerId, { type: MSG.HIGHSCORE, all: all, month: month });
   }
 }
 
@@ -281,46 +295,20 @@ function hsIngest(board, list) {
   else delete _hsBoards[board];
 }
 
-// Replace PartyConnection with a factory that returns AirConsoleAdapter.
-// `window.` qualifier is required: PartyConnection.js is stripped from the AC
-// build, so no prior binding exists and strict-mode would reject a bare
-// assignment with ReferenceError.
-window.PartyConnection = function() {
-  var adapter = new AirConsoleAdapter(airconsole, { role: 'display', onReady: onAcReady });
-  var adapterOnReady = airconsole.onReady;
-  airconsole.onReady = function(code) {
-    _cachedAcReadyCode = code;
-    adapterOnReady.call(airconsole, code);
-  };
-  return adapter;
-};
-
-// After connectAndCreateRoom() creates the adapter via new PartyConnection()
-// and calls party.connect(), replay early onReady if the SDK fired before
-// the adapter was wired.
-var _originalConnectAndCreateRoom = connectAndCreateRoom;
-connectAndCreateRoom = function() {
-  _originalConnectAndCreateRoom();
-  if (_cachedAcReadyCode !== undefined) airconsole.onReady(_cachedAcReadyCode);
-};
-
 // AirConsole players join via the AC app, not by scanning — suppress the QR so
 // callers see qrMatrix=null (renderQR already null-guards on its own).
 buildQRMatrix = function() { return null; };
 
-// Init music when game starts — AirConsole's iframe has allow="autoplay" so we
-// don't need a user gesture. In standalone mode, initMusic() is called on button click.
-// startGame is defined in DisplayGame.js which loads before this script.
-var _origStartGame = startGame;
-startGame = function() {
+// Init music with the round's first cue: AirConsole's iframe has allow="autoplay",
+// so we don't need a user gesture. In standalone mode, initMusic() is called on
+// button click.
+const playCoreCue = playCue;
+playCue = function(cue) {
   initMusic();
-  _origStartGame();
+  playCoreCue(cue);
 };
 
-// Skip welcome screen — go straight to lobby.
-// onRoomCreated caches as preCreatedRoom when currentScreen === WELCOME,
-// so setting it to LOBBY ensures the room is applied immediately.
-currentScreen = SCREEN.LOBBY;
+// No welcome screen: straight to the lobby, which the first render switches to.
 welcomeUp = false;
 
 injectVersionLabel('lobby-version-label');
@@ -335,18 +323,6 @@ function injectVersionLabel(elementId) {
   if (el) el.textContent = appVersion();
 }
 
-// Intercept showScreen(WELCOME) — in AirConsole there's no welcome screen.
-// display.js defines resetToWelcome() which shows WELCOME; we redirect to LOBBY.
-// No connectAndCreateRoom() here — resetToWelcome() already calls it after showScreen().
-var _originalShowScreen = showScreen;
-showScreen = function(name) {
-  if (name === SCREEN.WELCOME) {
-    _originalShowScreen(SCREEN.LOBBY);
-    return;
-  }
-  _originalShowScreen(name);
-};
-
 // Don't touch session history in the AC iframe. The standalone web build
 // pushes {screen:'game'} on countdown and pops it with history.back() on
 // returnToLobby so the browser back button moves between lobby/game/results;
@@ -355,7 +331,7 @@ showScreen = function(name) {
 // which tears down the master controller's iframe (observed in the
 // simulator: the new-host late-joiner lands on about:blank on NEW GAME).
 // Neutralize pushState so nothing ever lands on the stack, back so
-// returnToLobbyUI's cleanup is a no-op, replaceState for good measure.
+// showDocument's cleanup is a no-op, replaceState for good measure.
 // Compare controller-airconsole.js which no-ops only pushState — the
 // controller never calls history.back() from our code, so the simulator
 // kill doesn't reach it.

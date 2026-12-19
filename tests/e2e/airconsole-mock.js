@@ -154,8 +154,14 @@
     return Array.from(this._connectedDevices);
   };
 
+  // Undefined unless a test names one (window.__AC_MASTER).
   AirConsole.prototype.getMasterControllerDeviceId = function() {
-    return undefined;
+    return window.__AC_MASTER;
+  };
+
+  // The profile's language, e.g. 'de-DE' (window.__AC_LANGUAGE).
+  AirConsole.prototype.getLanguage = function() {
+    return window.__AC_LANGUAGE;
   };
 
   AirConsole.prototype.message = function(deviceId, data) {
@@ -265,6 +271,11 @@
   AirConsole.prototype.triggerResume = function() { if (this.onResume) this.onResume(); };
   AirConsole.prototype.triggerAdShow = function() { if (this.onAdShow) this.onAdShow(); };
   AirConsole.prototype.triggerAdComplete = function() { if (this.onAdComplete) this.onAdComplete(); };
+  // A premium upgrade makes that device the master.
+  AirConsole.prototype.triggerPremium = function(deviceId) {
+    window.__AC_MASTER = deviceId;
+    if (this.onPremium) this.onPremium(deviceId);
+  };
   AirConsole.prototype.triggerDisconnect = function() {
     this._channel.postMessage({ _ac_type: 'disconnect', deviceId: this._deviceId });
   };
@@ -278,6 +289,10 @@
   // and drive the outcome with triggerProfileChange.
   AirConsole.prototype.editProfile = function() {
     window.__AC_EDIT_PROFILE = (window.__AC_EDIT_PROFILE || 0) + 1;
+  };
+  // Only counted; tests drive the break with triggerAdShow / triggerAdComplete.
+  AirConsole.prototype.showAd = function() {
+    window.__AC_ADS = (window.__AC_ADS || 0) + 1;
   };
   AirConsole.prototype.openExternalUrl = function(url) {
     window.__AC_EXTERNAL_URL = url;
