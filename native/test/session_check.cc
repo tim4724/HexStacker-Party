@@ -177,8 +177,10 @@ class Player {
   }
 
   static void insertPong(Value& out, Value pong, const Value& line) {
-    size_t at = SIZE_MAX;   // last
-    if (const Value* recorded = line.find("out")->find("send")) {
+    size_t at = SIZE_MAX;   // last, also where nothing is recorded yet
+    const Value* recorded = line.find("out");
+    if (recorded) recorded = recorded->find("send");
+    if (recorded) {
       const auto found = std::find_if(recorded->arr.begin(), recorded->arr.end(), [](const Value& frame) {
         const Value* data = frame.find("data");
         return data && json::str_field(*data, "type") == "pong";

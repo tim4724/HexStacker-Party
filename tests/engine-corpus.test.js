@@ -10,6 +10,14 @@ const path = require('path');
 
 const DIR = path.join(__dirname, 'fixtures/engine');
 
+const SCENARIOS = [
+  'ai-1p-level1', 'ai-1p-level11', 'ai-1p-level15', 'ai-1p-level6', 'ai-2p', 'ai-3p', 'ai-4p', 'ai-5p',
+  'ai-6p', 'ai-7p', 'ai-8p', 'clears', 'frame-clock', 'fuzz', 'garbage-attack', 'garbage-defence',
+  'garbage-rise', 'golden-frames', 'golden-updates', 'gravity-levels', 'gravity-lock', 'hard-drop',
+  'hold', 'ko', 'ko-draw', 'ko-simultaneous', 'ko-solo', 'late-join', 'moves', 'pause', 'rekey',
+  'rotations', 'soft-drop', 'vectors'
+];
+
 const MINIMUMS = {
   piece_lock: 400, clear1: 30, clear2: 30, clear3: 10, clear4: 1, garbage_sent: 30, garbage_cancelled: 30,
   player_ko: 10, simultaneousKO: 1, game_end: 10, tenLockResets: 1, rises: 20,
@@ -19,6 +27,11 @@ const MINIMUMS = {
   ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => ['level' + (i + 1), 1])),
   ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['players' + (i + 1), 1])),
 };
+
+// Kicks, refused holds, cancels and the like show in no count below, only in their scenario.
+test('the engine corpus has every scenario', () => {
+  assert.deepEqual(fs.readdirSync(DIR).map((file) => path.basename(file, '.jsonl')).sort(), SCENARIOS);
+});
 
 test('the engine corpus reaches every rule', () => {
   const reached = Object.fromEntries(Object.keys(MINIMUMS).map((key) => [key, 0]));

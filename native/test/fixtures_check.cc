@@ -105,16 +105,17 @@ class Screen {
 
     Value out = line;
     Value chrome = *document_.find("chrome");
+    const Value* recorded = line.find("chrome");   // a new line has none
     // The page names no maximum before its first connection.
-    if (line.find("chrome")->find("link")->find("max")->num == 0) {
+    if (recorded && recorded->find("link")->find("max")->num == 0) {
       Value link = *chrome.find("link");
       check(link.find("max")->num == 5, name + ": link.max");
       link.set("max", Value::Num(0));
       chrome.set("link", std::move(link));
     }
     // Nor a room code before the first lobby.
-    const Value* room = line.find("chrome")->find("room");
-    if (room->type == Value::OBJ && room->find("code")->type == Value::NUL) {
+    const Value* room = recorded ? recorded->find("room") : nullptr;
+    if (room && room->type == Value::OBJ && room->find("code")->type == Value::NUL) {
       Value staged = *chrome.find("room");
       check(staged.find("code")->str.empty(), name + ": room.code");
       staged.set("code", Value::Null());
@@ -136,7 +137,7 @@ class Screen {
       gone.set(std::to_string(int(peer)), Value::Str(session_.claimUrl(int(peer))));
     }
     out.set("disconnected", std::move(gone));
-    const Value& state = *line.find("state");
+    const Value& state = *out.find("state");
     if (state.type == Value::OBJ) seen_.insert(fnv1a_hex(canonical_stringify(state)));
     return out;
   }

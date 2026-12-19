@@ -63,7 +63,7 @@ function paintPage({ width, ladder, sparks }) {
   const cells = [1, 2, 3, 4, 5, 6, 9];
   const senders = [...PLAYER_COLORS, THEME.color.text.primary];
   // The lattice hexagon against the tile that leaves the gap between blocks.
-  const { hexSize } = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
+  const hexSize = GameConstants.computeHexSize(1);
   const lattice = hexSize / (hexSize - THEME.size.blockGap * 2 / _SQRT3);
 
   const sprites = [];

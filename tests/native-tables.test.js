@@ -15,7 +15,7 @@ const vectors = read('engine/vectors.jsonl');
 
 test('the numbers are the simulation\'s', () => {
   const { values } = vectors.find((v) => v.kind === 'constants');
-  const { computeHexGeometry, ...numbers } = GameConstants;
+  const { computeHexSize, ...numbers } = GameConstants;
   for (const [name, value] of Object.entries(numbers)) assert.deepEqual(value, values[name], name);
 });
 
@@ -27,9 +27,8 @@ test('the pieces are the simulation\'s, in every orientation', () => {
   assert.deepEqual(GameConstants.PIECE_TYPE_TO_ID, Object.fromEntries(rotations.map((v) => [v.type, v.typeId])));
 });
 
-test('the lattice is the scene\'s', () => {
+test('the cells are the scene\'s', () => {
   for (const { geo } of read('layout-corpus.jsonl')) {
-    const { hexSize, hexH, colW } = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, geo.cellSize);
-    assert.deepEqual({ hexSize, hexH, colW }, { hexSize: geo.hexSize, hexH: geo.hexH, colW: geo.colW });
+    assert.equal(GameConstants.computeHexSize(geo.cellSize), geo.hexSize);
   }
 });

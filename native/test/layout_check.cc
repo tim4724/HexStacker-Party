@@ -11,7 +11,8 @@
 //                           first, the first lowered and the last cell. popups: the middle
 //                           of the first and the last row
 //     header.fit            the font sizes for a name and stats that wide at their full size
-//     stack.cases           the tile centres for rows ready, batches counting down and a rise
+//     stack.cases           the tile centres for rows ready, batches counting down and a rise.
+//                           The widths, cases and popup rows are the same for every board
 //   timer
 //
 // Every field of every line is compared. Without safe insets it must give the SAME
@@ -25,9 +26,12 @@
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "corpus_diff.h"
 #include "corpus_record.h"
+#include "hex/constants.h"
 #include "hex/json_read.h"
 #include "hex/layout.h"
 
@@ -68,35 +72,35 @@ Value json(const Text& t) {
 
 Value json(const PreviewPiece& p) { return object({{"x", num(p.x)}, {"y", num(p.y)}, {"size", num(p.size)}}); }
 
-// `recorded` supplies the case inputs (measured widths, backlogs, popup rows).
-Value json(const Layout& l, const BoardRects& b, const Value& recorded) {
+struct StackCase { int ready; std::vector<int> batches; double rise; };
+const StackCase STACK_CASES[] = {{2, {3}, 0}, {0, {1, 2}, .5}, {5, {5, 5, 5}, 0}, {0, {5, 5, 5, 5}, 0}};
+
+Value json(const Layout& l, const BoardRects& b) {
   Value fits = Value::Arr();
-  for (const Value& f : recorded.find("header")->find("fit")->arr) {
-    const Value nameW = *f.find("nameW"), statsW = *f.find("statsW");
-    const Header h = fitHeader(l, b, nameW.num, statsW.num);
-    fits.push(object({{"nameW", nameW}, {"statsW", statsW}, {"namePx", num(h.name.px)}, {"statsPx", num(h.stats.px)}}));
+  for (const auto& [nameW, statsW] : {std::pair<double, double>{1, 1}, {100000, 100000}, {100000, 1}}) {
+    const Header h = fitHeader(l, b, nameW, statsW);
+    fits.push(object({{"nameW", num(nameW)}, {"statsW", num(statsW)}, {"namePx", num(h.name.px)}, {"statsPx", num(h.stats.px)}}));
   }
   const Header header = fitHeader(l, b, 1, 1);
 
   Value cases = Value::Arr();
-  for (const Value& c : recorded.find("stack")->find("cases")->arr) {
-    const Value ready = *c.find("ready"), batches = *c.find("batches"), rise = *c.find("rise");
-    std::vector<int> lines;
-    for (const Value& n : batches.arr) lines.push_back(int(n.num));
+  for (const StackCase& c : STACK_CASES) {
+    Value batches = Value::Arr();
+    for (const int lines : c.batches) batches.push(num(lines));
     StackRows rows;
-    stackRows(b.stack, int(ready.num), lines, rise.num, rows);
+    stackRows(b.stack, c.ready, c.batches, c.rise, rows);
     Value ys = Value::Arr();
     for (double y : rows.ys) ys.push(num(y));
-    cases.push(object({{"ready", ready}, {"batches", batches}, {"rise", rise}, {"pitch", num(rows.pitch)}, {"ys", ys}}));
+    cases.push(object({{"ready", num(c.ready)}, {"batches", batches}, {"rise", num(c.rise)}, {"pitch", num(rows.pitch)}, {"ys", ys}}));
   }
 
   Value next = Value::Arr();
   for (const PreviewPiece& p : b.next) next.push(json(p));
 
   Value popups = Value::Arr();
-  for (const Value& p : recorded.find("popups")->arr) {
-    Value popup = json(cellCenter(l, b, 4, int(p.find("row")->num)));
-    popup.set("row", *p.find("row"));
+  for (const int row : {0, VISIBLE_ROWS - 1}) {
+    Value popup = json(cellCenter(l, b, 4, row));
+    popup.set("row", num(row));
     popup.set("px", num(l.popupPx));
     popups.push(popup);
   }
@@ -128,8 +132,7 @@ Value recompute(const Value& line) {
   const Layout l = computeLayout({w.num, h.num, scale.num, safe.find("l")->num, safe.find("t")->num,
                                   safe.find("r")->num, safe.find("b")->num}, int(n.num));
   Value boards = Value::Arr();
-  const Value& recorded = *line.find("boards");
-  for (size_t i = 0; i < recorded.arr.size(); i++) boards.push(json(l, l.boards[i], recorded.arr[i]));
+  for (int i = 0; i < int(n.num); i++) boards.push(json(l, l.boards[i]));
 
   const char* const modes[] = {"side", "top", "compact", "split"};
   return object({
