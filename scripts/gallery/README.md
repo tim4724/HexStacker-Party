@@ -43,7 +43,6 @@ PORT=8770 node server/index.js &                 # from the repo root
 node scripts/gallery/capture-web.mjs http://localhost:8770
 
 # Android TV shots (headless JVM via Robolectric/Roborazzi, no emulator)
-npm run build:core                                # :tv preBuild needs dist/partycore.js
 (cd android && ./gradlew :tv:recordRoborazziDebug)
 bash scripts/gallery/encode-android-clip.sh       # the clip's frames -> mp4
 # fresh worktrees have no android/local.properties — prefix with

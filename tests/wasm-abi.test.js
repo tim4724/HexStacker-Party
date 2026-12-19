@@ -104,4 +104,6 @@ test('without a surface the renderer takes nothing and breaks nothing', async ()
   assert.equal(withText('atlas-1x', (name) => withBytes(page, (at, length) => core._hex_asset(name, at, length))), 0);
   assert.match(error(), /surface/);
   withBytes(new Uint8Array(4), (at) => core._hex_text(1, 1, 1, 0, at));
+  assert.equal(withText('#board', (at) => core._hex_surface(at, 1280, 720, 1, 0, 0, 0, 0)), 0);
+  assert.match(error(), /WebGL2/);
 });

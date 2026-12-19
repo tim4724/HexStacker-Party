@@ -114,7 +114,10 @@ final class HexHost: NSObject {
             // It may begin in the middle of an effect, which only a surface can take.
             guard attached || !drawsBoards else { return }
             staged = nil
-            if hex_fixture(Self.json(fixture)) == 0 { print("HexShot: \(String(cString: hex_error()))") }
+            if hex_fixture(Self.json(fixture)) == 0 {
+                print("HexShot: \(String(cString: hex_error()))")
+                onReady = nil
+            }
             pending = true
         }
         took(hex_frame(link.timestamp * 1000))

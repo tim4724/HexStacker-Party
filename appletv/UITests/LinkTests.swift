@@ -25,8 +25,7 @@ final class LinkTests: XCTestCase {
         XCTAssertFalse(overlay(host.app).exists)
     }
 
-    /// A round goes on after a trip to the home screen, and so does its picture: a frame
-    /// left in flight made the renderer refuse every later one.
+    /// A round goes on after a trip to the home screen, and so does its picture.
     func testRoundGoesOnAfterTheBackground() throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["HEXNOGPU"] != nil, "there is no picture")
         let host = try RelayedApp(), relay = host.relay

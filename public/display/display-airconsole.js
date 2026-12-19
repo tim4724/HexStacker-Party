@@ -8,8 +8,8 @@
 // =====================================================================
 
 // DisplayState.js already read muted from real localStorage before this
-// bootstrap ran: AC starts unmuted regardless. The storage shim installed
-// below knows no stacker_muted, so the core boots unmuted too.
+// bootstrap ran: AC starts unmuted regardless. The core ignores a stored mute
+// on AirConsole too.
 coreDoc.muted = false;
 
 var airconsole = new AirConsole({

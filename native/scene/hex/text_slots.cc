@@ -203,13 +203,10 @@ void TextSlots::drawMoving(Quads& q, int slot, double x, double y, double px, Co
   if (s.bitmap.w) put(q, s, x - s.advance * px / 2, y + EM_MIDDLE * px, px / s.bitmapPx, px / s.bitmapPx, false, c);
 }
 
-// Glyph by glyph, every digit as wide as the widest, so the clock neither jitters
-// nor needs a new bitmap each second.
+// Glyph by glyph, so the clock needs no new bitmap each second.
 void TextSlots::drawTimer(Quads& q, int seconds, const Text& t, double k) const {
-  double digit = 0;
   for (int i = DIGITS; i <= COLON; i++) {
     if (!slots[i].bitmap.w) return;
-    if (i != COLON) digit = std::max(digit, slots[i].advance);
   }
   int glyphs[12], count = 0;
   const auto number = [&](int n) {   // two digits at least, last one first
@@ -220,12 +217,13 @@ void TextSlots::drawTimer(Quads& q, int seconds, const Text& t, double k) const 
   number(seconds / 60);
 
   const double px = t.px * k;
-  double x = t.x * k - ((count - 1) * digit + slots[COLON].advance) * px / 2;
+  double width = 0;
+  for (int i = 0; i < count; i++) width += slots[glyphs[i]].advance;
+  double x = t.x * k - width * px / 2;
   while (count > 0) {
     const Slot& s = slots[glyphs[--count]];
-    const double cell = glyphs[count] == COLON ? s.advance : digit;
-    put(q, s, x + (cell - s.advance) * px / 2, t.y * k, 1, 1, true, Color::opacity(1));
-    x += cell * px;
+    put(q, s, x, t.y * k, 1, 1, true, Color::opacity(1));
+    x += s.advance * px;
   }
 }
 

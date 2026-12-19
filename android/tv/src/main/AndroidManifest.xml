@@ -29,7 +29,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode|locale|layoutDirection|density|fontScale"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|touchscreen|uiMode|locale|layoutDirection|density|fontScale|fontWeightAdjustment"
             android:screenOrientation="landscape">
             <!-- LEANBACK_LAUNCHER makes it appear on the Android TV home row. -->
             <intent-filter>

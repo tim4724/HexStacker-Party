@@ -7,7 +7,7 @@ async function openGallery(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   // Chromium says so when a page holds more contexts than it may.
-  page.on('console', (m) => { if (/WebGL contexts|CONTEXT_LOST/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' || /WebGL contexts|CONTEXT_LOST/.test(m.text())) errors.push(m.text()); });
   await page.addInitScript(() => {
     if (window !== window.top) return;
     const live = { max: 0, titles: new Set() };

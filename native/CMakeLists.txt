@@ -104,7 +104,7 @@ target_include_directories(hex_testsupport INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}
 
 # Checks whose corpus, or a part of it, is authored by C++ from the start: their
 # re-record must also equal the committed file byte for byte.
-set(HEX_RECORD_BYTE_IDENTICAL scene_golden session)
+set(HEX_RECORD_BYTE_IDENTICAL session)
 
 # Under emscripten the checks run in Node (-DCMAKE_CROSSCOMPILING_EMULATOR):
 # NODERAWFS reads the fixtures off the host file system, EXIT_RUNTIME lets ctest

@@ -22,11 +22,11 @@ int32_t hex_surface(const void* nativeWindow, uint32_t widthPx, uint32_t heightP
   if (hex::host::attached()) {
     // A recreated surface is a new window; the engine would keep drawing into
     // the old one, so the host has to detach first.
-    if (next != window) return 0;
+    if (next != window) return hex::host::fail("another window is attached: detach first");
     hex::host::resize(surface);
     return 1;
   }
-  if (!hex::host::attach(next, surface)) return 0;
+  if (!hex::host::attach(next, surface)) return hex::host::fail("Filament got no engine");
   window = next;
   ANativeWindow_acquire(window);
   return 1;

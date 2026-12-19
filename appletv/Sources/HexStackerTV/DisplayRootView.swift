@@ -8,9 +8,8 @@ struct DisplayRootView: View {
 
     var body: some View {
         // No .ignoresSafeArea() here: the chrome lays out inside the tvOS
-        // title-safe area (the old playRect; the simulator reports zero insets,
-        // real TVs the overscan margins). Full-bleed layers opt out per-view
-        // (the board surface below, each overlay's scrim fill).
+        // title-safe area. Full-bleed layers opt out per-view (the board surface
+        // below, each overlay's scrim fill).
         DisplayChromeView(model: model)
             .onAppear { model.start() }
             // UIKit lifecycle notifications, not scenePhase: the QR pending dim

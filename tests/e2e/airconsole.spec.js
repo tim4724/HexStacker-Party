@@ -714,7 +714,7 @@ test.describe('AirConsole Integration', () => {
     await s.ctrlFrame.locator('#start-btn').click();
     await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown', null, { timeout: 10000 });
 
-    // Pause/resume during COUNTDOWN — verifies clearCountdownTimers() path
+    // Pause/resume during COUNTDOWN
     await s.screenPage.evaluate(() => window.airconsole.triggerPause());
     await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === true, null, { timeout: 5000 });
     await expectCountdownHeld(s.screenFrame);
@@ -796,7 +796,7 @@ test.describe('AirConsole Integration', () => {
     await s.ctrlFrame.locator('#start-btn').click();
     await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown', null, { timeout: 10000 });
 
-    // Ad during COUNTDOWN — verifies clearCountdownTimers() path
+    // Ad during COUNTDOWN
     await s.screenPage.evaluate(() => window.airconsole.triggerAdShow());
     await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === true, null, { timeout: 5000 });
     await expectCountdownHeld(s.screenFrame);
