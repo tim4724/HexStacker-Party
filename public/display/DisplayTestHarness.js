@@ -2,7 +2,7 @@
 
 // =====================================================================
 // Display Test Harness — window.__TEST__ API and scenario builders
-// Depends on: DisplayState.js, DisplayUI.js, DisplayGame.js, display.js (displayTestMode)
+// Depends on: DisplayState.js (chrome inputs, refreshChrome), DisplayUI.js, DisplayGame.js, display.js (displayTestMode)
 // Loaded on demand before the display starts its background or opens a room.
 // =====================================================================
 
@@ -52,15 +52,14 @@ if (displayTestMode) {
         });
         playerOrder.push(p.id);
       }
-      updatePlayerList();
-      updateStartButton();
+      refreshChrome();
     },
 
     injectGameState: function(state) {
       setRoomState(ROOM_STATE.COUNTDOWN);
       setRoomState(ROOM_STATE.PLAYING);
       gameState = state;
-      countdownOverlay.classList.add('hidden');
+      countdownShown = null;
       showScreen(SCREEN.GAME);
       calculateLayout();
     },
@@ -77,9 +76,10 @@ if (displayTestMode) {
       onGameEnd(results);
     },
 
-    // The frozen LOOK without the room change: gallery captures want the overlay
-    // over a stopped board, not a pause the snapshot would publish.
+    // A host pause without the publish: gallery captures want the overlay over
+    // a stopped board, not a pause the snapshot would tell controllers about.
     injectPause: function() {
+      roomCore.pause(PAUSE.MANUAL);
       freezeGame();
       showPauseOverlay();
     },
@@ -130,8 +130,6 @@ if (displayTestMode) {
       }
       setRoomState(ROOM_STATE.COUNTDOWN);
       setRoomState(ROOM_STATE.PLAYING);
-      countdownOverlay.classList.add('hidden');
-      countdownNumber.textContent = '';
       showScreen(SCREEN.GAME);
       calculateLayout();
       runGameLocallyWithSeed(seed);
@@ -562,17 +560,9 @@ function _fakeLobbyQR() {
   // fixture carries the same host/QR target the tvOS and Android TV galleries
   // render, keeping the columns comparable.
   var JOIN = GameEngine.GalleryFixtures.JOIN;
-  if (joinUrlEl) {
-    var hostEl = joinUrlEl.querySelector('.join-url__host');
-    var codeEl = joinUrlEl.querySelector('.join-url__code');
-    if (hostEl && codeEl) {
-      hostEl.textContent = JOIN.host;
-      codeEl.textContent = JOIN.code;
-    } else {
-      joinUrlEl.textContent = JOIN.host + JOIN.code;
-    }
-  }
-  if (qrCode) renderQR(qrCode, buildQRMatrix(JOIN.qrText));
+  roomCode = JOIN.code;
+  joinUrl = JOIN.qrText;
+  refreshChrome();
 }
 
 // =====================================================================
@@ -619,7 +609,7 @@ function initScenario(opts) {
     relayRegion = 'fra';
     lastRelayRtt = 12;
     consecutiveBadRtt = 0;
-    updateRelayChip();
+    refreshChrome();
   }
 
   // Welcome: no players, stay on welcome screen.
@@ -633,7 +623,7 @@ function initScenario(opts) {
     _fakeLobbyQR();
     // highscores=1: this display's own board has scores, so its #1 shows.
     if (new URLSearchParams(location.search).get('highscores') === '1') {
-      showLobbyRecords({ all: GameEngine.GalleryFixtures.localBoard(playerCount, longNames) });
+      highscoreEntries = _galleryLocalBoard(playerCount, longNames);
     }
     showScreen(SCREEN.LOBBY);
     return;
@@ -661,16 +651,10 @@ function initScenario(opts) {
   // Mirrors DisplayConnection's onClose create-failure path.
   if (scenario === 'create-error' || scenario === 'create-error-retry') {
     showScreen(SCREEN.LOBBY);
-    reconnectOverlay.classList.remove('hidden');
-    if (scenario === 'create-error-retry') {
-      reconnectHeading.textContent = t('reconnecting');
-      reconnectStatus.textContent = t('attempt_n_of_m', { attempt: 1, max: 5 });
-      reconnectBtn.classList.add('hidden');
-    } else {
-      reconnectHeading.textContent = t('disconnected');
-      reconnectStatus.textContent = '';
-      reconnectBtn.classList.remove('hidden');
-    }
+    linkState = scenario === 'create-error-retry'
+      ? { state: 'reconnecting', attempt: 1, max: 5 }
+      : { state: 'gave_up', attempt: 0, max: 5 };
+    refreshChrome();
     return;
   }
 
@@ -881,27 +865,24 @@ function initScenario(opts) {
     // init, which only happens on user interaction). The gallery's ▶ replay
     // button re-runs this on demand; initial load freezes at "3" so the
     // preview has something visible without auto-playing.
-    var sequence = ['3', '2', '1', 'GO'];
+    var sequence = [3, 2, 1, 'GO'];
     var pendingTimers = [];
     function clearPending() {
       for (var pi = 0; pi < pendingTimers.length; pi++) clearTimeout(pendingTimers[pi]);
       pendingTimers = [];
     }
     function resetToInitial() {
-      countdownOverlay.classList.remove('hidden');
-      countdownNumber.textContent = '3';
+      countdownShown = 3;
+      refreshChrome();
     }
     function startCountdown() {
       clearPending();
       // Tear down any live countdown timers from a previous run so a rapid
       // replay can't race its predecessor (GO-hide, music-start, or the
-      // tick interval firing against the new sequence). Mirror the full
-      // DisplayGame.stopCountdown teardown.
-      if (countdown.timer) { clearInterval(countdown.timer); countdown.timer = null; }
-      if (countdown.goTimeout) { clearTimeout(countdown.goTimeout); countdown.goTimeout = null; }
-      if (countdown.overlayTimer) { clearTimeout(countdown.overlayTimer); countdown.overlayTimer = null; }
-      countdownOverlay.classList.add('hidden');
-      countdownNumber.textContent = '';
+      // tick interval firing against the new sequence).
+      clearCountdownTimers();
+      countdownShown = null;
+      refreshChrome();
       // Boot the audio context so playCountdownBeep actually beeps. Only
       // invoked from the gallery's ▶ button, so we have a user gesture
       // even though the harness itself runs on load.
@@ -1048,17 +1029,13 @@ function initScenario(opts) {
     return;
   }
   if (scenario === 'reconnecting') {
-    reconnectOverlay.classList.remove('hidden');
-    reconnectHeading.textContent = t('reconnecting');
-    reconnectStatus.textContent = t('attempt_n_of_m', { attempt: 2, max: 5 });
-    reconnectBtn.classList.add('hidden');
+    linkState = { state: 'reconnecting', attempt: 2, max: 5 };
+    refreshChrome();
     return;
   }
   if (scenario === 'disconnected') {
-    reconnectOverlay.classList.remove('hidden');
-    reconnectHeading.textContent = t('disconnected');
-    reconnectStatus.textContent = '';
-    reconnectBtn.classList.remove('hidden');
+    linkState = { state: 'gave_up', attempt: 0, max: 5 };
+    refreshChrome();
     return;
   }
   if (scenario === 'disconnected-controller') {
@@ -1094,14 +1071,13 @@ function initScenario(opts) {
 function _showGalleryResults(count, longNames, localScores) {
   var r = GameEngine.GalleryFixtures.results(count, longNames);
   r.results.forEach(function(e) { e.playerId = 'debug' + e.playerId; });
+  if (localScores) {
+    highscoreEntries = GameEngine.GalleryFixtures.localBoard(count, longNames);
+    highscoreEntries.forEach(function(e) {
+      if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
+    });
+  }
   window.__TEST__.injectResults(r);
-
-  if (!localScores) return;
-  var board = GameEngine.GalleryFixtures.localBoard(count, longNames);
-  board.forEach(function(e) {
-    if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
-  });
-  renderGlobalBoard(board);
 }
 
 // Returns true when a scenario has taken over display startup.

@@ -89,6 +89,7 @@ const DISPLAY_SCRIPTS = [
   '/display/UIRenderer.js',
   '/display/Animations.js',
   '/display/Music.js',
+  '/display/ChromeModel.js',
   '/display/DisplayState.js',
   '/display/DisplayUI.js',
   '/display/DisplayConnection.js',

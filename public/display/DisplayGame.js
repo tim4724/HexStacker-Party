@@ -41,18 +41,9 @@ function playAgain() {
 // Six operations, one per (reason, direction). The DECISIONS — which reason wins
 // and which trigger may lift which freeze — belong to roomCore.pause/resume, so
 // tvOS and Android TV run this same state machine rather than three lookalikes.
-// What lives here is only the effects: engine, music, overlay, toolbar chrome.
+// What lives here is only the effects: engine, music, and the chrome refresh
+// that shows the new pause (renderPause in DisplayUI.js).
 // =====================================================================
-
-// Toolbar chrome follows the reason: an auto-pause means nobody is at the
-// controllers, so the toolbar stops auto-hiding and the cursor comes back.
-function applyPauseChrome() {
-  var isAuto = roomCore.pauseReason === PAUSE.AUTO;
-  if (gameToolbar && currentScreen === SCREEN.GAME && !document.body.classList.contains('airconsole')) {
-    document.body.classList.toggle('cursor-hidden', !isAuto);
-    gameToolbar.classList.toggle('toolbar-autohide', !isAuto);
-  }
-}
 
 // Stop the world. Shared by all three pause reasons; only the overlay differs,
 // and that is the caller's business.
@@ -60,26 +51,19 @@ function freezeGame() {
   if (roomState === ROOM_STATE.COUNTDOWN) clearCountdownTimers();
   if (displayGame) displayGame.pause();
   if (music) music.pause();
-  applyPauseChrome();
+  refreshChrome();
 }
 
 // Start it again. During COUNTDOWN the digits own the clock, so the current
 // number gets its full second back (a shown GO re-arms its 500ms hold) instead
 // of the engine resuming.
 function thawGame() {
-  applyPauseChrome();
+  pauseOverlayUp = false;
+  refreshChrome();
   if (displayGame) displayGame.resume();
   if (music) music.resume();
-  hidePauseOverlay();
-  countdownOverlay.classList.remove('paused');
-  // A countdown number still on screen came back with the scrim.
-  if (countdownNumber.textContent) {
-    cancelFadeHide(countdownOverlay);
-    countdownOverlay.classList.remove('hidden');
-  }
   if (roomState !== ROOM_STATE.COUNTDOWN || !countdown.callback) return;
   if (countdown.remaining === 0) {
-    armCountdownDismiss();
     countdown.goTimeout = setTimeout(function() {
       countdown.goTimeout = null;
       countdown.callback();
@@ -151,17 +135,19 @@ function connectionResume() {
   publishAs(res.publish);
 }
 
-// Room-lifecycle clear (new match, return to lobby, fresh room): the pause ends
-// outright, whatever it was, and the state transition alongside it publishes.
+// Room-lifecycle clear (new match, return to lobby): the pause ends outright,
+// whatever it was, and the state transition alongside it publishes, which
+// also refreshes the chrome.
 function clearPause() {
   roomCore.resume(null);
-  applyPauseChrome();
+  pauseOverlayUp = false;
 }
 
 function startNewGame() {
   stopDisplayGame();
   clearPause();
   lastResults = null;
+  resultsShown = null;
   roomCore.clearAlive();
   // Drop the players the RELAY reported gone during the previous game, whose
   // rows were held so a reconnect could reclaim the pinned colour slot. A player
@@ -181,8 +167,7 @@ function startNewGame() {
   // refresh the lobby controls directly.
   if (players.size < 1) {
     if (roomState === ROOM_STATE.LOBBY) {
-      updatePlayerList();
-      updateStartButton();
+      refreshChrome();
     } else {
       returnToLobby();
     }
@@ -246,16 +231,6 @@ function startCountdown(onComplete, startFrom) {
 function clearCountdownTimers() {
   if (countdown.timer) { clearInterval(countdown.timer); countdown.timer = null; }
   if (countdown.goTimeout) { clearTimeout(countdown.goTimeout); countdown.goTimeout = null; }
-  if (countdown.overlayTimer) { clearTimeout(countdown.overlayTimer); countdown.overlayTimer = null; }
-}
-
-// GO holds for 400ms, then the number and scrim fade off together; the text
-// is cleared only once hidden — thawGame reads it to decide whether to re-show.
-function armCountdownDismiss() {
-  countdown.overlayTimer = setTimeout(function() {
-    countdown.overlayTimer = null;
-    fadeHide(countdownOverlay, 250, function() { countdownNumber.textContent = ''; });
-  }, 400);
 }
 
 // Every participant is gone: return to the lobby if the late-joiner grace has
@@ -320,9 +295,11 @@ function returnToLobbyUI() {
   prevFrameTime = 0;
   disconnectedQRs.clear();
   roomCore.clearDisconnected(Date.now());
+  resultsShown = null;
+  // Cleared with the screen, not before: an abandoned countdown fades out
+  // with the game screen.
+  countdownShown = null;
   showScreen(SCREEN.LOBBY);
-  renderRoomLink();
-  updateStartButton();
   if (wasInGame && !popstateNavigating) {
     suppressPopstate = true;
     history.back();
@@ -350,13 +327,8 @@ function runGameLocally() {
 
 function runGameLocallyWithSeed(seed) {
   stopDisplayGame();
-  // Game start lands mid-GO-dismissal (the fadeHide arms at GO+400ms, this
-  // runs at GO+500ms): let an in-flight fade finish — its onHidden callback
-  // clears the text — instead of snapping the scrim to display:none.
-  if (!countdownOverlay.classList.contains('closing')) {
-    countdownOverlay.classList.add('hidden');
-    countdownNumber.textContent = '';
-  }
+  countdownShown = null;
+  refreshChrome();
 
   var Game = window.GameEngine.Game;
   // Sort by join time so the engine's order matches the lobby's board positions
@@ -464,11 +436,14 @@ function endMatch(c) {
 function onCountdownDisplay(value) {
   gameState = null;
   var enteringCountdown = currentScreen !== SCREEN.GAME;
+  countdownShown = value === 'GO' ? 0 : value;
   if (enteringCountdown) {
     history.pushState({ screen: 'game' }, '');
     // Only the overlay changes on later ticks. Keep the board tiles and
     // layout computed on entry (resize and rejoin handle their own changes).
     showScreen(SCREEN.GAME);
+  } else {
+    refreshChrome();
   }
   // Only force-hide on the first tick into countdown, and only if the user
   // isn't actively interacting — otherwise we'd fight showCursor() every
@@ -477,14 +452,10 @@ function onCountdownDisplay(value) {
     document.body.classList.add('cursor-hidden');
     gameToolbar.classList.add('toolbar-autohide');
   }
-  cancelFadeHide(countdownOverlay);
-  countdownOverlay.classList.remove('hidden');
-  countdownNumber.textContent = value;
   countdown.beepPending = paused;
   if (!paused) playCountdownBeep(value === 'GO');
   if (value === 'GO') {
     if (music && !music.playing) music.start();
-    armCountdownDismiss();
   }
 }
 
@@ -524,9 +495,23 @@ function onGameEnd(msg) {
   // prematurely-cleared set would re-promote the left-mid-game host and
   // freeze Play Again / New Game behind a "Waiting for {gone name}" banner.
   // Cleared instead in startNewGame() and returnToLobbyUI().
-  renderResults(msg.results);
   if (highscoresOn()) recordHighscores(msg.results);
+  renderResults(msg.results);
   showScreen(SCREEN.RESULTS);
+}
+
+// The ranking the results show, from here until the round is left. The roster
+// labels each row as of now; a ranking that skipped roomCore.enrichResults
+// (the harness) is named by it too.
+function renderResults(results) {
+  resultsShown = (results || []).map(function(r) {
+    var pInfo = players.get(r.playerId);
+    return Object.assign({}, r, {
+      playerName: r.playerName || (pInfo && pInfo.playerName),
+      colorIndex: pInfo ? pInfo.playerIndex : null
+    });
+  });
+  refreshChrome();
 }
 
 // --- Local highscores ---
@@ -546,17 +531,17 @@ var highscoreBoard = null;
 
 function showStoredHighscores() {
   try { highscoreBoard = JSON.parse(localStorage.getItem(HIGHSCORES_KEY)); } catch (e) { /* iframe sandbox, corrupt */ }
-  showLobbyRecords({ all: roomCore.addHighscores(highscoreBoard, []).entries });
+  highscoreEntries = roomCore.addHighscores(highscoreBoard, []).entries;
+  refreshChrome();
 }
 
-// Beside the results once the board has a score, on a landscape screen only
-// (portrait has no room for two columns); the lobby line follows.
+// The round's scores join the board. onGameEnd renders it with the results
+// (beside them, and as the lobby's record line).
 function recordHighscores(results) {
   var out = roomCore.addHighscores(highscoreBoard, results);
   highscoreBoard = out.board;
   try { localStorage.setItem(HIGHSCORES_KEY, JSON.stringify(out.board)); } catch (e) { /* iframe sandbox */ }
-  if (out.entries.length && innerWidth > innerHeight) renderGlobalBoard(out.entries);
-  showLobbyRecords({ all: out.entries });
+  highscoreEntries = out.entries;
 }
 
 // Pure view toggles. They move the overlay and nothing else, so the display's own
@@ -564,21 +549,17 @@ function recordHighscores(results) {
 // only a mouse reaches New Game while every controller is gone. The TVs reach the
 // same action from a dedicated remote button, so they never need this.
 function showPauseOverlay() {
-  cancelFadeHide(pauseOverlay);
-  pauseOverlay.classList.remove('hidden');
-  gameToolbar.classList.add('hidden');
-  countdownOverlay.classList.add('paused');
+  pauseOverlayUp = true;
+  refreshChrome();
 }
 
-// Take the pause overlay down without touching the pause itself. Used by the
-// thaw, and by the display's own Continue while auto-paused: there the overlay
-// is pure chrome the operator raised, so dismissing it must not try to resume a
-// freeze only a returning participant can lift.
+// Take the pause overlay down without touching the pause itself: the display's
+// own Continue while auto-paused. There the overlay is pure chrome the operator
+// raised, so dismissing it must not try to resume a freeze only a returning
+// participant can lift.
 function hidePauseOverlay() {
-  fadeHide(pauseOverlay, 200);
-  if (currentScreen === SCREEN.GAME) {
-    gameToolbar.classList.remove('hidden');
-  }
+  pauseOverlayUp = false;
+  refreshChrome();
 }
 
 // Music & Audio — see DisplayAudio.js

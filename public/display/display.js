@@ -35,8 +35,8 @@ function resetToWelcome() {
   if (relayReportBtn) relayReportBtn.classList.add('hidden');
   clearTimeout(createTimeout);
   clearTimeout(disconnectedTimer);
-  reconnectOverlay.classList.add('hidden');
   preCreatedRoom = null;
+  chromeEpoch++;
   showScreen(SCREEN.WELCOME);
   connectAndCreateRoom();
 }
@@ -69,7 +69,8 @@ window.addEventListener('resize', function() {
   if (resizeCanvas() && currentScreen === SCREEN.GAME) calculateLayout();
   // The hidden background catches up once when showScreen restarts it.
   if (welcomeBg && welcomeBg.running) welcomeBg.resize(window.innerWidth, window.innerHeight);
-  if (currentScreen === SCREEN.LOBBY) updatePlayerList();
+  // The lobby's column count follows the orientation.
+  if (currentScreen === SCREEN.LOBBY) renderRoster(chromeDoc.players);
   if (currentScreen === SCREEN.RESULTS) fitResultNames();
 });
 
@@ -326,16 +327,13 @@ newGameResultsBtn.addEventListener('click', function() {
 });
 
 // --- Mute ---
-// Initial DOM state synced at module load time so it reflects the
-// stored mute setting before the toolbar is revealed.
 
 function setDisplayMuted(next) {
   next = !!next;
   if (next === muted) return;
   var res = roomCore.setMuted(next);
   try { localStorage.setItem('stacker_muted', muted ? '1' : '0'); } catch (e) { /* iframe sandbox */ }
-  muteBtn.querySelector('.sound-waves').style.display = muted ? 'none' : '';
-  muteBtn.setAttribute('aria-checked', muted ? 'false' : 'true');
+  refreshChrome();
   if (music) music.setMuted(muted);
   // Publish so the host controller's Game Music toggle reflects changes made
   // via the display's own mute button, and so a newly-promoted host opening
@@ -394,9 +392,8 @@ pauseNewGameBtn.addEventListener('click', function() {
 reconnectBtn.addEventListener('click', function() {
   clearTimeout(disconnectedTimer);
   party.resetReconnectCount();
-  reconnectBtn.classList.add('hidden');
-  reconnectHeading.textContent = t('reconnecting');
-  reconnectStatus.textContent = t('connecting');
+  setLinkState('connecting', 0);
+  refreshChrome();
   party.reconnectNow();
 });
 
@@ -521,12 +518,15 @@ var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
   || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
 
 function initializeDisplay() {
+  // The first document: the stored mute state reaches the toolbar before it
+  // is revealed.
+  refreshChrome();
   if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
   // The welcome gallery can also start a real room.
   resolveJoinBaseUrl(function(base) {
     joinBaseUrl = base;
-    if (roomCode) renderRoomLink();
+    if (roomCode) updateJoinUrl();
   });
   if (window.__TEST__ && window.__TEST__.startScenario()) return;
   if (!displayTestMode) connectAndCreateRoom();

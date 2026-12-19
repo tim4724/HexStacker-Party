@@ -98,12 +98,6 @@ function onHello(fromId, msg) {
     return;
   }
 
-  // A returning player's row changes on any screen (their name/colour just
-  // settled); a brand-new one only shows up in the lobby list.
-  var inLobby = roomState === ROOM_STATE.LOBBY;
-  if (!res.isNew || inLobby) updatePlayerList();
-  if (res.isNew && inLobby) updateStartButton();
-
   // One publish settles everything a HELLO can move: this controller's own
   // identity (name, colour, level), the roster the others render, and the host,
   // since a reconnecting ex-host reclaims the role their pinned slot held
@@ -165,7 +159,7 @@ function onSetLevel(fromId, msg) {
   // lobby the stepper is unreachable and the hint is 'none'.
   var res = roomCore.setLevel(fromId, msg.level);
   if (!res.changed) return;
-  if (roomState === ROOM_STATE.LOBBY) updatePlayerList();
+  refreshChrome();
   publishAs(res.publish);
 }
 
@@ -174,9 +168,8 @@ function onSetLevel(fromId, msg) {
 function onSetColor(fromId, msg) {
   var res = roomCore.setColor(fromId, msg.colorIndex);
   if (!res.changed) return;
-  updatePlayerList();
   // Colour changes can be throttled on the network. Update the UI now.
-  applyHostTint();
+  refreshChrome();
   publishAs(res.publish);
 }
 
@@ -186,7 +179,7 @@ function onSetColor(fromId, msg) {
 function onSetName(fromId, msg) {
   var res = roomCore.setName(fromId, msg.name);
   if (!res.changed) return;
-  updatePlayerList();
+  refreshChrome();
   publishAs(res.publish);
 }
 

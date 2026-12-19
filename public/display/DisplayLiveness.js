@@ -36,22 +36,15 @@ function selfLinkDead(now) {
     // Our own socket is silently dead, the same category as onClose.
     connectionPause();
     // Cross-fade with the reconnect overlay appearing above (see onClose).
-    fadeHide(pauseOverlay, 200);
+    pauseOverlayUp = false;
   }
-  // Don't overwrite DISCONNECTED state after attempts exhausted
-  if (party.reconnectAttempt >= party.maxReconnectAttempts) return true;
-  // Show overlay once on first dead detection; don't overwrite attempt text that
-  // onClose sets on subsequent ticks. A mid-dismissal overlay (.closing, not yet
-  // .hidden) counts as hidden here: without that, the pending fadeHide timer
-  // would hide the overlay this tick just decided to show.
-  if (reconnectOverlay.classList.contains('hidden') ||
-      reconnectOverlay.classList.contains('closing')) {
-    cancelFadeHide(reconnectOverlay);
-    reconnectOverlay.classList.remove('hidden');
-    reconnectHeading.textContent = t('reconnecting');
-    reconnectStatus.textContent = '';
-    reconnectBtn.classList.add('hidden');
-  }
+  // Show the overlay once, on first dead detection: RECONNECTING with no
+  // attempt count yet. Later ticks leave alone the attempt text onClose sets,
+  // and the DISCONNECTED state after attempts are exhausted.
+  var exhausted = party.reconnectAttempt >= party.maxReconnectAttempts;
+  if (!exhausted && linkState.state === 'ok') setLinkState('reconnecting', 0);
+  refreshChrome();
+  if (exhausted) return true;
   // Force reconnect. Subsequent ticks skip because party.connected is false
   // while the new WS is connecting.
   if (party.connected) {

@@ -321,6 +321,7 @@ startGame = function() {
 // onRoomCreated caches as preCreatedRoom when currentScreen === WELCOME,
 // so setting it to LOBBY ensures the room is applied immediately.
 currentScreen = SCREEN.LOBBY;
+welcomeUp = false;
 
 injectVersionLabel('lobby-version-label');
 

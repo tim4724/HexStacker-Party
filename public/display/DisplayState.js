@@ -145,7 +145,7 @@ var displayGame = null;
 var joinBaseUrl = null;    // resolved LAN or hosted URL for phones
 
 // Countdown state (display manages countdown since server no longer does)
-var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, overlayTimer: null, beepPending: false };
+var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, beepPending: false };
 
 // Controller liveness
 var livenessInterval = null;
@@ -185,6 +185,53 @@ Object.defineProperty(window, 'lastResults', {
   set: function (v) { roomCore.setResults(v); }
 });
 
+// =====================================================================
+// Chrome inputs
+// Everything the 2D chrome shows is one document, chromeModel() (ChromeModel.js),
+// applied to the DOM by renderChrome() (DisplayUI.js). The room core supplies the
+// roster, host, pause reason and mute; the rest of what the document needs is
+// here. Change an input, then call refreshChrome().
+// =====================================================================
+var chromeEpoch = 0;              // session resets so far (resetToWelcome)
+var chromeScreen = SCREEN.LOBBY;  // the document's screen; the welcome screen covers the lobby
+var welcomeUp = true;             // the web's welcome screen, no part of the document
+var screenStale = false;          // showScreen() was called: re-apply the switch even if nothing moved
+var linkState = { state: 'connecting', attempt: 0, max: 0 };
+var countdownShown = null;        // 3 | 2 | 1 | 0 (GO) while a digit is up
+var pauseOverlayUp = false;
+var highscoreEntries = null;      // this display's board, as RoomCore.addHighscores ranks it
+var resultsShown = null;          // the round's ranking while the results are up
+var chromeDoc = null;             // the document on screen
+
+function chromeInputs() {
+  return {
+    epoch: chromeEpoch,
+    screen: chromeScreen,
+    roomCode: roomCode,
+    joinUrl: joinUrl,
+    relayRegion: relayRegion,
+    relayRtt: lastRelayRtt,
+    link: linkState,
+    players: Array.from(players, function (entry) {
+      var p = entry[1];
+      return { id: entry[0], name: p.playerName, color: p.playerIndex, level: p.startLevel, joinedAt: p.joinedAt };
+    }),
+    host: getHostPeerIndex(),
+    highscores: highscoreEntries,
+    countdown: countdownShown,
+    pauseReason: pauseReason,
+    pauseOverlay: pauseOverlayUp,
+    muted: muted,
+    results: resultsShown
+  };
+}
+
+function refreshChrome() {
+  var doc = chromeModel(chromeInputs());
+  renderChrome(doc, chromeDoc);
+  chromeDoc = doc;
+}
+
 // Clear all room-local state — used when entering a fresh room or returning to welcome.
 // Note: does not touch the publish throttle state (module-private to
 // DisplayConnection) or roomCode.
@@ -201,9 +248,9 @@ function resetRoomData() {
   // reason, and the room state back to lobby. Mute survives (a device
   // preference, not room state).
   roomCore.reset();
-  document.body.style.removeProperty('--action-color');
-  // Idempotent after reset(); called for the toolbar chrome it also drives.
-  clearPause();
+  pauseOverlayUp = false;
+  countdownShown = null;
+  resultsShown = null;
   gameState = null;
   boardRenderers = [];
   uiRenderers = [];
@@ -292,15 +339,6 @@ var relayChipRegion = document.getElementById('relay-chip-region');
 var relayChipDot = document.getElementById('relay-chip-dot');
 var relayReportBtn = document.getElementById('relay-report-btn');
 
-// Reflect stored mute state on the toolbar's mute button immediately —
-// the HTML default (aria-checked="true", sound-waves visible) matches
-// the unmuted case; for a user with stacker_muted=1 persisted, this
-// syncs the DOM before AT reads it and before the toolbar is revealed.
-if (muteBtn) {
-  if (muted) muteBtn.querySelector('.sound-waves').style.display = 'none';
-  muteBtn.setAttribute('aria-checked', muted ? 'false' : 'true');
-}
-
 // --- Overlay dismissal fade ---
 // `.hidden` is display:none, so a pure-CSS exit fade is impossible: add
 // `.closing` (CSS fadeOut) first, then flip to `.hidden` once the fade has
@@ -340,6 +378,15 @@ function cancelFadeHide(el) {
 var SCREEN_EXIT_MS = 180; // mirrors the .closing fadeOut in display.css
 
 function showScreen(name) {
+  welcomeUp = name === SCREEN.WELCOME;
+  chromeScreen = welcomeUp ? SCREEN.LOBBY : name;
+  screenStale = true;
+  refreshChrome();
+}
+
+// The switch itself, run by renderChrome. The lobby's content is rendered
+// there too, right after this returns.
+function switchScreen(name) {
   var prev = currentScreen;
   currentScreen = name;
   relayStatusBar.classList.toggle('in-game', name === SCREEN.GAME);
@@ -440,9 +487,6 @@ function showScreen(name) {
     startRenderLoop();
   } else {
     stopRenderLoop();
-  }
-  if (name === SCREEN.LOBBY) {
-    updatePlayerList();
   }
   syncDisplayBackground();
 }

@@ -55,6 +55,8 @@ function connectAndCreateRoom() {
   // The pinned room's secret, so a join from this new instance reclaims slot 0.
   // Null without a room: onOpen's create branch mints one.
   party = new PartyConnection(initialUrl, { clientId: displayClientId });
+  setLinkState('connecting', 0);
+  refreshChrome();
 
   // Display is always slot 0. Controllers initiate the SDP/ICE handshake on
   // join; the display only needs to auto-accept inbound offers and forward
@@ -87,8 +89,8 @@ function connectAndCreateRoom() {
   party.onClose = function(attempt, maxAttempts, meta) {
     preCreatedRoom = null;
     clearTimeout(createTimeout);
-    // We are out of the room until the relay answers the next create/join. Set
-    // before the welcome-screen early-return: the sweep must be gated in every screen.
+    // We are out of the room until the relay answers the next create/join:
+    // the sweep must be gated in every screen.
     joinedRoom = false;
 
     // The two TERMINAL closes, where PartyConnection has already stopped
@@ -106,26 +108,15 @@ function connectAndCreateRoom() {
       resetToWelcome();
       return;
     }
+    clearTimeout(disconnectedTimer);
     if (meta && meta.replaced) {
       // 4000: another client claimed our slot. Terminal on purpose and with no
       // button — rejoining under the same clientId would just evict them right
-      // back and start a takeover war. Nothing to report on the welcome screen,
-      // where there is no session and New Game re-creates from scratch.
-      if (currentScreen === SCREEN.WELCOME) return;
-      clearTimeout(disconnectedTimer);
-      cancelFadeHide(reconnectOverlay);
-      reconnectOverlay.classList.remove('hidden');
-      reconnectHeading.textContent = t('disconnected');
-      reconnectStatus.textContent = '';
-      reconnectBtn.classList.add('hidden');
+      // back and start a takeover war.
+      setLinkState('replaced', 0);
+      refreshChrome();
       return;
     }
-    // Welcome-screen pre-creates keep retrying silently until the user lands
-    // on the lobby. From there a failed *create* (no room yet) and a lost room
-    // both drive the same overlay: RECONNECTING with the attempt counter while
-    // backoff runs, then DISCONNECTED + RECONNECT once attempts are exhausted.
-    if (currentScreen === SCREEN.WELCOME) return;
-    clearTimeout(disconnectedTimer);
 
     if (roomState === ROOM_STATE.PLAYING || roomState === ROOM_STATE.COUNTDOWN) {
       // Our link dying, not a host decision, so it must not reach controllers as
@@ -133,28 +124,28 @@ function connectAndCreateRoom() {
       connectionPause();
       // Cross-fade: the pause scrim fades out under the reconnect overlay
       // fading in, instead of flashing the boards between the two.
-      fadeHide(pauseOverlay, 200);
+      pauseOverlayUp = false;
     }
 
-    cancelFadeHide(reconnectOverlay);
-    reconnectOverlay.classList.remove('hidden');
-    if (attempt === 1) reconnectHeading.textContent = t('reconnecting');
-    reconnectStatus.textContent = t('attempt_n_of_m', { attempt: Math.min(attempt, maxAttempts), max: maxAttempts });
-    reconnectBtn.classList.add('hidden');
+    // A failed *create* (no room yet) and a lost room both drive the same
+    // overlay: RECONNECTING with the attempt counter while backoff runs, then
+    // DISCONNECTED + RECONNECT once attempts are exhausted. On the welcome
+    // screen renderChrome keeps it down: pre-creates retry silently until the
+    // user lands on the lobby.
+    setLinkState('reconnecting', Math.min(attempt, maxAttempts));
     if (attempt > maxAttempts) {
       disconnectedTimer = setTimeout(function () {
-        reconnectHeading.textContent = t('disconnected');
-        reconnectStatus.textContent = '';
-        reconnectBtn.classList.remove('hidden');
+        setLinkState('gave_up', 0);
+        refreshChrome();
       }, 1000);
     }
+    refreshChrome();
   };
 
   party.onProtocol = function(type, msg) {
     switch (type) {
       case 'created':
         relayRegion = msg.region || null;
-        updateRelayChip();
         onRoomCreated(msg.room, msg.instance);
         break;
       case 'joined':
@@ -201,7 +192,14 @@ function connectAndCreateRoom() {
         var rtt = lastHeartbeatEcho - lastHeartbeatSent;
         lastRelayRtt = rtt;
         consecutiveBadRtt = (rtt > RELAY_RTT_OK_MS) ? consecutiveBadRtt + 1 : 0;
-        updateRelayChip();
+        // Sticky reveal: once the user has seen sustained bad latency, the report
+        // button stays visible until resetToWelcome clears the session, so the
+        // button doesn't blink in/out as RTT oscillates and a user mid-click
+        // doesn't lose the target. Hidden again only on a fresh welcome entry.
+        if (relayReportBtn && consecutiveBadRtt >= RELAY_REPORT_THRESHOLD) {
+          relayReportBtn.classList.remove('hidden');
+        }
+        refreshChrome();
       }
       return;
     }
@@ -225,7 +223,8 @@ function onRoomCreated(partyRoomCode, instance) {
   // the backoff counter so a later lost room starts counting from attempt 1.
   clearTimeout(createTimeout);
   clearTimeout(disconnectedTimer);
-  fadeHide(reconnectOverlay, 200);
+  setLinkState('ok', 0);
+  refreshChrome();
   if (party) party.resetReconnectCount();
   lastInstance = instance || null;
   // Pin the WS URL so PartyConnection's auto-reconnect lands on the same
@@ -246,61 +245,25 @@ function onRoomCreated(partyRoomCode, instance) {
 
 var _copyTimer = null;
 
+// The relay link as the chrome shows it (the document's link).
+function setLinkState(state, attempt) {
+  linkState = { state: state, attempt: attempt, max: (party && party.maxReconnectAttempts) || 0 };
+}
+
 // A new lobby can open before the replacement room has arrived. Do not
 // leave a scannable code or a copy confirmation from the previous session.
 function clearRoomLink() {
   joinUrl = null;
   clearTimeout(_copyTimer);
-  delete joinUrlEl.dataset.copied;
-  delete joinUrlEl.dataset.joinUrl;
-  joinUrlEl.removeAttribute('aria-label');
-  joinUrlEl.querySelector('.join-url__host').textContent = '';
-  joinUrlEl.querySelector('.join-url__code').textContent = '';
-  delete qrCode.dataset.qrSig;
-  qrCode.getContext('2d').clearRect(0, 0, qrCode.width, qrCode.height);
+  refreshChrome();
 }
 
-// Wait for both halves before painting a scannable code. The instance goes
+// Wait for both halves before showing a scannable code. The instance goes
 // in the fragment so it never hits the web server's logs or cache.
-function renderRoomLink() {
+function updateJoinUrl() {
   if (!joinBaseUrl || !roomCode) return;
   joinUrl = joinBaseUrl + '/' + roomCode + (lastInstance ? '#' + encodeURIComponent(lastInstance) : '');
-  renderJoinUrl(joinUrl);
-  joinUrlEl.setAttribute('aria-label', t('copy_url') + ' ' + joinUrlEl.textContent);
-  // A rejoin may change the URL during play. Wait for the visible lobby
-  // before sizing its canvas, otherwise the hidden element measures zero.
-  if (currentScreen === SCREEN.LOBBY) renderQR(qrCode, buildQRMatrix(joinUrl));
-}
-
-// The human-readable URL omits the scheme and relay instance. Scale longer
-// hosts (including local IP and port) to fit instead of hiding any digits.
-function renderJoinUrl(url) {
-  // Load fade (tvOS/Android parity): a rejoin can land in a fresh room and
-  // swap the code in place — fade the line instead of popping. The first
-  // render stays instant (the lobby entrance carries it).
-  if (joinUrlEl.dataset.joinUrl && joinUrlEl.dataset.joinUrl !== url) {
-    joinUrlEl.classList.remove('qr-swap');
-    void joinUrlEl.offsetWidth;   // restart the animation
-    joinUrlEl.classList.add('qr-swap');
-  }
-  joinUrlEl.dataset.joinUrl = url;
-  var hostEl = joinUrlEl.querySelector('.join-url__host');
-  var codeEl = joinUrlEl.querySelector('.join-url__code');
-  if (hostEl && codeEl) {
-    try {
-      var u = new URL(url);
-      // Trailing slash kept on the host span so it never wraps away from
-      // the hostname onto the code line.
-      hostEl.textContent = u.host + '/';
-      codeEl.textContent = u.pathname.replace(/^\//, '') || url;
-      joinUrlEl.style.setProperty('--join-length', joinUrlEl.textContent.length);
-    } catch (e) {
-      hostEl.textContent = '';
-      codeEl.textContent = url;
-    }
-  } else {
-    joinUrlEl.textContent = url;
-  }
+  refreshChrome();
 }
 
 function applyRoomCreated(partyRoomCode) {
@@ -367,11 +330,10 @@ function applyRoomCreated(partyRoomCode) {
   // Android FLAG_KEEP_SCREEN_ON, which hold for the same span.
   acquireWakeLock();
   showScreen(SCREEN.LOBBY);
-  updateStartButton();
   startLivenessCheck();
 
-  // Paint after showScreen so the canvas has its final size.
-  renderRoomLink();
+  // After showScreen, so the QR canvas has its final size.
+  updateJoinUrl();
 }
 
 function onDisplayRejoined(partyRoomCode, peers) {
@@ -417,18 +379,15 @@ function onDisplayRejoined(partyRoomCode, peers) {
     // Clear reconnect overlay — connection restored
     clearTimeout(disconnectedTimer);
     party.resetReconnectCount();
-    fadeHide(reconnectOverlay, 200);
+    setLinkState('ok', 0);
     // Lifts ONLY a link-drop freeze: a blip that landed on top of a host's
     // manual pause leaves that pause standing, which is what tvOS and Android
     // do too now that the state machine is shared.
     connectionResume();
   });
 
-  if (roomState === ROOM_STATE.LOBBY) {
-    showScreen(SCREEN.LOBBY);
-    updateStartButton();
-  }
-  renderRoomLink();
+  if (roomState === ROOM_STATE.LOBBY) showScreen(SCREEN.LOBBY);
+  updateJoinUrl();
 }
 
 function onPeerJoined(peerIndex) {
@@ -438,10 +397,7 @@ function onPeerJoined(peerIndex) {
   var res = roomCore.peerJoined(peerIndex, Date.now());
   if (!res.added) return;
 
-  if (res.joinedLobby) {
-    updatePlayerList();
-    updateStartButton();
-  }
+  if (res.joinedLobby) refreshChrome();
   publishAs(res.publish);
 }
 
@@ -461,11 +417,8 @@ function onPeerLeft(peerIndex) {
   if (res.action === 'disconnected') {
     showDisconnectQR(peerIndex);
     checkAllPlayersDisconnected();
-  } else {
-    if (roomState === ROOM_STATE.LOBBY) {
-      updatePlayerList();
-      updateStartButton();
-    }
+  } else if (roomState === ROOM_STATE.LOBBY) {
+    refreshChrome();
   }
   if (res.returnedToLobby) returnToLobbyUI();
 
@@ -640,7 +593,9 @@ function publishRoomStateSoon() {
 function publishRoomState() {
   if (_publishTimer) { clearTimeout(_publishTimer); _publishTimer = null; }
   _lastPublishAt = Date.now();
-  applyHostTint();
+  // What controllers are about to be told, the display shows: the host's
+  // colour on its buttons above all.
+  refreshChrome();
   if (party && typeof party.setState === 'function') {
     // The snapshot itself is built by RoomCore, byte-identically on tvOS and
     // Android TV, which is the whole point of the module.

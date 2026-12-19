@@ -1,14 +1,209 @@
 'use strict';
 
 // =====================================================================
-// Display UI — layout calculation, lobby UI, QR rendering, timer
+// Display UI: renderChrome (the chrome document applied to the DOM), board
+// layout calculation, QR rendering, timer
 // Depends on: DisplayState.js (globals)
-// Called by: DisplayConnection.js, DisplayGame.js, display.js
+// Called by: refreshChrome (DisplayState.js), display.js
 // =====================================================================
 
+// --- Chrome ---
+// Applies a chrome document (ChromeModel.js) to the DOM. `prev` is the document
+// applied before it, null the first time. Only what changed is touched, and the
+// fades, the join drop and the QR swap come out of the difference.
+function renderChrome(doc, prev) {
+  prev = prev || {};
+  // A session reset takes the link overlay down at once.
+  if (prev.epoch !== undefined && doc.epoch !== prev.epoch) {
+    cancelFadeHide(reconnectOverlay);
+    reconnectOverlay.classList.add('hidden');
+  }
+
+  var name = welcomeUp ? SCREEN.WELCOME : doc.screen;
+  var switched = screenStale || name !== currentScreen;
+  screenStale = false;
+  if (switched) switchScreen(name);
+  var lobbyShown = switched && name === SCREEN.LOBBY;
+
+  // The action colour is the effective host's, temporary hosts during
+  // disconnects included. It stays separate from the accents on cards and
+  // score rows.
+  var host = doc.players.find(function(p) { return p.id === doc.host; });
+  var tint = host && PLAYER_COLORS[host.color];
+  if (tint) document.body.style.setProperty('--action-color', tint);
+  else document.body.style.removeProperty('--action-color');
+
+  // Roster and Start button. A lobby that is fading out keeps what it shows;
+  // showing it again renders them afresh.
+  if (lobbyShown || (!lobbyScreen.classList.contains('closing')
+      && !(sameChrome(doc.players, prev.players) && doc.canStart === prev.canStart))) {
+    renderRoster(doc.players);
+    startBtn.disabled = !doc.canStart;
+    startBtn.textContent = t(doc.canStart ? 'lobby_start' : 'waiting_for_players');
+  }
+
+  var roomChanged = !sameChrome(doc.room, prev.room);
+  if (roomChanged) renderJoinLine(doc.room, prev.room);
+  // The QR sizes its canvas from the visible lobby, so a URL that changed
+  // during play is painted when the lobby is shown.
+  if (doc.room && currentScreen === SCREEN.LOBBY && (roomChanged || lobbyShown)) {
+    renderQR(qrCode, buildQRMatrix(doc.room.joinUrl));
+  }
+
+  if (!sameChrome(doc.record, prev.record)) showLobbyRecords({ all: doc.record && [doc.record] });
+  if (!sameChrome(doc.relay, prev.relay)) renderRelayChip(doc.relay);
+  // Link trouble behind the welcome screen stays silent: there is no session
+  // yet, and New Game connects from scratch.
+  if (!welcomeUp && !sameChrome(doc.link, prev.link)) renderLinkOverlay(doc.link);
+  renderCountdown(doc, prev);
+  renderPause(doc, prev);
+
+  if (doc.muted !== prev.muted) {
+    muteBtn.querySelector('.sound-waves').style.display = doc.muted ? 'none' : '';
+    muteBtn.setAttribute('aria-checked', doc.muted ? 'false' : 'true');
+  }
+
+  var results = doc.results;
+  if (results && !sameChrome(results, prev.results)) {
+    if (!prev.results || !sameChrome(results.rows, prev.results.rows)) renderResultRows(results);
+    // This display's board, beside the standings once it has a score, on a
+    // landscape screen only (portrait has no room for two columns).
+    if (results.highscores.length && innerWidth > innerHeight) renderGlobalBoard(results.highscores);
+  }
+}
+
+function sameChrome(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function renderJoinLine(room, prev) {
+  var hostEl = joinUrlEl.querySelector('.join-url__host');
+  var codeEl = joinUrlEl.querySelector('.join-url__code');
+  if (!room) {
+    // A new lobby can open before the replacement room has arrived. Do not
+    // leave a scannable code or a copy confirmation from the previous session.
+    delete joinUrlEl.dataset.copied;
+    delete joinUrlEl.dataset.joinUrl;
+    joinUrlEl.removeAttribute('aria-label');
+    hostEl.textContent = '';
+    codeEl.textContent = '';
+    delete qrCode.dataset.qrSig;
+    qrCode.getContext('2d').clearRect(0, 0, qrCode.width, qrCode.height);
+    return;
+  }
+  // Load fade (tvOS/Android parity): a rejoin can land in a fresh room and
+  // swap the code in place, so the line fades instead of popping. The first
+  // render stays instant (the lobby entrance carries it).
+  if (prev && prev.joinUrl !== room.joinUrl) {
+    joinUrlEl.classList.remove('qr-swap');
+    void joinUrlEl.offsetWidth;   // restart the animation
+    joinUrlEl.classList.add('qr-swap');
+  }
+  joinUrlEl.dataset.joinUrl = room.joinUrl;
+  // The human-readable URL omits the scheme and relay instance; CSS scales
+  // longer hosts (including local IP and port) to fit instead of hiding any
+  // digits. The slash stays on the host span so it never wraps away from the
+  // hostname onto the code line.
+  hostEl.textContent = room.code ? room.joinHost + '/' : room.joinHost;
+  codeEl.textContent = room.code;
+  joinUrlEl.style.setProperty('--join-length', joinUrlEl.textContent.length);
+  joinUrlEl.setAttribute('aria-label', t('copy_url') + ' ' + joinUrlEl.textContent);
+}
+
+function renderLinkOverlay(link) {
+  if (link.state === 'ok') {
+    fadeHide(reconnectOverlay, 200);
+    return;
+  }
+  if (link.state === 'connecting') {
+    // A first connect shows nothing. One started by the Reconnect button
+    // keeps the overlay the button sits on.
+    if (reconnectOverlay.classList.contains('hidden')) return;
+  } else {
+    cancelFadeHide(reconnectOverlay);
+    reconnectOverlay.classList.remove('hidden');
+  }
+  var lost = link.state === 'gave_up' || link.state === 'replaced';
+  reconnectHeading.textContent = t(lost ? 'disconnected' : 'reconnecting');
+  reconnectStatus.textContent = link.state === 'connecting' ? t('connecting')
+    : link.state === 'reconnecting' && link.attempt ? t('attempt_n_of_m', { attempt: link.attempt, max: link.max })
+    : '';
+  // 'replaced' is terminal and has no button: rejoining under the same
+  // clientId would evict the display that took the room right back.
+  reconnectBtn.classList.toggle('hidden', link.state !== 'gave_up');
+}
+
+var countdownDismissTimer = null;
+
+function renderCountdown(doc, prev) {
+  if (doc.countdown !== prev.countdown) {
+    if (doc.countdown !== null) {
+      cancelFadeHide(countdownOverlay);
+      countdownOverlay.classList.remove('hidden');
+      countdownNumber.textContent = doc.countdown || 'GO';
+    } else if (doc.screen === SCREEN.GAME && !countdownOverlay.classList.contains('closing')) {
+      // The round starts mid-dismissal (the fade below arms at GO+400ms, play
+      // begins at GO+500ms): an in-flight fade finishes instead of snapping
+      // the scrim away. A countdown abandoned for another screen is left
+      // alone: it fades out with the game screen.
+      countdownOverlay.classList.add('hidden');
+      countdownNumber.textContent = '';
+    }
+  }
+  // GO holds for 400ms, then the number and scrim fade off together. A freeze
+  // stops the hold and the thaw starts it again. The text is cleared only
+  // once hidden: renderPause reads it to decide whether to re-show.
+  var holding = doc.countdown === 0 && !doc.pause;
+  var wasHolding = prev.countdown === 0 && !prev.pause;
+  if (holding && !wasHolding) {
+    countdownDismissTimer = setTimeout(function() {
+      fadeHide(countdownOverlay, 250, function() { countdownNumber.textContent = ''; });
+    }, 400);
+  } else if (wasHolding && !holding) {
+    clearTimeout(countdownDismissTimer);
+  }
+}
+
+function renderPause(doc, prev) {
+  var pause = doc.pause;
+  var was = prev.pause || null;
+  if (sameChrome(pause, was)) return;
+  var inGame = currentScreen === SCREEN.GAME;
+  // Toolbar chrome follows the reason: an auto-pause means nobody is at the
+  // controllers, so the toolbar stops auto-hiding and the cursor comes back.
+  if ((pause && pause.reason) !== (was && was.reason) && inGame && !document.body.classList.contains('airconsole')) {
+    var isAuto = !!pause && pause.reason === PAUSE.AUTO;
+    document.body.classList.toggle('cursor-hidden', !isAuto);
+    gameToolbar.classList.toggle('toolbar-autohide', !isAuto);
+  }
+  var up = !!pause && pause.overlay;
+  var wasUp = !!was && was.overlay;
+  if (up && !wasUp) {
+    cancelFadeHide(pauseOverlay);
+    pauseOverlay.classList.remove('hidden');
+    gameToolbar.classList.add('hidden');
+    countdownOverlay.classList.add('paused');
+  }
+  if (!pause) {
+    fadeHide(pauseOverlay, 200);
+    if (inGame) gameToolbar.classList.remove('hidden');
+    countdownOverlay.classList.remove('paused');
+    // A countdown number still on screen came back with the scrim.
+    if (countdownNumber.textContent) {
+      cancelFadeHide(countdownOverlay);
+      countdownOverlay.classList.remove('hidden');
+    }
+  } else if (wasUp && !up) {
+    fadeHide(pauseOverlay, 200);
+    // Dismissed by hand, the toolbar returns. Under the reconnect overlay
+    // (a link drop took the pause scrim down) it stays away.
+    if (inGame && doc.link.state === 'ok') gameToolbar.classList.remove('hidden');
+  }
+}
+
 // Build the static "LEVEL" pill shown beneath the player name. The value
-// span starts empty; updatePlayerList writes the player's startLevel into
-// it when the slot fills, and clears it when the slot empties.
+// span starts empty; renderRoster writes the player's level into it when the
+// slot fills, and clears it when the slot empties.
 function buildCardLevelLabel() {
   var lvl = document.createElement('div');
   lvl.className = 'card-level';
@@ -202,7 +397,8 @@ function updateCardPiece(card, index) {
   card.dataset.piece = index;
 }
 
-function updatePlayerList() {
+// list: the document's players, in join order.
+function renderRoster(list) {
   // Build each slot once. CSS switches between the empty socket and
   // the player's name, level and decorative piece when the roster changes.
   while (playerListEl.children.length < GameConstants.MAX_PLAYERS) {
@@ -226,21 +422,18 @@ function updatePlayerList() {
   // join time so a player's seat is stable across color changes — color
   // picks recolor the card in place rather than swapping slots with a
   // neighbor. Same rule used by calculateLayout() for the game boards.
-  var sortedPlayers = Array.from(players.entries()).sort(function(a, b) {
-    return (a[1].joinedAt ?? Infinity) - (b[1].joinedAt ?? Infinity);
-  });
   // The lobby has exactly two shapes, chosen by the roster alone and never
   // by viewport size: a 4-socket grid, opening to all 8 once a 5th player
   // joins. Empty sockets past the roster stay visible as "seats free".
-  var visibleSlots = sortedPlayers.length > 4 ? GameConstants.MAX_PLAYERS : 4;
+  var visibleSlots = list.length > 4 ? GameConstants.MAX_PLAYERS : 4;
 
   // The QR-free lobby centres a solo player and uses a 2×2 grid up to
   // four. Larger groups use two rows of four on landscape displays.
   var isAirConsole = document.body.classList.contains('airconsole');
   var landscape = window.innerWidth > window.innerHeight;
   var cols = visibleSlots > 4 && landscape ? 4 : 2;
-  if (isAirConsole && players.size < 2) cols = 1;
-  playerListEl.classList.toggle('three-players', isAirConsole && players.size === 3);
+  if (isAirConsole && list.length < 2) cols = 1;
+  playerListEl.classList.toggle('three-players', isAirConsole && list.length === 3);
   playerListEl.style.setProperty('--cols', cols);
   lobbyScreen.classList.toggle('full-roster', visibleSlots > 4);
 
@@ -253,23 +446,17 @@ function updatePlayerList() {
     // Hide slots beyond visible range
     slot.style.display = j < visibleSlots ? '' : 'none';
 
-    // Nth filled slot gets the Nth player from the join-sorted list.
-    var playerId = null;
-    var info = null;
-    if (j < sortedPlayers.length) {
-      playerId = sortedPlayers[j][0];
-      info = sortedPlayers[j][1];
-    }
+    // Nth filled slot gets the Nth player.
+    var player = list[j];
     var wasEmpty = card.classList.contains('empty');
 
-    if (info) {
-      var color = PLAYER_COLORS[info.playerIndex] || '#fff';
-      var lvl = info.startLevel || 1;
+    if (player) {
+      var color = PLAYER_COLORS[player.color] || '#fff';
       card.style.setProperty('--player-color', color);
-      updateCardPiece(card, info.playerIndex);
-      nameEl.textContent = info.playerName || PLAYER_NAMES[info.playerIndex] || t('player');
-      card.dataset.playerId = playerId;
-      slot.dataset.playerId = playerId;
+      updateCardPiece(card, player.color);
+      nameEl.textContent = player.name || PLAYER_NAMES[player.color] || t('player');
+      card.dataset.playerId = player.id;
+      slot.dataset.playerId = player.id;
       // The socket stays empty until the hex lands; a re-render mid-drop
       // only refreshes the text above.
       if (wasEmpty && !card._cancelDrop) {
@@ -283,7 +470,7 @@ function updatePlayerList() {
           };
         }(card));
       }
-      levelValueEl.textContent = lvl;
+      levelValueEl.textContent = player.level;
     } else {
       if (card._cancelDrop) {
         card._cancelDrop();
@@ -312,7 +499,7 @@ function updatePlayerList() {
 // past that the name is too small to read from the couch, so truncating beats
 // shrinking further.
 // The lobby re-runs on every roster change and window resize (both funnel
-// through updatePlayerList), results on every render, show and resize, and
+// through renderRoster), results on every render, show and resize, and
 // both once when the webfont finishes loading since fallback-font metrics
 // under-measure Outfit.
 // Kept in sync with the controller's NAME_FIT_MIN_SCALE (ControllerGame.js) —
@@ -341,9 +528,8 @@ function fitNames(names) {
   for (var i = 0; i < names.length; i++) {
     var el = names[i];
     el.style.fontSize = '';
-    // clientWidth 0 = screen (or slot) hidden, nothing to measure; the
-    // lobby-show path calls updatePlayerList() again once visible, and
-    // showScreen fits the results.
+    // clientWidth 0 = screen (or slot) hidden, nothing to measure; showing
+    // the lobby renders the roster again, and switchScreen fits the results.
     if (!el.textContent || !el.clientWidth) continue;
     if (el.scrollWidth <= el.clientWidth) continue;
     var base = parseFloat(getComputedStyle(el).fontSize);
@@ -356,24 +542,6 @@ function fitNames(names) {
 
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(function() { fitPlayerNames(); fitResultNames(); });
-}
-
-function updateStartButton() {
-  var hasPlayers = players.size > 0;
-  startBtn.disabled = !hasPlayers;
-  startBtn.textContent = hasPlayers
-    ? t('lobby_start')
-    : t('waiting_for_players');
-  applyHostTint();
-}
-
-// Resolve the effective host, including temporary hosts during disconnects.
-// Keep the action colour separate from the accents on cards and score rows.
-function applyHostTint() {
-  var host = players.get(getHostPeerIndex());
-  var color = host && PLAYER_COLORS[host.playerIndex];
-  if (color) document.body.style.setProperty('--action-color', color);
-  else document.body.style.removeProperty('--action-color');
 }
 
 // --- Relay Region Chip ---
@@ -405,7 +573,7 @@ var RELAY_REGION_META = {
   yyz: { city: 'Toronto',      flag: '🇨🇦' }
 };
 
-function updateRelayChip() {
+function renderRelayChip(relay) {
   if (!relayChip) return;
   // AirConsole runs on its own network — our relay diagnostics don't apply.
   if (document.body.classList.contains('airconsole')) {
@@ -413,14 +581,14 @@ function updateRelayChip() {
     return;
   }
   // Need at least a region or a measured RTT to show anything useful.
-  if (!relayRegion && lastRelayRtt < 0) {
+  if (!relay.region && relay.rtt === null) {
     relayChip.classList.add('hidden');
     return;
   }
 
-  var rttText = lastRelayRtt >= 0 ? lastRelayRtt + ' ms' : 'measuring…';
-  if (relayRegion) {
-    var code = String(relayRegion).toLowerCase();
+  var rttText = relay.rtt !== null ? relay.rtt + ' ms' : 'measuring…';
+  if (relay.region) {
+    var code = String(relay.region).toLowerCase();
     var meta = RELAY_REGION_META[code];
     relayChipRegion.textContent = meta ? meta.city + ' ' + meta.flag : code.toUpperCase();
     relayChip.dataset.tooltip = code.toUpperCase() + ' · ' + rttText + ' RTT';
@@ -431,20 +599,12 @@ function updateRelayChip() {
   relayChip.classList.remove('hidden');
 
   relayChipDot.classList.remove('ping-ok', 'ping-bad');
-  if (lastRelayRtt < 0) {
+  if (relay.rtt === null) {
     // No measurement yet — keep the default good (mint) tint.
-  } else if (lastRelayRtt > RELAY_RTT_OK_MS) {
+  } else if (relay.rtt > RELAY_RTT_OK_MS) {
     relayChipDot.classList.add('ping-bad');
-  } else if (lastRelayRtt > RELAY_RTT_GOOD_MS) {
+  } else if (relay.rtt > RELAY_RTT_GOOD_MS) {
     relayChipDot.classList.add('ping-ok');
-  }
-
-  // Sticky reveal: once the user has seen sustained bad latency, the report
-  // button stays visible until resetToWelcome clears the session — so the
-  // button doesn't blink in/out as RTT oscillates, and a user mid-click
-  // doesn't lose the target. Hidden again only on a fresh welcome entry.
-  if (relayReportBtn && consecutiveBadRtt >= RELAY_REPORT_THRESHOLD) {
-    relayReportBtn.classList.remove('hidden');
   }
 }
 
@@ -575,54 +735,46 @@ function renderWinnerConfetti(index) {
   addConfetti(layer, HIGHSCORE_CONFETTI);
 }
 
-function renderResults(results) {
+// results: the document's results.
+function renderResultRows(results) {
+  var rows = results.rows;
   resultsList.innerHTML = '';
-  if (!results?.length) {
+  if (!rows.length) {
     renderWinnerConfetti(null);
     return;
   }
 
-  // newPlayer entries (late joiners who sat out this round) carry no rank, so
-  // they sort last and render a "New player" status in place of stats.
-  var sorted = results.slice().sort(function(a, b) { return (a.rank || 999) - (b.rank || 999); });
-
-  var winner = sorted[0];
-  var wInfo = players.get(winner.playerId);
-  var winnerColor = (wInfo && PLAYER_COLORS[wInfo.playerIndex]) || '#ffd700';
+  var winner = results.winner;
   var title = document.getElementById('round-winner');
-  title.style.color = winnerColor;
-  var winnerName = winner.playerName || wInfo?.playerName || t('player');
+  title.style.color = PLAYER_COLORS[winner.color] || '#ffd700';
+  var winnerName = winner.name || t('player');
 
-  // A late joiner counts toward the row total, so a 1-player game with one
-  // waiting joiner is intentionally not "solo": the rank column appears.
-  var solo = sorted.length === 1;
+  var solo = results.solo;
   title.textContent = solo ? winnerName : t('round_winner', {name:winnerName});
-  renderWinnerConfetti(!solo && winner.rank === 1 ? wInfo?.playerIndex : null);
+  renderWinnerConfetti(!solo && rows[0].rank === 1 ? winner.color : null);
   // Row height is shared out in CSS from the row count.
-  resultsList.style.setProperty('--n', sorted.length);
-  resultsScreen.classList.toggle('dense', sorted.length > 4);
+  resultsList.style.setProperty('--n', rows.length);
+  resultsScreen.classList.toggle('dense', rows.length > 4);
   // The board's heading persists across renders, so its delay is set once per
   // round: changing it mid-animation would jump the running entrance.
-  var lead = globalBoardLead(sorted.length);
+  var lead = globalBoardLead(rows.length);
   globalBoardEnterAt = performance.now() + lead * 1000;
   globalBoard.style.setProperty('--board-delay', lead + 's');
 
-  for (var i = 0; i < sorted.length; i++) {
-    var res = sorted[i];
-    var isNew = !!res.newPlayer;
+  for (var i = 0; i < rows.length; i++) {
+    var res = rows[i];
     var row = document.createElement('div');
     row.className = 'result-row';
-    if (!solo && !isNew) row.className += ' rank-' + res.rank;
-    if (isNew) row.className += ' result-row--joining';
+    if (!solo && !res.joining) row.className += ' rank-' + res.rank;
+    if (res.joining) row.className += ' result-row--joining';
     row.style.setProperty('--row-delay', (0.2 + i * 0.08) + 's');
 
-    var pInfo = players.get(res.playerId);
-    if (pInfo) row.style.setProperty('--player-color', PLAYER_COLORS[pInfo.playerIndex]);
+    if (res.color !== null) row.style.setProperty('--player-color', PLAYER_COLORS[res.color]);
 
     if (!solo) {
       var rank = document.createElement('span');
       rank.className = 'result-rank';
-      rank.textContent = isNew ? '–' : String(res.rank);
+      rank.textContent = res.joining ? '–' : String(res.rank);
       row.appendChild(rank);
     }
 
@@ -631,19 +783,19 @@ function renderResults(results) {
 
     var nameEl = document.createElement('span');
     nameEl.className = 'result-name';
-    nameEl.textContent = res.playerName || pInfo?.playerName || t('player');
+    nameEl.textContent = res.name || t('player');
 
     var stats = document.createElement('div');
     stats.className = 'result-stats';
-    if (isNew) {
+    if (res.joining) {
       var statusSpan = document.createElement('span');
       statusSpan.textContent = t('new_player');
       stats.appendChild(statusSpan);
     } else {
       var linesSpan = document.createElement('span');
-      linesSpan.textContent = t('n_lines', { count: res.lines || 0 });
+      linesSpan.textContent = t('n_lines', { count: res.lines });
       var levelSpan = document.createElement('span');
-      levelSpan.textContent = t('level_n', { level: res.level || 1 });
+      levelSpan.textContent = t('level_n', { level: res.level });
       stats.appendChild(linesSpan);
       stats.appendChild(levelSpan);
     }
@@ -658,8 +810,8 @@ function renderResults(results) {
 
 // --- Highscore Boards ---
 // The top 10 beside the standings: AirConsole's global boards, fed by
-// display-airconsole.js, or this display's own (recordHighscores), which
-// calls renderGlobalBoard directly: one board, nothing to rotate.
+// display-airconsole.js, or this display's own, which renderChrome hands to
+// renderGlobalBoard from the document: one board, nothing to rotate.
 // boards: { all, month }, each [{ rank, name, lines, playerId, best }] or
 // missing while empty; playerId is set on this round's players so their row
 // takes their colour, best on a new personal best from this round (a local
@@ -681,16 +833,23 @@ function globalBoardLead(rows) {
 }
 
 function showGlobalBoards(boards) {
+  // The rows renderGlobalBoard takes: this round's players in their colour.
+  function rows(entries) {
+    return entries.map(function(e) {
+      var pInfo = e.playerId != null ? players.get(e.playerId) : null;
+      return { rank: e.rank, name: e.name, lines: e.lines, best: e.best, color: pInfo ? pInfo.playerIndex : null };
+    });
+  }
   if (!globalBoardShown) {
     globalBoardShown = boards.all ? 'all' : boards.month ? 'month' : null;
     if (!globalBoardShown) return;
-    renderGlobalBoard(boards[globalBoardShown]);
+    renderGlobalBoard(rows(boards[globalBoardShown]));
   }
   if (boards.all && boards.month && !globalBoardTimer) {
     globalBoard.style.setProperty('--board-rotate', GLOBAL_BOARD_ROTATE_MS + 'ms');
     globalBoardTimer = setInterval(function() {
       globalBoardShown = globalBoardShown === 'all' ? 'month' : 'all';
-      renderGlobalBoard(boards[globalBoardShown]);
+      renderGlobalBoard(rows(boards[globalBoardShown]));
     }, GLOBAL_BOARD_ROTATE_MS);
     markGlobalBoardTabs();
   }
@@ -710,6 +869,7 @@ function markGlobalBoardTabs() {
   }
 }
 
+// entries: [{ rank, name, lines, best, color }], the document's highscores.
 function renderGlobalBoard(entries) {
   globalBoardList.innerHTML = '';
   var lead = Math.max(0, (globalBoardEnterAt - performance.now()) / 1000);
@@ -718,8 +878,7 @@ function renderGlobalBoard(entries) {
     var row = document.createElement('li');
     row.className = e.best ? 'result-row new-best' : 'result-row';
     row.style.setProperty('--row-delay', (lead + i * GLOBAL_BOARD_ROW_STAGGER) + 's');
-    var pInfo = e.playerId != null ? players.get(e.playerId) : null;
-    if (pInfo) row.style.setProperty('--player-color', PLAYER_COLORS[pInfo.playerIndex]);
+    if (e.color !== null) row.style.setProperty('--player-color', PLAYER_COLORS[e.color]);
 
     var rank = document.createElement('span');
     rank.className = 'result-rank';
@@ -774,7 +933,8 @@ function renderGlobalBoard(entries) {
 }
 
 // Lobby: each board's #1 on one line, the score to beat. Same boards object
-// as showGlobalBoards; a board without scores is left out.
+// as showGlobalBoards (only the top entry's name and lines are read); a board
+// without scores is left out.
 function showLobbyRecords(boards) {
   lobbyRecords.innerHTML = '';
   ['all', 'month'].forEach(function(key) {
