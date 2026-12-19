@@ -21,8 +21,15 @@
 // Each op is { m: <RoomCore method>, a: [args] }. Steps that read a getter use
 // { g: <property> }. The runner records the method's return value AND the full
 // snapshot after every step.
+//
+// The two AirConsole providers (platform master, liveness off) are functions, so
+// they cannot be in INIT either: scripts/gen-roomflow-corpus.mjs records them on
+// RoomFlow, which is all the room core does with them.
 
 const INIT = { maxPlayers: 8, rngSeed: 20260727, liveness: { timeoutMs: 3000, graceMs: 5000 } };
+
+const BLOCKED_NAMES = [4, 13, 17, 69];
+const AUTO_NAMES = Array.from({ length: 99 }, (_, i) => i + 1).filter((n) => !BLOCKED_NAMES.includes(n));
 
 const OPS = [
   // --- an empty room ------------------------------------------------------
@@ -242,6 +249,279 @@ const OPS = [
   // And their seat comes back the moment they speak, QR flag and all.
   { m: 'onSeen', a: [20, 51000] },
   { m: 'isExpired', a: [20, 51000] },
+
+  // --- the colour slots and the fixture path --------------------------------
+  { m: 'reset', a: [] },
+  { m: 'nextAvailableColorSlot', a: [] },
+  { m: 'addPlayer', a: [1, { playerName: 'Ann', playerIndex: 0, startLevel: 1, helloSeen: true }] },
+  { m: 'addPlayer', a: [3, { playerName: 'Cy', playerIndex: 2, startLevel: 15, helloSeen: true }] },
+  { m: 'nextAvailableColorSlot', a: [] },       // the gap
+  { m: 'addPlayer', a: [1, { playerName: 'Ann', playerIndex: 1, startLevel: 2, helloSeen: true }] },  // again: refreshed, joinedAt kept
+  { m: 'nextAvailableColorSlot', a: [] },       // below both
+  { g: 'participants' },                        // the fixture path seats nobody
+  { m: 'addParticipant', a: [3] },
+  { m: 'addParticipant', a: [3] },              // twice is once
+  { m: 'addParticipant', a: [1] },
+  { g: 'size' },
+  { g: 'stickyHost' },
+  { m: 'get', a: [3] },
+  { m: 'get', a: [9] },
+  { m: 'isHost', a: [1] },
+  { m: 'isHost', a: [3] },
+  { m: 'preferredColor', a: [3, 1] },           // Ann's
+  { m: 'preferredColor', a: [3, 2] },           // their own
+  { m: 'preferredColor', a: [3, 7] },
+  { m: 'preferredColor', a: [3, 8] },
+  { m: 'preferredColor', a: [3, -1] },
+  { m: 'preferredColor', a: [3, null] },
+  { m: 'preferredColor', a: [3] },
+
+  // --- numbers off the wire go through parseInt ------------------------------
+  { m: 'setLevel', a: [1, '7'] },
+  { m: 'setLevel', a: [1, 9.7] },               // cut, not rounded
+  { m: 'setLevel', a: [1, ' +3x'] },            // sign and leading space are fine, the rest is cut
+  { m: 'setLevel', a: [1, '\u00A0\uFEFF4'] },   // so is the whitespace only Unicode calls that
+  { m: 'setLevel', a: [1, '0x5'] },             // decimal: 0, below range
+  { m: 'setLevel', a: [1, '-5'] },
+  { m: 'setLevel', a: [1, '1e1'] },             // 1
+  { m: 'setLevel', a: [1, 1e21] },              // prints as 1e+21: 1 as well
+  { m: 'setLevel', a: [1, 15.9] },
+  { m: 'setLevel', a: [1, '99999999999999999999'] },
+  { m: 'setLevel', a: [1, ''] },
+  { m: 'setLevel', a: [1, null] },
+  { m: 'setLevel', a: [1, true] },
+  { m: 'setLevel', a: [1, { level: 5 }] },
+  { m: 'setLevel', a: [1, ['6', 7]] },          // an array prints as its items: 6
+  { m: 'setLevel', a: [1, []] },
+  { m: 'setLevel', a: [1, 1] },
+  { m: 'setColor', a: [1, '4'] },
+  { m: 'setColor', a: [1, -0.5] },              // 0, the bottom slot
+  { m: 'setColor', a: [1, -1] },
+  { m: 'setColor', a: [1, 8] },
+  { m: 'setColor', a: [1, 'red'] },
+  { m: 'setColor', a: [1] },
+  { m: 'setColor', a: [99, 5] },
+
+  // --- names: the cut, the trim, what counts as an auto name ------------------
+  { m: 'setName', a: [1, '\u65E5\u672C\u8A9E\u306E\u540D\u524D\u306F\u5341\u516D\u6587\u5B57\u3067\u3059\u3088\u306D\u3048\u3048'] },  // 18 characters, 16 fit
+  { m: 'setName', a: [1, '\u{1F600}\u{1F601}\u{1F602}\u{1F603}\u{1F604}\u{1F605}\u{1F606}\u{1F607}\u{1F608}'] },  // two units each: 8 fit
+  { m: 'setName', a: [1, '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}\u200D\u{1F9D2}\u200D\u{1F9D1}'] },  // cut inside a joined family
+  { m: 'setName', a: [1, 'e\u0301'.repeat(9)] },         // a combining mark is a unit of its own
+  { m: 'setName', a: [1, 'fifteen letters  and more'] }, // trimmed before the cut, so a space can end it
+  { m: 'setName', a: [1, '\u1680\u2000\u2003\u200A\u202F\u205F\u3000\u2029Bea\u3000'] },
+  { m: 'setName', a: [1, '\u180E\u200B\u0085Bea\u2060'] },  // look like spaces, are not whitespace to trim()
+  { m: 'setName', a: [1, '\t Bea \n'] },
+  { m: 'setName', a: [1, 42] },                          // not a string: as if empty
+  { m: 'setName', a: [1, 'p8'] },
+  { m: 'setName', a: [1, 'P9'] },                        // no slot name
+  { m: 'setName', a: [1, 'P12'] },
+  { m: 'setName', a: [3, 'hx-8'] },                      // typed, so it stays as spelled...
+  { m: 'setName', a: [1, 'HX-08'] },
+  { m: 'setName', a: [3, 'hx-8'] },                      // unchanged: nothing to publish
+  { m: 'setName', a: [99, 'Nobody'] },
+  { m: 'generateAutoName', a: [1, 'HX-8'] },             // ...and holds the number
+  { m: 'generateAutoName', a: [3, 'HX-8'] },             // but not against its own row
+  { m: 'generateAutoName', a: [null, 'HX-69'] },         // blocklisted
+  { m: 'generateAutoName', a: [null, 'hx-99'] },
+  { m: 'generateAutoName', a: [null, 'HX-100'] },
+  { m: 'generateAutoName', a: [null] },
+  { m: 'resolveName', a: ['Dee', 1, true] },             // a requested auto name drops the custom one
+  { m: 'resolveName', a: ['Dee', 1, false] },
+  { m: 'resolveName', a: ['', 1, false] },
+
+  // --- transitions: every one hints now, taken or not -------------------------
+  { m: 'transitionTo', a: ['lobby'] },                   // the same state counts as taken
+  { m: 'transitionTo', a: ['playing'] },                 // refused
+  { m: 'transitionTo', a: ['results'] },
+  { m: 'transitionTo', a: ['countdown'] },
+  { m: 'transitionTo', a: ['results'] },
+  { m: 'transitionTo', a: ['lobby'] },                   // an aborted countdown
+  { m: 'hasLateJoiners', a: [] },                        // nobody is in a round, so everybody waits
+  { m: 'allParticipantsDisconnected', a: [] },           // and nobody is missing
+
+  // --- HELLO before peer_joined, outside the lobby ----------------------------
+  { m: 'transitionTo', a: ['countdown'] },
+  { m: 'freezeParticipantOrder', a: [] },
+  { m: 'hello', a: [5, { name: 'Early', colorIndex: '2' }, 60000] },  // taken: falls to the lowest free
+  { m: 'peerJoined', a: [5, 60000] },                    // refused, the HELLO registered them
+  { m: 'setColor', a: [5, 5] },                          // colours move in every state
+  { m: 'setLevel', a: [5, 3] },                          // recorded, but nobody needs to hear
+  { m: 'transitionTo', a: ['playing'] },
+  { m: 'hello', a: [6, { autoName: true, colorIndex: '6' }, 60100] },
+  { m: 'hello', a: [6, { autoName: true }, 60200] },     // keeps the auto name it has
+  { m: 'hello', a: [6, { name: 'Six', autoName: 1 }, 60200] },  // only true asks for one
+  { m: 'hello', a: [6, {}, 60300] },                     // nothing said, nothing changed
+  { m: 'hello', a: [6, null, 60300] },
+  { m: 'setColor', a: [6, 5] },                          // collisions too
+  { m: 'setColor', a: [3, 4] },
+  { m: 'setAlive', a: [3, false] },
+  { m: 'setAlive', a: [3, true] },
+  { m: 'setAlive', a: [3, true] },                       // hints now every time
+  { m: 'hasLateJoiners', a: [] },
+  { m: 'peerLeft', a: [6] },                             // a late joiner goes at once
+
+  // --- liveness stamps and the return to everyone-present ---------------------
+  { m: 'onSeen', a: [1, 61000] },
+  { m: 'onSeen', a: [3, 61000] },
+  { m: 'onSeen', a: [77, 61000] },                       // unknown: no stamp
+  { m: 'isExpired', a: [77, 99000] },
+  { m: 'isExpired', a: [1, 64000] },                     // exactly the timeout still counts as here
+  { m: 'isExpired', a: [1, 64001] },
+  { m: 'expiredPeers', a: [64001] },
+  { m: 'markDisconnected', a: [1] },
+  { m: 'markDisconnected', a: [77] },
+  { m: 'expiredPeers', a: [64001] },                     // a flagged one is not reported again
+  { g: 'stickyHost' },                                   // the slot stays with them...
+  { m: 'isHost', a: [1] },                               // ...the role does not
+  { m: 'isHost', a: [3] },
+  { m: 'list', a: [] },
+  { m: 'clearDisconnected', a: [64001] },
+  { m: 'isDisconnected', a: [1] },
+  { m: 'expiredPeers', a: [67001] },
+  { m: 'expiredPeers', a: [67002] },
+  { m: 'markDisconnected', a: [1] },
+  { m: 'markDisconnected', a: [3] },
+  { m: 'graceTick', a: [70000] },                        // arms: 5 is waiting
+  { m: 'markReconnected', a: [3] },
+  { m: 'markReconnected', a: [77] },
+  { m: 'tick', a: [75001, [3]] },                        // one is back: disarmed
+  { m: 'markDisconnected', a: [3] },
+  { m: 'tick', a: [75001, []] },                         // armed afresh
+  { m: 'tick', a: [80000, []] },
+  { m: 'tick', a: [80001, []] },                         // fires on the deadline
+  { m: 'tick', a: [80002, []] },                         // once, then it arms again
+
+  // --- what a claim takes ------------------------------------------------------
+  // 1 and 3 are dropped participants, 5 waits.
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 1 }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '1' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: ' 1\u00A0' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '+1.0' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '10e-1' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '0x1' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 1.5 }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '1.5' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '1x' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '-1' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: -1 }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '1e999' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 4294967297 }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: '  ' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 'nan' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: true }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: ['1'] }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: null, rejoinId: '3' }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 'gone', rejoinId: 3 }] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 1, rejoinId: 3 }] },  // the token leads
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 4294967297, rejoinId: 3 }] },  // even to nobody
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 5 }] },   // themselves
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 77 }] },  // nobody
+  { m: 'claimablePeerIndex', a: [3, { rejoinToken: 1 }] },   // a participant has a board already
+  { m: 'claimablePeerIndex', a: [5, {}] },
+  { m: 'claimablePeerIndex', a: [5, null] },
+  { m: 'markReconnected', a: [3] },
+  { m: 'claimablePeerIndex', a: [5, { rejoinToken: 3 }] },   // present again
+
+  // --- a claim moves the record to the end of the roster, not its join order ----
+  { m: 'setAlive', a: [1, false] },
+  { m: 'peerLeft', a: [1] },                             // the relay's word...
+  { m: 'get', a: [1] },
+  { m: 'hello', a: [5, { autoName: true, rejoinId: 1 }, 81000] },  // ...taken back by the legacy id; their name stays
+  { m: 'get', a: [5] },
+  { g: 'stickyHost' },
+  { m: 'list', a: [] },
+  { m: 'peerJoined', a: [2, 81000] },
+  { m: 'expiredPeers', a: [90000] },                     // roster order
+  { m: 'setParticipants', a: [[]] },
+  { m: 'admitWaiting', a: [] },                          // roster order
+  { m: 'setParticipants', a: [[88, 2, 3, 87, 5]] },      // ids the roster does not know sink
+  { m: 'freezeParticipantOrder', a: [] },                // join order
+  { m: 'setParticipants', a: [[2]] },
+  { m: 'setActiveOrder', a: [] },
+  { g: 'host' },                                         // only a participant can host a round
+  { m: 'setParticipants', a: [[5, 3]] },
+  { m: 'setActiveOrder', a: [] },
+
+  // --- results: a claim, leaving one by one, the empty board goes home ----------
+  { m: 'setResults', a: [[{ playerId: 5, rank: 1, lines: 9 }, { playerId: 3, rank: 2, lines: 4 }]] },  // not on the wire yet
+  { m: 'transitionTo', a: ['results'] },
+  { m: 'enrichResults', a: [[{ playerId: 5, rank: 1, lines: 9 }, { playerId: 70, rank: 2, lines: 4 }]] },  // a stranger gets no label
+  { m: 'markDisconnected', a: [5] },
+  { m: 'peerJoined', a: [8, 91000] },
+  { m: 'hello', a: [8, { name: 'Ann', rejoinToken: '5' }, 91000] },    // the ranking follows the claim
+  { m: 'setColor', a: [8, 7] },
+  { g: 'results' },
+  { m: 'markDisconnected', a: [3] },
+  { m: 'hello', a: [4, { name: 'Cy', rejoinToken: 3 }, 91000] },       // claims before its peer_joined
+  { m: 'peerJoined', a: [9, 91000] },
+  { m: 'hello', a: [9, { name: 'Nan' }, 91100] },        // joined on results: no row until a relabel
+  { m: 'setName', a: [9, 'Nancy'] },
+  { m: 'peerLeft', a: [2] },                             // a late joiner
+  { m: 'peerLeft', a: [8] },
+  { g: 'host' },
+  { m: 'peerLeft', a: [4] },                             // the last participant: back to the lobby, 9 still waits
+  { g: 'results' },
+  { g: 'stickyHost' },
+  { m: 'admitWaiting', a: [] },
+  { m: 'setResults', a: [[]] },
+  { m: 'transitionTo', a: ['countdown'] },
+  { m: 'transitionTo', a: ['playing'] },
+  { m: 'transitionTo', a: ['results'] },                 // an empty ranking is a ranking
+  { m: 'peerLeft', a: [9] },                             // the room is empty
+  { g: 'host' },
+
+  // --- a pause ends with the room, mute does not ---------------------------------
+  { g: 'muted' },
+  { m: 'peerJoined', a: [1, 95000] },
+  { m: 'transitionTo', a: ['countdown'] },
+  { m: 'pause', a: ['auto'] },
+  { m: 'resume', a: ['auto'] },                          // somebody is here, so it lifts
+  { m: 'pause', a: ['connection'] },
+  { m: 'resume', a: ['connection'] },
+  { m: 'pause', a: ['manual'] },
+  { m: 'resume', a: [null] },                            // visible, so this one publishes
+  { m: 'pause', a: ['manual'] },
+  { m: 'reset', a: [] },
+  { g: 'pauseReason' },
+  { g: 'muted' },
+  { m: 'setMuted', a: [false] },
+  { m: 'setMuted', a: [false] },
+
+  // --- a HELLO into a full room ----------------------------------------------------
+  ...[0, 1, 2, 3, 4, 5, 6, 7].map((slot) => (
+    { m: 'addPlayer', a: [slot + 1, { playerName: 'P' + slot, playerIndex: slot, startLevel: 1, helloSeen: true }] })),
+  { m: 'nextAvailableColorSlot', a: [] },
+  { m: 'hello', a: [9, { name: 'Ninth', colorIndex: 3 }, 96000] },
+  { m: 'peerLeft', a: [4] },
+  { m: 'hello', a: [9, { name: 'Ninth', colorIndex: 0 }, 96000] },
+
+  // --- ASCII-only folding of highscore names ------------------------------------------
+  { m: 'addHighscores', a: [
+    [{ name: 'stra\u00DFe', lines: 5 }, { name: '\u0130ris', lines: 4 }, { name: '\u212Aim', lines: 3 },
+      { name: '[A]', lines: 2 }, { name: '{a}', lines: 1 }, 'x', 7, [], { name: '', lines: 9 }],
+    [{ playerId: 2, playerName: 'STRASSE', rank: 2, lines: 4 }, { playerId: 1, playerName: 'STRA\u00DFE', rank: 1, lines: 6 },
+      { playerId: 3, playerName: 'iris', rank: 3, lines: 4 }, { playerId: 4, playerName: 'kim', rank: 4, lines: 3 },
+      { playerId: 5, playerName: '[a]', rank: 5, lines: 3 }],
+  ] },
+  // Matching one's own row changes nothing, and two new rows on a tie go by rank.
+  { m: 'addHighscores', a: [
+    [{ name: 'Ann', lines: 10 }, { name: 'Bo', lines: 10 }],
+    [{ playerId: 3, playerName: 'Di', rank: 3, lines: 8 }, { playerId: 2, playerName: 'Cy', rank: 2, lines: 8 },
+      { playerId: 1, playerName: 'ann', rank: 1, lines: 10 }],
+  ] },
+  { m: 'addHighscores', a: [null, []] },
+
+  // --- every auto name taken -----------------------------------------------------------
+  // Only the fixture path seats this many. First the blocklist gives way, then HX-1 repeats.
+  { m: 'reset', a: [] },
+  ...AUTO_NAMES.map((n) => (
+    { m: 'addPlayer', a: [n, { playerName: 'HX-' + n, playerIndex: 0, startLevel: 1, helloSeen: true }] })),
+  { m: 'generateAutoName', a: [null] },
+  { m: 'generateAutoName', a: [50] },
+  ...BLOCKED_NAMES.map((n) => (
+    { m: 'addPlayer', a: [n, { playerName: 'HX-' + n, playerIndex: 0, startLevel: 1, helloSeen: true }] })),
+  { m: 'generateAutoName', a: [null, 'HX-5'] },
 ];
 
 module.exports = { INIT, OPS };
