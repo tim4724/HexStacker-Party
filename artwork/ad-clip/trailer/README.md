@@ -40,13 +40,30 @@ at the multiplayer captures. To reuse all captures and just re-encode, run
 [The review player](selected.html) plays the checked-in export and can
 loop the phone transition or the eight-player shot. The web edit uses
 City with TV glow, colour accents, the Together logo animation and the
-Soft mix. `presentation.js` defines the lettering and lighting for
-`selected.js`, which captures the export layers.
+Soft mix. `presentation.js` defines the lettering and lighting shared by
+the offline picker and `selected.js`, which captures the export layers.
 
 `pressure.js` stages mid-game stacks and pending attacks, then steps the
 web engine at 60 Hz. Each match must include a new attack and a garbage
 rise. The edit uses the recorded events to time the audio cues. The phones
 leave the screen as the four boards expand to match the next shot.
+
+## Compare individual scenes
+
+After building the web trailer, run `python3 -B artwork/ad-clip/trailer/studies.py`.
+The preview encoders need FFmpeg with libvpx and libopus.
+Open [Trailer studio](../output/hexstacker-scene-picker.html) in Chrome. It
+embeds the footage, phones, rooms, lettering and audio for offline playback.
+Select a scene to loop it, then use **Current cut** and **My version** to
+compare settings. **Play** starts the selected loop with sound.
+**Play full trailer** plays the whole edit and **My picks** lists the
+choices to copy.
+
+The browser preview uses 720p H.264 gameplay with a VP8 fallback and 30 fps
+phone overlays. Open the picker with `#attacks` to start at that scene.
+Selections are local to the browser and do not change the MP4s.
+To rebuild only the interface after editing `studies.html`, run
+`python3 -B artwork/ad-clip/trailer/studies.py bundle`.
 
 ## Choose a room
 

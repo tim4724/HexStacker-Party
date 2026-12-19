@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Trailer studio</title>
+<style>
+@font-face{font-family:Outfit;src:url(FONT_SOURCE);font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--bg:#0e1426;--panel:#19223b;--tile:#25314d;--stroke:#35415d;--white:#fff5de;--gray:#bdc9df;--mint:#65e8d4;--ink:#11182b;--coral:#ff786e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px/1.3 Outfit,system-ui,sans-serif}
+button,input,textarea{font:inherit}button{cursor:pointer;border:none;color:inherit;font-weight:600;background:var(--tile);border-radius:11px;padding:10px 15px;transition:background .12s}
+button:hover{background:#374968}button:focus-visible,input:focus-visible{outline:3px solid #ffd15a;outline-offset:3px}button[aria-pressed=true],.primary{color:var(--ink);background:var(--mint)}.primary:hover{background:#92ffeb}
+main{width:min(96vw,1640px);margin:auto;padding:0 12px 24px}header,.line,.row,.tools,nav,footer{display:flex;align-items:center;gap:12px}
+header{height:80px;gap:21px}header img{width:205px;height:65px;object-fit:contain;margin:0 -36px}header h1{font-size:21px;font-weight:600;border-left:1px solid var(--stroke);padding-left:22px;margin:0}
+header .line{margin-left:auto}.plain{background:transparent;color:var(--gray)}
+nav{gap:6px;border-bottom:1px solid var(--stroke);margin-bottom:20px;overflow:auto;scrollbar-width:thin}
+nav button{white-space:nowrap;border-radius:0;background:none;color:var(--gray);padding:13px 15px;border-bottom:3px solid transparent}
+nav button[aria-pressed=true]{color:var(--white);background:none;border-color:var(--coral)}nav span{font-size:13px;margin-right:8px;opacity:.72;font-variant-numeric:tabular-nums}nav button[aria-pressed=true] span{color:var(--coral);opacity:1}nav button:last-child{margin-left:auto;color:var(--mint)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,29vw,425px);gap:22px;align-items:start}
+.monitor{position:sticky;top:15px;min-width:0}.screen{position:relative;background:#141c33;overflow:hidden;border-radius:16px 16px 0 0}
+canvas{display:block;width:100%;aspect-ratio:16/9;cursor:pointer}
+.tools{background:var(--panel);padding:11px 14px;border-radius:0 0 16px 16px;gap:10px}
+.tools button{flex:none;padding:9px;min-width:38px;display:grid;place-items:center}.tools svg{width:19px;height:19px;fill:currentColor}#sound{display:flex;flex:none;gap:7px;white-space:nowrap;font-size:14px;padding:9px 13px}
+#progress{min-width:35px;width:100%;accent-color:var(--mint);cursor:pointer}#stamp{font-size:14px;font-variant-numeric:tabular-nums;color:var(--gray);white-space:nowrap}
+footer{justify-content:space-between;margin-top:17px;color:var(--gray);font-size:15px;flex-wrap:wrap}
+footer button{padding:9px 14px;font-size:14px}footer .line{gap:4px;padding:4px;border-radius:13px;background:var(--panel)}
+footer button:not([aria-pressed=true]){background:none}footer button:hover{color:white}footer .line button[aria-pressed=true]{color:var(--white);background:#394968}
+aside,dialog{background:var(--panel);border-radius:18px;padding:21px;color:var(--white)}
+h2{font-size:22px;letter-spacing:-.02em;line-height:1.2;margin:0}.row{justify-content:space-between}
+.small,small{font-size:14px;color:var(--gray)}aside section{margin-top:17px}section h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--gray)}
+.choices{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.choices button{font-size:14px;padding:10px 3px;line-height:1.2}
+.choices.list{grid-auto-flow:row;gap:5px}.choices.list button{text-align:left;padding:10px 12px;display:flex;align-items:center;gap:11px}
+.list b{font-size:12px;width:20px;display:grid;place-items:center;background:#10172b3d;aspect-ratio:1;border-radius:6px}
+.list button[aria-pressed=true] b{background:#ffffff55}.choices.rooms{gap:5px}
+.rooms button,.rooms button[aria-pressed=true]{font-size:12px;padding:0;background:none;color:var(--gray)}.rooms button[aria-pressed=true]{color:var(--mint)}
+.rooms img{width:100%;aspect-ratio:1.19;display:block;object-fit:cover;object-position:8% center;border-radius:9px;margin-bottom:4px;border:2px solid transparent}
+.rooms button[aria-pressed=true] img{border-color:var(--mint)}
+p{color:var(--gray);font-size:15px;margin:9px 0 0}#detail{font-size:14px;min-height:36px;margin-top:8px}
+dialog{width:min(470px,93vw);border:1px solid var(--stroke);padding:24px}dialog::backdrop{background:#070b19bb}textarea{display:block;width:100%;height:265px;padding:14px;background:var(--bg);color:var(--white);resize:vertical;border:0;border-radius:12px;margin:18px 0}
+#summary{margin-top:16px;display:grid;gap:8px}#summary button{text-align:left}#summary small{display:block;font-weight:400;margin-top:3px}
+#tip{display:none;position:absolute;inset:0;background:var(--ink);align-items:center;justify-content:center}
+@media(min-width:1450px){aside{padding:25px}aside section{margin-top:21px}.choices button{font-size:15px}.rooms button{font-size:14px}}
+@media(max-height:810px) and (min-width:951px){header{height:61px}header img{height:55px}nav{margin-bottom:14px}nav button{padding:10px 12px}aside{padding:16px 19px}aside section{margin-top:12px}.choices button,.choices.list button{padding-block:8px}section h3{margin-bottom:6px}.rooms img{aspect-ratio:1.46}.rooms button{padding:0}footer{margin-top:10px}}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.monitor{position:static}main{width:min(100%,760px)}header{height:65px;gap:13px}header h1{font-size:17px;padding-left:13px}nav button{padding:10px}nav{margin-bottom:12px}aside{padding:17px}.rooms img{aspect-ratio:1.6}.grid{gap:14px}}
+@media(max-width:600px){header h1,#stamp{display:none}header .line{gap:3px}button{font-size:14px;padding:9px 11px}header img{width:170px;margin:0 -30px}footer{font-size:13px;margin-top:10px}footer button{font-size:13px;padding:8px 10px}.tools{gap:5px;padding:8px}.tools button{min-width:30px;padding:7px}#sound{font-size:12px;padding:8px}footer>span{display:none}nav span{display:none}.monitor{position:sticky;top:0;background:var(--bg);padding-bottom:6px;z-index:1}.choices button{font-size:13px}.rooms button{font-size:12px}}
+
+#boards{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+canvas{position:relative;background:var(--ink)}
+#play{display:flex;align-items:center;gap:6px;padding:9px 13px;font-size:14px}
+#tip{z-index:2;flex-direction:column;gap:12px;padding:20px;text-align:center}
+#notice{color:#ffd15a}
+button:disabled{opacity:.55;cursor:wait}
+@media(max-width:600px){#play{padding:8px}#play span{display:none}}
+</style>
+<main>
+<header><img id="brand" alt="HexStacker Party"><h1>Trailer studio</h1><div class="line"><button class="plain" id="reset">Reset</button><button class="primary" id="picks">My picks</button></div></header>
+<nav aria-label="Scenes"></nav>
+<div class="grid">
+<div class="monitor">
+<div class="screen"><video id="boards" muted playsinline preload="auto" aria-hidden="true"></video><canvas width="1920" height="1080" aria-label="Trailer preview"></canvas><div id="tip">Loading the scenes…</div></div>
+<div class="tools">
+<button id="play" class="primary" aria-label="Play" disabled></button><button id="restart" title="Replay scene" aria-label="Replay scene">↻</button>
+<input id="progress" type="range" min="0" max="1" step=".001" value="0" aria-label="Scene position"><span id="stamp"></span>
+<button id="sound" class="primary"></button>
+<button id="expand" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M3 3h7v2H5v5H3zm11 0h7v7h-2V5h-5zM3 14h2v5h5v2H3zm16 0h2v7h-7v-2h5z"/></svg></button>
+</div>
+<div id="notice" role="status"></div><footer><div class="line"><button id="current">Current cut</button><button id="mine">My version</button></div><span id="range"></span><button id="next">Next scene →</button></footer>
+</div>
+<aside id="panel"></aside>
+</div>
+</main>
+<dialog id="dialog"><div class="row"><h2>My picks</h2><button class="plain" id="close" aria-label="Close">✕</button></div><p>Copy your selections to share them in the chat.</p><textarea id="result" readonly></textarea><button id="copy" class="primary">Copy picks</button></dialog>
+<script>
+const assets=MEDIA_SOURCE;
+const $=s=>document.querySelector(s), video=$('#boards'), ctx=$('canvas').getContext('2d',{alpha:false});
+const beat=60/132, end=1745/60, frames=b=>Math.round(b*beat*60)/60;
+const labels=['Join','Controls','Attacks','Eight players','End card','Play full trailer'];
+const ranges=[[0,frames(6)],[frames(6),frames(16)],[frames(16),frames(24)],[frames(49),frames(56)],[frames(56),end],[0,end]];
+const names=['City','Coast','Neon','Cabin','Library'], rooms=['city','coast','arcade','cabin','library'];
+PRESENTATION_SOURCE
+const lighting=['Original','TV glow','After dark'], styles=['Cream','Colour accent','Badge'], logos=['Together','Badge pop','Tile drop'],sounds=['Classic','Soft','Arcade'];
+const key='hexstacker-scenes-v1';
+let picks=structuredClone(selected),scene=location.hash==='#attacks'?2:0,original=false,ready=false,enabled=true;
+try{picks=JSON.parse(localStorage.getItem(key))||picks}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(picks))}catch{}}
+const get=()=>original?selected:picks;
+const image=v=>{const img=new Image();img.src=v;return img};
+const art=Object.fromEntries([...rooms,'cover','tiles','brand','scan','control','group','link'].map(k=>[k,image(assets[k])]));
+const phones=assets.phones.map(image);
+$('#brand').src=assets.brand;
+function room(t,z,o){
+  const w=1152+768*z,x=(1920-w)/2,y=92*(1-z),s=w/1152;
+  ctx.save();ctx.translate(x-384*s,y-92*s);ctx.scale(s,s);
+  drawRoom(t,o);
+  ctx.restore();ctx.drawImage(video,x,y,w,w*9/16)
+}
+function ending(t,o){
+  ctx.fillStyle=ink;ctx.fillRect(0,0,1920,1080);
+  const pitch=1920/18,step=pitch*2/Math.sqrt(3),drop=o.logo===2;
+  assets.layout.columns.forEach((column,col)=>{
+    [...column].forEach((id,j)=>{
+      const delay=.04*Math.min(col,18-col)+.11*j;
+      const p=pop((t-delay)/(drop ? .54 : .42));
+      if(p<=0)return;
+      const target=1080-(j+.5*(col%2))*step;
+      const y=drop?target-(1-p)*(target+110):target+(1-p)*(1080+step-target);
+      ctx.drawImage(art.tiles,(+id-1)*320,0,320,288,pitch*col-80,y-72,160,144)
+    })
+  });
+  for(let i=0;i<5;i++){
+    const p=pop((t-.18-Math.abs(i-2)*.08)/.55);
+    if(p<=0)continue;
+    ctx.drawImage(art.cover,768*i,0,768,600,i*384,9*Math.sin(3*t+i*1.7)-(1-p)*310,384,300)
+  }
+  const scale=pop((t-.06)/.52);
+  if(scale>.005){
+    ctx.save();ctx.translate(960,490+70*(1-scale));ctx.scale(scale,scale);
+    if(!o.logo)center(art.brand,0,0);
+    else ctx.drawImage(art.brand,0,0,3840,430,-960,-214,1920,215);
+    ctx.restore()
+  }
+  if(o.logo){
+    const p=pop((t-.32)/.43);
+    if(p>0){
+      ctx.save();ctx.translate(1314+(drop?0:170)*(1-p),578-(drop?510:110)*(1-p));
+      ctx.rotate((drop?-.5:.71)*(1-p));ctx.scale(p,p);
+      ctx.drawImage(art.brand,0,430,3840,426,-1314,-87,1920,213);ctx.restore()
+    }
+  }
+  caption(4,ease((t-.69)/.36),o)
+}
+function draw(){
+  if(!ready||video.readyState<2)return;
+  const t=video.currentTime,o=get(),wipe=t-56*beat;
+  if(wipe>=.63)ending(wipe-.63,o);
+  else if(t<frames(12)||t>=frames(50)){
+    const early=t<frames(12),z=early?ease((t/beat-10)/2):1-ease((t/beat-50)/2);
+    room(t,z,o);
+    if(early){
+      if(t<frames(6))caption(0,ease(t/.19)*(1-ease((t-2.51)/.2)),o);
+      else caption(1,ease((t-frames(6)+1/60)/.25)*(1-z),o);
+      const phone=phones[Math.min(163,Math.round(t*30))];
+      ctx.drawImage(phone,0,0,320,560,0,240,480,840);
+      ctx.drawImage(phone,320,0,320,560,1440,240,480,840)
+    }else{
+      caption(3,ease((t/beat-51.6)/.65),o);
+      if(wipe>=0){
+        [...assets.layout.wipe,ink].forEach((colour,i)=>{
+          const radius=1360*ease((wipe-i*.068)/.42);
+          ctx.beginPath();for(let j=0;j<6;j++)ctx.lineTo(960+radius*Math.cos(j*Math.PI/3),470+radius*Math.sin(j*Math.PI/3));
+          ctx.fillStyle=colour;ctx.fill()
+        })
+      }
+    }
+  }else ctx.drawImage(video,0,0,1920,1080)
+}
+const pressed=(el,on)=>el.setAttribute('aria-pressed',String(on));
+const timecode=t=>'0:'+t.toFixed(1).padStart(4,'0');
+let ac,buf=[],source,origin,track=-1,loading;
+function stopSound(){
+  if(source){source.stop();source=null}
+}
+function syncSound(){
+  if(!enabled||!buf.length||video.paused||video.seeking||video.readyState<3)return;
+  const t=video.currentTime;
+  const i=t<frames(6)?0:t<frames(16)?1:t<frames(44)?2:t<frames(56)?3:4;
+  const wanted=get().sfx[i];
+  if(source && track===wanted && Math.abs(ac.currentTime-origin-t)<.09)return;
+  stopSound();track=wanted;
+  source=ac.createBufferSource();source.buffer=buf[track];source.connect(ac.destination);
+  origin=ac.currentTime-t;source.start(0,t);
+}
+function soundState(on){
+  enabled=on;
+  $('#sound').innerHTML='<svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path fill="none" stroke="currentColor" stroke-width="2" d="'+(on?'M16 8q4 4 0 8m3-11q7 7 0 14':'M16 9l6 6m0-6-6 6')+'"/></svg>'+(on?'Sound on':'Sound off');
+  pressed($('#sound'),on);
+  if(!on)stopSound()
+}
+async function startSound(){
+  if(!enabled)return;
+  try{
+  ac ||= new AudioContext();
+  await ac.resume();
+  loading ||= Promise.all(assets.audio.map(uri=>ac.decodeAudioData(bytes(uri).buffer)));
+  buf=await loading;syncSound()
+  }catch(e){
+    loading=null;soundState(false);
+    $('#notice').textContent='Audio could not start. Tap Sound off to try again.';
+  }
+}
+function bytes(uri){return Uint8Array.from(atob(uri.slice(uri.indexOf(',')+1)),x=>x.charCodeAt(0))}
+function playState(){
+  $('#play').innerHTML='<svg viewBox="0 0 24 24"><path d="'+(video.paused?'M6 3l15 9-15 9Z':'M5 4h5v16H5zm9 0h5v16h-5z')+'"/></svg>';
+  const label=video.paused?'Play':'Pause';
+  $('#play').setAttribute('aria-label',label);
+  $('#play').innerHTML+='<span>'+label+'</span>'
+}
+let lastPosition=0,lastAdvance=0;
+function play(){
+  if(!ready)return;
+  $('#notice').textContent='';
+  lastAdvance=performance.now();
+  startSound();
+  video.play().catch(e=>{
+    if(e.name==='NotAllowedError'){
+      $('#notice').textContent='Click Play to start the preview.';
+      playState()
+    }else if(e.name!=='AbortError')recover()
+  })
+}
+function restart(){if(!ready)return;stopSound();video.currentTime=ranges[scene][0];play()}
+function toggle(){if(video.paused)play();else video.pause()}
+function choose(i){scene=i;original=false;panel();restart();$('nav').children[i].scrollIntoView({block:'nearest',inline:'nearest'})}
+function group(title,options,active,select,type=''){
+  const group=document.createElement('section');group.innerHTML='<h3>'+title+'</h3>';
+  const items=document.createElement('div');items.className='choices '+type;
+  options.forEach((text,i)=>{
+    const b=document.createElement('button');
+    if(type==='rooms'){const thumb=image(assets[rooms[i]]);thumb.alt='';b.append(thumb)}
+    if(type==='list')b.innerHTML='<b>'+String.fromCharCode(65+i)+'</b>';
+    b.append(text);pressed(b,i===active);
+    b.onclick=()=>{
+      original=false;select(i);save();panel();draw();syncSound();
+      if(title==='Sound'||title==='Logo motion')restart()
+    };
+    items.append(b)
+  });
+  group.append(items);$('#panel').append(group)
+}
+function describe(o){
+  return [names[o.room]+' · '+lighting[o.light],styles[o.style],...texts.map((a,i)=>a[o.words[i]]||''),
+          logos[o.logo],o.sfx.map(i=>sounds[i]).join(' / ')]
+}
+function panel(){
+  const o=get(),p=$('#panel'),[a,b]=ranges[scene];
+  [...$('nav').children].forEach((el,i)=>pressed(el,i===scene));
+  pressed($('#current'),original);pressed($('#mine'),!original);
+  $('#range').textContent=scene===5?'29 seconds · Full cut':timecode(a)+' – '+timecode(b)+' · Loop';
+  $('#next').textContent=scene===5?'Back to join ↺':scene===4?'Full cut →':'Next scene →';
+  p.innerHTML='<div class="row"><h2>'+labels[scene]+'</h2><span class="small">'+(original?'Current cut':'My version')+'</span></div>';
+  if(scene===5){
+    p.innerHTML+='<p>Select a scene to change your picks.</p><div id="summary"></div>';
+    labels.slice(0,5).forEach((name,i)=>{
+      const b=document.createElement('button');
+      b.innerHTML=name+'<small>'+[texts[i][o.words[i]],i===4?logos[o.logo]:null,sounds[o.sfx[i]]+' sound'].filter(Boolean).join(' · ')+'</small>';
+      b.onclick=()=>choose(i);$('#summary').append(b)
+    });
+    const note=document.createElement('p');note.textContent=names[o.room]+' · '+lighting[o.light]+' · '+styles[o.style]+' captions';p.append(note);return
+  }
+  if(scene<2||scene===3){
+    group('Room · all scenes',names,o.room,i=>picks.room=i,'rooms');
+    group('Lighting · all scenes',lighting,o.light,i=>picks.light=i)
+  }
+  if(scene===4)group('Logo motion',logos,o.logo,i=>picks.logo=i);
+  if(scene!==2){
+    group(scene===4?'Website line':'Wording',texts[scene],o.words[scene],i=>picks.words[scene]=i,'list');
+    group('Text style · all scenes',styles,o.style,i=>picks.style=i)
+  }else p.innerHTML+='<p>The footage stays the same. Listen for the triple clear, the attack and the two rows rising under Sofia.</p>';
+  group('Sound',sounds,o.sfx[scene],i=>{picks.sfx[scene]=i;soundState(true)});
+  const notes=[
+    ['Two quiet join notes','A soft pop and a bell for each player','Two rising notes for each player'],
+    ['Controller taps and drops','A gentle swoosh into the TV','A rising three-note zoom'],
+    ['Music alone','Short pops and a rush of air','A cascading chime for each attack'],
+    ['Music alone','A soft sweep as the camera pulls back','A four-note flourish for the reveal'],
+    ['Music fades out','Three pops and a two-note resolution','Five pops and a rising chord']
+  ];
+  const d=document.createElement('p');d.id='detail';d.textContent=notes[scene][o.sfx[scene]]+'. Select a mix to hear it.';p.append(d)
+}
+function compare(flag){original=flag;panel();draw();syncSound();if(scene===4)restart()}
+labels.forEach((name,i)=>{
+  const b=document.createElement('button');b.innerHTML=(i===5?'▶ ':'<span>0'+(i+1)+'</span>')+name;
+  b.onclick=()=>choose(i);$('nav').append(b)
+});
+$('#next').onclick=()=>choose((scene+1)%6);
+$('#play').onclick=$('canvas').onclick=toggle;
+$('#sound').onclick=()=>{
+  soundState(!enabled);
+  if(enabled){if(video.paused)play();else startSound()}
+};
+$('#restart').onclick=restart;
+$('#current').onclick=()=>compare(true);
+$('#mine').onclick=()=>compare(false);
+$('#progress').oninput=e=>{const [a,b]=ranges[scene];video.currentTime=a+(b-a-.025)*e.target.value};
+$('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('canvas').requestFullscreen();
+$('#reset').onclick=()=>{picks=structuredClone(selected);save();compare(false)};
+$('#picks').onclick=()=>{
+  const info=describe(picks);
+  $('#result').value=['Room — '+info[0],'Text — '+info[1],...labels.slice(0,5).map((name,i)=>{
+    return name+' — '+[texts[i][picks.words[i]],i===4?logos[picks.logo]:null,sounds[picks.sfx[i]]+' sound'].filter(Boolean).join(' · ')
+  })].join('\n');
+  $('#copy').textContent='Copy picks';$('#dialog').showModal()
+};
+$('#close').onclick=()=>$('#dialog').close();
+$('#copy').onclick=async()=>{
+  $('#result').select();
+  try{await navigator.clipboard.writeText($('#result').value);$('#copy').textContent='Copied'}
+  catch{$('#copy').textContent=document.execCommand('copy')?'Copied':'Select and copy the text'}
+};
+document.onkeydown=e=>{
+  if($('#dialog').open)return;
+  if(e.target.tagName==='INPUT'&&e.code!=='Space')return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggle()}
+  if(e.key==='ArrowRight')choose((scene+1)%6);
+  if(e.key==='ArrowLeft')choose((scene+5)%6);
+};
+function tick(){
+  requestAnimationFrame(tick);
+  if(!ready)return;
+  const [a,b]=ranges[scene],t=video.currentTime;
+  if(t!==lastPosition||video.paused||document.hidden){
+    lastAdvance=performance.now();lastPosition=t
+  }else if(performance.now()-lastAdvance>2500){
+    recover();return
+  }
+  if(!video.seeking&&!video.paused&&t>=b-.004){restart();return}
+  if(!video.seeking){
+    if(!video.paused&&video.readyState>=2)draw();
+    $('#progress').value=clamp((t-a)/(b-a));
+    $('#stamp').textContent=(Math.max(0,t-a)).toFixed(1)+' / '+(b-a).toFixed(1)+'s';
+    syncSound()
+  }
+}
+let codec=-1;
+const formats=['video/mp4','video/webm'];
+function message(text,retry=false){
+  const tip=$('#tip');
+  tip.textContent=text;tip.style.display=text?'flex':'none';
+  if(retry){
+    const button=document.createElement('button');button.textContent='Reload preview';
+    button.onclick=()=>location.reload();tip.append(button)
+  }
+}
+function loadVideo(index){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>finish(false),6000);
+    function finish(ok){
+      clearTimeout(timer);
+      video.onloadeddata=video.onerror=null;
+      ok?resolve():reject(Error('Video could not be decoded'))
+    }
+    video.onloadeddata=()=>finish(true);
+    video.onerror=()=>finish(false);
+    if(video.src)URL.revokeObjectURL(video.src);
+    video.src=URL.createObjectURL(new Blob([bytes(assets.video[index])],{type:formats[index]}));
+    video.load()
+  })
+}
+async function prepare(position,resume){
+  ready=false;stopSound();video.pause();
+  $('#play').disabled=true;
+  message(resume?'Switching video format…':'Loading the scenes…');
+  while(++codec<formats.length){
+    if(!video.canPlayType(formats[codec]))continue;
+    try{await loadVideo(codec)}catch{continue}
+    video.onerror=recover;
+    ready=true;$('#play').disabled=false;
+    message('');
+    video.currentTime=position;
+    playState();draw();
+    if(resume)play();
+    return
+  }
+  message('Playback failed in both video formats.',true)
+}
+function recover(){
+  if(ready)prepare(video.currentTime||ranges[scene][0],true)
+}
+async function init(){
+  panel();soundState(true);playState();message('Loading the scenes…');
+  video.muted=true;
+  await Promise.all([document.fonts.load('800 80px Outfit'),...[...Object.values(art),...phones].map(img=>img.decode())]);
+  video.onseeking=stopSound;video.onwaiting=stopSound;video.onseeked=draw;video.onplay=playState;
+  video.onpause=()=>{stopSound();playState()};video.onended=restart;
+  await prepare(ranges[scene][0],false);
+  tick()
+}
+init().catch(e=>message('Could not load preview. '+e.message,true));
+</script>
+</html>
