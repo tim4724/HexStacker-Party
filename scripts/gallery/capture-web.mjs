@@ -1,7 +1,7 @@
-// Capture the web display reference screens (the states in scenarios.json with
-// a `web` mapping), each row's `fixture` handed to the display test harness, for
-// side-by-side gap review against the native TV ports. Writes shots/web/<key>.png at 1920x1080,
-// and shots/web/<key>.mp4 for the clips (needs ffmpeg; skipped without it).
+// Capture the web display reference screens (scenarios.json without the `tvOnly` rows),
+// each row's `fixture` handed to the display test harness, for side-by-side gap review
+// against the native TV ports. Writes shots/web/<key>.png at 1920x1080, and
+// shots/web/<key>.mp4 for the clips (needs ffmpeg; skipped without it).
 //
 // Usage:
 //   node capture-web.mjs <baseURL>      e.g. node capture-web.mjs http://localhost:8770
@@ -21,7 +21,7 @@ const outDir = join(here, 'shots', 'web');
 mkdirSync(outDir, { recursive: true });
 
 const { scenarios } = JSON.parse(readFileSync(join(here, 'scenarios.json'), 'utf8'));
-const states = scenarios.filter((s) => s.web);
+const states = scenarios.filter((s) => !s.tvOnly);
 
 // The harness takes the keys of a fixture as they are, true as 1. The seed keeps
 // the pieces behind the lobby the same from run to run.

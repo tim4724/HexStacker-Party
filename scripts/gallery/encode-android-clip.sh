@@ -8,7 +8,7 @@
 set -euo pipefail
 
 DIR="${1:-android/tv/build/outputs/roborazzi}"
-ffmpeg -v error -y -framerate 31.25 -i "$DIR/results_transition/%03d.png" \
+ffmpeg -v error -y -framerate 31.25 -i "$DIR/results-transition/%03d.png" \
   -vf "fps=30,format=yuv420p" -c:v libx264 -crf 23 -movflags +faststart \
   "$DIR/results-transition.mp4"
 echo "encoded $DIR/results-transition.mp4"

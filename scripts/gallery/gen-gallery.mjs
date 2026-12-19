@@ -1,11 +1,13 @@
 // Assemble scripts/gallery/gallery.html from the captured shots: one row per
 // scenario in scenarios.json, three columns (web reference | tvOS | Android TV)
 // for side-by-side gap review across every platform that renders the display.
-// Run after any of capture-web.mjs / capture-tvos.sh / collect-shots.mjs; a
-// platform that hasn't captured yet renders an explicit gap, not a silent skip.
+// Run after any of the capture scripts in README.md; what a platform has not
+// captured comes from its committed device shots (shots-device/), or renders an
+// explicit gap, not a silent skip.
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { sourceHash } from '../../native/scripts/source-hash.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { scenarios } = JSON.parse(readFileSync(join(here, 'scenarios.json'), 'utf8'));
@@ -32,6 +34,26 @@ const hasShots = (platform) => {
   return existsSync(dir) && readdirSync(dir).some((f) => f.endsWith('.png'));
 };
 
+// The committed pictures of a real device (collect-shots.mjs device): key -> { sha, device,
+// native }. The page gets copies in shots/, which is all that ships with it.
+const deviceShots = Object.fromEntries(PLATFORMS.map(([platform]) => {
+  const manifest = join(here, 'shots-device', platform, 'manifest.json');
+  return [platform, existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}];
+}));
+const nativeNow = sourceHash(join(here, '..', '..'));
+
+function deviceShot(platform, row) {
+  const shot = deviceShots[platform][row.key];
+  const file = `${row.key}.${row.clip ? 'mp4' : 'webp'}`;
+  const kept = join(here, 'shots-device', platform, file);
+  if (!shot || !existsSync(kept)) return null;
+  mkdirSync(join(here, 'shots', 'device', platform), { recursive: true });
+  copyFileSync(kept, join(here, 'shots', 'device', platform, file));
+  const stale = shot.native === nativeNow ? ''
+    : `<span class="stale" title="native/ has changed since">captured at ${shot.sha}</span>`;
+  return { src: `shots/device/${platform}/${file}`, note: `<span class="note">${shot.device}</span>${stale}` };
+}
+
 // Pick up any captured states not in the manifest, so nothing is silently dropped.
 const known = new Set(scenarios.map((s) => s.key));
 const rows = [...scenarios];
@@ -42,29 +64,27 @@ for (const [platform] of PLATFORMS) {
     const key = f.replace(/\.png$/, '');
     if (known.has(key)) continue;
     known.add(key);
-    rows.push({ key, title: key, [platform]: {}, unlisted: true });
+    rows.push({ key, title: key, unlisted: true });
   }
 }
 
 const cell = (row, platform, label) => {
-  const mapping = row[platform];
-  const captured = existsSync(shotPath(platform, row));
-  const note = mapping?.note ? `<span class="note">${mapping.note}</span>` : '';
-  const src = `shots/${platform}/${shotFile(row)}`;
-  if (captured) {
+  // A fresh shot first: it is of this commit.
+  const shot = existsSync(shotPath(platform, row))
+    ? { src: `shots/${platform}/${shotFile(row)}`, note: '' } : deviceShot(platform, row);
+  if (shot) {
     const media = row.clip
-      ? `<video src="${src}" autoplay muted loop playsinline controls preload="auto"></video>`
-      : `<img loading="lazy" src="${src}">`;
+      ? `<video src="${shot.src}" autoplay muted loop playsinline controls preload="auto"></video>`
+      : `<img loading="lazy" src="${shot.src}">`;
     const play = row.key === 'game-garbage' && platform === 'web'
       ? '<a class="play" href="/?test=1&amp;scenario=garbage-attack" target="_blank" rel="noopener">▶ Play triple clear ↗</a>' : '';
-    return `<figure><figcaption>${label}${note}${play}</figcaption>${media}</figure>`;
+    return `<figure><figcaption>${label}${shot.note}${play}</figcaption>${media}</figure>`;
   }
-  const why = mapping ? 'not captured' : 'no equivalent yet';
+  const why = platform === 'web' && row.tvOnly ? 'no equivalent' : 'not captured';
   return `<figure class="missing"><figcaption>${label}</figcaption><div class="none">${why}</div></figure>`;
 };
 
 const sections = rows
-  .filter((row) => PLATFORMS.some(([p]) => row[p] || existsSync(shotPath(p, row))))
   .map((row) => {
     const cells = PLATFORMS.map(([p, label]) => cell(row, p, label)).join('');
     const flag = row.unlisted ? ' <span class="key">(not in scenarios.json)</span>' : '';
@@ -103,6 +123,8 @@ const html = `<!doctype html>
   figcaption { padding: 6px 10px; font-size: 12px; color: #8888aa; border-bottom: 1px solid rgba(255,255,255,0.1);
     text-transform: uppercase; letter-spacing: .08em; }
   figcaption .note { float: right; text-transform: none; letter-spacing: 0; color: #6f6790; font-style: italic; }
+  figcaption .stale { float: right; margin-right: 8px; padding: 0 6px; border-radius: 4px; background: #ffcf55; color: #10101f;
+    text-transform: none; letter-spacing: 0; }
   figcaption .play { float: right; color: #ffcf55; text-transform: none; letter-spacing: 0; }
   figure img, figure video { display: block; width: 100%; height: auto; background: #000; }
   figure.missing .none { display: grid; place-items: center; aspect-ratio: 16/9; color: #5c5578; font-style: italic; }
@@ -114,7 +136,7 @@ const html = `<!doctype html>
   <nav data-gallery-nav></nav>
 </header>
 <p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state, plus clips of the transitions (fixtures: <code>native/session/hex/fixtures.cc</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
-${provenance ? `<p class="legend">Native shot source — ${provenance}. Web reference is captured fresh each run.</p>` : ''}
+${provenance ? `<p class="legend">Native shot source: ${provenance}. Web reference is captured fresh each run.</p>` : ''}
 <main>
 ${sections}
 </main>

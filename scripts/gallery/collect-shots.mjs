@@ -3,15 +3,23 @@
 //
 //   node collect-shots.mjs android [srcDir]   # Roborazzi PNGs (flat dir)
 //   node collect-shots.mjs tvos [srcDir]      # tvos.yml's xcresulttool export (uuid-suffixed)
+//   node collect-shots.mjs device <android|tvos> "<device>" [key ...]
 //
 // Default srcDir is where each toolchain drops its output locally:
 //   android -> android/tv/build/outputs/roborazzi
 //   tvos    -> appletv/screenshots            (tvos.yml; capture-tvos.sh writes
 //                                              canonical names directly instead)
 // Missing scenarios are reported but not fatal: the gallery renders the gap.
+//
+// `device` goes the other way, from shots/<platform> into shots-device/<platform>, which
+// is committed: what a capture-*-device.mjs has just photographed, every row or the named
+// ones, for the gallery to show where CI cannot draw the boards. The name of the device is
+// published. Needs cwebp (brew install webp).
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { sourceHash } from '../../native/scripts/source-hash.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -22,11 +30,40 @@ const DEFAULT_SRC = {
   tvos: join(root, 'appletv', 'screenshots'),
 };
 
-const platform = process.argv[2];
-if (!(platform in DEFAULT_SRC)) {
-  console.error('usage: node collect-shots.mjs <android|tvos> [srcDir]');
+const usage = () => {
+  console.error('usage: node collect-shots.mjs <android|tvos> [srcDir]\n'
+    + '       node collect-shots.mjs device <android|tvos> "<device>" [key ...]');
   process.exit(2);
+};
+
+if (process.argv[2] === 'device') {
+  keepDeviceShots(...process.argv.slice(3));
+  process.exit(0);
 }
+
+function keepDeviceShots(platform, device, ...keys) {
+  if (!(platform in DEFAULT_SRC) || !device || keys.some((key) => !scenarios.some((s) => s.key === key))) usage();
+  const from = join(here, 'shots', platform), to = join(here, 'shots-device', platform);
+  mkdirSync(to, { recursive: true });
+  const manifest = join(to, 'manifest.json');
+  const kept = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {};
+  const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: here, encoding: 'utf8' }).trim();
+  const native = sourceHash(root);
+  for (const { key, clip } of scenarios.filter((s) => !keys.length || keys.includes(s.key))) {
+    const src = join(from, `${key}.${clip ? 'mp4' : 'png'}`);
+    if (!existsSync(src)) { console.warn(`  missing ${key} (not in ${from})`); continue; }
+    if (clip) copyFileSync(src, join(to, `${key}.mp4`));
+    else execFileSync('cwebp', ['-quiet', '-q', '80', '-resize', '1280', '0', src, '-o', join(to, `${key}.webp`)]);
+    kept[key] = { sha, device, native };
+    console.log('  kept', key);
+  }
+  // In the order of the rows, so that a new capture makes a readable diff.
+  const rows = scenarios.filter(({ key }) => kept[key]).map(({ key }) => [key, kept[key]]);
+  writeFileSync(manifest, JSON.stringify(Object.fromEntries(rows), null, 2) + '\n');
+}
+
+const platform = process.argv[2];
+if (!(platform in DEFAULT_SRC)) usage();
 const srcDir = process.argv[3] || DEFAULT_SRC[platform];
 if (!existsSync(srcDir)) {
   console.error(`source dir not found: ${srcDir}`);
@@ -39,15 +76,11 @@ const walk = (dir) => readdirSync(dir).flatMap((name) => {
 });
 const pngs = walk(srcDir);
 
-// android: exact Roborazzi filename from the manifest.
-// tvos: XCTAttachment name == canonical key, but the export may suffix it
+// Both name a shot by its row's key, but the tvOS export may suffix it
 // (`<key>_<n>_<uuid>.png`); an underscore suffix can't collide across keys
 // because key variants use dashes (lobby vs lobby-2p).
-const findFor = (s) => {
-  if (platform === 'android') return pngs.find((p) => basename(p) === `${s.android.file}.png`);
-  const exact = pngs.find((p) => basename(p) === `${s.key}.png`);
-  return exact ?? pngs.find((p) => basename(p).startsWith(`${s.key}_`));
-};
+const findFor = (s) => pngs.find((p) => basename(p) === `${s.key}.png`)
+  ?? pngs.find((p) => basename(p).startsWith(`${s.key}_`));
 
 const outDir = join(here, 'shots', platform);
 mkdirSync(outDir, { recursive: true });
@@ -62,7 +95,6 @@ const collectClip = (s) => {
 
 let copied = 0;
 for (const s of scenarios) {
-  if (!s[platform]) continue;
   if (s.clip) {
     if (collectClip(s)) copied += 1;
     else console.warn(`  missing ${s.key} (no clip in ${srcDir})`);

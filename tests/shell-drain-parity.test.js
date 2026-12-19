@@ -32,13 +32,16 @@ test('the lists are read from the native headers', () => {
   for (const key of TEXT_KEYS) assert.ok(scene.includes(`"${key}"`), key + ' is no text of the scene any more');
 });
 
+const WEB = read('public/display/DisplayCore.js');
+const APPLE = read('appletv/Sources/HexStackerTV/HexHost.swift');
+const ANDROID = read('android/tv/src/main/java/com/hexstacker/tv/HexHost.kt');
+
 test('the web performs every output', () => {
-  const core = read('public/display/DisplayCore.js');
   const audio = read('public/display/DisplayAudio.js');
   const text = read('public/display/DisplayText.js');
   const ui = read('public/display/DisplayUI.js');
   const missing = [
-    ...DRAIN_KEYS.filter((key) => !core.includes('out.' + key)),
+    ...DRAIN_KEYS.filter((key) => !WEB.includes('out.' + key)),
     ...CUES.filter((cue) => !audio.includes(`case '${cue}'`)),
     ...LINK_STATES.filter((state) => !ui.includes(`link.state === '${state}'`)),
     ...TEXT_KEYS.filter((key) => !text.includes(`case '${key}'`)),
@@ -46,15 +49,44 @@ test('the web performs every output', () => {
   assert.deepEqual(missing, []);
 });
 
-test('the web performs them in the order of outputs.h', () => {
-  const core = read('public/display/DisplayCore.js');
-  const at = DRAIN_KEYS.map((key) => core.indexOf('out.' + key));
-  assert.deepEqual(at, at.toSorted((a, b) => a - b));
+// `branch` matches what stands before a case's colon or arrow, one name or several.
+function missingFrom(source, branch) {
+  const cases = [...source.matchAll(branch)].flatMap((m) => m[1].match(/\w+/g));
+  return [
+    ...DRAIN_KEYS.filter((key) => !source.includes(`out["${key}"]`)),
+    ...[...CUES, ...LINK_STATES, ...TEXT_KEYS].filter((name) => !cases.includes(name)),
+  ];
+}
+
+test('the Apple TV app performs every output', () => {
+  assert.deepEqual(missingFrom(APPLE, /case ("\w+"(?:, "\w+")*):/g), []);
+  // Its catalog has the engine's keys. Android's names differ: HexTextTest compares the words.
+  assert.deepEqual(TEXT_KEYS.filter((key) => !APPLE.includes(`case "${key}": return tr("${key}"`)), []);
 });
 
-test('the web numbers the host events as hex.h does', () => {
-  const [, table] = read('public/display/DisplayCore.js').match(/const HEX_EV = \{([^}]*)\}/);
-  const web = Object.fromEntries([...table.matchAll(/(\w+): (\d+)/g)].map((m) => [m[1], Number(m[2])]));
-  assert.ok(Object.keys(web).length > 0);
-  for (const [name, value] of Object.entries(web)) assert.equal(value, EVENTS[name], name);
+test('the Android TV app performs every output', () => {
+  assert.deepEqual(missingFrom(ANDROID, /^\s*("\w+"(?:, "\w+")*) ->/gm), []);
 });
+
+for (const [host, source, output] of [
+  ['the web', WEB, (key) => 'out.' + key],
+  ['the Apple TV app', APPLE, (key) => `out["${key}"]`],
+  ['the Android TV app', ANDROID, (key) => `out["${key}"]`],
+]) {
+  test(`${host} performs them in the order of outputs.h`, () => {
+    const at = DRAIN_KEYS.map((key) => source.indexOf(output(key)));
+    assert.deepEqual(at, at.toSorted((a, b) => a - b));
+  });
+}
+
+// Swift sees the header itself.
+for (const [host, numbers] of [
+  ['the web', WEB.match(/const HEX_EV = \{([^}]*)\}/)[1].matchAll(/(\w+): (\d+)/g)],
+  ['the Android TV app', read('android/tv/src/main/java/com/hexstacker/tv/Hex.kt').matchAll(/const val EV_(\w+) = (\d+)/g)],
+]) {
+  test(`${host} numbers the host events as hex.h does`, () => {
+    const own = [...numbers].map(([, name, value]) => [name, Number(value)]);
+    assert.ok(own.length > 0);
+    for (const [name, value] of own) assert.equal(value, EVENTS[name], name);
+  });
+}

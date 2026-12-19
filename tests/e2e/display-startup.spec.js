@@ -480,6 +480,15 @@ test('display actions follow the host through recolouring and handoff, independe
   await expect(page.locator('#new-game-btn')).toHaveCSS('background-color', coral);
 });
 
+test('the host parameter picks the player whose colour the actions wear', async ({page}) => {
+  for (const [screen, button] of [['lobby', '#start-btn'], ['results', '#play-again-btn']]) {
+    for (const [host, color] of [[0, 'rgb(255, 107, 107)'], [2, 'rgb(255, 224, 102)']]) {
+      await scenario(page, screen+'&players=4&host='+host);
+      await expect(page.locator(button)).toHaveCSS('background-color', color);
+    }
+  }
+});
+
 test('phone actions use coral before assignment and the local player colour even as a guest', async ({page}) => {
   await page.addInitScript(() => localStorage.setItem('stacker_color_index', '5'));
   await page.goto('/ABCD?scenario=name');

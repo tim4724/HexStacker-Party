@@ -191,6 +191,38 @@ test('another language and late fonts reach the strings on the boards', async ({
   expect((await picture(page)).equals(expected)).toBe(true);
 });
 
+test('every text key is drawn as its own string, a popup inside its outline', async ({ page }) => {
+  await openScenario(page, 'nosurface=1&scenario=lobby&lang=de');
+  const drawn = (parts, outline = 0) => page.evaluate((request) => {
+    const strokes = [];
+    const { fillText, strokeText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (text) { strokes.push(['fill', text, this.fillStyle]); };
+    CanvasRenderingContext2D.prototype.strokeText = function (text) {
+      strokes.push(['stroke', text, this.strokeStyle, this.lineWidth]);
+    };
+    DisplayText.rasterise(request);
+    Object.assign(CanvasRenderingContext2D.prototype, { fillText, strokeText });
+    return strokes;
+  }, { id: 1, parts, px: 40, weight: 900, color: '#ff8000', spacing: 0, outline });
+
+  for (const [part, text] of [
+    [{ key: 'hud_hold' }, 'Halten'],
+    [{ key: 'hud_next' }, 'Vorschau'],
+    [{ key: 'hud_empty' }, 'Leer'],
+    [{ key: 'hud_level', n: 3 }, 'Lv 3'],
+    [{ key: 'n_lines', n: 1 }, '1 Zeile'],
+    [{ key: 'n_lines', n: 24 }, '24 Zeilen'],
+    [{ key: 'ko' }, 'K.O.'],
+    [{ key: 'disconnected' }, 'Getrennt'],
+    [{ key: 'scan_to_rejoin' }, 'Scannen'],
+    [{ lit: 'Emma' }, 'Emma']
+  ]) expect(await drawn([part]), JSON.stringify(part)).toEqual([['fill', text, '#ff8000']]);
+  // In theme::BG_BOARD, half of it under the letters.
+  for (const [key, text] of [['double', 'DOUBLE'], ['triple', 'TRIPLE!']]) {
+    expect(await drawn([{ key }], 4)).toEqual([['stroke', text, '#090f20', 8], ['fill', text, '#ff8000']]);
+  }
+});
+
 test('a pause stops the match and its effects where they are', async ({ page }) => {
   await openScenario(page, 'scenario=bench&players=2&level=11&t=10600');
   await page.evaluate(() => window.__TEST__.replay());

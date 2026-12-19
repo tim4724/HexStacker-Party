@@ -31,13 +31,14 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Screenshots of the chrome for the cross-platform gallery. Every state renders through
- * the app's real [DisplayChrome] from a chrome document of [GalleryFixtures], on the bare
- * background: the JVM has no engine to draw the boards or the lobby's ambient.
+ * the app's real [DisplayChrome] from a row of scripts/gallery/scenarios.json and is named
+ * by its key, for collect-shots.mjs. The background is bare: the JVM has no engine to draw
+ * the boards or the lobby's ambient.
  *
  * Three shots call one full-screen widget instead, because they need a seam beyond that:
  * the lobby injects a QR code (async in the app), `licenses` a fixed dependency list (the
  * real one reads build-time AboutLibraries metadata not on the test classpath), and
- * `pause_music` the focused switch (real focus can't fire headless).
+ * `pause-music` the focused switch (real focus can't fire headless).
  *
  * Runs headless on the JVM (no emulator) via Robolectric's NATIVE graphics mode +
  * Roborazzi, at the TV's 960x540dp window and 1080p. These are record-only
@@ -71,30 +72,31 @@ class ComposeScreenshotTest {
         Box(Modifier.fillMaxSize().background(Tokens.bgPrimary)) { content() }
 
     private fun chromeShot(
-        name: String,
-        fixture: String,
+        key: String,
         page: LobbyPage = LobbyPage.Lobby,
         settleMs: Long = 1_800L,
     ) {
-        val model = GalleryFixtures.chrome(fixture)
-        shoot(name, settleMs) { DisplayChrome(model = model, picture = {}, page = page) }
+        val model = GalleryFixtures.chrome(key)
+        shoot(key, settleMs) { DisplayChrome(model = model, picture = {}, page = page) }
     }
 
     // ── Lobby ─────────────────────────────────────────────────────────────────────
 
-    private fun lobbyShot(name: String, fixture: String) {
-        val model = GalleryFixtures.chrome(fixture)
+    private fun lobbyShot(key: String) {
+        val model = GalleryFixtures.chrome(key)
         // Modules-only, like the production render.
         val qr = QrRenderer.render(model.room!!.joinUrl, 480, light = 0x00000000).asImageBitmap()
-        shoot(name) { LobbyScreen(model = model, onStart = {}, qrOverride = qr) }
+        shoot(key) { LobbyScreen(model = model, onStart = {}, qrOverride = qr) }
     }
 
-    @Test fun lobby() = lobbyShot("lobby", """{"scenario":"lobby","players":4,"host":0}""")
-    @Test fun lobby2p() = lobbyShot("lobby_2p", """{"scenario":"lobby","players":2,"host":0}""")
-    @Test fun lobby8p() = lobbyShot("lobby_8p", """{"scenario":"lobby","players":8,"host":0}""")
-    @Test fun lobbyLongNames() = lobbyShot("lobby_long_names", """{"scenario":"lobby","players":4,"host":0,"names":"long"}""")
-    @Test fun lobbyWaiting() = lobbyShot("lobby_waiting", """{"scenario":"lobby","players":0}""")
-    @Test fun lobbyHighscores() = lobbyShot("lobby_highscores", """{"scenario":"lobby","players":4,"host":0,"highscores":true}""")
+    @Test fun lobby() = lobbyShot("lobby")
+    @Test fun lobby1p() = lobbyShot("lobby-1p")
+    @Test fun lobby2p() = lobbyShot("lobby-2p")
+    @Test fun lobby5p() = lobbyShot("lobby-5p")
+    @Test fun lobby8p() = lobbyShot("lobby-8p")
+    @Test fun lobbyLongNames() = lobbyShot("lobby-long-names")
+    @Test fun lobbyEmpty() = lobbyShot("lobby-empty")
+    @Test fun lobbyHighscores() = lobbyShot("lobby-highscores")
 
     // ── The lobby's pages ─────────────────────────────────────────────────────────
 
@@ -119,28 +121,25 @@ class ComposeScreenshotTest {
     }
 
     // The QR URLs derive from the locale (English default → /en/).
-    @Test fun about() = chromeShot("about", """{"scenario":"lobby","players":0}""", page = LobbyPage.About)
+    @Test fun about() = chromeShot("about", page = LobbyPage.About)
 
     // ── Results ───────────────────────────────────────────────────────────────────
 
-    @Test fun results() = chromeShot("results", """{"scenario":"results","players":4,"host":0}""")
-    @Test fun resultsSolo() = chromeShot("results_solo", """{"scenario":"results","players":1,"host":0}""")
-    @Test fun results8p() = chromeShot("results_8p", """{"scenario":"results","players":8,"host":0}""")
+    @Test fun results() = chromeShot("results")
+    @Test fun resultsSolo() = chromeShot("results-solo")
+    @Test fun results8p() = chromeShot("results-8p")
 
     // Settled past the board rows' staggered entrance (the last of ten lands 2s in).
-    private fun highscoresShot(name: String, fixture: String) = chromeShot(name, fixture, settleMs = 2_600L)
+    private fun highscoresShot(key: String) = chromeShot(key, settleMs = 2_600L)
 
-    @Test fun resultsHighscores() =
-        highscoresShot("results_highscores", """{"scenario":"results","players":4,"host":0,"highscores":true}""")
-    @Test fun resultsHighscoresSolo() =
-        highscoresShot("results_highscores_solo", """{"scenario":"results","players":1,"host":0,"highscores":true}""")
-    @Test fun resultsHighscores8p() =
-        highscoresShot("results_highscores_8p", """{"scenario":"results","players":8,"host":0,"highscores":true}""")
+    @Test fun resultsHighscores() = highscoresShot("results-highscores")
+    @Test fun resultsHighscoresSolo() = highscoresShot("results-highscores-solo")
+    @Test fun resultsHighscores8p() = highscoresShot("results-highscores-8p")
 
     // A winner's name whose title leaves the upper pieces no room (web .wide-winner).
     @Test
     fun resultsHighscoresWideWinner() {
-        val scene = GalleryFixtures.chrome("""{"scenario":"results","players":4,"host":0,"highscores":true}""")
+        val scene = GalleryFixtures.chrome("results-highscores")
         val winner = "WWWWWWWWWWWWWWWW"
         val results = scene.results!!
         val model = scene.copy(
@@ -149,40 +148,38 @@ class ComposeScreenshotTest {
                 rows = results.rows.mapIndexed { i, row -> if (i == 0) row.copy(name = winner) else row },
             ),
         )
-        shoot("results_highscores_wide_winner", 2_600L) { DisplayChrome(model = model, picture = {}) }
+        shoot("results-highscores-wide-winner", 2_600L) { DisplayChrome(model = model, picture = {}) }
     }
 
     // Gallery clip (scenarios.json `results-transition`): 1s in, the round ends into
     // results with the local board, the web and tvOS clips' timeline. Filmed on the
     // virtual clock, two 16ms frames per capture (31.25 fps) for 5s, into
-    // results_transition/NNN.png (scripts/gallery/encode-android-clip.sh).
+    // results-transition/NNN.png (scripts/gallery/encode-android-clip.sh).
     @Test
     fun resultsTransitionClip() {
-        var model by mutableStateOf(
-            GalleryFixtures.chrome("""{"scenario":"results-transition","players":4,"host":0,"variant":"lv1","t":992}"""),
-        )
+        var model by mutableStateOf(GalleryFixtures.chrome("results-transition", t = 992))
         compose.mainClock.autoAdvance = false
         compose.setContent { Backdrop { DisplayChrome(model = model, picture = {}) } }
         for (frame in 0 until CLIP_FRAMES) {
             if (frame == CLIP_SWITCH_FRAME) {
-                model = GalleryFixtures.chrome("""{"scenario":"results-transition","players":4,"host":0,"variant":"lv1","t":1008}""")
+                model = GalleryFixtures.chrome("results-transition", t = 1008)
             }
             compose.mainClock.advanceTimeBy(CLIP_FRAME_MS)
-            compose.onRoot().captureRoboImage("$OUT/results_transition/%03d.png".format(frame))
+            compose.onRoot().captureRoboImage("$OUT/results-transition/%03d.png".format(frame))
         }
     }
 
     // ── Countdown / pause ─────────────────────────────────────────────────────────
 
-    @Test fun countdown() = chromeShot("countdown", """{"scenario":"countdown","players":4}""")
-    @Test fun pause() = chromeShot("pause", """{"scenario":"pause","players":4,"host":0}""")
+    @Test fun countdown() = chromeShot("countdown")
+    @Test fun pause() = chromeShot("pause")
 
     // Real focus events can't fire here (Robolectric's headless compose host never
     // gains window focus), so this seeds the switch's focused state through the
     // shot-only override — the same `focused` boolean the focus system drives, so the
     // styling is the genuine focused visual.
     @Test
-    fun pauseMusic() = shoot("pause_music") {
+    fun pauseMusic() = shoot("pause-music") {
         PauseOverlay(
             hostColor = 0,
             musicOn = true,
@@ -195,11 +192,10 @@ class ComposeScreenshotTest {
 
     // ── Connection overlay: lost mid-game, and a room that never opened ─────────────
 
-    @Test fun connectionReconnecting() = chromeShot("connection_reconnecting", """{"scenario":"reconnecting","players":4}""")
-    @Test fun connectionDisconnected() =
-        chromeShot("connection_disconnected", """{"scenario":"disconnected","players":4,"host":0}""")
-    @Test fun createErrorRetry() = chromeShot("create_error_retry", """{"scenario":"create-error-retry","players":0}""")
-    @Test fun createError() = chromeShot("create_error", """{"scenario":"create-error","players":0}""")
+    @Test fun reconnecting() = chromeShot("reconnecting")
+    @Test fun disconnectedDisplay() = chromeShot("disconnected-display")
+    @Test fun createErrorRetry() = chromeShot("create-error-retry")
+    @Test fun createError() = chromeShot("create-error")
 
     private companion object {
         // Roborazzi resolves relative paths from the module dir (the test working dir).
