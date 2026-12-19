@@ -14,7 +14,12 @@ namespace {
 
 // How often one message moves the piece, 1 for anything that is no number.
 int repeats(const Value* n) {
-  const double times = json::is_num(n) ? n->num : json::is_str(n) ? std::strtod(n->str.c_str(), nullptr) : 1;
+  double times = json::is_num(n) ? n->num : 1;
+  if (json::is_str(n)) {
+    char* end;
+    times = std::strtod(n->str.c_str(), &end);
+    if (*end) return 1;
+  }
   return times >= 1 ? int(std::min(times, double(INPUT_MAX_REPEAT))) : 1;
 }
 

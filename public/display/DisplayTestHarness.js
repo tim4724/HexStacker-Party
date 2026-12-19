@@ -1132,13 +1132,16 @@ function initScenario(opts) {
 function _showGalleryResults(count, longNames, localScores) {
   var r = GameEngine.GalleryFixtures.results(count, longNames);
   r.results.forEach(function(e) { e.playerId = 'debug' + e.playerId; });
-  if (localScores) {
-    highscoreEntries = GameEngine.GalleryFixtures.localBoard(count, longNames);
-    highscoreEntries.forEach(function(e) {
-      if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
-    });
-  }
+  if (localScores) highscoreEntries = _galleryLocalBoard(count, longNames);
   window.__TEST__.injectResults(r);
+}
+
+function _galleryLocalBoard(count, longNames) {
+  var board = GameEngine.GalleryFixtures.localBoard(count, longNames);
+  board.forEach(function(e) {
+    if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
+  });
+  return board;
 }
 
 // Returns true when a scenario has taken over display startup.

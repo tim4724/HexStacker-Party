@@ -77,10 +77,5 @@ Header fitHeader(const Layout& layout, const BoardRects& board, double nameWidth
 // its vector.
 struct StackRows { double pitch; std::vector<double> ys; };
 void stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise, StackRows& rows);
-inline StackRows stackRows(const Stack& stack, int ready, const std::vector<int>& batches, double rise) {
-  StackRows rows;
-  stackRows(stack, ready, batches, rise, rows);
-  return rows;
-}
 
 }  // namespace hex

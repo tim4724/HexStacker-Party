@@ -103,11 +103,8 @@ void Session::publish(Publish hint) {
     return;
   }
   if (hint == Publish::NONE) return;
-  if (hint == Publish::SOON) {
-    if (due_.armed(Timer::PUBLISH)) return;
-    if (publishedMs_ && now_ - *publishedMs_ < SNAPSHOT_THROTTLE_MS) {
-      return due_.arm(Timer::PUBLISH, *publishedMs_ + SNAPSHOT_THROTTLE_MS);
-    }
+  if (hint == Publish::SOON && publishedMs_ && now_ - *publishedMs_ < SNAPSHOT_THROTTLE_MS) {
+    return due_.arm(Timer::PUBLISH, *publishedMs_ + SNAPSHOT_THROTTLE_MS);
   }
   publishNow();
 }

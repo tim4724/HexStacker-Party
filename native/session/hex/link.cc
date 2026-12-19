@@ -80,7 +80,6 @@ void Link::restart() {
 
 relay::Closed::Outcome Link::failed(int code, double nowMs) {
   due_.disarm(Timer::CREATE);
-  due_.disarm(Timer::GAVE_UP);
   socket_ = NONE;
   const relay::Closed closed = relay::closed(code, failures_);
   if (closed.outcome == relay::Closed::REPLACED) show(LinkState::REPLACED);

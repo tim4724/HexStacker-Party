@@ -71,7 +71,8 @@ Value json(const Layout& l, const BoardRects& b, const Value& recorded) {
     const Value ready = *c.find("ready"), batches = *c.find("batches"), rise = *c.find("rise");
     std::vector<int> lines;
     for (const Value& n : batches.arr) lines.push_back(int(n.num));
-    const StackRows rows = stackRows(b.stack, int(ready.num), lines, rise.num);
+    StackRows rows;
+    stackRows(b.stack, int(ready.num), lines, rise.num, rows);
     Value ys = Value::Arr();
     for (double y : rows.ys) ys.push(num(y));
     cases.push(object({{"ready", ready}, {"batches", batches}, {"rise", rise}, {"pitch", num(rows.pitch)}, {"ys", ys}}));

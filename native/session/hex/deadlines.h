@@ -35,9 +35,6 @@ class Deadlines {
       return r.timer == timer && r.peer == peer;
     }), running_.end());
   }
-  bool armed(Timer timer) const {
-    return std::any_of(running_.begin(), running_.end(), [&](const Running& r) { return r.timer == timer; });
-  }
   void clear() { running_.clear(); }
 
   // The next one that is due by now. One missed by more than STALL_MS fires as of
