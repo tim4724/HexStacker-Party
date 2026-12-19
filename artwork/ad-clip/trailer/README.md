@@ -30,6 +30,24 @@ Install the project's Node dependencies, Playwright Chromium, FFmpeg with
 libx264 and Python 3 with NumPy, OpenCV and Pillow. In an activated Python
 virtual environment you can run `python3 -m pip install numpy opencv-python pillow`.
 
+## Web and store trailer
+
+Run `npm run ad:trailer:web` for just the YouTube / Google Play export and
+the welcome-screen copy. With a cached intro, `npm run ad:selected` starts
+at the multiplayer captures. To reuse all captures and just re-encode, run
+`python3 -B artwork/ad-clip/trailer/pressure.py`.
+
+[The review player](selected.html) plays the checked-in export and can
+loop the phone transition or the eight-player shot. The web edit uses
+City with TV glow, colour accents, the Together logo animation and the
+Soft mix. `presentation.js` defines the lettering and lighting for
+`selected.js`, which captures the export layers.
+
+`pressure.js` stages mid-game stacks and pending attacks, then steps the
+web engine at 60 Hz. Each match must include a new attack and a garbage
+rise. The edit uses the recorded events to time the audio cues. The phones
+leave the screen as the four boards expand to match the next shot.
+
 ## Choose a room
 
 Open the [room comparison](rooms/index.html) locally to switch among the
@@ -49,36 +67,35 @@ winter cabin.
 
 The QR opening uses the game's gallery lobby. Chromium steps through the
 live hex drop, landing ring and card animation at 60 fps. The player slots
-and phone checkmarks land on the two join chimes. Both cuts share gameplay
-frames after the second caption fades in.
+and phone checkmarks land on the two join chimes. The AirConsole cut opens
+directly on the duel and keeps its own montage.
 
 ## Sound
 
 The opening uses the controller tick and hard-drop envelopes from
-`public/controller/Audio.js`. The two join notes follow the music and land
-with the player cards. The four- and eight-player matches and end card use
-the music alone. Both trailers use the same music level.
+`public/controller/Audio.js`. The Soft mix adds join chimes, sounds for
+garbage attacks and rising rows, camera sweeps and a short chord on the end
+card. The AirConsole montage and ending use the music alone.
 
 ## Capture details
 
-Chromium captures the two-, four- and eight-player matches at double
-resolution. `artwork.js` captures the web controller for each color and
-records the touchpad bounds. It also renders the Outfit captions and
-extracts the wordmark, floating pieces and stack from
+Chromium captures the duel and AirConsole matches at double
+resolution and the web multiplayer shots at 1.5×. `artwork.js` captures
+the web controller for each color and records the touchpad bounds. It also
+renders the Outfit captions and extracts the wordmark, floating pieces and stack from
 [`airconsole-cover.html`](../../airconsole-cover.html) for the animated ending.
 
-The capture log in `meta.json` includes
-the first and last successful move of each gesture and the number of
-columns traveled.
+The capture log in `meta.json` includes the first and last successful move
+of each gesture and the number of columns traveled.
 `align_moves()` estimates the capture delay from hard drops and checks the
 adjacent frames on each board. `touch()` draws the same marker on every
 pad. Downward flicks end as the piece lands.
 
 * Edit `room.svg` or the matching SVG in `rooms/` for the wide shots. The TV screen spans (384, 92) to
   (1536, 740) in 1920 × 1080 coordinates. Chromium renders it on each run.
-* Gameplay frames and move logs are cached under
+* The duel and AirConsole footage and move logs are cached under
   `artwork/ad-clip/output/raw/trailer`. Set `AD_FORCE_RECAPTURE=1` after
-  game changes. The lobby, controllers and cover are refreshed every run.
+  game changes. The lobby, controllers, cover and web multiplayer shots are refreshed every run.
 * The music uses the restored [Lunar Joyride master](../../music/README.md).
 * If the clip lengths or layout change, check the source frames in
   `sequence()` and board bounds in `align_moves()` before rendering.

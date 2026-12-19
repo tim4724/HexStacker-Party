@@ -1,9 +1,8 @@
-"""Render the AirConsole and YouTube / Google Play trailers together."""
+"""Shared trailer compositor and the AirConsole edit."""
 import json
 import math
 from functools import lru_cache
 from pathlib import Path
-import shutil
 import subprocess as sp
 import tempfile
 
@@ -200,7 +199,7 @@ def touch(pad, player, n, events, color):
         break  # Only the newest contact can be active on this pad.
 
 
-def phone(frame, shell, screen, i, t, zoom, *, enter=None):
+def phone(frame, shell, screen, i, t, zoom, *, enter=None, composite=over):
     side = i*2 - 1
     start = .05+i*BEAT*.65 if enter is None else enter
     rise = pop((t-start)/.55)
@@ -229,15 +228,17 @@ def phone(frame, shell, screen, i, t, zoom, *, enter=None):
     shadow = np.zeros_like(device)
     small = cv.resize(device[:,:,3], (135,183), interpolation=cv.INTER_AREA)
     shadow[:,:,3] = cv.resize(cv.GaussianBlur(small, (23,23), 4), (540,730))
-    over(frame, shadow, x+side*5, y+13, .52)
-    over(frame, device, x, y)
+    composite(frame, shadow, x+side*5, y+13, .52)
+    composite(frame, device, x, y)
 
 
-def living_room(room, tv, zoom):
+def living_room(room, tv, zoom, n):
     # Keep the board sharp through the push by sampling it directly at
     # output resolution. The room and the video share the same camera.
     if zoom >= 1:
         return cv.resize(tv, (W, H), interpolation=cv.INTER_AREA)
+    if callable(room):
+        room = room(n)
     width = 1152 + 768*zoom
     x, y = (W-width)/2, 92*(1-zoom)
     scale = width / (1152*1.5)
@@ -308,11 +309,9 @@ def end_cards(logo, link, pieces, tiles, t):
         brand = logo if scale == 1 else cv.resize(logo, (w,h))
         over(frame, brand, 960, 490+70*(1-scale))
     a = ease((t-.69)/.36)
-    if not a:
-        return frame, frame
-    youtube = frame.copy()
-    over(youtube, link, 960, 750+30*(1-a), a)
-    return frame, youtube
+    if a and link is not None:
+        over(frame, link, 960, 750+30*(1-a), a)
+    return frame
 
 
 def joined(i, t):
@@ -334,7 +333,7 @@ def joined(i, t):
 def duel_frame(room, shells, gestures, n, shade, captions, zoom=0):
     """Render the same recorded inputs and board for both openings."""
     raw = cv.imread(str(DUEL/f'frame-{n:04}.jpg'))
-    frame = living_room(room, raw[:1440,:2560], zoom)
+    frame = living_room(room, raw[:1440,:2560], zoom, n)
     if zoom < 1:
         for label, amount in captions:
             caption(frame, label, amount, shade)
@@ -344,14 +343,14 @@ def duel_frame(room, shells, gestures, n, shade, captions, zoom=0):
     return frame
 
 
-def qr_intro(room, shells, shade, control, gestures):
-    label = sprite('scan')
+def qr_intro(room, shells, shade, control, gestures, *, scan='scan'):
+    label = sprite(scan)
     for n in range(MATCH_FRAME):
         t = n/FPS
         tv = cv.imread(str(RAW/'joins'/f'frame-{n}.png'))
         if tv is None:
             raise ValueError('Missing lobby animation. Run npm run ad:trailer.')
-        frame = living_room(room, tv, 0)
+        frame = living_room(room, tv, 0, n)
         caption(frame, label, ease(t/.19)*(1-ease((t-2.51)/.2)), shade)
         for i, shell in enumerate(shells):
             phone(frame, shell, joined(i, t), i, t, 0, enter=JOIN_TIMES[i]-.37)
@@ -365,11 +364,21 @@ def qr_intro(room, shells, shade, control, gestures):
 
 def four_player_frame(folder, shells, n, events):
     frame = cv.imread(str(folder/f'frame-{n:04}.jpg'), cv.IMREAD_REDUCED_COLOR_2)
+    return overlay_phones(frame, shells, n, events)
+
+
+def overlay_phones(frame, shells, n, events, *, exit_amount=0):
+    if exit_amount >= 1:
+        return frame
     for i, shell in enumerate(shells):
         screen = controller(FOUR[i], i, n, events)
         device = cv.resize(mount_screen(shell, screen), (162,315), interpolation=cv.INTER_AREA)
-        over(frame, device, 388+480*i, 899)
+        over(frame, device, 388+480*i, 899+350*exit_amount)
     return frame
+
+
+def cut(beat):
+    return round(beat*BEAT*FPS)
 
 
 def sequence(gestures):
@@ -381,12 +390,8 @@ def sequence(gestures):
     logo = sprite('brand')
     shells = [handset(COLORS[slot]) for slot in DUO]
     shade = (np.clip((np.arange(725,H)-725)/142, 0, 1)*.86).astype('float32')[:,None,None]
-    play, control, group, link = map(sprite, ('play', 'control', 'group', 'link'))
-    alternate = qr_intro(room, shells, shade, control, gestures)
+    play, control, group = map(sprite, ('play', 'control', 'group'))
     # Music has four beats per bar. Round absolute cuts to avoid drift.
-    def cut(beat):
-        return round(beat*BEAT*FPS)
-
     for n in range(cut(16)):
         t = n/FPS
         zoom = ease((t/BEAT-10)/2)
@@ -395,7 +400,7 @@ def sequence(gestures):
             (control, ease((t-1.82)/.24)*(1-zoom)),
         ]
         frame = duel_frame(room, shells, gestures, n, shade, captions, zoom)
-        yield frame, next(alternate, frame)
+        yield frame
 
     # All four pads share the board's source frame number even at a cut.
     small_shells = [handset(COLORS[slot]) for slot in FOUR]
@@ -404,32 +409,39 @@ def sequence(gestures):
         events = align_moves(folder)
         for n in range(first, first+cut(beat+8)-cut(beat)):
             frame = four_player_frame(folder, small_shells, n, events)
-            yield frame, frame
+            yield frame
 
-    # Eight-player gameplay from source frame 24, then the wipe into the animated cover.
-    last = cut(53)  # First wipe color already fills the frame.
-    for n, tv in enumerate(footage('chaos8p', 24, last-cut(40)), cut(40)):
-        beat = n/FPS/BEAT
+    yield from finale(room, shade, group, logo, None, pieces, tiles)
+
+
+def finale(room, shade, group, logo, link, pieces, tiles, *, shift=0, wide=None):
+    # Shift the pullback and wipe together, borrowing time from the end card.
+    first = round((40+shift)*BEAT*FPS)
+    last = round((53+shift)*BEAT*FPS)
+    if wide is None:
+        wide = footage('chaos8p', 24, last-first)
+    for n, tv in enumerate(wide, first):
+        beat = n/FPS/BEAT-shift
         if beat < 46:
-            yield tv, tv
+            yield tv
             continue
-        frame = living_room(room, tv, 1-ease((beat-46)/2))
+        frame = living_room(room, tv, 1-ease((beat-46)/2), n)
         caption(frame, group, ease((beat-47.6)/.65), shade)
         if beat > 52:
             wipe(frame, (beat-52)*BEAT)
-        yield frame, frame
+        yield frame
 
     for n in range(last, LENGTH):
-        t = n/FPS-52*BEAT
+        t = n/FPS-(52+shift)*BEAT
         if t < .63:
             frame = np.full((H, W, 3), WIPE[0], np.uint8)
             wipe(frame, t)
-            yield frame, frame
+            yield frame
         else:
             yield end_cards(logo, link, pieces, tiles, t-.63)
 
 
-def soundtrack(gestures, path, *, qr):
+def soundtrack(gestures, *, qr, effects=None):
     rate = 44100
     count = round(LENGTH*rate/FPS)
     audio = sp.check_output(['ffmpeg', '-v', 'error', '-i', str(MUSIC),
@@ -456,26 +468,29 @@ def soundtrack(gestures, path, *, qr):
     drop[:len(t)] += .36*noise*(1-t/.05)*(.001/.36)**(t/.05)
     drop *= .17
 
-    if qr:
+    if qr and effects is None:
         # A single soft note per landing, following the G# and D# in the music.
         t = np.arange(round(.22*rate))/rate
         envelope = .048*np.minimum(1, t/.004)*np.exp(-24*t)
         for i, (at, hz) in enumerate(zip(JOIN_TIMES, (415.3, 622.25))):
             cue(at, envelope*np.sin(2*np.pi*hz*t), i)
 
-    # Feature the controllers during the duel. Leave the multiplayer
-    # montage, scene cuts and logo to the music.
+    # The QR cut hands off from the controllers to the camera sweep.
+    first = MATCH_FRAME if qr else round(.45*FPS)
+    last = cut(10 if qr and effects else 16)
     for event in gestures:
         frame = event['frame']
-        if frame < (MATCH_FRAME if qr else round(.45*FPS)) or frame >= round(16*BEAT*FPS):
+        if not first <= frame < last:
             continue
         effect = drop if event['action'] == 'hardDrop' else tick
         cue(frame/FPS, effect, event['player'])
 
+    if effects:
+        effects(mix, rate)
     mix[:882] *= np.linspace(0, 1, 882)[:,None]
     mix[-rate:] *= np.linspace(1, 0, rate)[:,None]
     mix *= min(1, .9/np.abs(mix).max())
-    mix.astype('<f4').tofile(path)
+    return mix.astype('<f4')
 
 
 def encoder(movie, sound, *, tags):
@@ -495,35 +510,28 @@ def encoder(movie, sound, *, tags):
     return sp.Popen(cmd + [str(movie)], stdin=sp.PIPE)
 
 
+def write_movie(movie, frames, mix, *, tags):
+    sound = movie.with_suffix('.f32')
+    mix.tofile(sound)
+    with encoder(movie, sound, tags=tags) as enc:
+        count = 0
+        for count, frame in enumerate(frames, 1):
+            enc.stdin.write(frame.tobytes())
+            if count % 180 == 0:
+                print(f'{count}/{LENGTH}', flush=True)
+        enc.stdin.close()
+        if enc.wait() or count != LENGTH:
+            raise RuntimeError('Incomplete trailer export')
+
+
 def main():
     gestures = align_moves(DUEL, duel=True)
     EXPORTS.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
-        tmp = Path(tmp)
-        normal, qr = tmp/AIRCONSOLE, tmp/YOUTUBE
-        soundtrack(gestures, tmp/'normal.f32', qr=False)
-        soundtrack(gestures, tmp/'qr.f32', qr=True)
-        # AirConsole's trailer upload accepted this cut only without them (see README).
-        with encoder(normal, tmp/'normal.f32', tags=False) as ac, encoder(qr, tmp/'qr.f32', tags=True) as yt:
-            for n, (frame, other) in enumerate(sequence(gestures), 1):
-                data = frame.tobytes()
-                ac.stdin.write(data)
-                yt.stdin.write(data if other is frame else other.tobytes())
-                if n % 180 == 0:
-                    print(f'{n}/{LENGTH}', flush=True)
-            ac.stdin.close()
-            yt.stdin.close()
-            if ac.wait() or yt.wait() or n != LENGTH:
-                raise RuntimeError('Incomplete trailer export')
-
-        # Only update the welcome-screen copy after both encoders succeeded.
-        welcome = tmp/'trailer.mp4'
-        shutil.copyfile(qr, welcome)
-        normal.replace(EXPORTS/AIRCONSOLE)
-        qr.replace(EXPORTS/YOUTUBE)
-        welcome.replace(WELCOME)
-        for dest in (EXPORTS/AIRCONSOLE, EXPORTS/YOUTUBE, WELCOME):
-            print(f'{dest} ({LENGTH} frames, {dest.stat().st_size/1e6:.2f} MB)')
+        movie = Path(tmp)/AIRCONSOLE
+        # The AirConsole upload accepted this cut only without tags (see README).
+        write_movie(movie, sequence(gestures), soundtrack(gestures, qr=False), tags=False)
+        movie.replace(EXPORTS/AIRCONSOLE)
 
 
 if __name__ == '__main__':

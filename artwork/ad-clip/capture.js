@@ -146,9 +146,12 @@ async function main() {
   const variants = getVariants();
   // The trailer composites separate phone screens and an animated cover.
   // Keep the clean boards separate from the store preview's baked-in phones.
-  const clips = TRAILER
-    ? [{ name: 'duel', durationMs: 7600 }, ...getCaptureClips(variants).filter(clip => clip.name !== 'logo')]
-    : getCaptureClips(variants);
+  let clips = getCaptureClips(variants);
+  if (TRAILER) {
+    // The pressure cut records its own four- and eight-player matches.
+    const matches = process.argv.includes('--intro-only') ? [] : clips.filter(clip => clip.name !== 'logo');
+    clips = [{ name: 'duel', durationMs: 7600 }, ...matches];
+  }
   console.log(TRAILER ? 'Trailer — synchronized phone shots' : describeVariants(variants));
   if (variants.length > 1) {
     console.log(`Capturing ${clips.length} unique clips shared by ${variants.length} variants.`);

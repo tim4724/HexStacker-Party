@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStacker Party · Trailer review</title>
+<link rel="stylesheet" href="../../../public/shared/fonts/outfit.css">
+<style>
+*{box-sizing:border-box}
+body{background:#0e1426;color:#fff5de;margin:0;font:16px Outfit,system-ui,sans-serif}
+main{width:min(96vw,1540px,calc((100dvh - 126px) * 16 / 9));margin:auto}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{min-height:74px;justify-content:space-between}
+h1{font-size:23px;margin:0;letter-spacing:-.04em}
+h1 span{display:inline-block;transform:rotate(-7deg);color:#141c33;background:#ff776b;padding:2px 6px;border-radius:4px;font-size:13px;letter-spacing:0}
+button{color:inherit;font:600 15px Outfit,system-ui,sans-serif;border:none;background:#263451;border-radius:10px;padding:10px 16px;cursor:pointer}
+button:hover{background:#3a4969}
+button[aria-pressed=true]{color:#11182b;background:#65e8d4}
+video{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#141c33}
+footer{justify-content:space-between;color:#becbe1;margin:13px 0;font-size:14px}
+a{color:#65e8d4;text-decoration:none}
+@media(max-width:780px),(max-height:520px){main{width:96vw}header{padding:10px 0}button{padding:9px 11px}}
+</style>
+<main>
+<header>
+<h1>HexStacker <span>PARTY</span></h1>
+<nav aria-label="Playback range">
+<button id="full" aria-pressed="true">Full trailer</button>
+<button id="loop" aria-pressed="false">Loop 0:09 – 0:13</button>
+<button id="eight" aria-pressed="false">Loop 8 players</button>
+</nav>
+</header>
+<video src="../exports/hexstacker-party-youtube-play-store.mp4" controls playsinline preload="auto"></video>
+<footer><span>City · TV glow · Colour accent · Soft sound</span><a href="../exports/hexstacker-party-youtube-play-store.mp4" download>Download MP4 ↓</a></footer>
+</main>
+<script>
+const video=document.querySelector('video');
+const ranges={full:[0,Infinity],loop:[9,13],eight:[20,25.45]};
+let range=ranges.full;
+function select(id,play=true){
+  range=ranges[id];
+  for(const key of Object.keys(ranges)){
+    document.getElementById(key).setAttribute('aria-pressed',String(key===id));
+  }
+  video.currentTime=range[0];
+  if(play)video.play();
+}
+for(const id of Object.keys(ranges))document.getElementById(id).onclick=()=>select(id);
+if(location.hash==='#eight')select('eight',false);
+function checkTime(){
+  if(!video.paused&&!video.seeking&&video.currentTime>=range[1])video.currentTime=range[0];
+  requestAnimationFrame(checkTime);
+}
+checkTime();
+</script>
+</html>
