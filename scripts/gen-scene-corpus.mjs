@@ -548,13 +548,14 @@ function installRecorder() {
       background._loop(now);
       for (const n of steps) {
         for (let i = 0; i < n; i++) background._loop(now += 50);
-        canvas.items.length = 0;
+        main.items.length = 0;
         for (const piece of background.pool) {
-          canvas.ctx.globalAlpha = piece.opacity * opacity;
-          background._drawPiece(canvas.ctx, { ...piece, cells: [[0, 0]] });
+          main.ctx.globalAlpha = piece.opacity * opacity;
+          background._drawPiece(main.ctx, { ...piece, cells: [[0, 0]] });
         }
+        main.ctx.globalAlpha = 1;
         this.out.push({ fxMs: now, screen: 'lobby', winnerId: -1, state: null, versions: [], events: [], seats: [], boards: [],
-          draws: canonical(canvas.items, 0, 0) });
+          draws: canonical(main.items, 0, 0) });
       }
     }
     // Null: the QR code is still on its way.
@@ -732,6 +733,7 @@ const SCENARIOS = [
 
   // Pieces falling behind the TV lobby, long enough for all of them to start over.
   ['ambient', HD, { players: 1, seed: 3 }, (t) => t.lobby(0, 1, 499, 3500)],
+  ['ambient-scale-2', surface(3840, 2160, 2), { players: 1, seed: 3 }, (t) => t.lobby(0, 500)],
 
   ['reduced-motion', HD, { players: 2, levels: [5, 11] }, (t) => {
     t.nearClear(0, 3).queue(1, [2], [0, 2, 3400]).frame();

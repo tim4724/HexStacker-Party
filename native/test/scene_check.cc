@@ -1084,8 +1084,8 @@ void transitions() {
 
     in.screen = Screen::Game;
     in.winnerId = -1;
-    in.game = second.get();
     for (int frame = 0; frame < 20; frame++) {
+      in.game = frame < 3 ? nullptr : second.get();   // the countdown has no match yet
       in.fxMs += 16;
       host.draw(in);
       fresh.draw(in);
