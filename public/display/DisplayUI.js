@@ -182,16 +182,19 @@ function calculateLayout() {
 // --- Lobby UI ---
 // One silhouette per player colour, so roster compaction keeps the art
 // with its owner. Two rotated pieces complete the six-shape set.
-const LOBBY_PIECES = [
+const PLAYER_PIECES = [
   ['d',0], ['o',0], ['V3',0], ['T3',0],
   ['b',0], ['I3',0], ['V3',3], ['I3',2]
 ];
 
+function playerPieceCells(index) {
+  const [type, rotation] = PLAYER_PIECES[index];
+  return PieceModule.PIECE_ROTATIONS[type][rotation].map(({q,r}) => [q,r]);
+}
+
 function updateCardPiece(card, index) {
   if (card.dataset.piece === String(index)) return;
-  const [type, rotation] = LOBBY_PIECES[index];
-  const cells = PieceModule.PIECE_ROTATIONS[type][rotation].map(({q,r}) => [q,r]);
-  const art = centeredPieceArt(cells,252,180);
+  const art = centeredPieceArt(playerPieceCells(index),252,180);
   art.classList.add('card-piece');
   const old = card.querySelector('.card-piece');
   if (old) old.replaceWith(art);
@@ -514,27 +517,62 @@ function renderQR(canvas, qrMatrix, targetCssSize) {
 }
 
 // --- Results Rendering ---
+// Static decoration stays after the brief burst from the winning board.
+// Each side has its own coordinates (% across, % down, angle, tile colour).
+// Zero marks a small hexagon among the tilted strips.
+const WINNER_CONFETTI = [
+  [[32,27,0,3], [71,13,10,4], [66,65,-35,2], [86,77,0,3],
+   [33,78,9,6], [81,21,-18,6], [37,56,-24,4], [79,31,0,4]],
+  [[16,23,30,3], [63,61,-9,4], [44,19,7,2], [14,75,-10,2],
+   [37,69,0,6], [67,81,-18,3], [30,51,20,6], [79,54,0,4]]
+];
+
+function renderWinnerConfetti(index) {
+  const layer = resultsScreen.querySelector('.winner-confetti');
+  layer.textContent = '';
+  if (!PLAYER_PIECES[index]) return;
+
+  layer.style.color = PLAYER_COLORS[index];
+  const piece = centeredPieceArt(playerPieceCells(index), 260, 260);
+  for (const scraps of WINNER_CONFETTI) {
+    const side = document.createElement('div');
+    side.append(piece.cloneNode(true), piece.cloneNode(true));
+    for (const [x, y, angle, color] of scraps) {
+      const scrap = document.createElement('i');
+      scrap.style.left = x + '%';
+      scrap.style.top = y + '%';
+      scrap.style.backgroundColor = TILE_COLORS[color];
+      if (angle) scrap.style.transform = 'rotate(' + angle + 'deg)';
+      else scrap.className = 'hex';
+      side.appendChild(scrap);
+    }
+    layer.appendChild(side);
+  }
+}
+
 function renderResults(results) {
   resultsList.innerHTML = '';
-  if (!results) return;
+  if (!results?.length) {
+    renderWinnerConfetti(null);
+    return;
+  }
 
   // newPlayer entries (late joiners who sat out this round) carry no rank, so
   // they sort last and render a "New player" status in place of stats.
   var sorted = results.slice().sort(function(a, b) { return (a.rank || 999) - (b.rank || 999); });
 
   var winner = sorted[0];
-  if (winner) {
-    var wInfo = players.get(winner.playerId);
-    var winnerColor = (wInfo && PLAYER_COLORS[wInfo.playerIndex]) || '#ffd700';
-    var title = document.getElementById('round-winner');
-    title.style.color = winnerColor;
-    var winnerName = winner.playerName || wInfo?.playerName || t('player');
-    title.textContent = sorted.length === 1 ? winnerName : t('round_winner', {name:winnerName});
-  }
+  var wInfo = players.get(winner.playerId);
+  var winnerColor = (wInfo && PLAYER_COLORS[wInfo.playerIndex]) || '#ffd700';
+  var title = document.getElementById('round-winner');
+  title.style.color = winnerColor;
+  var winnerName = winner.playerName || wInfo?.playerName || t('player');
 
   // A late joiner counts toward the row total, so a 1-player game with one
   // waiting joiner is intentionally not "solo": the rank column appears.
   var solo = sorted.length === 1;
+  title.textContent = solo ? winnerName : t('round_winner', {name:winnerName});
+  renderWinnerConfetti(!solo && winner.rank === 1 ? wInfo?.playerIndex : null);
   // Row height is shared out in CSS from the row count.
   resultsList.style.setProperty('--n', sorted.length);
   resultsScreen.classList.toggle('dense', sorted.length > 4);

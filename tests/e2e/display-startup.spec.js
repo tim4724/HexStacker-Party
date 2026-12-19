@@ -293,6 +293,49 @@ test('all eight lobby colours have unique, unclipped pieces that follow their pl
   expect((await art())[0]).toBe(original[0]);
 });
 
+test('winner confetti follows each lobby piece and clears for solo play', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/?test=1&scenario=lobby&players=8');
+  const pieces = selector => page.locator(selector).evaluateAll(nodes =>
+    nodes.map(svg => [...svg.querySelectorAll('g')].map(g => g.getAttribute('transform'))));
+  const lobby = await pieces('.player-card .card-piece');
+  await page.evaluate(() => window.__TEST__.injectResults({results:[
+    {playerId:'debug0', rank:1}, {playerId:'debug1', rank:2}
+  ]}));
+  for (let i=0; i<8; i++) {
+    await page.evaluate(index => window.renderResults([
+      {playerId:'debug'+((index+1)%8), rank:2},
+      {playerId:'debug'+index, rank:1}
+    ]),i);
+    expect(await pieces('.winner-confetti svg')).toEqual(Array(4).fill(lobby[i]));
+    const color = await page.locator('#round-winner').evaluate(el => getComputedStyle(el).color);
+    await expect(page.locator('.winner-confetti')).toHaveCSS('color',color);
+  }
+  await page.evaluate(() => window.renderResults([{playerId:'debug0',rank:1}]));
+  await expect(page.locator('.winner-confetti')).toBeEmpty();
+});
+
+test('winner art stays clear of standings and results buttons', async ({page}) => {
+  for (const [players,highscores] of [[2,0],[3,0],[8,1]]) {
+    await page.goto('/?test=1&scenario=results&lang=de&players='+players+'&highscores='+highscores);
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width,height] of [[1280,720],[1024,768],[800,380],[640,360],[390,844],[768,1024],[1080,1920]]) {
+      await page.setViewportSize({width,height});
+      const clear = await page.evaluate(() => {
+        const panels = ['#results-body','#results-buttons','#round-winner'].map(s =>
+          document.querySelector(s).getBoundingClientRect());
+        const art = [...document.querySelectorAll('.winner-confetti svg,.winner-confetti i')];
+        return panels[1].left >= 0 && panels[1].right <= innerWidth && art.every(item => {
+          const b = item.getBoundingClientRect();
+          return panels.every(p => !b.width || !p.width || b.right <= p.left ||
+            b.left >= p.right || b.bottom <= p.top || b.top >= p.bottom);
+        });
+      });
+      expect(clear, players+' players at '+width+'×'+height).toBe(true);
+    }
+  }
+});
+
 test('all eight accents match the picker on the display and controller', async ({page,context}) => {
   const display = await context.newPage();
   await display.goto('/?test=1&scenario=lobby&players=1');

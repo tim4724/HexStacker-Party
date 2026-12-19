@@ -986,7 +986,8 @@ body.airconsole #qr-container,
   cursor: none !important;
 }
 
-.winner-burst {
+.winner-burst,
+.winner-confetti {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1000,6 +1001,7 @@ body.airconsole #qr-container,
    ============================================ */
 /* Title, standings and actions occupy separate bands. */
 #results-screen {
+  --standings-width: min(90vw, 105vh);
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -1007,6 +1009,77 @@ body.airconsole #qr-container,
   padding: 4.4vh clamp(1rem, 3vw, 2rem);
   background: var(--bg-primary);
   animation: fadeIn 0.5s ease both;
+}
+
+/* Keep the winner's pieces in the space beside the boards, even when
+   the high scores arrive after the standings or the screen rotates. */
+.winner-confetti {
+  display: flex;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.winner-confetti > div {
+  position: relative;
+  width: calc((100% - var(--standings-width)) / 2);
+}
+.winner-confetti svg {
+  position: absolute;
+  width: min(65%, 24vh);
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-17deg);
+}
+/* Use the solid tile faces without the lobby bevel. */
+.winner-confetti svg path:not(:first-child) { display: none; }
+.winner-confetti > div:last-child svg {
+  top: 37%;
+  transform: translate(-50%, -50%) rotate(107deg);
+}
+.winner-confetti > div:first-child svg + svg {
+  width: min(30%, 11vh);
+  top: 87%;
+  left: 73%;
+  transform: translate(-50%, -50%) rotate(43deg);
+}
+.winner-confetti > div:last-child svg + svg {
+  width: min(26%, 10vh);
+  top: 13%;
+  left: 21%;
+  transform: translate(-50%, -50%) rotate(-70deg);
+}
+.winner-confetti i {
+  position: absolute;
+  width: min(5%, 1vh);
+  aspect-ratio: 1 / 2.4;
+  border-radius: .35vh;
+}
+.winner-confetti .hex {
+  width: min(8%, 2.6vh);
+  aspect-ratio: 1.15;
+  clip-path: polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);
+}
+/* Leave room for the toolbar and actions on short screens. */
+@media (max-height: 580px) {
+  .winner-confetti svg + svg { display: none; }
+  .winner-confetti > div { margin-block: 50px 72px; }
+}
+
+/* A short list on a tall screen leaves space above and below it.
+   Turn the same composition sideways to use those margins. */
+@media (max-aspect-ratio: 2/3) and (min-height: 580px) {
+  #results-screen:not(.dense):not(.has-global) .winner-confetti {
+    top: 50%;
+    left: 50%;
+    width: 82vh;
+    height: 90vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    --standings-width: 55vh;
+  }
+}
+@media (orientation: portrait) and (max-width: 720px) {
+  .winner-confetti svg + svg,
+  #results-screen.dense .winner-confetti i,
+  #results-screen.has-global .winner-confetti i { display: none; }
 }
 
 /* Leaving results (fadeHide): PLAY AGAIN fades results out while the
@@ -1052,7 +1125,7 @@ body.airconsole #qr-container,
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  width: min(90vw, 105vh);
+  width: var(--standings-width);
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
@@ -1119,6 +1192,7 @@ body.airconsole #qr-container,
 /* --col-w: each column's width. --board-h: the most either list takes. */
 #results-screen.has-global {
   --col-w: min(42vw, 75vh);
+  --standings-width: calc(2 * var(--col-w) + 3vw);
   --board-h: 54vh;
 }
 
@@ -1425,7 +1499,7 @@ body.airconsole #lobby-records { bottom: max(8vh, 44px); font-size: clamp(10px, 
    the two boards scroll as a single column while keeping actions visible. */
 @media (orientation: portrait) {
   #results-screen { padding: 9vh 3vw 4vh; gap: 2vh; }
-  #results-screen.has-global { --col-w: 91vw; --board-h: 54vh; }
+  #results-screen.has-global { --col-w: 91vw; --standings-width: var(--col-w); --board-h: 54vh; }
   #results-screen.has-global #global-board { gap: 1.6vh; }
   #results-screen.has-global #results-body { flex-direction: column; overflow-y: auto; gap: 4vh; }
   #results-screen.has-global #round-board,
@@ -1435,7 +1509,12 @@ body.airconsole #lobby-records { bottom: max(8vh, 44px); font-size: clamp(10px, 
   #results-screen .result-row { font-size: min(5vw, 3vh); padding-inline: 2vw; gap: 2vw; }
   #results-screen .result-stats { gap: .55em; }
   #results-screen.has-global #results-body { overscroll-behavior: contain; }
-  #results-screen.has-global #results-buttons .btn { font-size: min(4vw, 2.7vh); padding-inline: 4vw; }
+  #results-screen #results-buttons .btn {
+    min-width: min(40vw, clamp(260px, 34vh, 420px));
+    max-width: 42vw;
+    font-size: min(4vw, 2.7vh, 1.7rem);
+    padding-inline: 4vw;
+  }
 }
 
 /* Skip the fade when returning to a tab already on the results screen. */
