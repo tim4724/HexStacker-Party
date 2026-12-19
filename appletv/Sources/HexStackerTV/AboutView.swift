@@ -26,11 +26,8 @@ struct AboutView: View {
         let cardW = min(W * 0.28, 360)
 
         ZStack {
-            // No opaque fill: this page lives under `case .lobby`, so the
-            // BoardScene's ambient falling pieces keep rendering beneath
-            // (showScreen never fires for a push). The accent vignette mirrors
-            // LobbyView, so the backdrop reads identical across the swap.
-            AmbientVignette(vp: vp)
+            // No fill: this page lives under `case .lobby`, so the lobby's
+            // falling pieces keep rendering beneath it.
 
             // No on-screen back hint (tvOS HIG): the remote's Back/Menu button
             // navigates back implicitly, and its label differs across remote
@@ -41,14 +38,12 @@ struct AboutView: View {
             // elements spread across the whole height.
             VStack(spacing: H * 0.06) {
                 HStack(spacing: min(W * 0.06, 96)) {
-                    LegalQrCard(label: trUpper("privacy"), url: Self.legalURL("privacy"), width: cardW)
-                    LegalQrCard(label: trUpper("imprint"), url: Self.legalURL("imprint"), width: cardW)
+                    LegalQrCard(label: tr("privacy"), url: Self.legalURL("privacy"), width: cardW)
+                    LegalQrCard(label: tr("imprint"), url: Self.legalURL("imprint"), width: cardW)
                 }
-                // Uppercased for parity with web `.btn { text-transform: uppercase }`
-                // (styling, not new copy). The only focusable element on the page,
-                // so the stack seats focus here on push.
-                ChromeLink(text: trUpper("licenses_title"), primary: false,
-                           tint: UITheme.accentPrimary, height: vp.actionButtonH,
+                // The only focusable element on the page, so the stack seats
+                // focus here on push.
+                ChromeLink(text: tr("licenses_title"), metrics: vp.overlayButton,
                            value: AboutRoute.licenses)
             }
             .padding(.horizontal, W * 0.05)
@@ -57,7 +52,7 @@ struct AboutView: View {
             // marker (like the QR URLs), so it needs no i18n string.
             Text(Self.versionString())
                 .styled(font: AppFont.semibold, size: max(18, min(H * 0.026, 26)),
-                        color: UITheme.textFaint, tracking: 0.02)
+                        color: UITheme.textFaint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, margin)
         }
@@ -97,8 +92,8 @@ private struct LegalQrCard: View {
 
         VStack(spacing: gap) {
             Text(label)
-                .styled(font: AppFont.brandBold, size: w * 0.13 * 0.58,
-                        color: UITheme.textPrimary(), tracking: 0.12)
+                .styled(font: AppFont.bold, size: w * 0.13 * 0.58,
+                        color: UITheme.textPrimary)
                 .lineLimit(1)
 
             // ONE baked bitmap for the white panel + modules (QRCode.cardImage,
@@ -113,7 +108,7 @@ private struct LegalQrCard: View {
             // the QR, so a truncated path is useless.
             Text(url.replacingOccurrences(of: "https://", with: ""))
                 .styled(font: AppFont.semibold, size: w * 0.1 * 0.6,
-                        color: UITheme.textSecondary, tracking: 0.02)
+                        color: UITheme.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
         }

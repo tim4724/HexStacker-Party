@@ -11,14 +11,16 @@
     <string name="double_clear">DOUBLE</string>
     <string name="triple_clear">TRIPLE!</string>
 
-    <string name="scan_hint">Scansiona il codice con il telefono</string>
+    <string name="lobby_scan">Scansiona per giocare</string>
+    <string name="lobby_start">Inizia partita</string>
     <string name="waiting_for_players">In attesa di giocatori</string>
     <string name="level_heading">Livello</string>
 
     <string name="level_n">Livello %1$d</string>
     <string name="new_player">Nuovo giocatore</string>
+    <string name="round_winner">Vince %1$s!</string>
     <string name="leaderboard_round">Questa partita</string>
-    <string name="leaderboard_heading">Record</string>
+    <string name="local_scores">Record locali</string>
     <string name="leaderboard_record">Record</string>
     <string name="leaderboard_new_best">Nuovo record</string>
     <string name="play_again">Gioca ancora</string>
@@ -39,10 +41,6 @@
     <string name="imprint">Note legali</string>
     <string name="licenses_title">Licenze</string>
 
-    <plurals name="start_n_players">
-        <item quantity="one">AVVIA (%1$d giocatore)</item>
-        <item quantity="other">AVVIA (%1$d giocatori)</item>
-    </plurals>
     <plurals name="n_lines">
         <item quantity="one">%1$d linea</item>
         <item quantity="other">%1$d linee</item>

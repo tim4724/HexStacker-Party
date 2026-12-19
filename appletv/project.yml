@@ -99,11 +99,14 @@ targets:
           HexStacker Party does not use the microphone. This notice is required only
           because its bundled real-time networking library references microphone
           APIs the game never calls.
-        # Bundled variable fonts (Resources/fonts/): Orbitron for the HUD voice,
-        # Baloo 2 for the brand voice (wordmark lockup, buttons).
+        # Bundled fonts (Resources/fonts/): the static Outfit instances
+        # scripts/gen-outfit-statics.sh bakes from the web's variable font.
         UIAppFonts:
-          - "Orbitron[wght].ttf"
-          - "Baloo2[wght].ttf"
+          - Outfit-550.ttf
+          - Outfit-650.ttf
+          - Outfit-700.ttf
+          - Outfit-800.ttf
+          - Outfit-900.ttf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hexstacker.tv

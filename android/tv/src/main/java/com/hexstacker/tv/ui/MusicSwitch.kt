@@ -31,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -72,7 +71,7 @@ fun MusicSwitch(
         targetValue = if (pressed) 1f else if (focused) 1.03f else 1f,
         label = "musicSwitchScale",
     )
-    val shape = RoundedCornerShape(Tokens.radiusMd)
+    val shape = RoundedCornerShape(percent = 50)
 
     val trackH = rowHeight * 0.46f
     val trackW = trackH * (52f / 30f)
@@ -121,7 +120,7 @@ fun MusicSwitch(
         horizontalArrangement = Arrangement.spacedBy(rowHeight * 0.75f),
     ) {
         Text(
-            text = stringResource(R.string.settings_game_music), // NOT uppercased (gotcha #8)
+            text = webLabel(R.string.settings_game_music),
             style = AppType.musicLabel.copy(fontSize = (rowHeight.value * 0.40f).sp, color = Tokens.textPrimary),
         )
         Box(

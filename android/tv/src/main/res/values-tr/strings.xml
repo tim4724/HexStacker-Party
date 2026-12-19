@@ -11,14 +11,16 @@
     <string name="double_clear">İKİLİ</string>
     <string name="triple_clear">ÜÇLÜ!</string>
 
-    <string name="scan_hint">Kodu telefonunla tara</string>
+    <string name="lobby_scan">Katılmak için tara</string>
+    <string name="lobby_start">Oyunu başlat</string>
     <string name="waiting_for_players">Oyuncular bekleniyor</string>
     <string name="level_heading">Seviye</string>
 
     <string name="level_n">Seviye %1$d</string>
     <string name="new_player">Yeni oyuncu</string>
+    <string name="round_winner">%1$s kazandı!</string>
     <string name="leaderboard_round">Bu maç</string>
-    <string name="leaderboard_heading">Rekorlar</string>
+    <string name="local_scores">Yerel rekorlar</string>
     <string name="leaderboard_record">Rekor</string>
     <string name="leaderboard_new_best">Yeni rekor</string>
     <string name="play_again">Tekrar oyna</string>
@@ -39,10 +41,6 @@
     <string name="imprint">Künye</string>
     <string name="licenses_title">Lisanslar</string>
 
-    <plurals name="start_n_players">
-        <item quantity="one">BAŞLAT (%1$d oyuncu)</item>
-        <item quantity="other">BAŞLAT (%1$d oyuncu)</item>
-    </plurals>
     <plurals name="n_lines">
         <item quantity="one">%1$d satır</item>
         <item quantity="other">%1$d satır</item>

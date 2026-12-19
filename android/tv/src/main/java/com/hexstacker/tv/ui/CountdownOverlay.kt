@@ -25,9 +25,8 @@ import com.hexstacker.tv.R
 import kotlin.math.min
 
 /**
- * Countdown overlay (web `#countdown-overlay`, tvOS `showCountdown`): a flat plum
- * scrim (same backdrop as every other game overlay — A2 dropped the radial glow)
- * with the big accent-colored "3 / 2 / 1 / GO". Numbers pulse (countdownBeat
+ * Countdown overlay (web `#countdown-overlay`): the flat scrim every game overlay
+ * shares with the big accent-colored "3 / 2 / 1 / GO". Numbers pulse (countdownBeat
  * 1→1.06→1, 1s loop); each value pops in. Non-focusable — it never steals focus
  * from the screen beneath.
  *

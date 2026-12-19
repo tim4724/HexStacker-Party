@@ -1,45 +1,69 @@
 import SwiftUI
 
-// SwiftUI Color mirror of SKTheme (which bridges the platform-agnostic kit
-// Theme). One source: every token wraps its UIColor twin, so the SpriteKit
-// board layer and the SwiftUI chrome can never drift apart.
-
+/// The chrome palette, mirrored from public/shared/theme.css.
 enum UITheme {
-    static func player(slot: Int) -> Color { Color(SKTheme.player(slot: slot)) }
-    /// Host CTA tint: the host's identity color, accent-red fallback while no
-    /// host is seated (web --player-color / --accent-primary).
-    static func hostTint(_ slot: Int?) -> Color { slot.map { player(slot: $0) } ?? accentPrimary }
+    private static let playerColors: [Color] = [
+        Color(rgb: 0xFF6B6B), Color(rgb: 0xFF8C42), Color(rgb: 0xFFE066), Color(rgb: 0x7BED6F),
+        Color(rgb: 0x4ECDC4), Color(rgb: 0x5B7FFF), Color(rgb: 0xA78BFA), Color(rgb: 0xF178D8),
+    ]
 
-    static let bgPrimary = Color(SKTheme.bgPrimary)
-    static let bgCard = Color(SKTheme.bgCard)
-    static let bgCardSoft = Color(SKTheme.bgCardSoft)
-    static let accentPrimary = Color(SKTheme.accentPrimary)
-    static let accentSecondary = Color(SKTheme.accentSecondary)
-    static let btnPrimaryText = Color(SKTheme.btnPrimaryText)
-    static let border = Color(SKTheme.border)
-
-    /// Flat plum scrim behind every game overlay (web --overlay-bg:
-    /// bg-primary at 0.88 — the A2 flat rule, no blur).
-    static let overlayBg = Color(SKTheme.bgPrimary).opacity(0.88)
-
-    static func socket(_ a: CGFloat) -> Color { Color(SKTheme.socket(a)) }
-    static func hairline(_ a: CGFloat) -> Color { Color(SKTheme.hairline(a)) }
-    static func tonalCard(_ color: Color?, mix: CGFloat = 0.2) -> Color {
-        Color(SKTheme.tonalCard(color.map { UIColor($0) }, mix: mix))
+    /// PLAYER_COLORS by colour slot; out of range falls back to slot 0, as on the web.
+    static func player(slot: Int) -> Color {
+        playerColors.indices.contains(slot) ? playerColors[slot] : playerColors[0]
     }
 
-    static func textPrimary(_ a: CGFloat = 1) -> Color { Color(SKTheme.textPrimary(a)) }
-    static let textSecondary = Color(SKTheme.textSecondary)
-    static let textFaint = Color(SKTheme.textFaint)
+    /// --action-color: the host's colour, coral while no host is seated.
+    static func hostTint(_ slot: Int?) -> Color { slot.map { player(slot: $0) } ?? coral }
+
+    /// TILE_COLORS by piece id (the winner confetti's scraps).
+    static let tileColors: [Int: Color] = [
+        1: Color(rgb: 0xFF7666), 2: Color(rgb: 0x40DFC7), 3: Color(rgb: 0xFFCF55),
+        4: Color(rgb: 0xAC95FF), 5: Color(rgb: 0xA2E66C), 6: Color(rgb: 0xFF91C9),
+    ]
+
+    static let bgPrimary = Color(rgb: 0x141C33)
+    static let bgCard = Color(rgb: 0x233050)
+    static let bgCardSoft = Color(rgb: 0x344667)
+    static let textPrimary = Color(rgb: 0xFFF5DF)
+    static let textSecondary = Color(rgb: 0xB7C4DF)
+    static let textFaint = Color(rgb: 0xF7F1E8).opacity(0.4)
+    /// --btn-primary-text: the ink on player colours and filled buttons.
+    static let ink = Color(rgb: 0x080E1B)
+    static let accentPrimary = Color(rgb: 0xFF6B6B)
+    static let accentSecondary = Color(rgb: 0xFF8C42)
+    static let coral = Color(rgb: 0xFF7666)
+    static let sun = Color(rgb: 0xFFCF55)
+    static let border = hairline(0.08)
+
+    /// --overlay-bg: the scrim behind every game overlay.
+    static let overlayBg = bgPrimary.opacity(0.88)
+
+    /// Recessed socket fill, rgba(21, 18, 31, a): empty slots and round buttons.
+    static func socket(_ a: CGFloat) -> Color { Color(rgb: 0x15121F).opacity(a) }
+    /// Warm-paper hairline, rgba(255, 248, 236, a).
+    static func hairline(_ a: CGFloat) -> Color { Color(rgb: 0xFFF8EC).opacity(a) }
 }
 
-// Brand faces at the AppFont-resolved PostScript names, with the em-based
-// letter-spacing the SpriteKit chrome applied via setStyledText (CSS
-// letter-spacing parity): .kerning(size * tracking).
+extension Color {
+    init(rgb: UInt32) {
+        self.init(red: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255,
+                  blue: Double(rgb & 0xFF) / 255)
+    }
+}
+
 extension Text {
+    /// `tracking` is CSS letter-spacing in em.
     func styled(font: String, size: CGFloat, color: Color, tracking: CGFloat = 0) -> Text {
         self.font(.custom(font, size: size))
             .foregroundColor(color)
             .kerning(size * tracking)
+    }
+}
+
+extension View {
+    /// CSS line-height in em: a line of text lays out at Outfit's natural
+    /// height (`AppFont.lineHeight`), trimmed or padded evenly to `em`.
+    func lineHeight(_ em: CGFloat, size: CGFloat) -> some View {
+        padding(.vertical, (em - AppFont.lineHeight) * size / 2)
     }
 }

@@ -64,7 +64,6 @@ struct DisplayChromeView: View {
                                   record: ui.highscores.first,
                                   qrPending: ui.qrPending,
                                   vp: vp,
-                                  shotMode: model.shotMode,
                                   onStart: { model.startMatch() })
                             .navigationDestination(for: AboutRoute.self) { route in
                                 switch route {
@@ -74,6 +73,13 @@ struct DisplayChromeView: View {
                                 }
                             }
                     }
+                    // The lobby and results views paint no background. The
+                    // SpriteKit scene under them still draws the old backdrop
+                    // (plum, full-strength pieces, also behind results), so
+                    // these two fills stand in until the shared renderer
+                    // draws it: the web shows the falling pieces at 24%
+                    // (#bg-canvas opacity) behind the lobby only.
+                    .background(UITheme.bgPrimary.opacity(0.76).ignoresSafeArea())
                     .transition(.opacity)
                     .zIndex(1)
                 case .results:
@@ -81,9 +87,9 @@ struct DisplayChromeView: View {
                                 highscores: ui.highscores,
                                 hostColorSlot: ui.hostColorSlot,
                                 vp: vp,
-                                shotMode: model.shotMode,
                                 onPlayAgain: { model.startMatch() },
                                 onNewGame: { model.newGame() })
+                        .background(UITheme.bgPrimary.ignoresSafeArea())
                         .transition(.opacity)
                         .zIndex(1)
                 case .game:

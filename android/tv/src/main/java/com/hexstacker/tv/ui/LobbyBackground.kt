@@ -24,12 +24,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
-import com.hexstacker.core.render.HexGeometry
-import com.hexstacker.tv.render.addRoundedHex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -44,9 +44,14 @@ import kotlin.math.sqrt
 
 private val SQRT3 = sqrt(3f)
 
+/** The web shows its whole backdrop canvas at this opacity (display.css `#bg-canvas`):
+ *  the pieces and the accent glow are barely there. Folded into both paints here
+ *  instead of a full-screen alpha layer composited every frame. */
+private const val CANVAS_OPACITY = 0.24f
+
 /**
- * Falling-piece welcome background (port of `WelcomeBackground.js`). Translucent
- * hex piece silhouettes raining down behind the lobby and results content. Drives a
+ * Falling-piece lobby background (port of `WelcomeBackground.js`). Translucent
+ * hex piece silhouettes raining down behind the lobby content. Drives a
  * `withFrameNanos` loop only while [active] (mirror tvOS `if !lobbyLayer.isHidden`);
  * the loop cancels when [active] flips false or the composable leaves.
  *
@@ -106,7 +111,7 @@ fun LobbyBackground(
     }
 
     Box(modifier) {
-        Box(Modifier.fillMaxSize().radialGlow(Tokens.accentPrimary.copy(alpha = 0.06f), stop = 0.55f))
+        Box(Modifier.fillMaxSize().radialGlow(Tokens.accentPrimary.copy(alpha = 0.06f * CANVAS_OPACITY), stop = 0.55f))
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -124,9 +129,9 @@ private const val REF_W = 1920f
 
 /** A radial glow blitted from [GlowCache] rather than shaded per frame: the lobby's
  *  accent-red one behind the falling pieces (web `display.js`: cx 0.5, cy 0.3, alpha
- *  0.06, stop end 0.55), and the results screen's winner glow above them. A cached
- *  bake shows at once; a new one is baked off the main thread and fades in. */
-internal fun Modifier.radialGlow(color: Color, stop: Float): Modifier = composed {
+ *  0.06, stop end 0.55). A cached bake shows at once; a new one is baked off the main
+ *  thread and fades in. */
+private fun Modifier.radialGlow(color: Color, stop: Float): Modifier = composed {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var glow by remember { mutableStateOf<GlowCache.Glow?>(null) }
     val alpha = remember { Animatable(0f) }
@@ -183,9 +188,7 @@ internal object GlowCache {
     @VisibleForTesting
     var bakeContext: CoroutineContext = Dispatchers.Default
 
-    // Two bakes, least recently used first: the lobby accent, which every results
-    // screen draws again and so keeps, and the newest winner glow. Each is up to
-    // 8 MB at 1080p.
+    // Least recently used first. Each bake is up to 8 MB at 1080p.
     private val baked = LinkedHashMap<Key, Glow>(4, 0.75f, true)
 
     fun cached(color: Color, stop: Float, size: IntSize): Glow? =
@@ -270,7 +273,7 @@ private fun DrawScope.drawFallingPiece(p: FallingPiece, stamps: PieceStampCache)
     val stamp = stamps.get(p.colorArgb, p.blockSize * scale)
     val halfW = stamp.width / 2f
     val halfH = stamp.height / 2f
-    val alpha = p.opacity.coerceIn(0f, 1f)
+    val alpha = p.opacity.coerceIn(0f, 1f) * CANVAS_OPACITY
     for (cell in p.cells) {
         val q = cell[0]
         val r = cell[1]
@@ -312,8 +315,7 @@ private class PieceStampCache {
         val canvas = android.graphics.Canvas(bmp)
         val cx = w / 2f
         val cy = h / 2f
-        val cornerR = cr * 0.15f
-        val path = android.graphics.Path().apply { addRoundedHex(cx, cy, cr, cornerR) }
+        val path = Path().apply { addRoundedHex(cx, cy, cr) }.asAndroidPath()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         // Base: flat fill.
         paint.color = colorArgb
@@ -326,19 +328,13 @@ private class PieceStampCache {
         )
         canvas.drawPath(path, paint)
         paint.shader = null
-        // Bottom shadow line across the two lower vertices, pulled inside the
-        // rounded corners.
-        val lineInset = cornerR / SQRT3
-        val v1 = HexGeometry.unitVertices[1]
-        val v2 = HexGeometry.unitVertices[2]
+        // Bottom shadow line along the lower edge, pulled inside the rounded corners.
+        val halfEdge = cr * 0.42f
+        val bottom = cy + cr * SQRT3 / 2f
         paint.color = 0x40000000 // black at 0.25
         paint.strokeWidth = strokeW
         paint.style = Paint.Style.STROKE
-        canvas.drawLine(
-            cx + cr * v1.x.toFloat() - lineInset, cy + cr * v1.y.toFloat(),
-            cx + cr * v2.x.toFloat() + lineInset, cy + cr * v2.y.toFloat(),
-            paint,
-        )
+        canvas.drawLine(cx + halfEdge, bottom, cx - halfEdge, bottom, paint)
         return bmp.asImageBitmap()
     }
 }

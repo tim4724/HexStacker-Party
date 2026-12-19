@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,14 +21,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.hexstacker.tv.R
 
 /**
- * Pause overlay (web `#pause-overlay`, tvOS `setPaused`): "PAUSED" over a
- * compact Game Music switch row and a Continue / New Game button pair. The music
- * row is the Android/tvOS addition (the display has no toolbar mute on TV).
- * Default focus = CONTINUE; D-pad Up from the buttons reaches the music switch.
+ * Pause overlay (web `#pause-overlay`): "Paused" over a compact Game music switch
+ * row and a Continue / New game button pair. The music row is the Android/tvOS
+ * addition (the display has no toolbar mute on TV).
+ * Default focus = Continue; D-pad Up from the buttons reaches the music switch.
  *
  * Stateless: [musicOn] (= !isMuted) and [hostColorIndex] from the coordinator;
  * [onToggleMusic] flips mute, [onContinue] = `remoteTogglePause()`,
@@ -58,16 +58,20 @@ fun PauseOverlay(
         )
 
         Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(15.dp, Alignment.CenterVertically),
+            // .game-overlay: a centred column, its rows 20px apart, padded 8px above
+            // and 16px below.
+            Modifier.fillMaxSize().padding(top = vp.px(8f), bottom = vp.px(16f)),
+            verticalArrangement = Arrangement.spacedBy(vp.px(20f), Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = stringResource(R.string.paused),
-                style = AppType.pauseTitle.copy(
+                text = webLabel(R.string.paused),
+                style = AppType.overlayTitle.copy(
                     fontSize = vp.vhSp(25.6f, 4f, 56f), // clamp(1.6rem,4vh,3.5rem)
                     color = Tokens.textPrimary,
                 ),
+                // #pause-overlay h1 margin-bottom clamp(1.5rem,3vh,3rem)
+                modifier = Modifier.padding(bottom = vp.vhDp(24f, 3f, 48f)),
             )
 
             // Content-hugging: the label sits right next to the switch (a row spanning
@@ -95,7 +99,7 @@ fun PauseOverlay(
                     onClick = onContinue,
                 )
                 ChromeButton(
-                    text = stringResource(R.string.new_game),
+                    text = webLabel(R.string.new_game),
                     primary = false,
                     tint = Tokens.accentPrimary,
                     fontSize = btnFont,

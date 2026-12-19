@@ -149,31 +149,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GETRENNT"
+            "value" : "Getrennt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DISCONNECTED"
+            "value" : "Disconnected"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DESCONECTADO"
+            "value" : "Desconectado"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DÉCONNECTÉ"
+            "value" : "Déconnecté"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DISCONNESSO"
+            "value" : "Disconnesso"
           }
         },
         "ja" : {
@@ -191,19 +191,19 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DESCONECTADO"
+            "value" : "Desconectado"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ОТКЛЮЧЕНО"
+            "value" : "Отключено"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BAĞLANTI KESİLDİ"
+            "value" : "Bağlantı kesildi"
           }
         },
         "zh" : {
@@ -565,77 +565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "K.O."
-          }
-        }
-      }
-    },
-    "leaderboard_heading" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Highscores"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Highscores"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Récords"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meilleurs scores"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ハイスコア"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "최고 기록"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recordes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Рекорды"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rekorlar"
-          }
-        },
-        "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "高分榜"
           }
         }
       }
@@ -1208,6 +1137,219 @@
         }
       }
     },
+    "lobby_scan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beitreten scannen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan to join"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea para jugar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanner pour jouer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scansiona per giocare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スキャンして参加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스캔하여 참가"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneie para jogar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканируйте для входа"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Katılmak için tara"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扫码加入"
+          }
+        }
+      }
+    },
+    "lobby_start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiel starten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start game"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar partida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancer la partie"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizia partita"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲーム開始"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "게임 시작"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar partida"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать игру"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oyunu başlat"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始游戏"
+          }
+        }
+      }
+    },
+    "local_scores" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Bestleistungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local highscores"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récords locales"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records locaux"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record locali"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカル記録"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로컬 최고 점수"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordes locais"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Местные рекорды"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yerel rekorlar"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地高分"
+          }
+        }
+      }
+    },
     "n_lines" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1417,7 +1559,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Game"
+            "value" : "New game"
           }
         },
         "es" : {
@@ -1624,31 +1766,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PAUSIERT"
+            "value" : "Pausiert"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PAUSED"
+            "value" : "Paused"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PAUSA"
+            "value" : "Pausa"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EN PAUSE"
+            "value" : "En pause"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "IN PAUSA"
+            "value" : "In pausa"
           }
         },
         "ja" : {
@@ -1666,19 +1808,19 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PAUSADO"
+            "value" : "Pausado"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ПАУЗА"
+            "value" : "Пауза"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DURAKLATILDI"
+            "value" : "Duraklatıldı"
           }
         },
         "zh" : {
@@ -1701,7 +1843,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Play Again"
+            "value" : "Play again"
           }
         },
         "es" : {
@@ -1908,31 +2050,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NEU VERBINDEN"
+            "value" : "Neu verbinden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONNECT"
+            "value" : "Reconnect"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONECTAR"
+            "value" : "Reconectar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SE RECONNECTER"
+            "value" : "Se reconnecter"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RICONNETTI"
+            "value" : "Riconnetti"
           }
         },
         "ja" : {
@@ -1950,19 +2092,19 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONECTAR"
+            "value" : "Reconectar"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ПЕРЕПОДКЛЮЧИТЬСЯ"
+            "value" : "Переподключиться"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YENİDEN BAĞLAN"
+            "value" : "Yeniden bağlan"
           }
         },
         "zh" : {
@@ -1979,31 +2121,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "VERBINDE NEU"
+            "value" : "Verbinde neu"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONNECTING"
+            "value" : "Reconnecting"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONECTANDO"
+            "value" : "Reconectando"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONNEXION"
+            "value" : "Reconnexion"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RICONNESSIONE"
+            "value" : "Riconnessione"
           }
         },
         "ja" : {
@@ -2021,19 +2163,19 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RECONECTANDO"
+            "value" : "Reconectando"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ПЕРЕПОДКЛЮЧЕНИЕ"
+            "value" : "Переподключение"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YENİDEN BAĞLANIYOR"
+            "value" : "Yeniden bağlanıyor"
           }
         },
         "zh" : {
@@ -2044,73 +2186,73 @@
         }
       }
     },
-    "scan_hint" : {
+    "round_winner" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Code mit dem Handy scannen"
+            "value" : "%1$@ gewinnt!"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan code with your phone"
+            "value" : "%1$@ wins!"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escanea el código con tu móvil"
+            "value" : "¡Gana %1$@!"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scanne le code avec ton téléphone"
+            "value" : "%1$@ gagne !"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scansiona il codice con il telefono"
+            "value" : "Vince %1$@!"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "スマホでコードをスキャン"
+            "value" : "%1$@ の勝ち！"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "휴대폰으로 코드를 스캔"
+            "value" : "%1$@ 승리!"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escaneia o código com o celular"
+            "value" : "%1$@ venceu!"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сканируй код телефоном"
+            "value" : "Победа — %1$@!"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodu telefonunla tara"
+            "value" : "%1$@ kazandı!"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用手机扫描二维码"
+            "value" : "%1$@ 获胜！"
           }
         }
       }
@@ -2121,31 +2263,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SCANNEN"
+            "value" : "Scannen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SCAN"
+            "value" : "Scan"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ESCANEA"
+            "value" : "Escanea"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SCANNER"
+            "value" : "Scanner"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SCANSIONA"
+            "value" : "Scansiona"
           }
         },
         "ja" : {
@@ -2163,19 +2305,19 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ESCANEIA"
+            "value" : "Escaneia"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "СКАНИРУЙ"
+            "value" : "Сканируй"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TARA"
+            "value" : "Tara"
           }
         },
         "zh" : {
@@ -2198,7 +2340,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Game Music"
+            "value" : "Game music"
           }
         },
         "es" : {
@@ -2253,203 +2395,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "游戏音乐"
-          }
-        }
-      }
-    },
-    "start_n_players" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "START (%1$d Spieler)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "START (%1$d Spieler)"
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "START (%1$d player)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "START (%1$d players)"
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "INICIAR (%1$d jugador)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "INICIAR (%1$d jugadores)"
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "LANCER (%1$d joueur)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "LANCER (%1$d joueurs)"
-                }
-              }
-            }
-          }
-        },
-        "it" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "AVVIA (%1$d giocatore)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "AVVIA (%1$d giocatori)"
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "スタート (%1$d人)"
-                }
-              }
-            }
-          }
-        },
-        "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "시작 (%1$d명)"
-                }
-              }
-            }
-          }
-        },
-        "pt" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "INICIAR (%1$d jogador)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "INICIAR (%1$d jogadores)"
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "СТАРТ (%1$d игрока)"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "СТАРТ (%1$d игроков)"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "СТАРТ (%1$d игрок)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "СТАРТ (%1$d игроков)"
-                }
-              }
-            }
-          }
-        },
-        "tr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "BAŞLAT (%1$d oyuncu)"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "BAŞLAT (%1$d oyuncu)"
-                }
-              }
-            }
-          }
-        },
-        "zh" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "开始 (%1$d 位玩家)"
-                }
-              }
-            }
           }
         }
       }

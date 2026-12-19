@@ -6,143 +6,118 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hexstacker.tv.R
-import kotlinx.coroutines.delay
+import kotlin.math.min
 
 /**
- * Frameless lobby QR (web A2 `#qr-container`): no card, no label — the white
- * QR square floats on its own; the quiet zone lives in its padding. Mirrors
- * tvOS `buildQRBlock`. [qrW] sizes the square (the lobby derives it from the
- * card width, web `calc(var(--card-w) + 40px)`); pass the pre-rendered
- * [qrBitmap] (cached).
+ * The lobby's join card (web `#qr-container`): a white card as tall as the roster
+ * beside it, "Scan to join" above the code and the join address below it, inside
+ * the card. [qrW] is the card's width and the code's square; lengths the CSS gives
+ * in `cqw` are fractions of it.
+ *
+ * Like the web's, the card keeps its place but stays invisible until the join
+ * address exists; here the room is confirmed mid-entrance, so the card fades in
+ * instead of popping.
  */
 @Composable
-fun QrBlock(
+fun QrCard(
     qrBitmap: ImageBitmap?,
-    vp: Vp,
-    qrW: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier
-            .width(qrW)
-            .aspectRatio(1f)
-            // Radius scales with the block (web calc((--card-w + 40px) * 0.057),
-            // same ratio as the player cards) so the QR and cards keep one corner
-            // character at every size; padding stays clamp(6px,1.2vmin,14px).
-            .clip(RoundedCornerShape(qrW * 0.057f))
-            .background(Tokens.white)
-            .padding(vp.vminDp(6f, 1.2f, 14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        // The bitmap lands async (room `created` arrives mid-entrance): fade the
-        // modules in over the already-white card instead of popping (tvOS 0.3s
-        // module fade; the web paints its QR synchronously before the lobby is
-        // revealed, so it has no equivalent).
-        // Starts at full alpha when the bitmap is composed from the first
-        // frame (gallery qrOverride) — animateFloatAsState only animates on change.
-        val moduleAlpha by animateFloatAsState(
-            if (qrBitmap != null) 1f else 0f,
-            tween(300, easing = LinearOutSlowInEasing),
-            label = "qrModules",
-        )
-        if (qrBitmap != null) {
-            Image(
-                bitmap = qrBitmap,
-                contentDescription = null, // decorative; the join line is the text equivalent
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = moduleAlpha },
-                contentScale = ContentScale.Fit,
-            )
-        }
-    }
-}
-
-/**
- * Join line (web A2 `#join-line`): host + room code on one baseline,
- * crossfading with the localized "scan to join" hint every few seconds
- * (web DisplayConnection toggles `.show-hint` every 4.5s; 0.45s fade).
- * Starts on the URL so the address is the first thing a player can act on.
- */
-@Composable
-fun JoinLine(
     joinHost: String,
     joinCode: String,
     vp: Vp,
+    qrW: Dp,
+    height: Dp,
+    radius: Dp,
     modifier: Modifier = Modifier,
-    // Freezes the crossfade on the scan hint for a static screenshot: the live
-    // 4.5s beat never advances in a captured frame, so a shot would otherwise
-    // always catch the URL phase (web parity: DisplayTestHarness `hint=1`).
-    startOnHint: Boolean = false,
 ) {
-    // Shared HUD face + size for URL and hint so the crossfade reads as one
-    // line changing content (web clamp(1.05rem,2.2vmin,1.5rem)).
-    val lineSize = vp.vminSp(16.8f, 2.2f, 24f)
-
-    var showHint by remember { mutableStateOf(startOnHint) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(4500)
-            showHint = !showHint
-        }
-    }
-    val urlAlpha by animateFloatAsState(if (showHint) 0f else 1f, tween(450), label = "joinUrlAlpha")
-
-    // Load fade for the WHOLE line, hint included (tvOS roomReady parity:
-    // the URL fades in with the QR modules once the room confirms; before
-    // that not even the hint shows). Starts at full alpha when composed with
-    // the room already known (gallery fixtures) — animateFloatAsState only
-    // animates on change.
-    val loadAlpha by animateFloatAsState(
+    val cardAlpha by animateFloatAsState(
+        // Starts at full alpha when composed with the room already known:
+        // animateFloatAsState only animates on change.
         if (joinHost.isNotEmpty() || joinCode.isNotEmpty()) 1f else 0f,
         tween(300, easing = LinearOutSlowInEasing),
-        label = "joinLineLoad",
+        label = "qrCard",
     )
+    Column(
+        modifier
+            .size(qrW, height)
+            .graphicsLayer { alpha = cardAlpha }
+            .clip(RoundedCornerShape(radius))
+            .background(Tokens.white),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Rows 1fr / qr-w / 1fr: the heading sits on the bottom of its band. A long
+        // translation shrinks to the card's 4% insets instead of wrapping out of the band.
+        val heading = stringResource(R.string.lobby_scan)
+        val headingStyle = AppType.qrHeading.lineBox(1.08f).copy(color = Tokens.bgPrimary)
+        val (headingSize, _) = rememberFittedSize(
+            heading,
+            headingStyle,
+            size = min(vp.hDp * 0.036f, qrW.value * 0.08f), // min(3.6vh, 8cqw)
+            availPx = with(LocalDensity.current) { (qrW * 0.92f).toPx() },
+        )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
+            Text(heading, style = headingStyle.copy(fontSize = headingSize.sp), maxLines = 1, softWrap = false)
+        }
 
-    Box(modifier.graphicsLayer { alpha = loadAlpha }, contentAlignment = Alignment.Center) {
-        Row(Modifier.graphicsLayer { alpha = urlAlpha }, verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = joinHost.lowercase(), // .join-url__host text-transform lowercase
-                style = AppType.joinHost.copy(fontSize = lineSize, color = Tokens.textSecondary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Box(Modifier.size(qrW).padding(qrW * 0.05f)) {
+            // The bitmap lands async once the room is known: fade the modules in
+            // over the white card instead of popping. A bitmap present from the
+            // first frame starts at full alpha.
+            val moduleAlpha by animateFloatAsState(
+                if (qrBitmap != null) 1f else 0f,
+                tween(300, easing = LinearOutSlowInEasing),
+                label = "qrModules",
             )
-            if (joinCode.isNotEmpty()) {
-                Text(
-                    text = joinCode,
-                    style = AppType.joinCode.copy(fontSize = lineSize, color = Tokens.accentSecondary),
-                    maxLines = 1,
+            if (qrBitmap != null) {
+                Image(
+                    bitmap = qrBitmap,
+                    contentDescription = null, // decorative; the address below is the text equivalent
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = moduleAlpha },
+                    contentScale = ContentScale.Fit,
                 )
             }
         }
-        Text(
-            text = stringResource(R.string.scan_hint),
-            style = AppType.joinHost.copy(fontSize = lineSize, color = Tokens.textSecondary),
-            modifier = Modifier.graphicsLayer { alpha = 1f - urlAlpha },
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-        )
+
+        // The address shrinks with its length instead of hiding any of it:
+        // min(7.6cqw, 156cqw / characters).
+        val urlSize = qrW.value * min(0.076f, 1.56f / (joinHost.length + joinCode.length).coerceAtLeast(1))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+            Row(Modifier.padding(top = (urlSize * 0.15f).dp)) { // #join-url padding .15em
+                Text(
+                    text = joinHost.lowercase(), // .join-url__host text-transform lowercase
+                    style = AppType.joinHost.lineBox(1.2f).copy(fontSize = urlSize.sp, color = Tokens.bgPrimary),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Text(
+                    text = joinCode,
+                    style = AppType.joinCode.lineBox(1.2f).copy(fontSize = urlSize.sp, color = Tokens.joinCode),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
+        }
     }
 }

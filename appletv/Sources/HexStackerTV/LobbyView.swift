@@ -1,12 +1,10 @@
-import Combine
 import SwiftUI
 import HexStackerKit
 
-/// The lobby: wordmark, triad badge, QR + join line, player grid, START.
-/// Mirrors the web lobby (display.css) via the same clamp() metrics the
-/// SpriteKit buildLobby carried; the falling-piece background + accent
-/// vignette render in the BoardScene beneath, so this view paints no opaque
-/// background. Entrance stagger replays on every (re-)entry because the view
+/// The lobby (web #lobby-screen, display.css): the wordmark, then the QR card
+/// beside the player grid with Start under both, and this display's highscore
+/// at the bottom. The view paints no background: the falling pieces render
+/// beneath it. Entrance stagger replays on every (re-)entry because the view
 /// leaves composition when the screen changes (web: display:none restarts the
 /// one-shot CSS animations).
 struct LobbyView: View {
@@ -16,9 +14,6 @@ struct LobbyView: View {
     let qrPending: Bool
     let vp: Vp
     let onStart: () -> Void
-    // Frozen-capture mode: the join line freezes on the scan hint instead of
-    // the URL (the live crossfade never advances in a static shot).
-    let shotMode: Bool
 
     private enum Field { case start, info }
     @FocusState private var focus: Field?
@@ -29,73 +24,65 @@ struct LobbyView: View {
     // onAppear) already knows the entry roster.
     @State private var seenPeers: Set<Int>
 
-    init(data: LobbyData, record: HighscoreEntry? = nil, qrPending: Bool, vp: Vp, shotMode: Bool = false,
+    init(data: LobbyData, record: HighscoreEntry? = nil, qrPending: Bool, vp: Vp,
          onStart: @escaping () -> Void) {
         self.data = data
         self.record = record
         self.qrPending = qrPending
         self.vp = vp
-        self.shotMode = shotMode
         self.onStart = onStart
         _seenPeers = State(initialValue: Set(data.players.map { $0.peerIndex }))
     }
 
-    private static let qrPendingAlpha: CGFloat = 0.4
-
     var body: some View {
         let H = vp.h
-        let margin = H * 0.05
-
-        // Title sized to ~7.5% of the play height to match the web wordmark
-        // (clamp(1.6rem, 7vmin, 5rem)).
-        let titleImage = TitleImageCache.image(mainSize: max(44, min(H * 0.075, 84)))
-        let m = LobbyMetrics(vp: vp, titleH: titleImage.size.height,
-                             playerCount: data.players.count)
+        let m = LobbyMetrics(vp: vp, playerCount: data.players.count)
 
         ZStack(alignment: .top) {
-            AmbientVignette(vp: vp)
+            // web #lobby-screen h1: top 6vh.
+            Wordmark(size: min(vp.w * 0.09, H * 0.079))
+                .padding(.top, H * 0.06 - vp.safe.top)
+                .modifier(Entrance(dy: -16, delay: 0, duration: 0.55))
 
-            VStack(spacing: 0) {
-                Image(uiImage: titleImage)
-                    .padding(.top, margin)
-                    .modifier(Entrance(dy: -16, delay: 0, duration: 0.6))   // web h1 fadeDown 0.6s
-
-                bodyBand(m: m)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .modifier(Entrance(dy: 16, delay: 0.15, duration: 0.6))  // web #lobby-body fadeUp 0.6s
-
+            // web #lobby-main: centred in the screen under its 9vh top padding.
+            VStack(spacing: m.rowGap) {
+                HStack(spacing: m.colGap) {
+                    QrCardView(qrText: data.qrText, joinURL: data.joinURL,
+                               width: m.qrW, height: m.rosterH, radius: m.cardW * 0.07, vp: vp)
+                        // Stale-room dim, only once a code is showing. No scoped
+                        // .animation(value:) here: one firing mid-entrance snapped
+                        // the block's in-flight slide (~10px single-frame jump,
+                        // measured). The model animates qrPending flips via
+                        // withAnimation instead.
+                        .opacity(qrPending ? 0.4 : 1)
+                    playerGrid(m: m)
+                }
                 startButton()
-                    .padding(.bottom, margin)
-                    .modifier(Entrance(dy: 16, delay: 0.45))  // web #start-btn fadeUp
                     // Full-width section, mirroring the ⓘ band: Down from the
                     // far top-right corner would otherwise miss the centered
-                    // START (same off-axis beam problem, opposite direction).
+                    // Start (same off-axis beam problem, opposite direction).
                     .frame(maxWidth: .infinity)
                     .focusSection()
             }
+            .frame(maxHeight: .infinity)
+            .padding(.top, H * 0.09 - vp.safe.top)
+            .padding(.bottom, -vp.safe.bottom)
+            .modifier(Entrance(dy: 16, delay: 0.12, duration: 0.55))
 
-            // Triad corner badge (web .brand-badge: clamp(40px, 6.4vmin, 80px),
-            // top-left; fadeIn 0.6s 0.3s).
-            let badge = TitleImageCache.mark(width: max(40, min(vp.vmin * 0.064, 80)))
-            Image(uiImage: badge)
-                .position(x: margin * 0.4 + badge.size.width / 2,
-                          y: margin * 0.4 + badge.size.height / 2)
-                .modifier(Entrance(dy: 0, delay: 0.3, duration: 0.6))
-
-            // web #lobby-records: along the top edge between the badge and the
-            // ⓘ (left/right 12vw), out of the layout so nothing moves.
+            // web #lobby-records: bottom max(5.5vh, 36px), left/right 12vw.
             if let record {
                 LobbyRecord(top: record, vp: vp)
-                    .frame(maxWidth: vp.w * 0.76)
-                    .padding(.top, vp.vh(16, 2.5, 24))
+                    .frame(maxWidth: vp.w * 0.76, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, max(H * 0.055, 36) - vp.safe.bottom)
             }
 
             // Top-right ⓘ: pushes the About page. Icon-only, so there is no
             // TV-only string. The full-width .focusSection() is what makes the
-            // corner reachable: d-pad Up from the bottom-center START projects
+            // corner reachable: d-pad Up from the bottom-center Start projects
             // a narrow vertical beam that misses a small far-corner target, and
             // a section spanning the top edge catches the move and routes it to
             // its only focusable child (the tvOS API for off-axis targets).
+            let margin = H * 0.05
             let infoD = max(40, min(H * 0.07, 64))
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -125,120 +112,64 @@ struct LobbyView: View {
         .onChange(of: data.players.map { $0.peerIndex }) { _, ids in
             // Track exactly the CURRENT roster (not a grow-only union): a
             // peer who leaves is forgotten, so a disconnect + rejoin pops
-            // again — web parity, where a rejoin re-creates the card element
-            // and .join-pop replays.
+            // again (web parity, where a rejoin re-creates the card element
+            // and .join-pop replays).
             seenPeers = Set(ids)
         }
     }
 
-    // MARK: - Body band (QR + grid + join line)
-
-    @ViewBuilder
-    private func bodyBand(m: LobbyMetrics) -> some View {
+    /// web #player-list: two rows, filled in join order.
+    private func playerGrid(m: LobbyMetrics) -> some View {
         let sorted = data.players.sorted { $0.joinedAt < $1.joinedAt }
-        VStack(spacing: m.joinGap) {
-            HStack(spacing: m.gapMid) {
-                QrBlockView(qrText: data.qrText, width: m.qrW, vp: vp)
-                VStack(spacing: m.cardGap) {
-                    ForEach(0..<m.rows, id: \.self) { r in
-                        HStack(spacing: m.cardGap) {
-                            ForEach(0..<m.cols, id: \.self) { c in
-                                let slot = r * m.cols + c
-                                let seat = slot < sorted.count ? sorted[slot] : nil
-                                PlayerCardView(seat: seat, w: m.cardW, h: m.cardH, vp: vp,
-                                               pop: seat.map { !seenPeers.contains($0.peerIndex) } ?? false)
-                                    .id(seat?.peerIndex ?? -(slot + 1))
-                            }
-                        }
+        return VStack(spacing: m.cardGap) {
+            ForEach(0..<2, id: \.self) { r in
+                HStack(spacing: m.cardGap) {
+                    ForEach(0..<m.cols, id: \.self) { c in
+                        let slot = r * m.cols + c
+                        let seat = slot < sorted.count ? sorted[slot] : nil
+                        PlayerCardView(seat: seat, w: m.cardW, h: m.cardH, vp: vp,
+                                       pop: seat.map { !seenPeers.contains($0.peerIndex) } ?? false)
+                            .id(seat?.peerIndex ?? -(slot + 1))
                     }
                 }
             }
-            JoinLineView(joinURL: data.joinURL, fontSize: m.joinSize, startOnHint: shotMode)
-                .frame(height: m.joinLineH)
         }
-        // Stale-room pending dim covers the QR and the join line as one group
-        // (the code in the line is what could mislead). Only once a QR is
-        // showing: the initial relay connect also flags pending, and dimming
-        // the still-blank card mid-entrance double-pumped the fade.
-        // No scoped .animation(value:) here: one firing mid-entrance snapped
-        // the band's in-flight slide (~10px single-frame jump, measured). The
-        // model animates qrPending flips via withAnimation instead.
-        .opacity(qrPending && !data.qrText.isEmpty ? Self.qrPendingAlpha : 1)
     }
 
-    // MARK: - Start
-
-    @ViewBuilder
     private func startButton() -> some View {
-        let pillH = vp.actionButtonH
         let hasPlayers = !data.players.isEmpty
-        ChromeButton(
-            text: hasPlayers
-                ? trUpper("start_n_players", data.players.count)
-                : trUpper("waiting_for_players"),
-            primary: true,
-            tint: UITheme.hostTint(data.hostColorSlot),
-            enabled: hasPlayers,
-            height: pillH,
-            hPad: min(vp.w * 0.04, 96),   // web .btn padding clamp(2rem, 4vw, 6rem)
-            action: onStart
-        )
-        .focused($focus, equals: .start)
+        return ChromeButton(text: hasPlayers ? tr("lobby_start") : tr("waiting_for_players"),
+                            tint: UITheme.hostTint(data.hostColorSlot),
+                            enabled: hasPlayers,
+                            metrics: vp.startButton,
+                            action: onStart)
+            .focused($focus, equals: .start)
     }
 }
 
-/// The lobby's band math, ported verbatim from the SpriteKit buildLobby so the
-/// SwiftUI layout keeps the same web clamp() proportions at 1080p and 4K.
+/// web #lobby-main's custom properties: pure min(vh, vw) math.
 private struct LobbyMetrics {
     let cols: Int
-    let rows: Int
-    let cardGap: CGFloat
-    let gapMid: CGFloat
-    let joinSize: CGFloat
-    let joinLineH: CGFloat
-    let joinGap: CGFloat
     let cardW: CGFloat
     let cardH: CGFloat
+    let cardGap: CGFloat
+    let rosterH: CGFloat
     let qrW: CGFloat
+    let colGap: CGFloat
+    let rowGap: CGFloat
 
-    init(vp: Vp, titleH: CGFloat, playerCount: Int) {
-        let W = vp.w, H = vp.h, vmin = vp.vmin
-        let margin = H * 0.05
-        // Show 4 placeholder slots by default (8 players are still allowed; the
-        // grid grows to a 4-wide row as they join). The TV's logical width sits
-        // below the web's 2400px "show 8" threshold, so 4 is the faithful default.
-        let visibleSlots = min(max(4, playerCount), EngineConstants.maxPlayers)
-        cols = visibleSlots > 4 ? 4 : 2
-        rows = Int(ceil(Double(visibleSlots) / Double(cols)))
-        cardGap = min(vmin * 0.016, 18)
-        gapMid = min(vmin * 0.032, 40)
-
-        // Join line metrics (web: one HUD face/size for URL and hint,
-        // clamp(1.05rem, 2.6vmin, 1.75rem); body gap clamp(10px, 2.2vmin, 22px)).
-        joinSize = min(vmin * 0.026, 28)
-        joinLineH = joinSize * 1.3
-        joinGap = min(vmin * 0.022, 22)
-
-        // Web --card-w clamp(150px, 36vmin, 350px): sized so a 16-char name (the
-        // platform-wide cap) fits at the full name size on a 1080p display.
-        var cardW = min(vmin * 0.36, 350)
-        // Web #qr-container calc(var(--card-w) + 40px): always a touch taller
-        // than the two-card column beside it (2:1 cards stack to cardW + gap).
-        var qrW = cardW + 40
-        // Keep the QR square + join line within the band between the title band
-        // and the START band.
-        let pillH = vp.actionButtonH
-        let bandH = H - (margin + titleH + margin * 0.5) - (margin + pillH + margin * 0.5)
-        qrW = min(qrW, bandH * 0.98 - joinGap - joinLineH)
-        // Horizontal fit: shrink proportionally if the widest row would overflow.
-        let rowWidth = qrW + gapMid + CGFloat(cols) * cardW + CGFloat(cols - 1) * cardGap
-        let budget = W * 0.96
-        if rowWidth > budget { let s = budget / rowWidth; cardW *= s; qrW *= s }
-        self.cardW = cardW
-        self.qrW = qrW
-        // Web display .player-card aspect-ratio 2.5:1 (flatter than the
-        // controller's 2:1: just a name + quiet pill, less air between them).
-        cardH = cardW * 0.4
+    init(vp: Vp, playerCount: Int) {
+        let w = vp.w, h = vp.h
+        // Four sockets, and all eight once a fifth player joins (web .full-roster).
+        let full = playerCount > 4
+        cols = full ? 4 : 2
+        cardW = full ? min(h * 0.37, w * 0.164) : min(h * 0.43, w * 0.29)
+        cardGap = min(h * 0.022, w * 0.014)
+        rosterH = full ? min(h * 0.41, w * 0.24) : min(h * 0.44, w * 0.30)
+        cardH = (rosterH - cardGap) / 2
+        qrW = rosterH / 1.32
+        colGap = min(h * 0.036, w * 0.024)
+        rowGap = min(h * 0.045, w * 0.03)
     }
 }
 
@@ -251,7 +182,7 @@ private struct LobbyMetrics {
 struct Entrance: ViewModifier {
     let dy: CGFloat
     let delay: Double
-    var duration: Double = 0.5
+    let duration: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
@@ -269,147 +200,53 @@ struct Entrance: ViewModifier {
     }
 }
 
+// MARK: - Wordmark
+
+/// "HexStacker" with the coral PARTY tab hung under its end (web
+/// .brand-lockup): the tab is placed in its own em from the wordmark's top
+/// right corner, and the lockup reserves 0.78em below the word for it.
+private struct Wordmark: View {
+    let size: CGFloat
+
+    var body: some View {
+        let tab = size * 0.34
+        Text(verbatim: "HexStacker")
+            .styled(font: AppFont.extraBold, size: size, color: UITheme.textPrimary, tracking: -0.035)
+            .lineHeight(1, size: size)
+            .padding(.bottom, size * 0.78)
+            .overlay(alignment: .topTrailing) {
+                Text(verbatim: "PARTY")
+                    .styled(font: AppFont.black, size: tab, color: UITheme.bgPrimary, tracking: 0.02)
+                    .lineHeight(1, size: tab)
+                    .padding(.vertical, tab * 0.23)
+                    .padding(.horizontal, tab * 0.56)
+                    .background(RoundedRectangle(cornerRadius: tab * 0.46).fill(UITheme.coral))
+                    .fixedSize()
+                    .rotationEffect(.degrees(-7))
+                    .offset(x: -tab * 0.96, y: tab * 2.98)
+            }
+    }
+}
+
 // MARK: - Highscore #1
 
-/// "HIGHSCORE  Name · N lines" (web .lobby-record): HUD label and lines at
-/// max(0.8rem, 1.9vh) with 0.08em tracking, the name in the brand face at 1.2em.
+/// "Highscore  Name · N lines" on one line (web .lobby-record).
 private struct LobbyRecord: View {
     let top: HighscoreEntry
     let vp: Vp
 
     var body: some View {
-        let size = max(12.8, vp.h * 0.019)
+        // web #lobby-records font-size clamp(10px, min(1.6vw, 2.2vh), 32px).
+        let size = min(max(10, min(vp.w * 0.016, vp.h * 0.022)), 32)
         HStack(alignment: .firstTextBaseline, spacing: size * 0.6) {
-            Text(trUpper("leaderboard_record"))
-                .styled(font: AppFont.name, size: size, color: UITheme.textSecondary, tracking: 0.08)
+            Text(tr("leaderboard_record"))
+                .styled(font: AppFont.bold, size: size, color: UITheme.textSecondary)
             Text(top.name ?? tr("player"))
-                .styled(font: AppFont.brandExtraBold, size: size * 1.2, color: UITheme.textPrimary(), tracking: 0.04)
+                .styled(font: AppFont.extraBold, size: size * 1.2, color: UITheme.textPrimary, tracking: 0.04)
             Text("· " + tr("n_lines", top.lines))
-                .styled(font: AppFont.name, size: size, color: UITheme.textSecondary, tracking: 0.08)
+                .styled(font: AppFont.bold, size: size, color: UITheme.textSecondary)
         }
         .lineLimit(1)
-    }
-}
-
-// MARK: - Ambient vignette
-
-/// Soft accent-red radial vignette over the falling pieces (web
-/// WelcomeBackground bakes a radial tint at 50% / 30% from the top into the
-/// backdrop canvas; diameter 1.15x the long screen edge), wherever the
-/// backdrop shows. Results adds the winner glow (web --winner-glow at 50% 30%,
-/// radius 0.6x the farthest-corner distance) on top.
-struct AmbientVignette: View {
-    let vp: Vp
-    var glow: AmbientGlow.Tint? = nil
-    @State private var baked: (key: AmbientGlow.Key, image: CGImage)?
-
-    var body: some View {
-        let key = AmbientGlow.Key(width: Int(vp.w), height: Int(vp.h), glow: glow)
-        ZStack {
-            if let image = AmbientGlow.cached(key) ?? baked.flatMap({ $0.key == key ? $0.image : nil }) {
-                // One point per pixel, scaled up unfiltered on 4K output: filtering
-                // would average the dither away and bring the bands back.
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .interpolation(.none)
-            }
-        }
-        .ignoresSafeArea()
-        .task(id: key) {
-            guard AmbientGlow.cached(key) == nil else { return }
-            let image = await AmbientGlow.bake(key)
-            withAnimation(.easeOut(duration: 0.3)) { baked = (key, image) }
-        }
-    }
-}
-
-/// The vignette (and glow) baked into a bitmap with a one-level dither, off the
-/// main thread (a full-screen bake takes ~80 ms on an Apple TV 4K) and kept
-/// for the next time. Drawn live, these low-alpha radials span only ~15 8-bit
-/// levels across the screen and show as rings on a TV. A noise overlay on the
-/// finished image hides the rings only at an amplitude that reads as grain;
-/// noise of one level added before the rounding breaks them without any
-/// visible texture.
-@MainActor
-enum AmbientGlow {
-    struct Tint: Hashable {
-        let r: Float, g: Float, b: Float, alpha: Float
-
-        init(_ color: UIColor, alpha: CGFloat) {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
-            color.getRed(&r, green: &g, blue: &b, alpha: nil)
-            self.r = Float(r); self.g = Float(g); self.b = Float(b); self.alpha = Float(alpha)
-        }
-    }
-
-    struct Key: Hashable { let width: Int, height: Int, glow: Tint? }
-
-    // Two slots, not one per winner colour: each 1080p bitmap is 8 MB.
-    private static var plain: (key: Key, image: CGImage)?
-    private static var tinted: (key: Key, image: CGImage)?
-
-    static func cached(_ key: Key) -> CGImage? {
-        guard let slot = key.glow == nil ? plain : tinted, slot.key == key else { return nil }
-        return slot.image
-    }
-
-    static func bake(_ key: Key) async -> CGImage {
-        let image = await Task.detached(priority: .userInitiated) { render(key) }.value
-        if key.glow == nil { plain = (key, image) } else { tinted = (key, image) }
-        return image
-    }
-
-    nonisolated private static func render(_ key: Key) -> CGImage {
-        let w = key.width, h = key.height
-        let fw = Float(w), fh = Float(h)
-        let accent = Tint(SKTheme.accentPrimary, alpha: 0.06)
-        // Bottom-up, composited source-over in premultiplied space (CSS
-        // gradient interpolation, which the web reference renders with).
-        var layers = [(tint: accent, radius: max(fw, fh) * 0.575)]
-        if let glow = key.glow {
-            layers.append((glow, 0.6 * (fw * 0.5 * fw * 0.5 + fh * 0.7 * fh * 0.7).squareRoot()))
-        }
-        let cx = fw * 0.5, cy = fh * 0.3
-        var pixels = [UInt8](repeating: 0, count: w * h * 4)
-        pixels.withUnsafeMutableBufferPointer { out in
-            for y in 0..<h {
-                let dy = Float(y) + 0.5 - cy
-                for x in 0..<w {
-                    let dx = Float(x) + 0.5 - cx
-                    let dist = (dx * dx + dy * dy).squareRoot()
-                    var r: Float = 0, g: Float = 0, b: Float = 0, a: Float = 0
-                    for layer in layers {
-                        let la = layer.tint.alpha * max(0, 1 - dist / layer.radius)
-                        r = layer.tint.r * la + r * (1 - la)
-                        g = layer.tint.g * la + g * (1 - la)
-                        b = layer.tint.b * la + b * (1 - la)
-                        a = la + a * (1 - la)
-                    }
-                    // Beyond the radials stays clear: no specks on the backdrop.
-                    guard a > 0 else { continue }
-                    // Triangular noise of +-1 level, seeded by position so
-                    // gallery captures stay byte-stable. The same offset on
-                    // every channel keeps each colour within its alpha.
-                    var hash = UInt32(truncatingIfNeeded: x &* 73_856_093 ^ y &* 19_349_663)
-                    hash ^= hash >> 16; hash &*= 0x7FEB_352D; hash ^= hash >> 15; hash &*= 0x846C_A68B; hash ^= hash >> 16
-                    let noise = Float(hash & 0xFFFF) / 65_535 + Float(hash >> 16) / 65_535 - 1
-                    let i = (y * w + x) * 4
-                    out[i] = quantize(r, noise)
-                    out[i + 1] = quantize(g, noise)
-                    out[i + 2] = quantize(b, noise)
-                    out[i + 3] = quantize(a, noise)
-                }
-            }
-        }
-        let provider = CGDataProvider(data: Data(pixels) as CFData)!
-        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
-                       space: CGColorSpaceCreateDeviceRGB(),
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
-    }
-
-    nonisolated private static func quantize(_ value: Float, _ noise: Float) -> UInt8 {
-        UInt8(min(max((value * 255 + noise).rounded(), 0), 255))
     }
 }
 
@@ -426,7 +263,7 @@ struct PlayerCardView: View {
     // Latched at identity creation, NOT read live from the parent: the same
     // roster update that seats a new player also records the peer as seen
     // (LobbyView.onChange), which recomposes this card with pop == false
-    // before its first frame commits — visuals keyed on the live flag (the
+    // before its first frame commits. Visuals keyed on the live flag (the
     // old `pop && !popped`) resolved settled and the join pop never ran.
     // Seeded here, the card's first frame is small + clear regardless of
     // that recompose, and onAppear plays the pop.
@@ -439,6 +276,7 @@ struct PlayerCardView: View {
     @State private var fallen = false
     @State private var landed: Bool
     @State private var dropping: Bool
+    @State private var namePose: NamePose
 
     init(seat: LobbySeat?, w: CGFloat, h: CGFloat, vp: Vp, pop: Bool) {
         self.seat = seat
@@ -452,10 +290,14 @@ struct PlayerCardView: View {
         _popped = State(initialValue: !animate)
         _landed = State(initialValue: !animate)
         _dropping = State(initialValue: animate)
+        _namePose = State(initialValue: animate ? .lifted : .rest)
     }
 
-    /// Socket opening width (web .player-card__opening svg clamp(28px, 5.5vmin, 56px)).
-    private var openW: CGFloat { max(28, min(vp.vmin * 0.055, 56)) }
+    /// Socket opening width: the hex spans 36 of the 40 units of the web's
+    /// .player-card__opening svg, itself clamp(28px, 5.5vmin, 56px) wide.
+    private var openW: CGFloat { 0.9 * max(28, min(vp.vmin * 0.055, 56)) }
+    /// web .player-card border-radius calc(--card-w * .07).
+    private var radius: CGFloat { w * 0.07 }
 
     var body: some View {
         // ZStack, not Group: Group hands its modifiers to each child, so the
@@ -465,7 +307,7 @@ struct PlayerCardView: View {
                 filled(seat)
                     // Join pop (web slotPopIn, keep in sync with display.css):
                     // scale 0.6→1 + fade in one back-out overshoot (peaks ~1.07
-                    // just past halfway, long tail as the settle) — 0.5s
+                    // just past halfway, long tail as the settle), 0.5s
                     // cubic-bezier(0.34, 1.8, 0.64, 1), only for a player
                     // arriving while the lobby is up.
                     .scaleEffect(popped ? 1.0 : 0.6)
@@ -473,6 +315,7 @@ struct PlayerCardView: View {
                     .onAppear {
                         guard !popped else { return }
                         withAnimation(.timingCurve(0.34, 1.8, 0.64, 1, duration: 0.5)) { popped = true }
+                        landName()
                     }
             } else {
                 empty
@@ -496,51 +339,52 @@ struct PlayerCardView: View {
         }
     }
 
-    /// Tonal card, borderless; the player color is mixed into the surface and
-    /// carried by the name text (web .player-card A2, --shadow-sm).
+    /// web nameLand: 0.34s after a 0.12s hold. Chained plain animations, not a
+    /// keyframe animator, which runs on even where the frozen capture modes
+    /// switch animations off at the root.
+    private func landName() {
+        withAnimation(.easeInOut(duration: 0.153).delay(0.12)) { namePose = .squash } completion: {
+            withAnimation(.easeInOut(duration: 0.095)) { namePose = .rebound } completion: {
+                withAnimation(.easeInOut(duration: 0.092)) { namePose = .rest }
+            }
+        }
+    }
+
+    /// The player's exact colour with ink text (web .player-card): name over
+    /// "Level n", left aligned, and the player's piece as a faint mark.
     private func filled(_ seat: LobbySeat) -> some View {
-        let color = UITheme.player(slot: seat.colorSlot)
-        // web .identity-name clamp(1.5rem,4.5vmin,2.4rem); 10-foot cap 38.4.
-        // Long names shrink to fit rather than truncate, down to the web
-        // fitter's 0.6 floor.
-        let nameSize = min(vp.vmin * 0.045, 38.4)
-        // web .card-level__* clamp(0.75rem, 2vmin, 1.15rem); cap 18.4.
-        let pillFontSize = min(vp.vmin * 0.02, 18.4)
-        // Equal Spacers = web justify-content: space-evenly: the whitespace
-        // above the name, between name and pill, and below the pill matches.
-        return VStack(spacing: 0) {
-            Spacer(minLength: 0)
+        let em = w * 0.067
+        let nameSize = em * 2
+        // web fitPlayerNames: a short name leaves room for the larger, centred
+        // mark; a longer one gets the small mark in the corner below it.
+        let roomy = AppFont.width(of: seat.name, font: AppFont.extraBold, size: nameSize,
+                                  tracking: -0.025) < w * 0.45
+        let pieceW = w * (roomy ? 0.38 : 0.25)
+        return VStack(alignment: .leading, spacing: em * 0.48) {
             Text(seat.name)
-                .styled(font: AppFont.brandExtraBold, size: nameSize, color: color, tracking: 0.04)
+                .styled(font: AppFont.extraBold, size: nameSize, color: UITheme.ink, tracking: -0.025)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: w * 0.92)
-            Spacer(minLength: 0)
-            // Quiet "LEVEL n" pill (web .card-level__pill): recessed dark chip,
-            // heading at 0.2em tracking, value in the HUD voice.
-            HStack(spacing: pillFontSize * 0.5) {
-                Text(trUpper("level_heading"))
-                    .styled(font: AppFont.brandBold, size: pillFontSize,
-                            color: UITheme.textSecondary, tracking: 0.2)
+                .minimumScaleFactor(0.5)   // web NAME_FIT_MIN_SCALE; then the ellipsis
+                .lineHeight(1.15, size: nameSize)
+                .scaleEffect(namePose.scale)
+                .offset(y: namePose.dy * nameSize * 1.15)
+            HStack(alignment: .firstTextBaseline, spacing: em * 0.3) {
+                Text(tr("level_heading"))
                 Text(verbatim: "\(seat.level)")
-                    .styled(font: AppFont.name, size: pillFontSize,
-                            color: UITheme.textPrimary(), tracking: 0)
             }
-            .padding(.horizontal, pillFontSize)
-            .frame(height: pillFontSize * 2.3)
-            .background(Capsule().fill(UITheme.socket(0.35)))
-            Spacer(minLength: 0)
+            .font(.custom(AppFont.semibold, size: em))
+            .foregroundColor(UITheme.ink)
         }
-        .frame(width: w, height: h)
-        .background(
-            // web display card radius calc(--card-w * 0.057): scales with the
-            // card (20 at the 350 cap) so shrunken grids keep the same corner
-            // character.
-            RoundedRectangle(cornerRadius: w * 0.057)
-                .fill(UITheme.tonalCard(color))
-                .shadow(color: .black.opacity(0.32), radius: 4, x: 0, y: 2)
-        )
+        .padding(.horizontal, w * 0.08)
+        .frame(width: w, height: h, alignment: .leading)
+        .background(alignment: roomy ? .trailing : .bottomTrailing) {
+            CardPiece(slot: seat.colorSlot)
+                .frame(width: pieceW, height: pieceW * CardPiece.viewBox.height / CardPiece.viewBox.width)
+                .padding(.trailing, w * 0.05)
+                .padding(.bottom, roomy ? 0 : h * 0.05)
+        }
+        .background(RoundedRectangle(cornerRadius: radius).fill(UITheme.player(slot: seat.colorSlot)))
     }
 
     /// Empty slot: recessed socket (web .player-card.empty) with a faint hex
@@ -550,14 +394,14 @@ struct PlayerCardView: View {
     /// value (web: the breathe keyframes are the one animation theme.css
     /// gates behind prefers-reduced-motion).
     private var empty: some View {
-        let radius = w * 0.057   // scales with the card, see filled()
-        return RoundedRectangle(cornerRadius: radius)
+        RoundedRectangle(cornerRadius: radius)
             .fill(UITheme.socket(0.55))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(UITheme.hairline(0.05), lineWidth: 1))
             .overlay(
                 RoundedHex(cornerR: openW * 0.06)
                     .fill(UITheme.hairline(0.03))
-                    .overlay(RoundedHex(cornerR: openW * 0.06).stroke(UITheme.textPrimary(0.45), lineWidth: 2))
+                    .overlay(RoundedHex(cornerR: openW * 0.06)
+                        .stroke(Color(rgb: 0xF7F1E8).opacity(0.45), lineWidth: openW / 18))
                     .frame(width: openW, height: openW)
                     .opacity(breatheDim ? 0.27 : 0.5)
             )
@@ -567,6 +411,38 @@ struct PlayerCardView: View {
                     breatheDim = true
                 }
             }
+    }
+}
+
+/// The player's piece on their card (web .card-piece): the menu tile art in
+/// ink at 18%. Its body and its lit top edge do not overlap, so each layer can
+/// carry the opacity itself. The web's shade and inset face under the edge
+/// differ from the body by less than one level at 18% and are left out.
+private struct CardPiece: View {
+    static let viewBox = CGSize(width: 252, height: 180)
+    let slot: Int
+
+    var body: some View {
+        ZStack {
+            PieceShape(slot: slot, viewBox: Self.viewBox, part: .body)
+                .fill(UITheme.ink, style: FillStyle(eoFill: true))
+            // 40% white over ink.
+            PieceShape(slot: slot, viewBox: Self.viewBox, part: .highlight)
+                .fill(Color(rgb: 0x6B6E76))
+        }
+        .opacity(0.18)
+    }
+}
+
+/// The keyframes of web nameLand (display.css), the squash a name lands with
+/// as its card pops: offset in lines, x and y scale.
+private enum NamePose {
+    case rest, lifted, squash, rebound
+
+    var dy: CGFloat { [.lifted: -0.18, .squash: 0.03, .rebound: -0.05][self] ?? 0 }
+    var scale: CGSize {
+        [.squash: CGSize(width: 1.05, height: 0.91), .rebound: CGSize(width: 0.98, height: 1.04)][self]
+            ?? CGSize(width: 1, height: 1)
     }
 }
 
@@ -615,7 +491,7 @@ private struct JoinDrop: View {
 }
 
 /// Flat-top hexagon with tangent-arc rounded corners (web
-/// buildSocketOpening's SVG path; the SpriteKit roundedHexPath twin).
+/// buildSocketOpening's SVG path).
 struct RoundedHex: Shape {
     let cornerR: CGFloat
 
@@ -637,109 +513,50 @@ struct RoundedHex: Shape {
     }
 }
 
-// MARK: - QR block
+// MARK: - QR card
 
-/// Frameless join block (web A2 #qr-container): the white QR square floats on
-/// its own, corners baked crisp by SwiftUI shape AA (the SpriteKit port needed
-/// a texture bake for this). Empty payload = no room yet: blank white card,
-/// matching the web lobby's empty QR canvas. The pattern derives from state,
-/// so the relay confirming the room mid-entrance just fills the already-fading
-/// card (no rebuild, no double-fade).
-struct QrBlockView: View {
+/// The white join card (web #qr-container), as tall as the roster: "Scan to
+/// join" above the code and the join address under it, each in a band of 16%
+/// of the code's width. Hidden, with its space kept, until the room exists; it
+/// fades in inside the model's roomReady withAnimation transaction (no scoped
+/// .animation(value:), see the pending dim in LobbyView).
+private struct QrCardView: View {
     let qrText: String
+    let joinURL: String
     let width: CGFloat
+    let height: CGFloat
+    let radius: CGFloat
     let vp: Vp
 
     var body: some View {
-        // Radius scales with the block (web calc((--card-w + 40px) * 0.057),
-        // 22 at the 390 cap, same ratio as the player cards); padding stays
-        // clamp(6px, 1.2vmin, 14px).
-        let radius = width * 0.057
-        let pad = max(6, min(vp.vmin * 0.012, 14))
-        // Baked bitmaps for card + pattern (QRCode.cardImage explains why:
-        // a Shape + overlay(Image) stack split into layers under the entrance
-        // band's animated offset and left the pattern pinned at destination).
-        // The room-confirm fade stacks TWO cards with STABLE identities and
-        // animates plain opacity on the top one — no .transition, no id swap,
-        // no blend: all three re-detach the bitmap from the band's slide.
-        ZStack {
-            Image(uiImage: QRCode.cardImage(for: "", side: width,
-                                            cornerRadius: radius, padding: pad))
-            Image(uiImage: QRCode.cardImage(for: qrText, side: width,
-                                            cornerRadius: radius, padding: pad))
-                // The pattern fades in when the relay confirms the room: the
-                // qrText change arrives inside the model's roomReady
-                // withAnimation transaction, which animates this opacity. No
-                // scoped .animation(value:) (see the band comment below).
-                .opacity(qrText.isEmpty ? 0 : 1)
-        }
-        // Flatten the two stacked white cards before ancestor opacity applies:
-        // SwiftUI fades layers INDIVIDUALLY (no group opacity), so through the
-        // screen-exit fade the stack composited to 1-(1-a)^2 (~2a at the tail)
-        // and the bright QR visibly outlived the rest of the lobby; the
-        // qrPending 0.4 dim landed at ~0.64 the same way. The confirm
-        // crossfade above is untouched (children composite first, inside the
-        // group).
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.32), radius: 4, x: 0, y: 2)   // --shadow-sm
-    }
-}
-
-// MARK: - Join line
-
-/// Host + room code, crossfading with the localized scan hint every 4.5s at
-/// one shared size (web #join-line: the crossfade reads as one line changing
-/// content).
-struct JoinLineView: View {
-    let joinURL: String
-    let fontSize: CGFloat
-
-    @State private var showHint: Bool
-    private let beat = Timer.publish(every: 4.5, on: .main, in: .common).autoconnect()
-
-    /// `startOnHint` freezes the crossfade on the scan hint for gallery/shot
-    /// captures: the live 4.5s beat never fires in a static frame, so a shot
-    /// would otherwise always catch the URL phase (web parity: DisplayTestHarness
-    /// `hint=1`). Production starts on the URL so the address is actionable first.
-    init(joinURL: String, fontSize: CGFloat, startOnHint: Bool = false) {
-        self.joinURL = joinURL
-        self.fontSize = fontSize
-        _showHint = State(initialValue: startOnHint)
-    }
-
-    var body: some View {
+        let band = (height - width) / 2
         let (host, code) = Self.splitJoinURL(joinURL)
-        Group {
-            if host.isEmpty && code.isEmpty {
-                Color.clear
-            } else {
-                line(host: host, code: code)
-                    .transition(.opacity)
-            }
-        }
-        // Fades in with the QR pattern: the insertion rides the model's
-        // roomReady withAnimation transaction (no scoped .animation here,
-        // same reason as the band's pending dim).
-    }
+        // web h2 min(3.6vh, 8cqw), 7cqw in Russian (cqw = 1% of the card width).
+        let headSize = min(vp.h * 0.036, width * (resolvedLocale == "ru" ? 0.07 : 0.08))
+        // web #join-url min(7.6cqw, 156cqw / length): a long address shrinks to fit.
+        let urlSize = width * min(0.076, 1.56 / CGFloat(max(host.count + code.count, 1)))
 
-    private func line(host: String, code: String) -> some View {
-            ZStack {
-                // URL row: host (muted, weight 600) + code (accent, heavy,
-                // 0.18em tracking) (web .join-url__host/.join-url__code).
-                (Text(host).styled(font: AppFont.semibold, size: fontSize,
-                                   color: UITheme.textSecondary, tracking: 0.04)
-                 + Text(code).styled(font: AppFont.black, size: fontSize,
-                                     color: UITheme.accentSecondary, tracking: 0.18))
+        // The card and its code are one baked bitmap (QRCode.cardImage says why).
+        Image(uiImage: QRCode.cardImage(for: qrText, side: width, height: height,
+                                        cornerRadius: radius, padding: width * 0.05))
+            .overlay(alignment: .top) {
+                Text(tr("lobby_scan"))
+                    .styled(font: AppFont.extraBold, size: headSize, color: UITheme.bgPrimary)
                     .lineLimit(1)
-                    .opacity(showHint ? 0 : 1)
-                Text(tr("scan_hint"))
-                    .styled(font: AppFont.semibold, size: fontSize,
-                            color: UITheme.textSecondary, tracking: 0.06)
-                    .opacity(showHint ? 1 : 0)
+                    .minimumScaleFactor(0.6)
+                    .lineHeight(1.08, size: headSize)
+                    .padding(.horizontal, width * 0.04)
+                    .frame(height: band, alignment: .bottom)
             }
-            .onReceive(beat) { _ in
-                withAnimation(.easeInOut(duration: 0.45)) { showHint.toggle() }
+            .overlay(alignment: .bottom) {
+                (Text(host).styled(font: AppFont.semibold, size: urlSize, color: UITheme.bgPrimary)
+                 + Text(code).styled(font: AppFont.black, size: urlSize, color: Color(rgb: 0xBF382D)))
+                    .lineLimit(1)
+                    .lineHeight(1.2, size: urlSize)
+                    .padding(.top, urlSize * 0.15)
+                    .frame(height: band, alignment: .top)
             }
+            .opacity(qrText.isEmpty ? 0 : 1)
     }
 
     /// "https://host/CODE#instance" -> ("host/", "CODE"). Mirrors renderJoinUrl.
@@ -764,11 +581,11 @@ struct InfoGlyph: View {
             Circle().frame(width: unit, height: unit)
             Capsule().frame(width: unit, height: diameter * 0.3)
         }
-        .foregroundColor(UITheme.textPrimary())
+        .foregroundColor(UITheme.textPrimary)
     }
 }
 
-/// The ⓘ button chrome: recessed translucent disc + warm hairline ring (A2
+/// The ⓘ button chrome: recessed translucent disc + warm hairline ring (web
 /// .icon-btn); focus adds the white ring + slight scale, driven by the focus
 /// engine (same treatment as ChromeButtonStyle). Press sinks the scale back
 /// and deepens the recess (web .icon-btn:active: rgba(21,18,31,0.7)).
@@ -786,30 +603,5 @@ private struct InfoCircleStyle: ButtonStyle {
             .scaleEffect(pressed ? 1.0 : (focused ? 1.06 : 1.0))
             .animation(PressFeel.focus, value: focused)
             .animation(PressFeel.press, value: pressed)
-    }
-}
-
-// MARK: - Title cache
-
-/// TitleTexture bakes CoreGraphics images; cache per size so roster updates
-/// re-rendering the lobby don't re-rasterize the wordmark every time.
-enum TitleImageCache {
-    private static var titles: [Int: UIImage] = [:]
-    private static var marks: [Int: UIImage] = [:]
-
-    static func image(mainSize: CGFloat) -> UIImage {
-        let key = Int(mainSize.rounded())
-        if let hit = titles[key] { return hit }
-        let img = TitleTexture.make(mainSize: mainSize)
-        titles[key] = img
-        return img
-    }
-
-    static func mark(width: CGFloat) -> UIImage {
-        let key = Int(width.rounded())
-        if let hit = marks[key] { return hit }
-        let img = TitleTexture.markImage(width: width)
-        marks[key] = img
-        return img
     }
 }

@@ -176,9 +176,6 @@ class ComposeScreenshotTest {
                     // Inject a deterministic QR so the shot never races the async generator.
                     // Modules-only like the production rememberQrBitmap render.
                     qrOverride = QrRenderer.render(join.qrText, 480, light = 0x00000000), // crisp at 1080p
-                    // Freeze the join line on the scan hint (web hint=1 / tvOS shotMode
-                    // parity): the live crossfade never advances in a single captured frame.
-                    scanHint = true,
                     record = record,
                 )
             }
@@ -212,6 +209,7 @@ class ComposeScreenshotTest {
                     deps = deps,
                     music = LicenseEntry("Lunar Joyride", "FoxSynergy", "CC BY 3.0", "https://creativecommons.org/licenses/by/3.0/", null),
                     fonts = listOf(
+                        LicenseEntry("Outfit", "The Outfit Project Authors", "SIL Open Font License 1.1", null, "Copyright 2021 The Outfit Project Authors"),
                         LicenseEntry("Baloo 2", "Ek Type", "SIL Open Font License 1.1", null, "Copyright 2021 The Baloo 2 Project Authors"),
                         LicenseEntry("Orbitron", "The Orbitron Project Authors", "SIL Open Font License 1.1", null, "Copyright 2018 The Orbitron Project Authors"),
                     ),
@@ -245,9 +243,8 @@ class ComposeScreenshotTest {
 
     // Results/connection shots keep the board VISIBLE the way production does:
     // MainActivity holds BoardSurfaceView visible for every screen except the lobby.
-    // Results cover it with the opaque lobby backdrop (web #bg-canvas.over-game); the
-    // connection overlay draws the translucent (0.88) overlayBg scrim so the frozen
-    // boards show through faintly.
+    // Results cover it with their opaque background; the connection overlay draws the
+    // translucent (0.88) overlayBg scrim so the frozen boards show through faintly.
     @Test
     fun results() = chromeShot(
         "results",
@@ -276,13 +273,13 @@ class ComposeScreenshotTest {
         lobby = hostLobby(0),
     )
 
-    // The local board beside the standings. Settled past the new #1's two glow pulses
-    // (0.6s after it lands, 1.3s each), so the shot is the resting screen.
+    // The local board beside the standings, settled past its rows' staggered entrance
+    // (the last of ten lands 2s in).
     private fun highscoresShot(name: String, count: Int, variant: String) = chromeShot(
         name,
         highscoresModel(count),
         board = boardLayer(variant),
-        settleMs = 4_500L,
+        settleMs = 2_600L,
     )
 
     // Gallery clip (scenarios.json `results-transition`): the four boards, then 1s in
@@ -388,6 +385,7 @@ class ComposeScreenshotTest {
         UiModel(
             screen = DisplayScreen.GAME,
             connection = RelayTransport.ConnectionState.CLOSED,
+            lobby = hostLobby(0), // the Reconnect button takes the host's colour
         ),
         board = boardLayer("lv1"),
     )

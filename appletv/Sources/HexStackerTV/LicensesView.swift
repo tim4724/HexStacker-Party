@@ -16,7 +16,7 @@ import UIKit
 /// Compose Apache stack), the tvOS app runs on Apple system frameworks
 /// (JavaScriptCore, SpriteKit, SwiftUI, Foundation) which are Apple-provided and
 /// need no attribution. What DOES ship third-party is the WebRTC binary (BSD-3),
-/// the Orbitron and Baloo 2 fonts (OFL 1.1), and the lobby music (CC BY 3.0).
+/// the Outfit font (OFL 1.1), and the lobby music (CC BY 3.0).
 ///
 /// The title localizes via `licenses_title`; the per-component license bodies and
 /// names (BSD-3, OFL, the font/library names) stay English, as canonical license
@@ -57,7 +57,7 @@ struct LicensesListView: View {
         let body: String
     }
 
-    // Music and fonts lead the list (the app's most audible/visible credits); the
+    // Music and font lead the list (the app's most audible/visible credits); the
     // WebRTC binary attribution follows (matches the Android assembleLicenseList order).
     fileprivate static let entries: [Entry] = [
         Entry(
@@ -69,17 +69,11 @@ struct LicensesListView: View {
             Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0)
             https://creativecommons.org/licenses/by/3.0/
             """),
-        // Fonts alphabetically, matching the Android assembleLicenseList order.
         Entry(
-            name: "Baloo 2",
-            author: "Ek Type",
+            name: "Outfit",
+            author: "The Outfit Project Authors",
             license: "SIL Open Font License 1.1",
-            body: balooOFL),
-        Entry(
-            name: "Orbitron",
-            author: "The Orbitron Project Authors",
-            license: "SIL Open Font License 1.1",
-            body: orbitronOFL),
+            body: outfitOFL),
         Entry(
             name: "WebRTC",
             author: "The WebRTC project authors, Google Inc.",
@@ -120,20 +114,14 @@ struct LicensesListView: View {
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     """
 
-    // SIL Open Font License 1.1 (verbatim), parameterised by each font's copyright
-    // header. Both bundled fonts ship under OFL 1.1 with identical body text.
-    private static let orbitronOFL = ofl11(copyright:
-        "Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: \"Orbitron\"")
-    private static let balooOFL = ofl11(copyright:
-        "Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)")
-
-    private static func ofl11(copyright: String) -> String {
-    """
-    \(copyright)
+    // public/shared/fonts/OFL-Outfit.txt, verbatim.
+    private static let outfitOFL = """
+    Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
 
     This Font Software is licensed under the SIL Open Font License, Version 1.1.
     This license is copied below, and is also available with a FAQ at:
     http://scripts.sil.org/OFL
+
 
     -----------------------------------------------------------
     SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -222,7 +210,6 @@ struct LicensesListView: View {
     FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
     OTHER DEALINGS IN THE FONT SOFTWARE.
     """
-    }
 }
 
 /// One license's text, full-screen and scrolling on its own (pushed by a list
@@ -289,11 +276,10 @@ private struct LicenseTextBody: View {
     }
 }
 
-/// The shared Licenses page chrome: transparent over the BoardScene's ambient
-/// falling pieces (these pages live under `case .lobby`; the accent vignette
-/// mirrors LobbyView for backdrop continuity), leading title inside the
-/// title-safe area, and the content sized by a GeometryReader so the text
-/// page can slice against the real body height.
+/// The shared Licenses page chrome: no fill, so the lobby's falling pieces
+/// keep rendering beneath (these pages live under `case .lobby`), leading
+/// title inside the title-safe area, and the content sized by a GeometryReader
+/// so the text page can slice against the real body height.
 private struct LicensePageScaffold<Content: View>: View {
     let title: String
     @ViewBuilder let content: (CGFloat, CGFloat) -> Content   // (contentW, bodyH)
@@ -310,8 +296,8 @@ private struct LicensePageScaffold<Content: View>: View {
                 // navigates back implicitly. The title carries the gap the hint used
                 // to hold before the list.
                 Text(title)
-                    .styled(font: AppFont.brandExtraBold, size: max(30, min(H * 0.05, 52)),
-                            color: UITheme.textPrimary(), tracking: 0.08)
+                    .styled(font: AppFont.extraBold, size: max(30, min(H * 0.05, 52)),
+                            color: UITheme.textPrimary, tracking: -0.01)
                     .lineLimit(1)
                     .padding(.bottom, margin * 0.5)
 
@@ -323,16 +309,12 @@ private struct LicensePageScaffold<Content: View>: View {
             .padding(.horizontal, W * 0.05)
             .padding(.vertical, H * 0.05)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Only the vignette bleeds full-screen; the content stays inside
-            // the title-safe area (real TVs report overscan insets).
-            .background(AmbientVignette(vp: vp))
         }
     }
 }
 
 /// A license list row face in the app's card language: name over author on
-/// the left, the license tag in a recessed capsule chip on the right (the
-/// lobby card's LEVEL pill treatment).
+/// the left, the license tag in a recessed capsule chip on the right.
 private struct LicenseRowLabel: View {
     let entry: LicensesListView.Entry
     let width: CGFloat
@@ -349,20 +331,18 @@ private struct LicenseRowLabel: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: padY * 0.35) {
                 Text(entry.name)
-                    .styled(font: AppFont.brandBold, size: nameSize,
-                            color: UITheme.textPrimary(), tracking: 0.02)
+                    .styled(font: AppFont.extraBold, size: nameSize,
+                            color: UITheme.textPrimary, tracking: -0.01)
                     .lineLimit(1)
                 Text(entry.author)
-                    .styled(font: AppFont.brandRegular, size: subSize,
-                            color: UITheme.textSecondary, tracking: 0.02)
+                    .styled(font: AppFont.medium, size: subSize, color: UITheme.textSecondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Quiet chip like the lobby's LEVEL pill: recessed dark capsule,
-            // HUD face, keeps its intrinsic width pinned right.
+            // Quiet chip: recessed dark capsule, keeps its intrinsic width
+            // pinned right.
             Text(entry.license)
-                .styled(font: AppFont.name, size: chipSize,
-                        color: UITheme.textSecondary, tracking: 0.06)
+                .styled(font: AppFont.bold, size: chipSize, color: UITheme.textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, chipSize)
                 .frame(height: chipSize * 2.3)
@@ -374,11 +354,9 @@ private struct LicenseRowLabel: View {
     }
 }
 
-/// Borderless raised card (web .result-row: 20px radius, bg-card, --shadow-sm),
-/// the same surface as the lobby player cards and result rows; focus adds the
-/// white ring + 6% wash, minus the scale pop, which reads wrong on a
-/// full-width row. Press sinks the row flat instead: wash and shadow drop
-/// together (web .btn:active's box-shadow: none).
+/// Flat card (web .result-row: 20px radius, bg-card), the same surface as the
+/// result rows; focus adds the white ring + 6% wash, minus the scale pop,
+/// which reads wrong on a full-width row. Press drops the wash.
 private struct LicenseRowStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
 
@@ -386,10 +364,7 @@ private struct LicenseRowStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 20)
         let pressed = configuration.isPressed
         return configuration.label
-            .background(
-                shape.fill(UITheme.bgCard)
-                    .shadow(color: .black.opacity(pressed ? 0 : 0.32), radius: 4, x: 0, y: 2)
-            )
+            .background(shape.fill(UITheme.bgCard))
             .overlay(shape.fill(Color.white.opacity(focused && !pressed ? 0.06 : 0)))
             .overlay(shape.stroke(focused ? Color.white : .clear, lineWidth: 4))
             .animation(PressFeel.press, value: pressed)

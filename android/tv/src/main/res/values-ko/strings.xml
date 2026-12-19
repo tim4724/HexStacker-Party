@@ -12,14 +12,16 @@
     <string name="double_clear">2줄</string>
     <string name="triple_clear">3줄!</string>
 
-    <string name="scan_hint">휴대폰으로 코드를 스캔</string>
+    <string name="lobby_scan">스캔하여 참가</string>
+    <string name="lobby_start">게임 시작</string>
     <string name="waiting_for_players">플레이어를 기다리는 중</string>
     <string name="level_heading">레벨</string>
 
     <string name="level_n">레벨 %1$d</string>
     <string name="new_player">새 플레이어</string>
+    <string name="round_winner">%1$s 승리!</string>
     <string name="leaderboard_round">이번 판</string>
-    <string name="leaderboard_heading">최고 기록</string>
+    <string name="local_scores">로컬 최고 점수</string>
     <string name="leaderboard_record">최고 기록</string>
     <string name="leaderboard_new_best">신기록</string>
     <string name="play_again">다시 하기</string>
@@ -40,9 +42,6 @@
     <string name="imprint">법적 고지</string>
     <string name="licenses_title">라이선스</string>
 
-    <plurals name="start_n_players">
-        <item quantity="other">시작 (%1$d명)</item>
-    </plurals>
     <plurals name="n_lines">
         <item quantity="other">%1$d줄</item>
     </plurals>

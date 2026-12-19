@@ -1,20 +1,17 @@
 import SwiftUI
 import HexStackerKit
 
-/// Results screen (web `renderResults` / `#results-screen`, Android
-/// `ResultsScreen`). Three bands centred on the falling-piece backdrop (the
-/// BoardScene shows it over the frozen boards on results, so this view paints
-/// no scrim): the brand lockup, the ranked rows, PLAY AGAIN + NEW GAME. The
-/// triad badge sits in the corner like the lobby's, and a soft radial glow in
-/// the winner's colour tints the backdrop. The PLAY AGAIN primary CTA is
+/// Results screen (web `renderResults` / `#results-screen`). Three bands,
+/// centred: "{name} wins!" in the winner's colour, the ranked rows, Play
+/// again + New game. The winner's piece and confetti fill the margins beside
+/// the rows. The view paints no background. The Play again primary CTA is
 /// host-tinted (web `applyHostTint`). No anti-misclick gate on the TV (a couch
 /// remote, not a phone): the buttons are live and focusable immediately.
 ///
 /// With highscores (web `#results-screen.has-global`) the standings and the
 /// display's top 10 sit in two equal top-aligned columns under headings, the
-/// buttons slim down to one row beneath both, and the bands spread over the
-/// height. There and with 5+
-/// rows (web `.dense`) the lockup stays, compact, so the lists keep its height.
+/// buttons slim down, and the bands spread over the height. There and with 5+
+/// rows (web `.dense`) the title grows and the bands close up.
 ///
 /// The whole-screen fade is the parent's job: DisplayChromeView presents this via
 /// `.transition(.opacity)`, so this view only stages its own row + button entrance.
@@ -24,97 +21,78 @@ struct ResultsView: View {
     let highscores: [HighscoreEntry]
     let hostColorSlot: Int?
     let vp: Vp
-    /// Frozen capture: no new-best glow (it starts after the gallery's capture).
-    var shotMode = false
     let onPlayAgain: () -> Void
     let onNewGame: () -> Void
 
     private enum Field { case playAgain, newGame }
     @FocusState private var focus: Field?
 
-    /// Buttons fade in with the list (web .result-actions), matching the 0.4s row
-    /// stagger duration with no per-row delay. Reduce Motion shows them settled
-    /// (web results.css forces this gate open under prefers-reduced-motion).
+    /// Buttons fade in with the list (web #results-buttons fadeIn 0.4s). Reduce
+    /// Motion shows them settled.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var buttonsShown = false
 
-    /// Winner glow color: the lowest-rank player's identity color at 0.08 (web
-    /// --winner-glow), gold #FFD700 at 0.06 as the no-winner fallback (Android
-    /// parity for the no-winner-color case).
-    private static func glow(for sorted: [MatchResult]) -> AmbientGlow.Tint {
-        if let slot = sorted.first?.colorIndex {
-            return AmbientGlow.Tint(SKTheme.player(slot: slot), alpha: 0.08)
-        }
-        return AmbientGlow.Tint(UIColor(red: 1, green: 0.843, blue: 0, alpha: 1), alpha: 0.06)
-    }
-
     var body: some View {
-        // Sort once per render (nil rank = late joiners, sorted last), then derive
-        // the glow, solo flag and rows from it rather than re-sorting per access.
+        // nil rank = late joiners, sorted last.
         let sorted = results.sorted { ($0.rank ?? 999) < ($1.rank ?? 999) }
-        let glow = Self.glow(for: sorted)
+        let winner = sorted.first
         let solo = sorted.count == 1
-        let W = vp.w, H = vp.h
-        let margin = H * 0.05   // the lobby's edge margin, for the corner badge
-
-        // #results-list: rows share the height the title and buttons leave
-        // (~57vh), capped at 13.3vh (and 11.3vw) so 1-4 players don't balloon.
-        // 5+ rows (web #results-screen.dense) shrink the title for a ~62vh list
-        // with a tighter gap.
+        let board = !highscores.isEmpty
         let dense = sorted.count > 4
-        let compact = dense || !highscores.isEmpty
-        let n = CGFloat(max(sorted.count, 1))
-        let rowGap = H * (dense ? 0.011 : 0.019)
-        let listH = H * (dense ? 0.62 : 0.57)
-        let rowH = min(H * 0.133, W * 0.113, (listH - (n - 1) * rowGap) / n)
-        let rowW = min(W * 0.9, H * 1.05)
-        // #results-screen gap clamp(1.5rem, 7.8vh, 5.5rem) between the bands, 4vh
-        // when compact.
+        let compact = dense || board
+        let W = vp.w, H = vp.h
+
+        // web --col-w and --standings-width.
+        let colW = min(W * 0.42, H * 0.75)
+        let colGap = W * 0.03
+        let standingsW = board ? colW * 2 + colGap : min(W * 0.9, H * 1.05)
+        // web #results-screen gap clamp(1.5rem, 7.8vh, 5.5rem), 4vh when compact.
         let bandGap = compact ? H * 0.04 : vp.vh(24, 7.8, 88)
-        // The lobby's wordmark, at the web h1 clamp(1.6rem, 6vmin, 4.4rem), or
-        // clamp(1.4rem, 4.5vmin, 3.3rem) when compact.
-        let titleSize = compact ? max(22.4, min(vp.vmin * 0.045, 52.8)) : max(25.6, min(vp.vmin * 0.06, 70.4))
-        // Cancel TitleTexture's baked glyph headroom (0.3em a side) so the band
-        // gap measures from the lockup's line boxes, like the web h1.
-        let title = Image(uiImage: TitleImageCache.image(mainSize: titleSize))
-            .padding(.vertical, -titleSize * 0.3)
+        // web h1 clamp(1.6rem, 6vmin, 4.4rem), min(7vw, 7.8vh) when compact.
+        let titleSize = compact ? min(W * 0.07, H * 0.078) : min(max(25.6, vp.vmin * 0.06), 70.4)
+        let winnerName = winner?.playerName ?? tr("player")
+        // With the board the bands spread evenly over the height left (web
+        // space-evenly); without it these collapse and the bands sit centred.
+        let spread = Spacer(minLength: 0).frame(maxHeight: board ? .infinity : 0)
 
-        // Action-button metrics.
-        let btnH = vp.actionButtonH
-        let btnW = max(W * 0.20, btnH * 4.5)
-        let btnGap = W * 0.03
-
-        ZStack(alignment: .top) {
-            // The web's #results-screen::before noise overlay is left out: the
-            // bitmap's own dither stops the banding without visible grain.
-            AmbientVignette(vp: vp, glow: glow)
-
-            if !highscores.isEmpty {
-                boardBands(sorted: sorted, solo: solo, title: title)
-            } else {
-                VStack(spacing: bandGap) {
-                    title
-
-                    VStack(spacing: rowGap) {
-                        ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
-                            // Keyed by playerId like the lobby grid: late joiners append
-                            // at runtime, and the id keeps each row's entrance with its
-                            // player rather than restaging the whole list.
-                            ResultRow(res: res, index: i, solo: solo, rowW: rowW, rowH: rowH, vp: vp)
-                        }
-                    }
-
-                    buttons(width: btnW, minWidth: nil, height: btnH, hPad: nil, gap: btnGap)
+        VStack(spacing: 0) {
+            spread
+            Text(solo ? winnerName : tr("round_winner", winnerName))
+                .styled(font: AppFont.extraBold, size: titleSize,
+                        color: winner?.colorIndex.map { UITheme.player(slot: $0) } ?? Color(rgb: 0xFFD700))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .lineHeight(1.12, size: titleSize)
+                .frame(maxWidth: W * 0.89)
+            spread
+            Group {
+                if board {
+                    boards(sorted: sorted, solo: solo, colW: colW, colGap: colGap)
+                } else {
+                    // web #results-list: the rows share 57vh (62vh when dense),
+                    // capped at 13.3vh and 11.3vw so 1-4 players don't balloon.
+                    let n = CGFloat(max(sorted.count, 1))
+                    let rowGap = H * (dense ? 0.011 : 0.019)
+                    let rowH = min(H * 0.133, W * 0.113, (H * (dense ? 0.62 : 0.57) - (n - 1) * rowGap) / n)
+                    standings(sorted, solo: solo, rowW: standingsW, rowH: rowH, gap: rowGap)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
-            // Triad corner badge, placed and faded in exactly as the lobby's.
-            let badge = TitleImageCache.mark(width: max(40, min(vp.vmin * 0.064, 80)))
-            Image(uiImage: badge)
-                .position(x: margin * 0.4 + badge.size.width / 2,
-                          y: margin * 0.4 + badge.size.height / 2)
-                .modifier(Entrance(dy: 0, delay: 0.3, duration: 0.6))
+            .padding(.top, bandGap)
+            spread
+            buttons(board ? vp.slimButton : vp.overlayButton)
+                .padding(.top, bandGap)
+            spread
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // web #results-screen padding 4.4vh.
+        .padding(.top, H * 0.044 - vp.safe.top)
+        .padding(.bottom, H * 0.044 - vp.safe.bottom)
+        .background {
+            // web renderResults: only a ranked winner of more than one row.
+            if !solo, winner?.rank == 1, let slot = winner?.colorIndex, PlayerPieces.cells.indices.contains(slot) {
+                WinnerConfetti(slot: slot, sideW: (W - standingsW) / 2, vp: vp)
+                    .ignoresSafeArea()
+            }
         }
         .defaultFocus($focus, .playAgain)
         .onAppear {
@@ -127,130 +105,158 @@ struct ResultsView: View {
             focus = .playAgain
         }
     }
-}
 
-extension ResultsView {
-    /// PLAY AGAIN + NEW GAME. The primary CTA reads the host color (web
-    /// applyHostTint); the winner only tints the background glow, not the button.
-    private func buttons(width: CGFloat?, minWidth: CGFloat?, height: CGFloat,
-                         hPad: CGFloat?, gap: CGFloat) -> some View {
-        HStack(spacing: gap) {
-            ChromeButton(text: trUpper("play_again"), primary: true,
-                         tint: UITheme.hostTint(hostColorSlot),
-                         width: width, minWidth: minWidth, height: height, hPad: hPad,
-                         action: onPlayAgain)
+    private func standings(_ sorted: [MatchResult], solo: Bool, rowW: CGFloat, rowH: CGFloat,
+                           gap: CGFloat) -> some View {
+        VStack(spacing: gap) {
+            // Keyed by playerId like the lobby grid: late joiners append at
+            // runtime, and the id keeps each row's entrance with its player
+            // rather than restaging the whole list.
+            ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
+                ResultRow(res: res, index: i, solo: solo, rowW: rowW, rowH: rowH, vp: vp)
+            }
+        }
+    }
+
+    /// web `#results-screen.has-global`: "This match" and "Local highscores"
+    /// as two equal columns hung from the top, each sizing its rows from its
+    /// own count. Only the names the board holds show: no empty slots (those
+    /// are AirConsole's).
+    private func boards(sorted: [MatchResult], solo: Bool, colW: CGFloat, colGap: CGFloat) -> some View {
+        let H = vp.h
+        // web --row-h beside the board: n rows and n-1 gaps of 0.14 rows in
+        // --board-h 54vh, capped at 13.3vh and the regular card's proportion
+        // (col/7.9) so long names fit as they do there.
+        func rowH(_ count: Int) -> CGFloat {
+            min(H * 0.133, colW / 7.9, H * 0.54 / (CGFloat(max(count, 1)) * 1.14 - 0.14))
+        }
+        let roundH = rowH(sorted.count)
+        let boardH = rowH(highscores.count)
+        let colors = Dictionary(sorted.compactMap { r in r.colorIndex.map { (r.playerId, $0) } },
+                                uniquingKeysWith: { a, _ in a })
+        // The board enters after the standings (web globalBoardLead): heading
+        // and first row a beat after the last standing, then its rows 0.06s
+        // apart.
+        let lead = 0.2 + 0.08 * Double(sorted.count) + 0.12
+
+        return HStack(alignment: .top, spacing: colGap) {
+            VStack(spacing: H * 0.016) {
+                BoardHead(text: tr("leaderboard_round"), vp: vp)
+                standings(sorted, solo: solo, rowW: colW, rowH: roundH, gap: roundH * 0.14)
+            }
+            .frame(width: colW)
+            VStack(spacing: H * 0.016) {
+                BoardHead(text: tr("local_scores"), vp: vp)
+                    .modifier(Entrance(dy: 10, delay: lead, duration: 0.4))
+                VStack(spacing: boardH * 0.14) {
+                    ForEach(Array(highscores.enumerated()), id: \.offset) { i, e in
+                        BoardRow(entry: e, color: e.playerId.flatMap { colors[$0] }.map { UITheme.player(slot: $0) },
+                                 rowW: colW, rowH: boardH, vp: vp)
+                            .modifier(Entrance(dy: 10, delay: lead + 0.06 * Double(i), duration: 0.4))
+                    }
+                }
+            }
+            .frame(width: colW)
+        }
+    }
+
+    private func buttons(_ metrics: ButtonMetrics) -> some View {
+        HStack(spacing: vp.vw(12.8, 1.5, 24)) {
+            ChromeButton(text: tr("play_again"), tint: UITheme.hostTint(hostColorSlot),
+                         metrics: metrics, action: onPlayAgain)
                 .focused($focus, equals: .playAgain)
-            ChromeButton(text: trUpper("new_game"), primary: false,
-                         tint: UITheme.hostTint(hostColorSlot),
-                         width: width, minWidth: minWidth, height: height, hPad: hPad,
-                         action: onNewGame)
+            ChromeButton(text: tr("new_game"), metrics: metrics, action: onNewGame)
                 .focused($focus, equals: .newGame)
         }
         .opacity(reduceMotion || buttonsShown ? 1 : 0)
     }
+}
 
-    /// web `#results-screen.has-global`: the compact title, then "This match"
-    /// and "Highscores" as two equal columns (--col-w min(42vw, 75vh)) 3vw
-    /// apart, hung from the top, each sizing its rows from its own count
-    /// (`boardRowH`), then the slim button row. The bands sit at least 4vh
-    /// apart and spread over the height left (web space-evenly). Only the
-    /// names the board holds show: no empty slots (those are AirConsole's).
-    ///
-    /// Divergence: the corner badge sits inside the TV safe area here (on the
-    /// web it is in the page margin, beside the columns), so the columns narrow
-    /// to keep clear of it, or a full round's heading would run under it.
-    private func boardBands(sorted: [MatchResult], solo: Bool, title: some View) -> some View {
-        GeometryReader { g in
-            boardBands(sorted: sorted, solo: solo, title: title, safeW: g.size.width)
-                .frame(width: g.size.width, height: g.size.height)
+/// The winner's lobby piece, large and small, and eight scraps in each margin
+/// beside the standings (web `.winner-confetti`, `renderWinnerConfetti`).
+/// Positions are fractions of a margin `sideW` wide and the screen high.
+private struct WinnerConfetti: View {
+    let slot: Int
+    let sideW: CGFloat
+    let vp: Vp
+
+    /// Left and right margin: width as a fraction of the margin and its cap in
+    /// screen heights, centre (across, down), rotation in degrees.
+    private static let pieces: [[(w: CGFloat, cap: CGFloat, x: CGFloat, y: CGFloat, angle: Double)]] = [
+        [(0.65, 0.24, 0.50, 0.40, -17), (0.30, 0.11, 0.73, 0.87, 43)],
+        [(0.65, 0.24, 0.50, 0.37, 107), (0.26, 0.10, 0.21, 0.13, -70)],
+    ]
+
+    /// web WINNER_CONFETTI: top-left corner (% across, % down), rotation, tile
+    /// colour. No rotation marks a small hexagon among the tilted strips.
+    private static let scraps: [[(x: CGFloat, y: CGFloat, angle: Double, tile: Int)]] = [
+        [(32, 27, 0, 3), (71, 13, 10, 4), (66, 65, -35, 2), (86, 77, 0, 3),
+         (33, 78, 9, 6), (81, 21, -18, 6), (37, 56, -24, 4), (79, 31, 0, 4)],
+        [(16, 23, 30, 3), (63, 61, -9, 4), (44, 19, 7, 2), (14, 75, -10, 2),
+         (37, 69, 0, 6), (67, 81, -18, 3), (30, 51, 20, 6), (79, 54, 0, 4)],
+    ]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            side(0)
+            Spacer(minLength: 0)
+            side(1)
         }
     }
 
-    private func boardBands(sorted: [MatchResult], solo: Bool, title: some View, safeW: CGFloat) -> some View {
-        let W = vp.w, H = vp.h
-        let colGap = W * 0.03
-        // The badge's right edge in the safe area (placed as in body), plus its
-        // own corner inset as clearance.
-        let inset = H * 0.05 * 0.4
-        let badgeRight = inset + max(40, min(vp.vmin * 0.064, 80))
-        let colW = min(W * 0.42, H * 0.75, (safeW - colGap) / 2 - badgeRight - inset)
-        // web #results-list / #global-board-list beside the board: n rows and
-        // n-1 gaps of 0.14 rows in --board-h 62vh, capped at 13.3vh and the
-        // regular card's proportion (col/7.9) so long names fit as they do there.
-        func boardRowH(_ count: Int) -> CGFloat {
-            min(H * 0.133, colW / 7.9, H * 0.62 / (CGFloat(max(count, 1)) * 1.14 - 0.14))
-        }
-        let rowH = boardRowH(sorted.count)
-        let boardRowH = boardRowH(highscores.count)
-        let bandGap = H * 0.04
-        // Slim buttons: font max(0.75rem, 1.6vh) over ChromeButton's 0.32
-        // font/height, padding 1.5vw, min-width 13vw.
-        let slimH = max(12, H * 0.016) / 0.32
-        let colors = Dictionary(sorted.compactMap { r in r.colorIndex.map { (r.playerId, $0) } },
-                                uniquingKeysWith: { a, _ in a })
-
-        // space-evenly over a 4vh gap: four equal spacers, the gap on top.
-        return VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            title
-            Spacer(minLength: 0)
-            HStack(alignment: .top, spacing: colGap) {
-                VStack(spacing: H * 0.016) {
-                    BoardHead(text: trUpper("leaderboard_round"), vp: vp)
-                    VStack(spacing: rowH * 0.14) {
-                        ForEach(Array(sorted.enumerated()), id: \.element.playerId) { i, res in
-                            ResultRow(res: res, index: i, solo: solo, rowW: colW, rowH: rowH, vp: vp)
-                        }
-                    }
-                }
-                .frame(width: colW)
-                // The board enters after the standings (web globalBoardLead):
-                // heading and first row a beat after the last standing, then
-                // its rows 0.06s apart.
-                let lead = 0.2 + 0.08 * Double(sorted.count) + 0.12
-                VStack(spacing: H * 0.016) {
-                    BoardHead(text: trUpper("leaderboard_heading"), vp: vp)
-                        .modifier(Entrance(dy: 10, delay: lead, duration: 0.4))
-                    VStack(spacing: boardRowH * 0.14) {
-                        ForEach(Array(highscores.enumerated()), id: \.offset) { i, e in
-                            BoardRow(entry: e, colorSlot: e.playerId.flatMap { colors[$0] },
-                                     delay: lead + 0.06 * Double(i),
-                                     rowW: colW, rowH: boardRowH, vp: vp, glows: !shotMode)
-                        }
-                    }
-                }
-                .frame(width: colW)
+    private func side(_ i: Int) -> some View {
+        let H = vp.h
+        let hexW = min(sideW * 0.08, H * 0.026)
+        let stripW = min(sideW * 0.05, H * 0.01)
+        return ZStack {
+            ForEach(Array(Self.pieces[i].enumerated()), id: \.offset) { _, p in
+                let w = min(sideW * p.w, H * p.cap)
+                PieceShape(slot: slot, viewBox: CGSize(width: 260, height: 260))
+                    .fill(UITheme.player(slot: slot))
+                    .frame(width: w, height: w)
+                    .rotationEffect(.degrees(p.angle))
+                    .position(x: sideW * p.x, y: H * p.y)
             }
-            .padding(.top, bandGap)
-            Spacer(minLength: 0)
-            buttons(width: nil, minWidth: W * 0.13, height: slimH, hPad: W * 0.015, gap: vp.vw(12.8, 1.5, 24))
-                .padding(.top, bandGap)
-            Spacer(minLength: 0)
+            ForEach(Array(Self.scraps[i].enumerated()), id: \.offset) { _, s in
+                let color = UITheme.tileColors[s.tile] ?? .clear
+                let x = sideW * s.x / 100, y = H * s.y / 100
+                if s.angle == 0 {
+                    RoundedHex(cornerR: 0)
+                        .fill(color)
+                        .frame(width: hexW, height: hexW)
+                        .position(x: x + hexW / 2, y: y + hexW / 2.3)
+                } else {
+                    RoundedRectangle(cornerRadius: H * 0.0035)
+                        .fill(color)
+                        .frame(width: stripW, height: stripW * 2.4)
+                        .rotationEffect(.degrees(s.angle))
+                        .position(x: x + stripW / 2, y: y + stripW * 1.2)
+                }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(width: sideW, height: H)
     }
 }
 
-/// A column heading (web `.board-head h2`): HUD 700, max(0.8rem, 2vh), 0.08em
-/// tracking, padded below like the AirConsole board labels' underline.
+/// A column heading over its underline (web `.board-head`).
 private struct BoardHead: View {
     let text: String
     let vp: Vp
 
     var body: some View {
-        let size = max(12.8, vp.h * 0.02)
+        let size = max(13.6, vp.h * 0.0325)
         Text(text)
-            .styled(font: AppFont.name, size: size, color: UITheme.textPrimary(), tracking: 0.08)
+            .styled(font: AppFont.bold, size: size, color: UITheme.textPrimary)
             .lineLimit(1)
-            .padding(.bottom, size * 0.2 + 2)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // h2 padding-bottom 0.2em + 2px, .board-head 0.35em, then its 2px border.
+            .padding(.bottom, size * 0.55 + 4)
+            .overlay(alignment: .bottom) { UITheme.bgCard.frame(height: 2) }
     }
 }
 
-/// A board row's metrics (web `.result-row`
-/// inside `#global-board-list`): font max(1rem, 2.5vh, 0.36 row), rank in a
-/// 1.5em column so "10" fits and the names line up.
-private struct BoardMetrics {
+/// The metrics a result row scales off its height (web `.result-row`).
+private struct RowMetrics {
     let font: CGFloat
     let gap: CGFloat
     let pad: CGFloat
@@ -261,87 +267,72 @@ private struct BoardMetrics {
     }
 }
 
-/// One board entry: rank | name [NEW BEST] | n lines. This round's rows take
-/// the player's colour (web: only they set --player-color); a new #1 carries
-/// the pill and glows twice as it lands (web newBestGlow, 1.3s x2 from
-/// delay + 0.6s; skipped under Reduce Motion and in frozen captures).
+private func rankText(_ text: String, size: CGFloat, minWidth: CGFloat) -> some View {
+    Text(text)
+        .styled(font: AppFont.black, size: size, color: UITheme.textSecondary, tracking: -0.02)
+        .monospacedDigit()
+        .frame(minWidth: size * minWidth)
+}
+
+private func nameText(_ name: String?, size: CGFloat, color: Color?) -> some View {
+    Text(name ?? tr("player"))   // web fallback for unnamed players
+        .styled(font: AppFont.extraBold, size: size, color: color ?? UITheme.textPrimary, tracking: -0.01)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .minimumScaleFactor(0.5)   // web NAME_FIT_MIN_SCALE; then the ellipsis
+        .frame(maxWidth: .infinity, alignment: .leading)
+}
+
+/// web .result-stats: 0.72em of the row font.
+private func statText(_ text: String, rowFont: CGFloat) -> some View {
+    Text(text)
+        .styled(font: AppFont.bold, size: rowFont * 0.72, color: UITheme.textSecondary)
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+}
+
+/// One highscore: rank | name [New best] | n lines, with no card behind it
+/// (only the round's standings are cards). This round's rows take the
+/// player's colour; a new #1 carries the sun wash and pill.
 private struct BoardRow: View {
     let entry: HighscoreEntry
-    let colorSlot: Int?
-    /// Entrance delay (s), after the standings.
-    let delay: Double
+    let color: Color?
     let rowW: CGFloat
     let rowH: CGFloat
     let vp: Vp
-    let glows: Bool
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var glow = false
 
     var body: some View {
-        let m = BoardMetrics(rowH: rowH, vp: vp)
-        let color = colorSlot.map { UITheme.player(slot: $0) }
-        let ring = vp.h * 0.0035
+        let m = RowMetrics(rowH: rowH, vp: vp)
         HStack(spacing: m.gap) {
-            Text("\(entry.rank)")
-                .styled(font: AppFont.black, size: m.font, color: color ?? UITheme.textSecondary, tracking: -0.02)
-                .monospacedDigit()
-                .frame(minWidth: m.font * 1.5)
-            HStack(alignment: .firstTextBaseline, spacing: m.font * 1.2) {
-                Text(entry.name ?? tr("player"))
-                    .styled(font: AppFont.brandExtraBold, size: m.font,
-                            color: color ?? UITheme.textPrimary(), tracking: 0.04)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .minimumScaleFactor(0.6)   // the web name fitter; then the ellipsis
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if entry.best, let color {
-                    // web .global-board-best: 0.6em HUD pill in the player's colour.
-                    let pill = m.font * 0.6
-                    Text(trUpper("leaderboard_new_best"))
-                        .styled(font: AppFont.name, size: pill, color: UITheme.btnPrimaryText, tracking: 0.06)
+            rankText("\(entry.rank)", size: m.font, minWidth: 1.5)   // room for "10"
+            HStack(alignment: .firstTextBaseline, spacing: m.font * 0.5) {
+                nameText(entry.name, size: m.font, color: color)
+                if entry.best {
+                    // web .global-board-best: taller than the name's line, it
+                    // sets the row's middle and the name hangs from its top
+                    // edge, which puts its centre 0.28em above the baseline.
+                    let pill = m.font * 0.69
+                    Text(tr("leaderboard_new_best"))
+                        .styled(font: AppFont.bold, size: pill, color: UITheme.ink)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, pill * 0.6)
-                        .padding(.top, pill * 0.35)
-                        .padding(.bottom, pill * 0.3)
-                        .background(Capsule().fill(color))
-                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + m.font * 0.3 }
+                        .padding(.horizontal, pill * 0.78)
+                        .padding(.vertical, pill * 0.3)
+                        .background(Capsule().fill(UITheme.sun))
+                        .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + m.font * 0.28 }
                 }
-                Text(tr("n_lines", entry.lines))
-                    .styled(font: AppFont.name, size: m.font * 0.72, color: UITheme.textSecondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize()
+                statText(tr("n_lines", entry.lines), rowFont: m.font)
             }
         }
         .padding(.horizontal, m.pad)
         .frame(width: rowW, height: rowH)
-        .background(RoundedRectangle(cornerRadius: 20).fill(UITheme.tonalCard(color ?? UITheme.bgCardSoft)))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20 + ring)
-                .inset(by: -ring / 2)
-                .stroke(color ?? .clear, lineWidth: ring)
-                .shadow(color: (color ?? .clear).opacity(0.55), radius: vp.h * 0.013)
-                .opacity(glow ? 1 : 0)
-        )
-        // web resultRowIn with --row-delay: fade + 10pt rise.
-        .modifier(Entrance(dy: 10, delay: delay, duration: 0.4))
-        .task {
-            guard entry.best, color != nil, glows, !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(delay + 0.6))
-            for _ in 0..<2 {
-                withAnimation(.easeInOut(duration: 0.585)) { glow = true }
-                try? await Task.sleep(for: .seconds(0.585))
-                withAnimation(.easeInOut(duration: 0.715)) { glow = false }
-                try? await Task.sleep(for: .seconds(0.715))
-            }
-        }
+        .background(RoundedRectangle(cornerRadius: 20).fill(entry.best ? UITheme.sun.opacity(0.11) : .clear))
     }
 }
 
 /// One ranked row (web `.result-row`): rank | name | lines + level at the
-/// right end, on the lobby player card's tonal fill, flat (no shadow).
+/// right end, on a neutral card with the name in the player's colour.
 /// Everything scales off the row height. Late joiners get the recessed socket
 /// treatment (web `.result-row--joining`: socket fill, faint hairline, dimmed)
 /// and "New player" in place of the stats.
@@ -358,41 +349,31 @@ private struct ResultRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
-    private var playerColor: Color? { res.colorIndex.map { UITheme.player(slot: $0) } }
     private var baseOpacity: CGFloat { res.newPlayer ? 0.75 : 1 }   // .result-row--joining dim
 
     var body: some View {
-        // web .result-row font-size max(1rem, 2.5vh, 0.36 row), .result-stats 0.72em.
-        let fontSize = max(16, vp.h * 0.025, rowH * 0.36)
-        let statsSize = fontSize * 0.72
-        // .result-name line-height 1.1: trim Baloo's taller natural line box
-        // (glyphs stay centred, like CSS half-leading).
-        let nameFont = UIFont(name: AppFont.brandExtraBold, size: fontSize)
-        let nameTrim = nameFont.map { ($0.ascender - $0.descender - fontSize * 1.1) / 2 } ?? 0
-
-        HStack(spacing: rowH * 0.22) {
+        let m = RowMetrics(rowH: rowH, vp: vp)
+        HStack(spacing: m.gap) {
             if !solo {
-                // Heavy Orbitron in a min 1.1em centred column, player-colored.
-                Text(res.newPlayer ? "–" : "\(res.rank ?? 0)")
-                    .styled(font: AppFont.black, size: fontSize,
-                            color: playerColor ?? UITheme.textSecondary, tracking: -0.02)
-                    .frame(minWidth: fontSize * 1.1)
+                rankText(res.newPlayer ? "–" : "\(res.rank ?? 0)", size: m.font, minWidth: 1.1)
             }
             // .result-info: the name takes the room, the fixed-size stats sit
             // at the right end on its baseline.
-            HStack(alignment: .firstTextBaseline, spacing: fontSize * 1.2) {
-                Text(res.playerName ?? tr("player"))   // web fallback for unnamed players
-                    .styled(font: AppFont.brandExtraBold, size: fontSize,
-                            color: playerColor ?? UITheme.textPrimary(), tracking: 0.04)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .minimumScaleFactor(0.6)   // the web name fitter; then the ellipsis
-                    .padding(.vertical, -nameTrim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                stats(size: statsSize)
+            HStack(alignment: .firstTextBaseline, spacing: m.font * 0.5) {
+                nameText(res.playerName, size: m.font, color: res.colorIndex.map { UITheme.player(slot: $0) })
+                // web .result-stats: "30 lines" and "Level 4" 1em apart; a late
+                // joiner's "New player" in their place.
+                HStack(spacing: m.font * 0.72) {
+                    if res.newPlayer {
+                        statText(tr("new_player"), rowFont: m.font)
+                    } else {
+                        statText(tr("n_lines", res.lines ?? 0), rowFont: m.font)
+                        statText(tr("level_n", res.level ?? 1), rowFont: m.font)
+                    }
+                }
             }
         }
-        .padding(.horizontal, rowH * 0.25)
+        .padding(.horizontal, m.pad)
         .frame(width: rowW, height: rowH)
         .background(card)
         .opacity(reduceMotion || shown ? baseOpacity : 0)
@@ -402,27 +383,6 @@ private struct ResultRow: View {
         }
     }
 
-    // web .result-stats: "30 lines" and "Level 4" 1.5em apart; a late joiner's
-    // "New player" in their place.
-    private func stats(size: CGFloat) -> some View {
-        HStack(spacing: size * 1.5) {
-            if res.newPlayer {
-                statText(tr("new_player"), size: size)
-            } else {
-                statText(tr("n_lines", res.lines ?? 0), size: size)
-                statText(tr("level_n", res.level ?? 1), size: size)
-            }
-        }
-    }
-
-    private func statText(_ text: String, size: CGFloat) -> some View {
-        Text(text)
-            .styled(font: AppFont.name, size: size, color: UITheme.textSecondary)
-            .monospacedDigit()
-            .lineLimit(1)
-            .fixedSize()
-    }
-
     @ViewBuilder private var card: some View {
         if res.newPlayer {
             RoundedRectangle(cornerRadius: 20)
@@ -430,8 +390,7 @@ private struct ResultRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 20)
                     .strokeBorder(UITheme.hairline(0.05), lineWidth: 1))
         } else {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(UITheme.tonalCard(playerColor ?? UITheme.bgCardSoft))
+            RoundedRectangle(cornerRadius: 20).fill(UITheme.bgCard)
         }
     }
 }

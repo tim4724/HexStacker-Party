@@ -25,39 +25,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
- * Focusable text button — the web `.btn-primary`/`.btn-secondary` + tvOS
- * `MenuButton`, built on `Modifier.clickable` (whose non-touch-mode focus target
- * gives D-pad navigation, skip-disabled, and DPAD_CENTER/ENTER activation from
- * the native focus engine).
+ * Focusable text button, the web `.btn-primary` / `.btn-secondary` pill, built on
+ * `Modifier.clickable` (whose non-touch-mode focus target gives D-pad navigation,
+ * skip-disabled, and DPAD_CENTER/ENTER activation from the native focus engine).
  *
- * Visuals (mirror `MenuButton.setFocused` + CSS, A2):
- *  - primary enabled → vertical gradient `[tint, tint*0.82]` (CSS color-mix 82% black)
- *  - secondary → borderless `--bg-card-soft` (web `.btn-secondary`)
- *  - disabled → quiet `--bg-card`, no border (web `.btn-primary:disabled`)
- *  - text: disabled `--text-secondary`, primary `--btn-primary-text`, secondary `--text-primary`
- *  - 16px corner (var(--radius-btn)); borderless at rest — focus adds the white
- *    4dp ring + scale 1.06. Disabled has no scale but STAYS focusable (ring only),
- *    so the empty lobby seats initial focus on the disabled Start (the main action)
- *    instead of letting the focus engine grab the ⓘ (tvOS parity)
- *  - rest carries the web --shadow-sm; focus grows it into a lift (the TV focus
- *    convention, shared with the tvOS ChromeButtonChrome); DPAD_CENTER press
- *    sinks the pill back to rest size and drops the shadow (web .btn:active
- *    translateY(1px) + box-shadow: none, at 10-foot strength)
- *
- * The label is uppercased here (CSS `text-transform`, not data).
+ *  - primary: flat [tint] (the host's colour), ink label
+ *  - secondary: `--bg-card-soft`, primary text
+ *  - disabled: recedes into `--bg-card` with secondary text, no scale. It STAYS
+ *    focusable (ring only), so the empty lobby seats initial focus on the disabled
+ *    Start (the main action) instead of letting the focus engine grab the info button
+ *  - focus: the TV convention, a white ring and scale 1.06 (the web's hover outline
+ *    is a pointer affordance); DPAD_CENTER press sinks the pill back to rest size
+ *    (web `.btn:active`, at 10-foot strength)
  */
 @Composable
 fun ChromeButton(
@@ -71,6 +62,7 @@ fun ChromeButton(
     fontSize: TextUnit,
     contentPadding: PaddingValues,
     minWidth: Dp = Dp.Unspecified,
+    style: TextStyle = AppType.buttonLabel,
 ) {
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
@@ -87,26 +79,16 @@ fun ChromeButton(
         },
         label = "chromeButtonScale",
     )
-    val shape = RoundedCornerShape(Tokens.radiusBtn)
-    // web --shadow-sm at rest, grown into the focus lift; gone while pressed
-    // (web .btn:active) or disabled (web .btn-primary:disabled). Snaps rather
-    // than animates, like the web (theme.css transitions transform + filter only).
-    val shadowModifier = when {
-        !enabled || pressed -> Modifier
-        focused -> Modifier.shadowLift(Tokens.radiusBtn)
-        else -> Modifier.shadowSm(Tokens.radiusBtn)
+    val shape = RoundedCornerShape(percent = 50) // --radius-btn 999px
+    val fill = when {
+        !enabled -> Tokens.bgCard
+        primary -> tint
+        else -> Tokens.bgCardSoft
     }
-
-    val fillModifier = when {
-        enabled && primary -> Modifier.background(Brush.verticalGradient(listOf(tint, scaledColor(tint, 0.82f))), shape)
-        enabled -> Modifier.background(Tokens.bgCardSoft, shape) // .btn-secondary (borderless)
-        else -> Modifier.background(Tokens.bgCard, shape) // .btn-primary:disabled
-    }
-    // Borderless at rest (A2); focus adds the white ring.
     val ringModifier = if (focused) Modifier.border(2.dp, Tokens.white, shape) else Modifier
     val textColor = when {
         !enabled -> Tokens.textSecondary
-        primary -> Tokens.btnPrimaryText
+        primary -> Tokens.ink
         else -> Tokens.textPrimary
     }
 
@@ -114,9 +96,8 @@ fun ChromeButton(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (minWidth != Dp.Unspecified) Modifier.widthIn(min = minWidth) else Modifier)
-            .then(shadowModifier) // before clip(): the blur must not be cut at the pill bounds
             .clip(shape)
-            .then(fillModifier)
+            .background(fill, shape)
             .then(ringModifier)
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .onFocusChanged { focused = it.isFocused }
@@ -127,7 +108,7 @@ fun ChromeButton(
             // carry the disabled state for accessibility. The explicit interaction
             // source feeds the press-sink visual above.
             //
-            // indication = null: the scale/shadow above IS the feedback. The default
+            // indication = null: the scale above IS the feedback. The default
             // (LocalIndication, unset app-wide) is foundation's debug indication, which
             // washes focus with 10% and press with 30% black. That has no web/tvOS
             // counterpart, and the gallery can't see it: its headless host seeds
@@ -140,15 +121,11 @@ fun ChromeButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text.uppercase(),
-            style = AppType.buttonLabel.copy(fontSize = fontSize, color = textColor),
+            text = text,
+            style = style.copy(fontSize = fontSize, color = textColor),
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
-
-/** sRGB component scale toward black — CSS `color-mix(in srgb, c <f*100>%, black)`. */
-internal fun scaledColor(c: Color, f: Float): Color =
-    Color(red = c.red * f, green = c.green * f, blue = c.blue * f, alpha = c.alpha)

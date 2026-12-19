@@ -1,11 +1,11 @@
 package com.hexstacker.tv.screenshot
 
 import com.hexstacker.core.model.GameSnapshot
-import com.hexstacker.core.render.Theme
 import com.hexstacker.tv.testing.evalAs
 import com.hexstacker.tv.testing.quickJs
 import com.hexstacker.tv.ui.FallingPiece
 import com.hexstacker.tv.ui.HighscoreRow
+import com.hexstacker.tv.ui.PieceShapes
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -136,8 +136,8 @@ object GalleryFixtures {
     /**
      * The frozen lobby falling-piece background: the same 16 placements the web and
      * Apple TV lobby galleries paint, so the ambient columns match across platforms.
-     * [FallingPiece.colorArgb] resolves through the shared piece palette by typeId
-     * (`Theme.pieceColors`, the source `FallingPieceField` uses); cells/size/x/y/opacity
+     * [FallingPiece.colorArgb] resolves through the tile palette by typeId (the source
+     * `FallingPieceField` uses); cells/size/x/y/opacity
      * come straight from the fixture (x/y in the 1920x1080 Y-DOWN reference space).
      */
     fun ambientPieces(): List<FallingPiece> = arr("$GF.ambientPieces()").map { el ->
@@ -150,7 +150,7 @@ object GalleryFixtures {
             blockSize = o.getValue("size").jsonPrimitive.float,
             speed = 0f, // frozen: never advanced
             opacity = o.getValue("opacity").jsonPrimitive.float,
-            colorArgb = Theme.pieceColors.getValue(o.getValue("typeId").jsonPrimitive.int).toArgb(),
+            colorArgb = PieceShapes.tileColorArgb(o.getValue("typeId").jsonPrimitive.int),
             x = o.getValue("x").jsonPrimitive.float,
             y = o.getValue("y").jsonPrimitive.float,
         )

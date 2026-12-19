@@ -28,7 +28,7 @@ final class NavigationTests: XCTestCase {
         app.launchEnvironment["HEXROUNDS"] = "2"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let playAgain = app.buttons["PLAY AGAIN"]
+        let playAgain = app.buttons["Play again"]
         XCTAssertTrue(playAgain.waitForExistence(timeout: 45), "First round never reached results")
         XCTAssertTrue(playAgain.waitForNonExistence(timeout: 10), "Rematch never left results")
         XCTAssertTrue(playAgain.waitForExistence(timeout: 45), "Rematch never reached results")
@@ -66,7 +66,7 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    /// Menu during a game pauses it, with CONTINUE focused, and must NOT background
+    /// Menu during a game pauses it, with Continue focused, and must NOT background
     /// the app (only the lobby root lets Menu through to the system exit).
     func testMenuPausesDuringGame() {
         let app = silentApp()
@@ -80,12 +80,12 @@ final class NavigationTests: XCTestCase {
         let paused = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'paused'")).firstMatch
         XCTAssertTrue(paused.waitForExistence(timeout: 5), "Menu did not pause the game")
         Thread.sleep(forTimeInterval: 1.0)
-        XCTAssertTrue(app.buttons["CONTINUE"].hasFocus, "the pause overlay must open with CONTINUE focused")
+        XCTAssertTrue(app.buttons["Continue"].hasFocus, "the pause overlay must open with Continue focused")
         XCTAssertEqual(app.state, .runningForeground, "Menu during a game must not background the app")
     }
 
     /// A match started from the lobby leaves the focus engine on the removed START
-    /// button; the pause overlay must still open with CONTINUE focused. (The
+    /// button; the pause overlay must still open with Continue focused. (The
     /// HEXLOBBY players are silent, so the match is auto-paused by now: Menu raises
     /// the overlay over that freeze.)
     func testPauseFocusesContinueAfterLobbyStart() {
@@ -93,16 +93,16 @@ final class NavigationTests: XCTestCase {
         app.launchEnvironment["HEXLOBBY"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let start = app.buttons["START (3 PLAYERS)"]
+        let start = app.buttons["Start game"]
         XCTAssertTrue(start.waitForExistence(timeout: 10), "lobby START button not found")
         Thread.sleep(forTimeInterval: 1.5)
         XCUIRemote.shared.press(.select)
         Thread.sleep(forTimeInterval: 5.0)   // past the countdown
 
         XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(app.buttons["CONTINUE"].waitForExistence(timeout: 5), "Menu did not raise the pause overlay")
+        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5), "Menu did not raise the pause overlay")
         Thread.sleep(forTimeInterval: 1.0)
-        XCTAssertTrue(app.buttons["CONTINUE"].hasFocus, "the pause overlay must open with CONTINUE focused")
+        XCTAssertTrue(app.buttons["Continue"].hasFocus, "the pause overlay must open with Continue focused")
     }
 
     /// Drives the lobby's native focus + the About/Licenses NavigationStack:
@@ -123,7 +123,7 @@ final class NavigationTests: XCTestCase {
         let remote = XCUIRemote.shared
 
         // Let the lobby entrance stagger settle (longest delay 0.6s + 0.5s).
-        let start = app.buttons["START (3 PLAYERS)"]
+        let start = app.buttons["Start game"]
         XCTAssertTrue(start.waitForExistence(timeout: 10), "lobby START button not found")
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(start.hasFocus, "START must hold focus after the entrance")
@@ -132,7 +132,7 @@ final class NavigationTests: XCTestCase {
         remote.press(.up)
         Thread.sleep(forTimeInterval: 0.5)
         remote.press(.select)
-        XCTAssertTrue(app.staticTexts["PRIVACY"].waitForExistence(timeout: 5), "About page did not open")
+        XCTAssertTrue(app.staticTexts["Privacy"].waitForExistence(timeout: 5), "About page did not open")
 
         // The LICENSES link is About's only focusable; Select drills in.
         remote.press(.select)
@@ -144,10 +144,10 @@ final class NavigationTests: XCTestCase {
             NSPredicate(format: "label CONTAINS 'Creative Commons Attribution'")).firstMatch
         XCTAssertTrue(licenseBody.waitForExistence(timeout: 5), "license text page did not open")
 
-        // Menu pops the text page back to the list ("Baloo 2" is a row that is
+        // Menu pops the text page back to the list ("Outfit" is a row that is
         // not part of the Lunar Joyride body, so it discriminates the pages).
         remote.press(.menu)
-        XCTAssertTrue(app.staticTexts["Baloo 2"].waitForExistence(timeout: 5), "Menu did not pop back to the Licenses list")
+        XCTAssertTrue(app.staticTexts["Outfit"].waitForExistence(timeout: 5), "Menu did not pop back to the Licenses list")
 
         // Menu pops one level per press: Licenses -> About -> lobby. The
         // NavigationStack must be Menu's ONLY owner (handleMenu consumes
@@ -159,10 +159,10 @@ final class NavigationTests: XCTestCase {
         // later. The half-second press is the closest synthetic approximation
         // of the real-remote timing.
         remote.press(.menu, forDuration: 0.5)
-        XCTAssertTrue(app.staticTexts["PRIVACY"].waitForExistence(timeout: 5), "Menu did not pop back to About")
+        XCTAssertTrue(app.staticTexts["Privacy"].waitForExistence(timeout: 5), "Menu did not pop back to About")
         Thread.sleep(forTimeInterval: 1.0)
         XCTAssertFalse(start.exists, "Menu from Licenses must stop at About, not fall through to the lobby")
-        XCTAssertTrue(app.staticTexts["PRIVACY"].exists, "About must still be up 1s after the pop")
+        XCTAssertTrue(app.staticTexts["Privacy"].exists, "About must still be up 1s after the pop")
         remote.press(.menu)
         XCTAssertTrue(start.waitForExistence(timeout: 5), "Menu did not pop back to the lobby")
         Thread.sleep(forTimeInterval: 1.5)

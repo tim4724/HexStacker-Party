@@ -11,14 +11,16 @@
     <string name="double_clear">DOUBLE</string>
     <string name="triple_clear">TRIPLE!</string>
 
-    <string name="scan_hint">Code mit dem Handy scannen</string>
+    <string name="lobby_scan">Zum Beitreten scannen</string>
+    <string name="lobby_start">Spiel starten</string>
     <string name="waiting_for_players">Warte auf Spieler</string>
     <string name="level_heading">Level</string>
 
     <string name="level_n">Level %1$d</string>
     <string name="new_player">Neuer Spieler</string>
+    <string name="round_winner">%1$s gewinnt!</string>
     <string name="leaderboard_round">Diese Runde</string>
-    <string name="leaderboard_heading">Highscores</string>
+    <string name="local_scores">Lokale Bestleistungen</string>
     <string name="leaderboard_record">Highscore</string>
     <string name="leaderboard_new_best">Neuer Rekord</string>
     <string name="play_again">Nochmal</string>
@@ -39,10 +41,6 @@
     <string name="imprint">Impressum</string>
     <string name="licenses_title">Lizenzen</string>
 
-    <plurals name="start_n_players">
-        <item quantity="one">START (%1$d Spieler)</item>
-        <item quantity="other">START (%1$d Spieler)</item>
-    </plurals>
     <plurals name="n_lines">
         <item quantity="one">%1$d Zeile</item>
         <item quantity="other">%1$d Zeilen</item>

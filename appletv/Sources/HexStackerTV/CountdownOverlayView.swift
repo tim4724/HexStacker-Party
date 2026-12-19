@@ -1,10 +1,10 @@
 import SwiftUI
 import HexStackerKit
 
-/// Countdown 3/2/1/GO over the flat plum scrim (web #countdown-overlay:
-/// var(--overlay-bg); the A2 flat rule dropped the radial glow). Only the
-/// number animates: a pop on each value (web countdownBeat's opening beat,
-/// tvOS scale 0.7 → 1.0) that pauses with the game.
+/// Countdown 3/2/1/GO over the flat scrim (web #countdown-overlay:
+/// var(--overlay-bg)). Only the number animates: a pop on each value (web
+/// countdownBeat's opening beat, tvOS scale 0.7 → 1.0) that pauses with the
+/// game.
 struct CountdownOverlayView: View {
     let value: CountdownValue
     let paused: Bool

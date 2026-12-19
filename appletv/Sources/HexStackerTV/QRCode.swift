@@ -11,12 +11,11 @@ enum QRCode {
     // allocating a fresh context per call (lobby QR + each per-board rejoin QR).
     private static let ciContext = CIContext()
 
-    // Recent renders, keyed by payload+size. buildLobby re-runs on every roster
+    // Recent renders, keyed by payload+size. The lobby re-renders on every roster
     // change with an unchanged join URL, so without this each join/leave pays a
     // full CIFilter render + CGImage readback for an identical code. A small
-    // dictionary (not a single entry): the lobby card now composites the BLANK
-    // and the patterned card bitmaps together for the load fade, so two keys
-    // repeat every recomposition. Main-thread only (every caller is the scene).
+    // dictionary (not a single entry): a card and the code inside it are two
+    // keys. Main-thread only.
     private static var renderCache: [String: UIImage] = [:]
 
     private static func cached(_ key: String, make: () -> UIImage?) -> UIImage? {
@@ -43,24 +42,28 @@ enum QRCode {
         render(string, sidePixels: sidePixels, transparent: true)
     }
 
-    /// The lobby join card: white rounded card + black modules baked into ONE
-    /// bitmap, drawn by a single Image view. Composed as Shape + overlay(Image),
-    /// the bitmap pattern stayed pinned at its layout position while the vector
+    /// A join card: white rounded card + black modules baked into ONE bitmap,
+    /// drawn by a single Image view. Composed as Shape + overlay(Image), the
+    /// bitmap pattern stayed pinned at its layout position while the vector
     /// card rode the entrance band's animated offset (measured frame-by-frame);
     /// a .drawingGroup() instead made the whole card skip the entrance fade and
-    /// pop in at the tail. A lone Image layer animates like any other leaf (the
-    /// title bitmap in the same stagger proves it). Empty payload = blank white
-    /// card (the pre-room scaffold).
-    static func cardImage(for string: String, side: CGFloat, cornerRadius: CGFloat, padding: CGFloat) -> UIImage {
-        let key = "card|\(side)|\(cornerRadius)|\(padding)|\(string)"
+    /// pop in at the tail. A lone Image layer animates like any other leaf.
+    /// The code is a `side` square; a taller `height` leaves equal white bands
+    /// above and below it (the lobby card's heading and address). Empty
+    /// payload = blank white card.
+    static func cardImage(for string: String, side: CGFloat, height: CGFloat? = nil,
+                          cornerRadius: CGFloat, padding: CGFloat) -> UIImage {
+        let height = height ?? side
+        let key = "card|\(side)|\(height)|\(cornerRadius)|\(padding)|\(string)"
         let image = cached(key) {
-            UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { ctx in
-                let rect = CGRect(x: 0, y: 0, width: side, height: side)
+            UIGraphicsImageRenderer(size: CGSize(width: side, height: height)).image { ctx in
                 UIColor.white.setFill()
-                UIBezierPath(roundedRect: rect, cornerRadius: cornerRadius).fill()
+                UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: height),
+                             cornerRadius: cornerRadius).fill()
                 if !string.isEmpty, let qr = maskImage(for: string) {
                     ctx.cgContext.interpolationQuality = .none   // hard module edges
-                    qr.draw(in: rect.insetBy(dx: padding, dy: padding))
+                    qr.draw(in: CGRect(x: 0, y: (height - side) / 2, width: side, height: side)
+                        .insetBy(dx: padding, dy: padding))
                 }
             }
         }

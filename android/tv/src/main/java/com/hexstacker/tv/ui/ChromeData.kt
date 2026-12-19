@@ -7,7 +7,7 @@ package com.hexstacker.tv.ui
  * `ResultEntry` into these when wiring the screens, so the chrome holds no room
  * state of its own.
  *
- * `colorIndex` is a `Theme.playerColor(slot)` index (0..7); see [playerColor].
+ * `colorIndex` is a colour slot (0..7); see [playerColor].
  */
 
 /** One filled lobby seat. [peerIndex] is the stable identity used as a Compose
@@ -26,7 +26,7 @@ data class LobbyData(
     val joinCode: String, // room code, e.g. "ABCD"
     val joinUrl: String, // full controller URL the QR encodes
     val players: List<LobbyPlayer>,
-    val hostColorIndex: Int?, // host tint slot; null -> accentPrimary
+    val hostColorIndex: Int?, // host tint slot; null -> coral
 )
 
 /** One results row. [rank] is null for late joiners (who sat out the round);

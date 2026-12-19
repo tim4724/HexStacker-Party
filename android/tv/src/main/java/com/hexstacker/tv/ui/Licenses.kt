@@ -26,7 +26,7 @@ data class LicenseEntry(
  * (parsed from res/raw/aboutlibraries.json, generated at build time by the Gradle
  * plugin) plus the non-dependency attributions this app ships that a dependency
  * scan can't see: the MIT QuickJS engine bundled inside Zipline's native library,
- * the Orbitron font (OFL), and the lobby music (CC BY).
+ * the fonts (OFL), and the lobby music (CC BY).
  *
  * The Apache-2.0 body — which nearly every dependency uses — is embedded in the
  * report by the plugin. Licenses it couldn't resolve to embedded text (the WebRTC
@@ -68,6 +68,14 @@ private fun buildLicenseEntries(context: Context): List<LicenseEntry> {
     // header (tvOS parameterises the same way in LicensesOverlay.ofl11).
     val ofl = rawText(context, R.raw.license_ofl_1_1)
     val fonts = listOf(
+        LicenseEntry(
+            name = "Outfit",
+            author = "The Outfit Project Authors",
+            license = "SIL Open Font License 1.1",
+            url = "https://github.com/Outfitio/Outfit-Fonts",
+            body = "$OFL_OUTFIT\n\n$ofl",
+        ),
+        // The board renderer still draws its labels in these two.
         LicenseEntry(
             name = "Baloo 2",
             author = "Ek Type",
@@ -122,6 +130,8 @@ private fun rawText(context: Context, @RawRes id: Int): String =
     context.resources.openRawResource(id).bufferedReader().use { it.readText() }
 
 // Per-font OFL copyright headers, mirroring each font's upstream OFL.txt.
+private const val OFL_OUTFIT =
+    "Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)"
 private const val OFL_BALOO =
     "Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)"
 private const val OFL_ORBITRON =

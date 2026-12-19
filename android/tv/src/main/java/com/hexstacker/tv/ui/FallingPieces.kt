@@ -9,7 +9,7 @@ class FallingPiece(
     val cells: List<IntArray>, // axial [q, r] offsets of the chosen rotation
     val blockSize: Float, // hex circumradius (12..32 reference px)
     val speed: Float, // reference px/s downward
-    val opacity: Float, // 0..1 (already includes per-color boost)
+    val opacity: Float, // 0..1
     val colorArgb: Int,
     var x: Float,
     var y: Float,
@@ -112,7 +112,7 @@ class FallingPieceField(
         val cells = kind.rotations[random.nextInt(kind.rotations.size)]
         val blockSize = 12f + random.nextFloat() * 20f // 12..32 px
         val speed = 15f + (32f - blockSize) / 20f * 25f
-        val opacity = 0.14f + random.nextFloat() * 0.08f + kind.opacityBoost
+        val opacity = 0.14f + random.nextFloat() * 0.08f
         return FallingPiece(cells, blockSize, speed, opacity, kind.colorArgb, 0f, 0f)
     }
 }
