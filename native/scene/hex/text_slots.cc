@@ -42,7 +42,7 @@ void TextSlots::drop(Slot& s) {
 void TextSlots::reset(const Layout& l, double k, int seatCount) {
   requests.clear();
   for (Slot& s : slots) s = Slot();
-  const Board& b = l.boards[0];
+  const BoardRects& b = l.boards[0];
   const Header header = fitHeader(l, b, 1, 1);
 
   // A slot holds its string at 90 % of the size it shrinks to, or squeezed to half;

@@ -1,7 +1,4 @@
 // The match as plain pictures, one per board: all the scene knows of it.
-//
-// layout.h has a hex::Board and a hex::Piece, and so has the simulation, so no file
-// can include both. sim_view.cc is the one that includes the simulation's.
 #pragma once
 
 #include <cstdint>

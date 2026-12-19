@@ -54,10 +54,10 @@ Value json(const Text& t) {
   return v;
 }
 
-Value json(const Piece& p) { return object({{"x", num(p.x)}, {"y", num(p.y)}, {"size", num(p.size)}}); }
+Value json(const PreviewPiece& p) { return object({{"x", num(p.x)}, {"y", num(p.y)}, {"size", num(p.size)}}); }
 
 // `recorded` supplies the case inputs (measured widths, backlogs, popup rows).
-Value json(const Layout& l, const Board& b, const Value& recorded) {
+Value json(const Layout& l, const BoardRects& b, const Value& recorded) {
   Value fits = Value::Arr();
   for (const Value& f : recorded.find("header")->find("fit")->arr) {
     const Value nameW = *f.find("nameW"), statsW = *f.find("statsW");
@@ -78,7 +78,7 @@ Value json(const Layout& l, const Board& b, const Value& recorded) {
   }
 
   Value next = Value::Arr();
-  for (const Piece& p : b.next) next.push(json(p));
+  for (const PreviewPiece& p : b.next) next.push(json(p));
 
   Value popups = Value::Arr();
   for (const Value& p : recorded.find("popups")->arr) {

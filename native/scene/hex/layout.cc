@@ -59,13 +59,13 @@ Text centred(double x, double y, double px, double maxWidth = 0, Align align = A
   return {x, y + px * .335, px, maxWidth, align};
 }
 
-Board board(const Layout& l, const Geometry& geo, double x, double y) {
+BoardRects board(const Layout& l, const Geometry& geo, double x, double y) {
   const bool compact = l.mode == Mode::Compact, split = l.mode == Mode::Split;
   const bool side = l.mode == Mode::Side || split;
   const double d = 2 * l.hexSize;   // l.d up to rounding; the web uses both
   const double width = geo.boardWidth + 2 * l.pad, height = geo.boardHeight + 2 * l.pad;
   const double left = x - l.pad, top = y - l.pad, bottom = y + geo.boardHeight + l.pad;
-  Board b;
+  BoardRects b;
   b.well = {x, y, geo.boardWidth, geo.boardHeight};
   b.plate = {left, top, width, height, d * .58};
   b.headerY = top - d * (split ? .98 : side ? .78 : compact ? 5.8 : 3.03);
@@ -145,11 +145,11 @@ Layout computeLayout(const Surface& s, int playerCount) {
   return l;
 }
 
-Point cellCenter(const Layout& l, const Board& b, int col, int row) {
+Point cellCenter(const Layout& l, const BoardRects& b, int col, int row) {
   return {b.well.x + l.colW * col + l.hexSize, b.well.y + l.hexH * (row + .5 * (col & 1)) + l.hexH / 2};
 }
 
-Header fitHeader(const Layout& l, const Board& b, double nameWidth, double statsWidth) {
+Header fitHeader(const Layout& l, const BoardRects& b, double nameWidth, double statsWidth) {
   const bool compact = l.mode == Mode::Compact, split = l.mode == Mode::Split;
   const double d = 2 * l.hexSize, width = l.headerWidth;
   const double namePx = d * (compact ? 1.46 : split ? 1.24 : 1.02);

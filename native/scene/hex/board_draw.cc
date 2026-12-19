@@ -15,7 +15,7 @@ constexpr double PI = 3.14159265358979323846;
 const Sprite& tileSprite(const AtlasRung& rung, theme::Tier tier, int cell) { return rung.tiles[int(tier)][cell]; }
 
 // Centred on the middle of the piece's outermost tile centres.
-void drawMini(Canvas& c, const Piece& at, double dx, double dy, int type, theme::Tier tier, float alpha) {
+void drawMini(Canvas& c, const PreviewPiece& at, double dx, double dy, int type, theme::Tier tier, float alpha) {
   const PieceShape shape = pieceShape(type, 0);
   const auto [left, right] = std::minmax_element(shape.x, shape.x + shape.count);
   const auto [top, bottom] = std::minmax_element(shape.y, shape.y + shape.count);
@@ -27,12 +27,12 @@ void drawMini(Canvas& c, const Piece& at, double dx, double dy, int type, theme:
   }
 }
 
-void drawHold(Canvas& c, const Board& b, const SeatPicture& p, double shift) {
+void drawHold(Canvas& c, const BoardRects& b, const SeatPicture& p, double shift) {
   if (p.hold) drawMini(c, b.hold, 0, -shift, p.hold, p.tier(), 1);
 }
 
 // The trailing piece has the least room to move at the tray's edge.
-void drawNext(Canvas& c, const Layout& l, const Board& b, const SeatPicture& p, double shift) {
+void drawNext(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, double shift) {
   const bool down = l.mode == Mode::Side || l.mode == Mode::Split;
   const float alpha[] = {1, .76f, .55f};
   for (int j = 0; j < 3; j++) {
@@ -55,7 +55,7 @@ Removal removalAt(const SeatPicture& p, int col, int row) {
   return r;
 }
 
-void drawClear(Canvas& c, const Layout& l, const Board& b, const SeatPicture& p) {
+void drawClear(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p) {
   const double fall = std::clamp((p.clearProgress - .5) / .4, 0., 1.), travel = fall * fall * (3 - 2 * fall);
   const Canvas::Tile tile = c.tile(l.tileH), flash = c.exact(l.tileH);
   for (int row = 0; row < VISIBLE_ROWS; row++) {
@@ -116,7 +116,7 @@ uint32_t mix(uint32_t a, uint32_t b, double t) {
 
 // ---- the board at rest -------------------------------------------------------
 
-void drawSettled(Canvas& c, const Layout& l, const Board& b, const SeatPicture& p, uint32_t playerColor,
+void drawSettled(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, uint32_t playerColor,
                  bool clears, bool rises, bool holdMoves, bool queueMoves) {
   const bool neon = p.tier() == theme::Tier::Neon;
   const Canvas::Tile tile = c.tile(l.tileH);
@@ -145,7 +145,7 @@ void drawSettled(Canvas& c, const Layout& l, const Board& b, const SeatPicture& 
 
 // ---- what is over it ---------------------------------------------------------
 
-void drawOverBoard(Canvas& c, const Layout& l, const Board& b, const SeatPicture& p, const BoardMotion& m,
+void drawOverBoard(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, const BoardMotion& m,
                    double fxMs, bool reducedMotion) {
   if (p.clearing.count && !reducedMotion) drawClear(c, l, b, p);
   const Canvas::Tile tile = c.tile(l.tileH);
@@ -182,7 +182,7 @@ void drawOverBoard(Canvas& c, const Layout& l, const Board& b, const SeatPicture
 }
 
 // Neighbours get the very same lattice lines, so no pixel is dimmed twice or left out.
-void drawDim(Canvas& c, const Layout& l, const Board& b, double opacity) {
+void drawDim(Canvas& c, const Layout& l, const BoardRects& b, double opacity) {
   const auto x = [&](int col, bool inner) { return float((b.well.x + l.colW * col + (inner ? l.hexSize / 2 : 0)) * c.k); };
   const auto y = [&](int halfRow) { return float((b.well.y + l.hexH / 2 * halfRow) * c.k); };
   const Color dim = theme::color(theme::BG_PRIMARY, float(opacity));
@@ -195,7 +195,7 @@ void drawDim(Canvas& c, const Layout& l, const Board& b, double opacity) {
 }
 
 // White with a hairline on its edge, half of it outside.
-void drawQrCard(Canvas& c, const Board& b) {
+void drawQrCard(Canvas& c, const BoardRects& b) {
   constexpr double OPACITY = .15;
   const auto grown = [&](double by) {
     const Rect& r = b.qrCard;

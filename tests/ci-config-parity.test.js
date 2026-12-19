@@ -91,3 +91,9 @@ test('both CSP policies let the engine compile', () => {
   assert.equal(policies.length, 2);
   for (const policy of policies) assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'/);
 });
+
+test('Apache names the type and the encoding of the hashed wasm', () => {
+  const htaccess = read('public/.htaccess');
+  assert.match(htaccess, /^AddType application\/wasm \.wasm$/m);
+  assert.match(htaccess, /^AddEncoding br \.br$/m);
+});

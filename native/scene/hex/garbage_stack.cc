@@ -18,7 +18,7 @@ double halfWidth(double dy, double r, double corner) {
 }
 
 // The launches are staggered, the last tile lands as the countdown starts.
-void drawFlight(Canvas& c, const Sprite& sprite, float scale, const Board& from, Point slot, double progress, int index, int count) {
+void drawFlight(Canvas& c, const Sprite& sprite, float scale, const BoardRects& from, Point slot, double progress, int index, int count) {
   const double t = std::min(1., (progress - index * .1) / (1 - .1 * (count - 1)));
   if (t <= 0) return;
   const double x0 = from.well.x + from.well.w / 2, y0 = from.well.y + from.well.h;

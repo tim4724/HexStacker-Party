@@ -263,7 +263,7 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
   }
   if (words) fill(STATIC_TEXT, [&](Quads& q) {
     for (int i = 0; i < shown; i++) {
-      const Board& b = layout.boards[i];
+      const BoardRects& b = layout.boards[i];
       const int name = TextSlots::of(i, TextSlots::NAME), stats = TextSlots::of(i, TextSlots::STATS);
       // The fit of either depends on the widths of both.
       if (text.ready(name) && text.ready(stats)) {
@@ -285,7 +285,7 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
   fill(OVERLAY_TEXT, [&](Quads& q) {
     const float opacity = float(1 - ease(std::max(0., fade)));
     for (int i = 0; i < shown; i++) {
-      const Board& b = layout.boards[i];
+      const BoardRects& b = layout.boards[i];
       const int qr = TextSlots::of(i, TextSlots::QR);
       if (!disconnected[i]) {
         if (!pictures[i].alive) text.draw(q, TextSlots::KO, b.ko, k, Color::opacity(opacity));

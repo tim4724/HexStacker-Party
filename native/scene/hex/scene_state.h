@@ -44,12 +44,12 @@ struct StackView { int ready = 0; std::vector<int> batches; double rise = 0; Sta
 // What moves on one board, as offsets and progress.
 struct BoardMotion { double riseRows = 0, holdShift = 0, queueShift = 0; };   // layout units
 
-void drawSettled(Canvas& c, const Layout& l, const Board& b, const SeatPicture& p, uint32_t playerColor,
+void drawSettled(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, uint32_t playerColor,
                  bool clears, bool rises, bool holdMoves, bool queueMoves);
-void drawOverBoard(Canvas& c, const Layout& l, const Board& b, const SeatPicture& p, const BoardMotion& m,
+void drawOverBoard(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, const BoardMotion& m,
                    double fxMs, bool reducedMotion);
-void drawDim(Canvas& c, const Layout& l, const Board& b, double opacity);
-void drawQrCard(Canvas& c, const Board& b);
+void drawDim(Canvas& c, const Layout& l, const BoardRects& b, double opacity);
+void drawQrCard(Canvas& c, const BoardRects& b);
 
 // garbage_stack.cc. `colors`: the player colour slot of each seat.
 void drawStack(Canvas& c, const Layout& l, int seat, const SeatPicture& p, double rise, const int* colors,

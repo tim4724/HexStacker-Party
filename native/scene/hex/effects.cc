@@ -45,7 +45,7 @@ void Effects::clear() {
 }
 
 void Effects::add(const Happening& h, const Layout& l, const SeatPicture& p, const StackView& stack, double now) {
-  const Board& b = l.boards[h.seat];
+  const BoardRects& b = l.boards[h.seat];
   if (h.type == Happening::LOCK) {
     Landing landing = {h.seat, h.pieceType, {}, p.gridVersion, now};
     for (const Spot& s : h.cells) landing.cells.push(s);

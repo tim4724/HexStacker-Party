@@ -15,6 +15,8 @@ public/controller/controller-harness.*.js*
 public/display/display-harness.*.js*
 public/controller/controller.*.css*
 public/display/display.*.css*
+public/display/hexcore.*.wasm*
+public/display/atlas-*.*.png
 # Local-only Claude Code state — keeps the .claude/ root committable for
 # shared project settings/hooks while excluding per-user runtime files.
 .claude/worktrees/

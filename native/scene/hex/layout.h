@@ -26,17 +26,17 @@ enum class Baseline { Alphabetic, Middle, Top };
 struct Text { double x, y, px, maxWidth = 0; Align align = Align::Center; Baseline baseline = Baseline::Alphabetic; };
 
 // A preview piece: the centre of its visual bounds and its tile diameter.
-struct Piece { double x, y, size; };
+struct PreviewPiece { double x, y, size; };
 
 // The garbage column left of the plate, filled from `bottom` up.
 struct Stack { double x, bottom, height, pitch; };
 
-struct Board {
+struct BoardRects {
   Rect plate, well;
   double headerY;                // the line the name is centred on
   Rect holdTray, nextTray;
   Text holdLabel, holdEmpty, nextLabel;
-  Piece hold, next[3];
+  PreviewPiece hold, next[3];
   Stack stack;
   Text ko, disconnected, qrLabel;
   Rect qrCard, qrCode;
@@ -56,20 +56,20 @@ struct Layout {
   double cellSize, hexSize, hexH, colW, pad;
   double tileR, tileH;           // a drawn tile: circumradius and height
   double headerWidth, popupPx;   // popupPx: DOUBLE and TRIPLE!, before their animation
-  Board boards[8];               // the first playerCount are set, in seat order
+  BoardRects boards[8];               // the first playerCount are set, in seat order
   Text timer;
 };
 
 Layout computeLayout(const Surface& surface, int playerCount);   // 1 to 8 players
 
 // Centre of a cell of the well. Rows are visible rows.
-Point cellCenter(const Layout& layout, const Board& board, int col, int row);
+Point cellCenter(const Layout& layout, const BoardRects& board, int col, int row);
 
 // The header for a name and stats measured at their natural sizes. Widths of 0
 // give those sizes. The fit keeps the aspect ratio and gives the name what the
 // stats leave free.
 struct Header { Text name, stats; };
-Header fitHeader(const Layout& layout, const Board& board, double nameWidth, double statsWidth);
+Header fitHeader(const Layout& layout, const BoardRects& board, double nameWidth, double statsWidth);
 
 // Centres of the garbage rows, oldest first: `ready` rows, then each incoming
 // batch. `rise`: rows the stack still has to sink. A backlog that does not fit
