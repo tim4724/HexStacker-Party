@@ -2,10 +2,9 @@
 // the sequence of clips that capture.js will record and stitch.js will
 // concatenate. `npm run ad` shares common captures across gameplay variants.
 // `npm run ad:trailer` builds the platform trailers separately.
-// Clip definitions themselves (durations, AI pacing, prefill, per-player
-// levels, etc.) live in the per-clip modules under
-// artwork/ad-clip/composite/clips/. Variants only choose which clips and in
-// what order.
+// What a clip shows is defined in the per-clip modules under
+// artwork/ad-clip/composite/clips/. Variants only choose which clips, how long
+// and in what order.
 //
 // Adding a new variant: pick a name, list the clips. It will automatically
 // be included in the default all-variant run. For targeted iteration, invoke

@@ -168,8 +168,9 @@ function stitchAspect(variant, aspect) {
     // so the output still ends on a complete fade.
     audioInputs.push('-ss', String(MUSIC_OFFSET_SEC), '-t', totalSec.toFixed(3), '-i', MUSIC_PATH);
     const fadeOutStart = Math.max(0, totalSec - 0.7);
+    // The track is mono. Copied to both sides, as ffmpeg's own upmix takes 3 dB off.
     filterParts.push(
-      `[${clipDirs.length}:a]volume=${MUSIC_LEVEL},` +
+      `[${clipDirs.length}:a]pan=stereo|c0=c0|c1=c0,volume=${MUSIC_LEVEL},` +
       `afade=t=in:st=0:d=0.5,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=0.7[aout]`,
     );
   }

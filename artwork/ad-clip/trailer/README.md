@@ -96,14 +96,18 @@ card. The AirConsole montage and ending use the music alone.
 
 ## Capture details
 
-Chromium captures the duel and AirConsole matches at double
-resolution and the web multiplayer shots at 1.5×. `artwork.js` captures
-the web controller for each color and records the touchpad bounds. It also
-renders the Outfit captions and extracts the wordmark, floating pieces and stack from
+Every match is the recorded bench match of the engine. `CLIPS` in
+`../composite/clips/gameplay-clip.js` picks its moment, level and speed.
+
+Chromium captures the two-, four- and eight-player matches at double
+resolution. `artwork.js` captures the web controller for each color and
+records the touchpad bounds. It also renders the Outfit captions and
+extracts the wordmark, floating pieces and stack from
 [`airconsole-cover.html`](../../airconsole-cover.html) for the animated ending.
 
-The capture log in `meta.json` includes the first and last successful move
-of each gesture and the number of columns traveled.
+The capture log in `meta.json` includes
+the first and last move of each gesture and the number of columns
+traveled.
 `align_moves()` estimates the capture delay from hard drops and checks the
 adjacent frames on each board. `touch()` draws the same marker on every
 pad. Downward flicks end as the piece lands.
