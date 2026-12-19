@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything the chrome shows, as the shared core hands it over whole. The
-/// fields are explained in public/display/ChromeModel.js; the ones no TV screen
+/// fields are explained above renderChrome in public/display/DisplayUI.js; the ones no TV screen
 /// uses are left out here.
 struct ChromeDocument: Decodable, Equatable {
     enum Screen: String, Decodable { case lobby, game, results }

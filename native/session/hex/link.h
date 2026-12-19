@@ -1,7 +1,6 @@
 // The relay socket: what to open and when, the create or join on it, and the
-// attempts. The C++ twin of partyplug/PartyConnection.js and the connection half
-// of public/display/DisplayConnection.js. What a lost link means for the round is
-// the session's business.
+// attempts. The C++ twin of partyplug/PartyConnection.js. What a lost link means for
+// the round is the session's business.
 //
 // On AirConsole there is no relay: nothing is opened, closed or counted, and the
 // shim takes the frames.

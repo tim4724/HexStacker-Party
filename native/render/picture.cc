@@ -135,8 +135,7 @@ void restart() {
 
 const char* takeAsset() {
   const AtlasPage* wanted = scene.wantedAtlas();
-  // Before the first frame the scene does not know the surface.
-  if (!host::attached() || surfaceSeen != host::surfaceRevision() || wanted == host::atlas() || wanted == asked) return nullptr;
+  if (!host::attached() || wanted == host::atlas() || wanted == asked) return nullptr;
   asked = wanted;
   return wanted->name;
 }

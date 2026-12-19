@@ -29,7 +29,7 @@ function takenIn(snap) {
 }
 
 // The thin shell around the room core: honour the publish hint, exactly as
-// DisplayInput.js#onSetColor and DisplayConnection.js#onPeerJoined do.
+// the display does.
 function publishAs(room, hint) {
   if (hint === 'now' || hint === 'soon') room.party.setState(room.roomCore.snapshot());
 }

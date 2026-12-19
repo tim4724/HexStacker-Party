@@ -75,7 +75,13 @@ hex::SceneInput sceneInput() {
     hex::SeatView& seat = in.seats[i];
     seat.id = game ? game->seats[i].id : participants[size_t(i)];
     const hex::Player* player = room.find(seat.id);
-    if (!player) continue;
+    if (!player) {   // a gallery screen whose host has no seat
+      static constexpr const char* NAMES[] = {"Player 1", "Player 2", "Player 3", "Player 4",
+                                              "Player 5", "Player 6", "Player 7", "Player 8"};
+      seat.name = NAMES[i];
+      seat.color = i;
+      continue;
+    }
     seat.name = player->name;
     seat.color = player->color;
     seat.level = player->startLevel;

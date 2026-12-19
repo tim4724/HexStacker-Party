@@ -1,5 +1,5 @@
-// What a controller says: the switch of public/display/DisplayInput.js. All of it
-// is untrusted, the room and the match check what they are handed.
+// What a controller says. All of it is untrusted, the room and the match check what
+// they are handed.
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

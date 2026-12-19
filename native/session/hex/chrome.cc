@@ -1,5 +1,6 @@
-// What the display shows around the boards, the document public/display/
-// ChromeModel.js defines, and what it says of itself to the e2e specs.
+// What the display shows around the boards, the document that
+// renderChrome in public/display/DisplayUI.js explains, and what it says of itself
+// to the e2e specs.
 #include <algorithm>
 
 #include "hex/session.h"

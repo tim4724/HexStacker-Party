@@ -413,7 +413,7 @@ function renderHostBanner(element, key, name, color) {
 // apart. Everything this controller shows is derived from it — identity,
 // roster, host, pause, liveness, results, and which screen is up.
 //
-// Shape (see DisplayConnection.js#buildRoomSnapshot):
+// Shape (RoomCore::snapshot in native/room/hex/room_core.cc):
 //   { roomState, hostPeerIndex, paused, displayMuted, participants: [peerIndex],
 //     players: { <peerIndex>: { name, color, startLevel, alive, helloSeen } },
 //     results?: [...] }

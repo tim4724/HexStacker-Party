@@ -7,7 +7,7 @@ const { createRoom, joinController, waitForDisplayPlayers } = require('./helpers
  * _shouldReconnect and stops retrying), and which therefore cannot be handed to
  * the reconnect overlay: it gets attempt 0 of 0, so it paints a counter that
  * counts nothing and never reaches the escalation that reveals its RECONNECT
- * button. Before DisplayConnection#onClose split them out, either one left the
+ * button. Before they were split out, either one left the
  * display wedged on that overlay with no way out.
  *
  *   4001 room closed — the room is gone, so recover into a fresh one.

@@ -16,7 +16,7 @@
 //           The keys: hud_hold hud_next hud_empty hud_level n_lines ko double triple
 //           disconnected scan_to_rejoin
 //   store   {"highscores":"<text>","muted":true}, what to keep for the next launch
-//   chrome  the document of public/display/ChromeModel.js, whole
+//   chrome  the document renderChrome explains in public/display/DisplayUI.js, whole
 #pragma once
 
 #include <optional>

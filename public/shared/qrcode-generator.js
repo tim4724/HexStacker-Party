@@ -1,7 +1,7 @@
 // Vendored: qrcode-generator v2.0.4 (https://github.com/kazuhikoarase/qrcode-generator)
 // MIT-licensed (full notice below). Exposes a global `qrcode(typeNumber, ecLevel)`
 // factory used by the display to build the lobby/rejoin QR matrix in-browser — see
-// buildQRMatrix() in DisplayConnection.js. The trailing UMD block is inert in the
+// buildQRMatrix(). The trailing UMD block is inert in the
 // browser bundle (no `define`/`exports`), so the top-level `var qrcode` stays global.
 //
 // Keep the notice below verbatim on updates, including its `/*!` opener and the

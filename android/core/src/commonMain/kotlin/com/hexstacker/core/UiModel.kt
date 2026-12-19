@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * Everything the chrome shows: the engine's `chrome` document, whose fields
- * public/display/ChromeModel.js explains. Not here is what only the web shows
+ * renderChrome in public/display/DisplayUI.js explains. Not here is what only the web shows
  * (`epoch`, `relay`). The defaults are the display before the engine has spoken.
  */
 @Serializable
