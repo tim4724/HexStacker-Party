@@ -160,6 +160,29 @@ void declined() {
   host::detach();
 }
 
+// A browser gives a page in an iframe that is not displayed a window of no size.
+void withoutSize() {
+  const Game game = match(3);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  const Batches reference = surface();
+  host::detach();
+
+  Surface none = HD;
+  none.widthPx = none.heightPx = 0;
+  host::attach(nullptr, none);
+  pages.clear();
+  const int presented = recording.presented;
+  picture::pass(in);
+  for (int i = 0; i < 5; i++) CHECK(!frame(in, false));
+  CHECK(!picture::ready() && pages.empty() && recording.presented == presented);
+  host::resize(HD);
+  settle(in);
+  CHECK(same(reference, surface()));
+  host::detach();
+}
+
 void rebuilt() {
   const Game game = match(3);
   const SceneInput in = gameScreen(game);
@@ -428,6 +451,7 @@ int main() {
   nothingWithoutOne();
   stillPicture();
   declined();
+  withoutSize();
   rebuilt();
   latePage();
   pageLast();

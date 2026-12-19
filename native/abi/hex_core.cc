@@ -137,7 +137,7 @@ hex::Value rectValue(const hex::Rect& r) {
 hex::Value layoutValue() {
   hex::Value boards = hex::Value::Arr();
   const hex::SceneInput in = sceneInput();
-  if (!hex::host::attached() || in.screen == hex::Screen::Lobby || !in.seatCount) return boards;
+  if (!hex::picture::visible() || in.screen == hex::Screen::Lobby || !in.seatCount) return boards;
   const hex::Layout layout = hex::computeLayout(hex::host::surface(), in.seatCount);
   for (int i = 0; i < in.seatCount; i++) {
     hex::StackRows rows;

@@ -13,6 +13,10 @@
 
 namespace hex::picture {
 
+// A surface with a size. A page in an iframe that is not displayed has one without,
+// which is as good as none.
+bool visible();
+
 // One display frame. The surface fields of `in` are filled in here. Without a
 // surface it draws nothing, and the events of `in` are lost. True when a frame was
 // presented; one that Filament declined is presented by a later call.

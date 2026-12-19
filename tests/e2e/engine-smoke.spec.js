@@ -225,3 +225,24 @@ test('twenty rebuilds leak neither contexts nor memory', async ({ page }) => {
   expect(await page.evaluate(() => window.smoke.heap())).toBe(warm);
   expect(errors).toEqual([]);
 });
+
+// An iframe that is not displayed has a window of no size, and so has the surface.
+for (const query of ['scenario=playing&players=4', 'scenario=effects-combo&players=2&t=500']) {
+  test(`a display hidden from the start draws once it is shown: ${query}`, async ({ page, baseURL }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto('/engine-smoke.html?players=1&t=0');
+    await page.evaluate((src) => {
+      const frame = document.createElement('iframe');
+      frame.id = 'hidden'; frame.src = src; frame.style.cssText = 'display:none;position:fixed;inset:0;width:960px;height:540px';
+      document.body.append(frame);
+    }, `${baseURL}/?test=1&${query}`);
+    const frame = await (await page.waitForSelector('#hidden', { state: 'attached' })).contentFrame();
+    // By time: a frame that is not displayed has no animation frames.
+    await frame.waitForFunction(() => window.__TEST__?.state().seats?.length, null, { polling: 100 });
+    expect(await frame.evaluate(() => window.__TEST__.state().layout)).toEqual([]);
+    await page.evaluate(() => { document.getElementById('hidden').style.display = 'block'; });
+    await frame.waitForFunction(() => window.__TEST__.state().ready && window.__TEST__.state().layout.length);
+    expect(errors).toEqual([]);
+  });
+}

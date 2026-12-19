@@ -175,7 +175,7 @@ const server = http.createServer((req, res) => {
         res.end('Not Found — regenerate via scripts/gallery/README.md');
         return;
       }
-      const type = rest.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8';
+      const type = MIME_TYPES[path.extname(rest)] || 'text/html; charset=utf-8';
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
       res.end(data);
     });
@@ -245,7 +245,7 @@ const server = http.createServer((req, res) => {
   // Map directory paths to index.html
   if (urlPath === '/') {
     urlPath = '/display/index.html';
-  } else if (urlPath === '/gallery' || urlPath === '/gallery-controller' || urlPath === '/gallery-rotations' || urlPath === '/gallery-artwork') {
+  } else if (urlPath === '/gallery' || urlPath === '/gallery-controller' || urlPath === '/gallery-artwork') {
     // Extensionless gallery URLs, carved out ahead of the room-code catch below
     // (on previews the gallery pod's nginx resolves them the same way).
     urlPath = urlPath + '.html';

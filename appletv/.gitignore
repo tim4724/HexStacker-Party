@@ -22,3 +22,4 @@ Sources/HexStackerTV/Info.plist
 # them as an artifact — see .github/workflows/tvos.yml)
 *.xcresult/
 shots/
+/screenshots/

@@ -50,6 +50,7 @@ function keepDeviceShots(platform, device, ...keys) {
   const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: here, encoding: 'utf8' }).trim();
   const native = sourceHash(root);
   for (const { key, clip } of scenarios.filter((s) => !keys.length || keys.includes(s.key))) {
+    if (clip && platform === 'tvos') continue;   // what lies there is the simulator's: capture-tvos-device takes stills
     const src = join(from, `${key}.${clip ? 'mp4' : 'png'}`);
     if (!existsSync(src)) { console.warn(`  missing ${key} (not in ${from})`); continue; }
     if (clip) copyFileSync(src, join(to, `${key}.mp4`));

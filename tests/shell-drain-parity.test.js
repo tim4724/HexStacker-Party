@@ -17,9 +17,7 @@ const OUTPUTS = read('native/session/hex/outputs.h');
 const DRAIN_KEYS = [...OUTPUTS.matchAll(/^\/\/ {3}([a-z]+) {2,}\S/gm)].map((m) => m[1]);
 const CUES = strings(OUTPUTS, 'CUE_NAMES');
 const LINK_STATES = strings(read('native/session/hex/link.h'), 'LINK_STATE_NAMES');
-// The scene's: lists of keys, and keys passed or set one by one.
-const TEXT_KEYS = ['hud_hold', 'hud_next', 'hud_empty', 'hud_level', 'n_lines', 'ko', 'double', 'triple',
-  'disconnected', 'scan_to_rejoin'];
+const TEXT_KEYS = [...read('native/scene/hex/text_slots.cc').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
 const EVENTS = Object.fromEntries([...read('native/abi/hex.h').matchAll(/\bHEX_EV_(\w+)\s*= (\d+)/g)]
   .map((m) => [m[1], Number(m[2])]));
 
@@ -28,8 +26,7 @@ test('the lists are read from the native headers', () => {
   assert.equal(CUES.length, 6);
   assert.equal(LINK_STATES.length, 5);
   assert.equal(EVENTS.REDUCED_MOTION, 18);
-  const scene = read('native/scene/hex/text_slots.cc');
-  for (const key of TEXT_KEYS) assert.ok(scene.includes(`"${key}"`), key + ' is no text of the scene any more');
+  for (const key of ['hud_hold', 'ko', 'scan_to_rejoin']) assert.ok(TEXT_KEYS.includes(key), key);
 });
 
 const WEB = read('public/display/DisplayCore.js');
@@ -59,7 +56,7 @@ function missingFrom(source, branch) {
 }
 
 test('the Apple TV app performs every output', () => {
-  assert.deepEqual(missingFrom(APPLE, /case ("\w+"(?:, "\w+")*):/g), []);
+  assert.deepEqual(missingFrom(APPLE, /^\s*case ("\w+"(?:, "\w+")*):/gm), []);
   // Its catalog has the engine's keys. Android's names differ: HexTextTest compares the words.
   assert.deepEqual(TEXT_KEYS.filter((key) => !APPLE.includes(`case "${key}": return tr("${key}"`)), []);
 });

@@ -151,7 +151,7 @@ class AirConsoleAdapter {
   // --- PartyConnection-compatible interface ---
 
   /**
-   * connect() is called by DisplayConnection / ControllerConnection after
+   * connect() is called by the display / ControllerConnection after
    * setting up all the callbacks. This triggers the onReady synthesis.
    */
   connect() {
@@ -171,7 +171,7 @@ class AirConsoleAdapter {
       // Peer 0 is the screen, so this is a controller talking to the display.
       // A display addressing itself has no meaning on this transport, and the one
       // caller that did it on the relay (the display's own link check) does not
-      // run in AC mode, so there is nothing to route (DisplayLiveness.selfLinkDead).
+      // run in AC mode, so there is nothing to route.
       if (this.role === 'display') return;
       this.airconsole.message(AirConsole.SCREEN, data);
     } else {

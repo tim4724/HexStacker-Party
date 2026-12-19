@@ -73,8 +73,10 @@ void upload() {
 
 }  // namespace
 
+bool visible() { return host::attached() && host::surface().widthPx > 0 && host::surface().heightPx > 0; }
+
 void pass(SceneInput in) {
-  if (!host::attached()) return;
+  if (!visible()) return;
   if (surfaceSeen != host::surfaceRevision()) {
     surfaceSeen = host::surfaceRevision();
     asked = nullptr;
@@ -98,7 +100,7 @@ void pass(SceneInput in) {
 }
 
 bool frame(double nowMs, double simMs, SceneInput in) {
-  if (!host::attached()) return false;
+  if (!visible()) return false;
   if (counters.last) counters.interval.add(nowMs - counters.last);
   else counters.first = nowMs;
   counters.last = nowMs;
@@ -135,7 +137,7 @@ void restart() {
 
 const char* takeAsset() {
   const AtlasPage* wanted = scene.wantedAtlas();
-  if (!host::attached() || wanted == host::atlas() || wanted == asked) return nullptr;
+  if (!visible() || wanted == host::atlas() || wanted == asked) return nullptr;
   asked = wanted;
   return wanted->name;
 }

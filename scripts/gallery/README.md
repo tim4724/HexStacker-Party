@@ -72,7 +72,7 @@ node scripts/gallery/collect-shots.mjs device android "Fire TV Stick 4K"     # o
 
 The page shows them wherever a column has no shot of its own, under the name of the
 device. When the sources under `native/` have changed since, they also carry a
-"captured at <sha>" badge: a reminder to capture again, never a failure.
+`captured at <sha>` badge: a reminder to capture again, never a failure.
 
 ## CI
 

@@ -351,7 +351,7 @@ describe('PartyConnection - reconnect with exponential backoff', () => {
   });
 
   test('relayUrl mutation is picked up by subsequent reconnect', () => {
-    // DisplayConnection rewrites party.relayUrl after `created` so the
+    // A display rewrites party.relayUrl after `created` so the
     // PartyConnection auto-reconnect path lands back on the same instance
     // shard. Lock that contract in.
     const pc = new PartyConnection('wss://test.example.com');

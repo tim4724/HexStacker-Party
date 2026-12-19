@@ -112,6 +112,9 @@ test('the Filament actions restore what they save', () => {
     const entries = [...yaml.matchAll(/uses: actions\/cache\/(restore|save)@.*\n\s+with:\n((?: {8}.*\n?)+)/g)];
     assert.deepEqual(entries.map((m) => m[1]), ['restore', 'save'], `${action}: one restore, one save`);
     assert.equal(entries[0][2], entries[1][2], `${action}: key or paths differ between restore and save`);
+    // Another commit's SDK would link without a word.
+    assert.match(entries[0][2], /key: filament-.*\$\{\{ steps\.pin\.outputs\.commit \}\}/, action);
+    assert.doesNotMatch(yaml, /^\s+restore-keys:/m, action);
   }
 });
 

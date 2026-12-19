@@ -6,6 +6,7 @@
 //
 // `hash` is that of the full state after the op (hex/state_json.h). The state itself is
 // on every stateEvery-th line and, in the scripted scenarios, on every line with events.
+// Recording keeps it where the line had the key: a new case names the lines itself.
 // `frame` lines also carry "commands", what the events since the previous frame op mean
 // for the room. The ops (player ids are integers):
 //
