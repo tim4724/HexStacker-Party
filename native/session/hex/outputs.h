@@ -1,0 +1,45 @@
+// What the host must act on since the last drain, and the one JSON object it gets
+// it as. Keys are there only when there is something in them. The host performs
+// them in this order:
+//
+//   send    complete relay frames, for the socket that is open now
+//   link    {"op":"open","url":...} | {"op":"close"}, in order. An open replaces the
+//           socket before it; nothing that one still says may come in any more.
+//   rtc     {"peer":3,"signal":{"__rtc":...}} | {"peer":3,"close":true}, in order
+//   audio   the cues below, in order
+//   store   {"highscores":"<text>","muted":true}, what to keep for the next launch
+//   chrome  the document of public/display/ChromeModel.js, whole
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "hex/canonical.h"
+
+namespace hex {
+
+enum class Cue { BEEP, GO, MUSIC_START, MUSIC_PAUSE, MUSIC_RESUME, MUSIC_STOP };
+inline constexpr const char* CUE_NAMES[] = {"beep", "go", "music_start", "music_pause", "music_resume", "music_stop"};
+
+struct Outputs {
+  struct Rtc { int peer; Value signal; };   // UNDEF closes the connection
+
+  std::vector<std::string> send;
+  std::vector<std::string> link;            // a URL to open, empty to close
+  std::vector<Rtc> rtc;
+  std::vector<Cue> audio;
+  std::optional<std::string> highscores;
+  std::optional<bool> muted;
+  Value chrome;                             // UNDEF while it has not moved
+
+  bool empty() const;
+  // Writes the object into `json` and starts over.
+  void drain(std::string& json);
+};
+
+// False for text no host can decode. Half a surrogate pair out of a JSON escape
+// makes such text, so what a phone wrote is checked before it is handed on.
+bool isUtf8(const std::string& text);
+
+}  // namespace hex
