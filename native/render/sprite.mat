@@ -1,0 +1,22 @@
+material {
+    name : Sprite,
+    parameters : [ { type : sampler2d, name : atlas } ],
+    requires : [ uv0, color ],
+    shadingModel : unlit,
+    variantFilter : [ fog, skinning, stereo, vsm, ssr, motionVectors ],
+    blending : transparent,
+    vertexDomain : device,
+    flipUV : false,
+    culling : none,
+    depthWrite : false,
+    depthCulling : false
+}
+
+fragment {
+    // The atlas and the vertex colour are both premultiplied sRGB, and post-
+    // processing is off, so this blends exactly like a 2D canvas.
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = texture(materialParams_atlas, getUV0()) * getColor();
+    }
+}

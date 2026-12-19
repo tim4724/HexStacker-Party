@@ -1,0 +1,7 @@
+/* The engine .so exports what the VM looks up by name and nothing else. */
+{
+  global:
+    JNI_OnLoad;
+  local:
+    *;
+};
