@@ -1,9 +1,8 @@
 import XCTest
 
-/// Drives the Siri Remote against a live self-playing game (`HEXDEMO`) to exercise
-/// the display-side input path end to end: the app renders a running game,
-/// Play/Pause pauses and resumes it, and the d-pad moves focus across the pause
-/// overlay — all without crashing (the app stays foregrounded). No screenshots:
+/// Drives the Siri Remote against live games with scripted players (`RelayedApp`) to
+/// exercise the display-side input path end to end: Play/Pause pauses and resumes a
+/// running game, and the d-pad moves focus across the pause overlay. No screenshots:
 /// the CI artifact carries only the gallery states (ScreenshotTests); the pause /
 /// focus visuals are covered by the pause and pause-music gallery rows.
 ///
@@ -14,95 +13,78 @@ final class NavigationTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
-    private func silentApp() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchEnvironment["HEXSILENT"] = "1"
-        return app
+    private var pausedHeading: XCUIElement {
+        XCUIApplication().staticTexts.matching(NSPredicate(format: "label ==[c] 'paused'")).firstMatch
     }
 
-    /// The eight-player demo should reach results twice in one launch.
-    func testEightBoardRematch() {
-        let app = silentApp()
-        app.launchEnvironment["HEXDEMO"] = "1"
-        app.launchEnvironment["HEXPLAYERS"] = "8"
-        app.launchEnvironment["HEXROUNDS"] = "2"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+    /// Starts a match with the Start button and waits out the countdown.
+    private func startMatch(_ app: XCUIApplication) {
+        let start = app.buttons["Start game"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "lobby START button not found")
+        Thread.sleep(forTimeInterval: 1.5)   // the entrance stagger
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5), "Select on START did not start the match")
+        Thread.sleep(forTimeInterval: 4.5)   // past the countdown
+    }
+
+    /// An eight-player match should reach results twice in one launch.
+    func testEightBoardRematch() throws {
+        let host = try RelayedApp(players: 8, rounds: 2), app = host.app
         let playAgain = app.buttons["Play again"]
         XCTAssertTrue(playAgain.waitForExistence(timeout: 45), "First round never reached results")
+        Thread.sleep(forTimeInterval: 1.0)
+        XCTAssertTrue(playAgain.hasFocus, "the results must open with Play again focused")
         XCTAssertTrue(playAgain.waitForNonExistence(timeout: 10), "Rematch never left results")
         XCTAssertTrue(playAgain.waitForExistence(timeout: 45), "Rematch never reached results")
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    func testRemoteDrivesPauseAndFocus() {
-        let app = silentApp()
-        app.launchEnvironment["HEXDEMO"] = "1"
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "app did not launch")
-
+    func testRemoteDrivesPauseAndFocus() throws {
+        let host = try RelayedApp(), app = host.app
+        startMatch(app)
         let remote = XCUIRemote.shared
 
-        // Let the 3-2-1 countdown finish and the self-play game get going.
-        Thread.sleep(forTimeInterval: 5.0)
-        XCTAssertEqual(app.state, .runningForeground)
-
-        // Play/Pause toggles the pause overlay.
         remote.press(.playPause)
-        Thread.sleep(forTimeInterval: 1.5)
-        XCTAssertEqual(app.state, .runningForeground, "Play/Pause must not crash or background the app")
+        XCTAssertTrue(pausedHeading.waitForExistence(timeout: 5), "Play/Pause did not pause the game")
+        Thread.sleep(forTimeInterval: 1.0)
 
-        // d-pad moves focus across the pause-overlay buttons (Continue / New Game
-        // and the music switch row).
-        for dir: XCUIRemote.Button in [.down, .up, .left, .right] {
-            remote.press(dir)
-            Thread.sleep(forTimeInterval: 0.4)
-        }
-        XCTAssertEqual(app.state, .runningForeground)
+        // Continue and New game side by side, the music switch above them.
+        XCTAssertTrue(app.buttons["Continue"].hasFocus)
+        remote.press(.right)
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertTrue(app.buttons["New game"].hasFocus)
+        remote.press(.up)
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertFalse(app.buttons["New game"].hasFocus)
 
-        // Resume the game.
+        // The switch mutes the whole room, or unmutes it: the setting outlives a launch.
+        func muted() -> Bool? { host.lastSnapshot?["displayMuted"] as? Bool }
+        let before = muted()
+        XCTAssertNotNil(before)
+        remote.press(.select)
+        XCTAssertTrue(host.wait { muted() != before }, "the phones never heard of the switch")
+        remote.press(.select)
+        XCTAssertTrue(host.wait { muted() == before })
+
         remote.press(.playPause)
-        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(pausedHeading.waitForNonExistence(timeout: 5), "Play/Pause did not resume the game")
         XCTAssertEqual(app.state, .runningForeground)
     }
 
     /// Menu during a game pauses it, with Continue focused, and must NOT background
     /// the app (only the lobby root lets Menu through to the system exit).
-    func testMenuPausesDuringGame() {
-        let app = silentApp()
-        app.launchEnvironment["HEXDEMO"] = "1"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "app did not launch")
-        Thread.sleep(forTimeInterval: 5.0)   // past the countdown, into live play
+    ///
+    /// The match starts with the Start button, which leaves the focus engine on a
+    /// removed button; the pause overlay must still open with Continue focused.
+    func testMenuPausesDuringGame() throws {
+        let host = try RelayedApp(), app = host.app
+        startMatch(app)
 
         XCUIRemote.shared.press(.menu, forDuration: 0.5)
-        let paused = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'paused'")).firstMatch
-        XCTAssertTrue(paused.waitForExistence(timeout: 5), "Menu did not pause the game")
+        XCTAssertTrue(pausedHeading.waitForExistence(timeout: 5), "Menu did not pause the game")
         Thread.sleep(forTimeInterval: 1.0)
         XCTAssertTrue(app.buttons["Continue"].hasFocus, "the pause overlay must open with Continue focused")
         XCTAssertEqual(app.state, .runningForeground, "Menu during a game must not background the app")
-    }
-
-    /// A match started from the lobby leaves the focus engine on the removed START
-    /// button; the pause overlay must still open with Continue focused. (The
-    /// HEXLOBBY players are silent, so the match is auto-paused by now: Menu raises
-    /// the overlay over that freeze.)
-    func testPauseFocusesContinueAfterLobbyStart() {
-        let app = silentApp()
-        app.launchEnvironment["HEXLOBBY"] = "1"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-        let start = app.buttons["Start game"]
-        XCTAssertTrue(start.waitForExistence(timeout: 10), "lobby START button not found")
-        Thread.sleep(forTimeInterval: 1.5)
-        XCUIRemote.shared.press(.select)
-        Thread.sleep(forTimeInterval: 5.0)   // past the countdown
-
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5), "Menu did not raise the pause overlay")
-        Thread.sleep(forTimeInterval: 1.0)
-        XCTAssertTrue(app.buttons["Continue"].hasFocus, "the pause overlay must open with Continue focused")
     }
 
     /// Drives the lobby's native focus + the About/Licenses NavigationStack:
@@ -111,20 +93,13 @@ final class NavigationTests: XCTestCase {
     /// per press (consumed by the stack, so the app must stay foregrounded).
     /// Menu is never pressed at the lobby root: there it exits to the home
     /// screen by design, which would invalidate the rest of the run.
-    func testLobbyFocusAndAboutLicensesNavigation() {
-        let app = silentApp()
-        app.launchEnvironment["HEXLOBBY"] = "1"
-        // Pin the app to English so the label assertions below hold on any
-        // simulator locale (the local dev simulator runs German).
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "app did not launch")
-
+    func testLobbyFocusAndAboutLicensesNavigation() throws {
+        let host = try RelayedApp(), app = host.app
         let remote = XCUIRemote.shared
 
         // Let the lobby entrance stagger settle (longest delay 0.6s + 0.5s).
         let start = app.buttons["Start game"]
-        XCTAssertTrue(start.waitForExistence(timeout: 10), "lobby START button not found")
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "lobby START button not found")
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(start.hasFocus, "START must hold focus after the entrance")
 

@@ -1,5 +1,4 @@
 import SwiftUI
-import HexStackerKit
 
 /// The lobby (web #lobby-screen, display.css): the wordmark, then the QR card
 /// beside the player grid with Start under both, and this display's highscore
@@ -8,9 +7,8 @@ import HexStackerKit
 /// leaves composition when the screen changes (web: display:none restarts the
 /// one-shot CSS animations).
 struct LobbyView: View {
-    let data: LobbyData
-    /// This display's highscore #1, the score to beat; nil before any.
-    let record: HighscoreEntry?
+    let chrome: ChromeDocument
+    let hostColor: Int?
     let qrPending: Bool
     let vp: Vp
     let onStart: () -> Void
@@ -24,19 +22,19 @@ struct LobbyView: View {
     // onAppear) already knows the entry roster.
     @State private var seenPeers: Set<Int>
 
-    init(data: LobbyData, record: HighscoreEntry? = nil, qrPending: Bool, vp: Vp,
+    init(chrome: ChromeDocument, hostColor: Int?, qrPending: Bool, vp: Vp,
          onStart: @escaping () -> Void) {
-        self.data = data
-        self.record = record
+        self.chrome = chrome
+        self.hostColor = hostColor
         self.qrPending = qrPending
         self.vp = vp
         self.onStart = onStart
-        _seenPeers = State(initialValue: Set(data.players.map { $0.peerIndex }))
+        _seenPeers = State(initialValue: Set(chrome.players.map(\.id)))
     }
 
     var body: some View {
         let H = vp.h
-        let m = LobbyMetrics(vp: vp, playerCount: data.players.count)
+        let m = LobbyMetrics(vp: vp, playerCount: chrome.players.count)
 
         ZStack(alignment: .top) {
             // web #lobby-screen h1: top 6vh.
@@ -47,7 +45,7 @@ struct LobbyView: View {
             // web #lobby-main: centred in the screen under its 9vh top padding.
             VStack(spacing: m.rowGap) {
                 HStack(spacing: m.colGap) {
-                    QrCardView(qrText: data.qrText, joinURL: data.joinURL,
+                    QrCardView(room: chrome.room,
                                width: m.qrW, height: m.rosterH, radius: m.cardW * 0.07, vp: vp)
                         // Stale-room dim, only once a code is showing. No scoped
                         // .animation(value:) here: one firing mid-entrance snapped
@@ -70,7 +68,7 @@ struct LobbyView: View {
             .modifier(Entrance(dy: 16, delay: 0.12, duration: 0.55))
 
             // web #lobby-records: bottom max(5.5vh, 36px), left/right 12vw.
-            if let record {
+            if let record = chrome.record {
                 LobbyRecord(top: record, vp: vp)
                     .frame(maxWidth: vp.w * 0.76, maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, max(H * 0.055, 36) - vp.safe.bottom)
@@ -109,7 +107,7 @@ struct LobbyView: View {
             // even while transparent (same pattern as ResultsView).
             focus = .start
         }
-        .onChange(of: data.players.map { $0.peerIndex }) { _, ids in
+        .onChange(of: chrome.players.map(\.id)) { _, ids in
             // Track exactly the CURRENT roster (not a grow-only union): a
             // peer who leaves is forgotten, so a disconnect + rejoin pops
             // again (web parity, where a rejoin re-creates the card element
@@ -120,16 +118,15 @@ struct LobbyView: View {
 
     /// web #player-list: two rows, filled in join order.
     private func playerGrid(m: LobbyMetrics) -> some View {
-        let sorted = data.players.sorted { $0.joinedAt < $1.joinedAt }
-        return VStack(spacing: m.cardGap) {
+        VStack(spacing: m.cardGap) {
             ForEach(0..<2, id: \.self) { r in
                 HStack(spacing: m.cardGap) {
                     ForEach(0..<m.cols, id: \.self) { c in
                         let slot = r * m.cols + c
-                        let seat = slot < sorted.count ? sorted[slot] : nil
+                        let seat = slot < chrome.players.count ? chrome.players[slot] : nil
                         PlayerCardView(seat: seat, w: m.cardW, h: m.cardH, vp: vp,
-                                       pop: seat.map { !seenPeers.contains($0.peerIndex) } ?? false)
-                            .id(seat?.peerIndex ?? -(slot + 1))
+                                       pop: seat.map { !seenPeers.contains($0.id) } ?? false)
+                            .id(seat?.id ?? -(slot + 1))
                     }
                 }
             }
@@ -137,12 +134,11 @@ struct LobbyView: View {
     }
 
     private func startButton() -> some View {
-        let hasPlayers = !data.players.isEmpty
-        return ChromeButton(text: hasPlayers ? tr("lobby_start") : tr("waiting_for_players"),
-                            tint: UITheme.hostTint(data.hostColorSlot),
-                            enabled: hasPlayers,
-                            metrics: vp.startButton,
-                            action: onStart)
+        ChromeButton(text: chrome.canStart ? tr("lobby_start") : tr("waiting_for_players"),
+                     tint: UITheme.hostTint(hostColor),
+                     enabled: chrome.canStart,
+                     metrics: vp.startButton,
+                     action: onStart)
             .focused($focus, equals: .start)
     }
 }
@@ -232,7 +228,7 @@ private struct Wordmark: View {
 
 /// "Highscore  Name · N lines" on one line (web .lobby-record).
 private struct LobbyRecord: View {
-    let top: HighscoreEntry
+    let top: ChromeDocument.Record
     let vp: Vp
 
     var body: some View {
@@ -241,7 +237,7 @@ private struct LobbyRecord: View {
         HStack(alignment: .firstTextBaseline, spacing: size * 0.6) {
             Text(tr("leaderboard_record"))
                 .styled(font: AppFont.bold, size: size, color: UITheme.textSecondary)
-            Text(top.name ?? tr("player"))
+            Text(top.name)
                 .styled(font: AppFont.extraBold, size: size * 1.2, color: UITheme.textPrimary, tracking: 0.04)
             Text("· " + tr("n_lines", top.lines))
                 .styled(font: AppFont.bold, size: size, color: UITheme.textSecondary)
@@ -253,7 +249,7 @@ private struct LobbyRecord: View {
 // MARK: - Player card
 
 struct PlayerCardView: View {
-    let seat: LobbySeat?
+    let seat: ChromeDocument.Player?
     let w: CGFloat
     let h: CGFloat
     let vp: Vp
@@ -278,7 +274,7 @@ struct PlayerCardView: View {
     @State private var dropping: Bool
     @State private var namePose: NamePose
 
-    init(seat: LobbySeat?, w: CGFloat, h: CGFloat, vp: Vp, pop: Bool) {
+    init(seat: ChromeDocument.Player?, w: CGFloat, h: CGFloat, vp: Vp, pop: Bool) {
         self.seat = seat
         self.w = w
         self.h = h
@@ -323,7 +319,7 @@ struct PlayerCardView: View {
         }
         .overlay {
             if dropping, let seat {
-                JoinDrop(color: UITheme.player(slot: seat.colorSlot), size: openW,
+                JoinDrop(color: UITheme.player(slot: seat.color), size: openW,
                          fallen: fallen, landed: landed)
             }
         }
@@ -352,7 +348,7 @@ struct PlayerCardView: View {
 
     /// The player's exact colour with ink text (web .player-card): name over
     /// "Level n", left aligned, and the player's piece as a faint mark.
-    private func filled(_ seat: LobbySeat) -> some View {
+    private func filled(_ seat: ChromeDocument.Player) -> some View {
         let em = w * 0.067
         let nameSize = em * 2
         // web fitPlayerNames: a short name leaves room for the larger, centred
@@ -379,12 +375,12 @@ struct PlayerCardView: View {
         .padding(.horizontal, w * 0.08)
         .frame(width: w, height: h, alignment: .leading)
         .background(alignment: roomy ? .trailing : .bottomTrailing) {
-            CardPiece(slot: seat.colorSlot)
+            CardPiece(slot: seat.color)
                 .frame(width: pieceW, height: pieceW * CardPiece.viewBox.height / CardPiece.viewBox.width)
                 .padding(.trailing, w * 0.05)
                 .padding(.bottom, roomy ? 0 : h * 0.05)
         }
-        .background(RoundedRectangle(cornerRadius: radius).fill(UITheme.player(slot: seat.colorSlot)))
+        .background(RoundedRectangle(cornerRadius: radius).fill(UITheme.player(slot: seat.color)))
     }
 
     /// Empty slot: recessed socket (web .player-card.empty) with a faint hex
@@ -518,11 +514,10 @@ struct RoundedHex: Shape {
 /// The white join card (web #qr-container), as tall as the roster: "Scan to
 /// join" above the code and the join address under it, each in a band of 16%
 /// of the code's width. Hidden, with its space kept, until the room exists; it
-/// fades in inside the model's roomReady withAnimation transaction (no scoped
+/// fades in inside the model's withAnimation transaction (no scoped
 /// .animation(value:), see the pending dim in LobbyView).
 private struct QrCardView: View {
-    let qrText: String
-    let joinURL: String
+    let room: ChromeDocument.Room?
     let width: CGFloat
     let height: CGFloat
     let radius: CGFloat
@@ -530,14 +525,14 @@ private struct QrCardView: View {
 
     var body: some View {
         let band = (height - width) / 2
-        let (host, code) = Self.splitJoinURL(joinURL)
+        let code = room?.code ?? "", host = (room?.joinHost ?? "") + (code.isEmpty ? "" : "/")
         // web h2 min(3.6vh, 8cqw), 7cqw in Russian (cqw = 1% of the card width).
         let headSize = min(vp.h * 0.036, width * (resolvedLocale == "ru" ? 0.07 : 0.08))
         // web #join-url min(7.6cqw, 156cqw / length): a long address shrinks to fit.
         let urlSize = width * min(0.076, 1.56 / CGFloat(max(host.count + code.count, 1)))
 
         // The card and its code are one baked bitmap (QRCode.cardImage says why).
-        Image(uiImage: QRCode.cardImage(for: qrText, side: width, height: height,
+        Image(uiImage: QRCode.cardImage(for: room?.joinUrl ?? "", side: width, height: height,
                                         cornerRadius: radius, padding: width * 0.05))
             .overlay(alignment: .top) {
                 Text(tr("lobby_scan"))
@@ -556,15 +551,7 @@ private struct QrCardView: View {
                     .padding(.top, urlSize * 0.15)
                     .frame(height: band, alignment: .top)
             }
-            .opacity(qrText.isEmpty ? 0 : 1)
-    }
-
-    /// "https://host/CODE#instance" -> ("host/", "CODE"). Mirrors renderJoinUrl.
-    /// A code-less URL (the gallery/adclip clean CTA) -> ("host", "").
-    static func splitJoinURL(_ url: String) -> (host: String, code: String) {
-        guard let u = URL(string: url), let host = u.host else { return ("", url) }
-        let code = u.path.replacingOccurrences(of: "/", with: "")
-        return code.isEmpty ? (host, "") : (host + "/", code)
+            .opacity(room == nil ? 0 : 1)
     }
 }
 

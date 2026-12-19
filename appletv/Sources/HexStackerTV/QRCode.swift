@@ -7,8 +7,7 @@ import CoreImage.CIFilterBuiltins
 /// the server's non-standard 1-module quiet zone is not replicated.
 enum QRCode {
     // A CIContext is expensive to build (Apple: create as few as possible and
-    // reuse them). One shared instance serves every QR render instead of
-    // allocating a fresh context per call (lobby QR + each per-board rejoin QR).
+    // reuse them).
     private static let ciContext = CIContext()
 
     // Recent renders, keyed by payload+size. The lobby re-renders on every roster
@@ -26,20 +25,14 @@ enum QRCode {
         return image
     }
 
-    /// Black modules on WHITE (the raw generator output). Used where the code
-    /// is drawn over its own opaque card (the per-board rejoin QR).
-    static func image(for string: String, sidePixels: CGFloat = 600) -> UIImage? {
-        render(string, sidePixels: sidePixels, transparent: false)
-    }
-
     /// Black modules on CLEAR, for compositing onto an existing card as plain
     /// content. The lobby card needs this instead of blending a white-backed
     /// image: a `.blendMode(.multiply)` child must composite against the
     /// backdrop, so SwiftUI hoists it out of the entrance band's animating
     /// group and the pattern stops tracking the card's slide (it faded in at
     /// the settled position — user-visible bug).
-    static func maskImage(for string: String, sidePixels: CGFloat = 600) -> UIImage? {
-        render(string, sidePixels: sidePixels, transparent: true)
+    private static func maskImage(for string: String, sidePixels: CGFloat = 600) -> UIImage? {
+        cached("\(sidePixels)|\(string)") { render(string, sidePixels: sidePixels) }
     }
 
     /// A join card: white rounded card + black modules baked into ONE bitmap,
@@ -70,38 +63,37 @@ enum QRCode {
         return image ?? UIImage()
     }
 
-    private static func render(_ string: String, sidePixels: CGFloat, transparent: Bool) -> UIImage? {
-        let key = "\(transparent ? "t" : "o")|\(sidePixels)|\(string)"
-        return cached(key) { renderUncached(string, sidePixels: sidePixels, transparent: transparent) }
-    }
-
-    private static func renderUncached(_ string: String, sidePixels: CGFloat, transparent: Bool) -> UIImage? {
+    private static func generate(_ string: String) -> CIImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(string.utf8)
         filter.correctionLevel = "L"
-        guard var output = filter.outputImage else { return nil }
+        return filter.outputImage
+    }
 
-        if transparent {
-            // black-on-white → white-on-black → alpha mask → zero the RGB:
-            // opaque BLACK modules, everything else fully transparent.
-            let inverted = CIFilter.colorInvert()
-            inverted.inputImage = output
-            let masked = CIFilter.maskToAlpha()
-            masked.inputImage = inverted.outputImage
-            let blacked = CIFilter.colorMatrix()
-            blacked.inputImage = masked.outputImage
-            blacked.rVector = CIVector(x: 0, y: 0, z: 0, w: 0)
-            blacked.gVector = CIVector(x: 0, y: 0, z: 0, w: 0)
-            blacked.bVector = CIVector(x: 0, y: 0, z: 0, w: 0)
-            blacked.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
-            guard let out = blacked.outputImage else { return nil }
-            output = out
-        }
+    /// Black on white, one pixel per module, with a quiet zone of one module: what a
+    /// board's rejoin code is drawn from.
+    static func modules(for string: String) -> CGImage? {
+        generate(string).flatMap { ciContext.createCGImage($0, from: $0.extent) }
+    }
+
+    private static func render(_ string: String, sidePixels: CGFloat) -> UIImage? {
+        // black-on-white -> white-on-black -> alpha mask -> zero the RGB:
+        // opaque BLACK modules, everything else fully transparent.
+        let inverted = CIFilter.colorInvert()
+        inverted.inputImage = generate(string)
+        let masked = CIFilter.maskToAlpha()
+        masked.inputImage = inverted.outputImage
+        let blacked = CIFilter.colorMatrix()
+        blacked.inputImage = masked.outputImage
+        blacked.rVector = CIVector(x: 0, y: 0, z: 0, w: 0)
+        blacked.gVector = CIVector(x: 0, y: 0, z: 0, w: 0)
+        blacked.bVector = CIVector(x: 0, y: 0, z: 0, w: 0)
+        blacked.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+        guard let output = blacked.outputImage else { return nil }
 
         // Scale the tiny module image up to the requested pixel size, nearest-neighbor.
         let scale = sidePixels / output.extent.width
         let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-
         guard let cg = ciContext.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: cg)
     }

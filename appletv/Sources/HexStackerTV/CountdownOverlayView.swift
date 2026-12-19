@@ -1,29 +1,23 @@
 import SwiftUI
-import HexStackerKit
 
 /// Countdown 3/2/1/GO over the flat scrim (web #countdown-overlay:
 /// var(--overlay-bg)). Only the number animates: a pop on each value (web
 /// countdownBeat's opening beat, tvOS scale 0.7 → 1.0) that pauses with the
 /// game.
 struct CountdownOverlayView: View {
-    let value: CountdownValue
+    let value: Int
     let paused: Bool
     let vp: Vp
 
-    private var text: String {
-        switch value {
-        case .number(let n): return "\(n)"
-        case .go: return tr("go")
-        }
-    }
+    private var text: String { value == 0 ? tr("go") : "\(value)" }
 
     var body: some View {
         ZStack {
             UITheme.overlayBg.ignoresSafeArea()
             // id(text) gives each tick a fresh identity so the pop replays
             // (web restarts countdownBeat per value). .identity keeps the swap
-            // itself instant (web/Android parity): the reveal transaction in
-            // showCountdown must not cross-fade successive digits.
+            // itself instant (web/Android parity): the model's fade must not
+            // cross-fade successive digits.
             PopNumber(text: text,
                       size: vp.vh(96, 15, 224),   // web clamp(6rem,15vh,14rem)
                       paused: paused)

@@ -1,60 +1,25 @@
 import Foundation
-import QuartzCore
-import HexStackerKit
-
-// WebRTC transport for the input fastlane — the tvOS analogue of the WebRTC half
-// of partyplug/PartyFastlane.js. It owns one RTCPeerConnection per controller and
-// drives the platform-agnostic `FastlaneNetcode` (the wire codec / dedup / acks /
-// watchdog, in HexStackerKit) with channel lifecycle + raw bytes.
-//
-// tvOS ships no system WebRTC, so this links LiveKit's tvOS-capable distribution
-// (https://github.com/livekit/webrtc-xcframework, module `LiveKitWebRTC`, symbols
-// prefixed `LK`). The whole implementation is gated on `canImport(LiveKitWebRTC)`:
-// if the package isn't added, `WebRTCFastlane.make()` returns nil and the display
-// falls back to relay-only input — exactly the web's `typeof PartyFastlane` guard.
-//
-// Role: the display is always relay slot 0 and is the RECEIVER. Controllers create
-// the unreliable/unordered DataChannel and send the offer on join; the display only
-// auto-accepts offers, answers, trickles ICE, and forwards received packets to the
-// netcode. It never creates an offer, so perfect-negotiation glare can't arise on
-// this side (it is the impolite peer but never initiates).
-//
-// CANNOT be built or run under Command Line Tools (no LiveKitWebRTC, no tvOS SDK).
-// Verify in Xcode against an Apple TV Simulator/device: add the SPM package (see
-// project.yml), open a phone controller to the room QR, and confirm input rides
-// the channel (the controller shows its fastlane bolt) with the relay still the
-// fallback. The netcode it drives is verified headlessly by FastlaneTests (`swift test`).
-
-#if canImport(LiveKitWebRTC)
 import LiveKitWebRTC
 
-/// WebRTC delegate callbacks hop to main before touching the netcode or
-/// peer map. Only the final acknowledgment send runs on a separate queue.
-final class WebRTCFastlane: NSObject, InputFastlane {
+/// The transport of the input fastlane: one RTCPeerConnection per controller,
+/// the tvOS half of partyplug/PartyFastlane.js. What a packet says, its ack and the
+/// silence watchdog are the shared core's, which also owns the peers: it asks for a
+/// close in its drain, this class never drops a connection by itself.
+///
+/// tvOS ships no system WebRTC, so this links LiveKit's tvOS-capable distribution
+/// (https://github.com/livekit/webrtc-xcframework, symbols prefixed `LK`).
+///
+/// The display is always relay slot 0 and the RECEIVER. Controllers create the
+/// unreliable/unordered DataChannel and send the offer on join; the display only
+/// answers and trickles ICE, so perfect-negotiation glare can't arise on this side.
+/// WebRTC's callbacks hop to main; only the send of an ack runs on its own queue.
+final class WebRTCFastlane: NSObject {
 
-    /// Construct the fastlane, or nil if WebRTC can't initialize. `sendSignal`
-    /// ships an `__rtc` envelope to a controller over the relay (relay.sendTo).
-    static func make(stunURL: String,
-                     sendSignal: @escaping (_ peerIdx: Int, _ data: [String: Any]) -> Void)
-        -> WebRTCFastlane? {
-        WebRTCFastlane(stunURL: stunURL, sendSignal: sendSignal)
-    }
+    /// A peer's DataChannel opened: a new one, its sequence numbers start over.
+    var onOpen: ((Int) -> Void)?
+    var onPacket: ((Int, Data) -> Void)?
+    var onClose: ((Int) -> Void)?
 
-    var onInput: ((Int, [String: Any]) -> Void)? {
-        get { netcode.onInput }
-        set {
-            guard let probe = PerfProbe.shared, let handler = newValue else {
-                netcode.onInput = newValue
-                return
-            }
-            netcode.onInput = { peer, message in
-                if message["type"] as? String == MSG.input { probe.moveArrived() }
-                handler(peer, message)
-            }
-        }
-    }
-
-    // Per-controller WebRTC state. The netcode-side state lives in `netcode`.
     private final class PeerConn {
         let pc: LKRTCPeerConnection
         let observer: PeerObserver
@@ -63,90 +28,47 @@ final class WebRTCFastlane: NSObject, InputFastlane {
         init(pc: LKRTCPeerConnection, observer: PeerObserver) { self.pc = pc; self.observer = observer }
     }
 
-    private let netcode: FastlaneNetcode
     private let acknowledgments = DispatchQueue(label: "com.hexstacker.rtc.acks", qos: .userInitiated)
-    private let sendSignal: (Int, [String: Any]) -> Void
-    private let config: LKRTCConfiguration
+    private let sendFrame: (String) -> Void
+    private let config = LKRTCConfiguration()
     private let factory: LKRTCPeerConnectionFactory
     private var peers: [Int: PeerConn] = [:]
 
     // libwebrtc must initialize SSL exactly once per process.
     private static let sslOnce: Void = { LKRTCInitializeSSL() }()
 
-    private init?(stunURL: String, sendSignal: @escaping (Int, [String: Any]) -> Void) {
+    /// `sendFrame` takes a complete relay frame.
+    init(stunURL: String, sendFrame: @escaping (String) -> Void) {
         _ = WebRTCFastlane.sslOnce
-        self.sendSignal = sendSignal
-        self.factory = LKRTCPeerConnectionFactory()
-        self.netcode = FastlaneNetcode()
-
-        let cfg = LKRTCConfiguration()
-        cfg.iceServers = [LKRTCIceServer(urlStrings: [stunURL])]
-        cfg.sdpSemantics = .unifiedPlan
-        // Match the controller: app-layer redundancy replaces SCTP retransmits, so
-        // we don't need (and shouldn't pay for) a bundle/RTCP-mux negotiation here.
-        self.config = cfg
+        self.sendFrame = sendFrame
+        factory = LKRTCPeerConnectionFactory()
+        config.iceServers = [LKRTCIceServer(urlStrings: [stunURL])]
+        config.sdpSemantics = .unifiedPlan
         super.init()
+    }
 
-        // Bridge the netcode's transport hooks to the live DataChannels.
-        netcode.send = { [weak self] peerIdx, data in
-            guard let channel = self?.peers[peerIdx]?.channel else { return }
-            // Sending can wait for WebRTC's signaling thread. Keep that wait
-            // off the display thread, and never redirect an old channel's ack
-            // to a new connection occupying the same slot.
-            self?.acknowledgments.async { [weak channel] in
-                channel?.sendData(LKRTCDataBuffer(data: data, isBinary: false))
-            }
-        }
-        netcode.closeTransport = { [weak self] peerIdx in
-            self?.removePeerConn(peerIdx)
+    func send(_ packet: Data, to peer: Int) {
+        guard let channel = peers[peer]?.channel else { return }
+        // Sending can wait for WebRTC's signaling thread. Keep that wait off the
+        // display thread, and never redirect an old channel's ack to a new
+        // connection occupying the same slot.
+        acknowledgments.async { [weak channel] in
+            channel?.sendData(LKRTCDataBuffer(data: packet, isBinary: false))
         }
     }
 
-    // MARK: InputFastlane
-
-    func handleSignal(from: Int, data: [String: Any]) -> Bool {
-        // Consume ANY envelope carrying the signal key: a malformed non-string
-        // kind must not leak into app dispatch (JS PartyFastlane consumes on
-        // presence alone).
-        guard data[FastlaneConfig.signalKey] != nil else { return false }
-        guard let kind = data[FastlaneConfig.signalKey] as? String else { return true }
-        // Always on main (relay callbacks are delivered on .main).
-        switch kind {
+    func handleSignal(_ data: [String: Any], from: Int) {
+        switch data["__rtc"] as? String {
         case "offer":  if let sdp = data["sdp"] as? [String: Any] { handleOffer(from: from, sdp: sdp) }
-        case "answer": if let sdp = data["sdp"] as? [String: Any] { handleAnswer(from: from, sdp: sdp) }
         case "ice":    if let cand = data["candidate"] as? [String: Any] { handleIce(from: from, candidate: cand) }
         default: break
         }
-        return true
     }
 
-    // The netcode only knows peers whose DataChannel actually OPENED, so routing the
-    // close through it alone would strand a connection still in offer/ICE (leaking an
-    // RTCPeerConnection until ICE gives up ~30 s later, and handing a re-offer from the
-    // same index that stale `pc`). Reap the transport map directly too; removePeerConn
-    // is idempotent, so the netcode's own closeTransport callback double-firing is fine.
-    func closePeer(_ index: Int) {
-        netcode.closePeer(index)
-        removePeerConn(index)
-    }
-
-    func closeAll() {
-        netcode.closeAll()
-        for idx in Array(peers.keys) { removePeerConn(idx) }
-    }
-
-    /// HEXPERF only: per-controller transport + netcode state, so a device run
-    /// can tell "the channel is up and input is flowing" from "packets arrive
-    /// and the netcode drops them" — indistinguishable from the render side.
-    func perfSummary() -> String {
-        guard !peers.isEmpty else { return "none" }
-        return peers.keys.sorted().map { idx in
-            let ch = peers[idx]?.channel?.readyState
-            let chName = ch.map { "\($0.rawValue)" } ?? "nil"
-            let st = netcode.peerState(idx)
-            return "p\(idx)[ch=\(chName) open=\(st?.open ?? false) "
-                + "rx=\(st?.received ?? 0) ack=\(st?.out ?? 0) es=\(st?.lastAppliedEs ?? 0)]"
-        }.joined(separator: " ")
+    func close(_ peer: Int) {
+        guard let conn = peers.removeValue(forKey: peer) else { return }
+        conn.channel?.close()
+        conn.pc.close()
     }
 
     // MARK: Signaling
@@ -176,21 +98,14 @@ final class WebRTCFastlane: NSObject, InputFastlane {
                         guard let answer, let conn = self.peers[from] else { return }
                         conn.pc.setLocalDescription(answer) { _ in
                             DispatchQueue.main.async {
-                                self.sendSignal(from, ["__rtc": "answer",
-                                                       "sdp": ["type": "answer", "sdp": answer.sdp]])
+                                self.signal(from, ["__rtc": "answer",
+                                                   "sdp": ["type": "answer", "sdp": answer.sdp]])
                             }
                         }
                     }
                 }
             }
         }
-    }
-
-    // The display doesn't initiate offers, so it normally won't receive answers;
-    // handled defensively for symmetry with PartyFastlane.
-    private func handleAnswer(from: Int, sdp: [String: Any]) {
-        guard let conn = peers[from], let sdpStr = sdp["sdp"] as? String else { return }
-        conn.pc.setRemoteDescription(LKRTCSessionDescription(type: .answer, sdp: sdpStr)) { _ in }
     }
 
     private func handleIce(from: Int, candidate: [String: Any]) {
@@ -213,66 +128,54 @@ final class WebRTCFastlane: NSObject, InputFastlane {
         conn.pendingCandidates.removeAll()
     }
 
-    private func removePeerConn(_ peerIdx: Int) {
-        guard let conn = peers.removeValue(forKey: peerIdx) else { return }
-        conn.channel?.close()
-        conn.pc.close()
+    /// The core has no part in our half of the signaling, so the relay envelope is
+    /// written here.
+    private func signal(_ peer: Int, _ data: [String: Any]) {
+        guard let frame = try? JSONSerialization.data(withJSONObject: ["type": "send", "to": peer, "data": data])
+        else { return }
+        sendFrame(String(decoding: frame, as: UTF8.self))
     }
 
     // MARK: Delegate callbacks (forwarded from PeerObserver, already on main)
 
-    fileprivate func onIceCandidate(_ peerIdx: Int, _ candidate: LKRTCIceCandidate) {
-        sendSignal(peerIdx, ["__rtc": "ice", "candidate": [
+    // Each checks that it comes from the connection or channel in use: what a
+    // replaced one still has queued must not end, restart or feed the new one.
+
+    fileprivate func onIceCandidate(_ observer: PeerObserver, _ candidate: LKRTCIceCandidate) {
+        guard peers[observer.peerIdx]?.observer === observer else { return }
+        signal(observer.peerIdx, ["__rtc": "ice", "candidate": [
             "candidate": candidate.sdp,
-            "sdpMid": candidate.sdpMid as Any,
+            "sdpMid": candidate.sdpMid ?? NSNull() as Any,
             "sdpMLineIndex": Int(candidate.sdpMLineIndex),
         ]])
     }
 
-    fileprivate func onDataChannel(_ peerIdx: Int, _ channel: LKRTCDataChannel) {
-        guard let conn = peers[peerIdx] else { return }
-        // Detach the channel we're replacing so its own state transitions stop routing
-        // here. Don't close() it: an orphan from a rolled-back offer shares the SCTP
-        // stream id, and closing would tear down the adopted channel remotely (the
-        // same reason PartyFastlane._wireChannel only nulls the handlers).
+    fileprivate func onDataChannel(_ observer: PeerObserver, _ channel: LKRTCDataChannel) {
+        guard let conn = peers[observer.peerIdx], conn.observer === observer else { return }
+        // Detach the channel we're replacing, but don't close() it: an orphan from a
+        // rolled-back offer shares the SCTP stream id, and closing would tear down
+        // the adopted channel remotely (as PartyFastlane._wireChannel).
         if let previous = conn.channel, previous !== channel { previous.delegate = nil }
         conn.channel = channel
-        channel.delegate = conn.observer
-        // If the controller's channel is already open by the time we adopt it,
-        // prime the netcode immediately (didChangeState may have already fired).
-        if channel.readyState == .open { netcode.peerChannelOpened(peerIdx) }
+        channel.delegate = observer
+        // It may have opened before we adopted it.
+        if channel.readyState == .open { onOpen?(observer.peerIdx) }
     }
 
-    /// `channel` identifies WHICH channel transitioned: a detached orphan can still
-    /// deliver a queued callback, and acting on it would tear down the adopted channel
-    /// (on `.closed`) or rebuild the netcode peer mid-session, resetting `lastAppliedEs`
-    /// so every subsequent input is deduped away (on `.open`). PartyFastlane guards the
-    /// same way (`if (peer.channel !== channel) return`), as does the Android port.
-    fileprivate func onChannelState(_ peerIdx: Int, _ channel: LKRTCDataChannel,
-                                    _ state: LKRTCDataChannelState) {
-        guard peers[peerIdx]?.channel === channel else { return }
-        switch state {
-        case .open:   netcode.peerChannelOpened(peerIdx)
-        case .closed: netcode.peerChannelClosed(peerIdx); removePeerConn(peerIdx)
-        default: break
-        }
+    fileprivate func onChannelState(_ peer: Int, _ channel: LKRTCDataChannel, _ state: LKRTCDataChannelState) {
+        guard peers[peer]?.channel === channel else { return }
+        if state == .open { onOpen?(peer) }
+        if state == .closed { onClose?(peer) }
     }
 
-    fileprivate func onChannelMessage(_ peerIdx: Int, _ channel: LKRTCDataChannel, _ buffer: LKRTCDataBuffer) {
-        // A message queued before a reconnect must not advance the replacement
-        // channel's sequence number or acknowledge input on the wrong channel.
-        guard peers[peerIdx]?.channel === channel else { return }
-        let started = PerfProbe.shared == nil ? 0 : CACurrentMediaTime()
-        PerfProbe.shared?.inputArrived()
-        netcode.peerReceived(peerIdx, buffer.data)
-        PerfProbe.shared?.packetProcessed(since: started)
+    fileprivate func onChannelMessage(_ peer: Int, _ channel: LKRTCDataChannel, _ buffer: LKRTCDataBuffer) {
+        guard peers[peer]?.channel === channel else { return }
+        onPacket?(peer, buffer.data)
     }
 
-    fileprivate func onConnectionState(_ peerIdx: Int, _ state: LKRTCPeerConnectionState) {
-        if state == .failed || state == .closed {
-            netcode.peerChannelClosed(peerIdx)
-            removePeerConn(peerIdx)
-        }
+    fileprivate func onConnectionState(_ observer: PeerObserver, _ state: LKRTCPeerConnectionState) {
+        guard peers[observer.peerIdx]?.observer === observer, state == .failed || state == .closed else { return }
+        onClose?(observer.peerIdx)
     }
 }
 
@@ -287,31 +190,24 @@ private final class PeerObserver: NSObject, LKRTCPeerConnectionDelegate, LKRTCDa
     init(owner: WebRTCFastlane, peerIdx: Int) { self.owner = owner; self.peerIdx = peerIdx }
 
     func peerConnection(_ pc: LKRTCPeerConnection, didGenerate candidate: LKRTCIceCandidate) {
-        let idx = peerIdx
-        DispatchQueue.main.async { [weak self] in self?.owner?.onIceCandidate(idx, candidate) }
+        DispatchQueue.main.async { self.owner?.onIceCandidate(self, candidate) }
     }
     func peerConnection(_ pc: LKRTCPeerConnection, didOpen dataChannel: LKRTCDataChannel) {
-        let idx = peerIdx
-        DispatchQueue.main.async { [weak self] in self?.owner?.onDataChannel(idx, dataChannel) }
+        DispatchQueue.main.async { self.owner?.onDataChannel(self, dataChannel) }
     }
     func peerConnection(_ pc: LKRTCPeerConnection, didChange newState: LKRTCPeerConnectionState) {
-        let idx = peerIdx
-        DispatchQueue.main.async { [weak self] in self?.owner?.onConnectionState(idx, newState) }
+        DispatchQueue.main.async { self.owner?.onConnectionState(self, newState) }
     }
 
     func dataChannelDidChangeState(_ dataChannel: LKRTCDataChannel) {
-        let idx = peerIdx
         // Read the state here and carry the channel across the hop: by the time this
         // runs on main, readyState may have moved on and the channel may have been
         // replaced (see onChannelState's identity guard).
         let state = dataChannel.readyState
-        DispatchQueue.main.async { [weak self] in
-            self?.owner?.onChannelState(idx, dataChannel, state)
-        }
+        DispatchQueue.main.async { self.owner?.onChannelState(self.peerIdx, dataChannel, state) }
     }
     func dataChannel(_ dataChannel: LKRTCDataChannel, didReceiveMessageWith buffer: LKRTCDataBuffer) {
-        let idx = peerIdx
-        DispatchQueue.main.async { [weak self] in self?.owner?.onChannelMessage(idx, dataChannel, buffer) }
+        DispatchQueue.main.async { self.owner?.onChannelMessage(self.peerIdx, dataChannel, buffer) }
     }
 
     // Unused delegate requirements (data-channel-only peer; no media, no streams).
@@ -323,5 +219,3 @@ private final class PeerObserver: NSObject, LKRTCPeerConnectionDelegate, LKRTCDa
     func peerConnection(_ pc: LKRTCPeerConnection, didChange newState: LKRTCIceGatheringState) {}
     func peerConnection(_ pc: LKRTCPeerConnection, didRemove candidates: [LKRTCIceCandidate]) {}
 }
-
-#endif

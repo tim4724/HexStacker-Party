@@ -1,15 +1,12 @@
 import Foundation
 import Network
 
-/// A minimal in-process WebSocket relay that stands in for `ws.hexstacker.com`,
-/// so the REAL `RelayClient` (URLSession WebSocket, create/join handshake,
-/// reconnect, heartbeat) is exercised over a real loopback socket instead of the
-/// headless `FakeTransport`. It speaks just enough of the Party-Server wire
-/// protocol: it answers `create` → `created` and `join` → `joined`, echoes the
-/// display self-heartbeat (so RelayClient's 6 s dead-socket watchdog never trips
-/// mid-test), records every inbound envelope for assertions, and lets a test push
-/// `peer_joined` / `peer_left` / `message` / `error` frames or drop the socket to
-/// drive the reconnect path.
+/// A minimal in-process WebSocket relay that stands in for `ws.hexstacker.com`, for
+/// the socket's tests and, over HEXRELAY, for the UI tests of the whole app. It
+/// speaks just enough of the wire protocol: it answers `create` with `created` and
+/// `join` with `joined`, echoes the display's self-heartbeat (without which the core
+/// gives the link up after 6 s), records every inbound envelope for assertions, and
+/// lets a test push frames or drop the socket.
 ///
 /// Loopback-only (`requiredInterfaceType = .loopback`) so `swift test` never
 /// triggers the macOS incoming-connection firewall prompt, and an ephemeral port
@@ -27,8 +24,10 @@ final class MockRelayServer {
     /// Room code handed back in `created`. Fixed so tests can assert the room pin.
     let roomCode = "TEST42"
     let instance = "inst1"
-    /// Peers reported in a `joined` reply (the reconnect roster the test asserts).
+    /// Peers reported in a `joined` reply.
     var peersOnJoin: [Int] = []
+    /// Every inbound envelope as it arrives, on the relay's own queue.
+    var onEnvelope: (([String: Any]) -> Void)?
 
     /// `port` pins the listener instead of taking an ephemeral one, so a test can
     /// stop the server (an outage) and bring a fresh one back up at the SAME
@@ -77,6 +76,10 @@ final class MockRelayServer {
         lock.lock(); defer { lock.unlock() }; return _connectionCount
     }
 
+    var openConnections: Int {
+        lock.lock(); defer { lock.unlock() }; return connections.count
+    }
+
     func receivedEnvelopes(type: String) -> [[String: Any]] {
         received.filter { ($0["type"] as? String) == type }
     }
@@ -84,13 +87,11 @@ final class MockRelayServer {
     // MARK: - Test-driven pushes (to the most recent connection)
 
     func pushPeerJoined(_ index: Int) { pushToLatest(["type": "peer_joined", "index": index]) }
-    func pushPeerLeft(_ index: Int) { pushToLatest(["type": "peer_left", "index": index]) }
     func pushMessage(from: Int, data: [String: Any]) {
         pushToLatest(["type": "message", "from": from, "data": data])
     }
-    func pushError(_ message: String) { pushToLatest(["type": "error", "message": message]) }
 
-    /// Force-close the current socket so RelayClient sees a drop and reconnects.
+    /// Force-close the current socket.
     func dropCurrentConnection() {
         lock.lock(); let c = latest; lock.unlock()
         c?.cancel()
@@ -132,18 +133,23 @@ final class MockRelayServer {
             if let data, !data.isEmpty,
                let meta = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
                    as? NWProtocolWebSocket.Metadata {
-                if meta.opcode == .close { return }   // stop the loop on a close frame
+                if meta.opcode == .close { return self.gone(conn) }
                 if (meta.opcode == .text || meta.opcode == .binary),
                    let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     self.handle(obj, on: conn)
                 }
             }
-            if error == nil { self.receive(on: conn) }
+            if error == nil, data != nil { self.receive(on: conn) } else { self.gone(conn) }
         }
+    }
+
+    private func gone(_ conn: NWConnection) {
+        lock.lock(); connections.removeAll { $0 === conn }; lock.unlock()
     }
 
     private func handle(_ obj: [String: Any], on conn: NWConnection) {
         lock.lock(); _received.append(obj); lock.unlock()
+        defer { onEnvelope?(obj) }
         switch obj["type"] as? String {
         case "create":
             send(["type": "created", "room": roomCode, "instance": instance, "region": "eu"], on: conn)
@@ -151,8 +157,7 @@ final class MockRelayServer {
             let room = (obj["room"] as? String) ?? roomCode
             send(["type": "joined", "room": room, "peers": peersOnJoin], on: conn)
         case "send":
-            // Echo the display self-heartbeat (a `send` to slot 0) so RelayClient's
-            // 6 s dead-socket watchdog stays quiet during a longer test wait.
+            // The self-heartbeat, a `send` to slot 0.
             if let to = obj["to"] as? Int, to == 0,
                let data = obj["data"] as? [String: Any], (data["type"] as? String) == "_heartbeat" {
                 send(["type": "message", "from": 0, "data": data], on: conn)

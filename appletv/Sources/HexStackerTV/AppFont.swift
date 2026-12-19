@@ -13,10 +13,6 @@ enum AppFont {
     /// Ascent plus descent in em: the height of one line.
     static let lineHeight: CGFloat = 1.26
 
-    // The board HUD's names for its two bold faces.
-    static let name = bold
-    static let brandBold = bold
-
     /// Width of `text` on one line (`tracking` in em).
     static func width(of text: String, font: String, size: CGFloat, tracking: CGFloat) -> CGFloat {
         let face = UIFont(name: font, size: size) ?? .systemFont(ofSize: size)
