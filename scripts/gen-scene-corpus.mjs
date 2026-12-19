@@ -119,6 +119,8 @@ function installRecorder() {
     rotate(r) { this.transform(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0); }
     point(x, y) { const [a, b, c, d, e, f] = this.m; return { x: a * x + c * y + e, y: b * x + d * y + f }; }
     get k() { return Math.hypot(this.m[0], this.m[1]); }
+    // The part of k that is the pixel ratio: cached bitmaps have it, the display is recorded without.
+    get pixels() { return this.canvas === main || this.canvas === layer ? 1 : devicePixelRatio; }
     get rot() { return Math.atan2(this.m[1], this.m[0]); }
 
     // ---- paths: the page's own helpers announce their shape, the rest is points
@@ -228,8 +230,9 @@ function installRecorder() {
     drawImage(img, ...a) {
       let [sx, sy, sw, sh, dx, dy, dw, dh] = a.length === 8 ? a : [0, 0, img.width, img.height, ...a];
       if (img.tag) {
-        this.emit({ ...img.tag, ...this.point(dx + dw / 2, dy + dh / 2), rot: this.rot,
-          sx: this.k * dw / img.cssW, sy: this.k * dh / img.cssH });
+        const { pixels, k } = this;
+        this.emit({ ...img.tag, size: img.tag.size * pixels, ...this.point(dx + dw / 2, dy + dh / 2), rot: this.rot,
+          sx: k / pixels * dw / img.cssW, sy: k / pixels * dh / img.cssH });
         return;
       }
       const p = this.point(dx, dy);
@@ -262,10 +265,8 @@ function installRecorder() {
       if (spacing) item.spacing = spacing;
       if (this.outlined) item.outlinePx = this.outlined / 2;
       this.outlined = 0;
-      // A popup is scaled by its transform. Board tiles scale by the pixel ratio, undone when they are blitted.
-      const onTile = this.canvas !== main;
-      if (onTile) for (const key of ['px', 'width', 'maxWidth']) if (item[key]) item[key] *= this.k;
-      if (!onTile && this.k !== 1) item.scale = this.k;
+      for (const key of ['px', 'width', 'maxWidth']) if (item[key]) item[key] *= this.pixels;
+      if (!near(this.k, this.pixels)) item.scale = this.k / this.pixels;
       this.emit(item);
     }
   }
@@ -290,6 +291,7 @@ function installRecorder() {
     const same = (a, b) => a.every((v, k) => near(v, b[k]));
     const out = [];
     for (const item of items) {
+      if (item.alpha < 5e-5) continue;   // the last frame of a fade
       const box = item.rect;
       const under = box && !item.stroke ? out.findIndex((o) => opaque(o) && same(o.rect, box)) : -1;
       if (under >= 0 && opaque(item)) {
@@ -416,9 +418,10 @@ function installRecorder() {
       // The fixtures count from 0. On the relay that is the display, and the engine
       // sends no garbage to it.
       for (let id = game.playerIds.length; id > 0; id--) game.rekeyPlayer(id - 1, id);
-      game.callbacks = { onEvent: (e) => { this.events.push(e); renderEngineEvent(e); }, onGameEnd() {} };
+      game.callbacks = { onEvent: (e) => this.events.push(e), onGameEnd() {} };
       this.boards = Array.from(game.boards.values());
       const names = longNames ? GalleryFixtures.LONG_NAMES : GalleryFixtures.NAMES;
+      currentScreen = SCREEN.GAME;   // before the roster: a page still on results would fade them out
       roomCore.reset();
       playerOrder = [];
       // Colour slots in another order than the boards.
@@ -426,8 +429,8 @@ function installRecorder() {
       harness.addPlayers(this.boards.map((b, i) => ({ id: i + 1, name: names[i], slot: (i * 3 + 1) % 8, level: b.getLevel() })));
       window.__TEST__ = undefined;
       disconnectedQRs.clear();
-      currentScreen = SCREEN.GAME;
       resultsScreen.classList.add('hidden');
+      resultsScreen.offsetWidth;   // ends the fade of the scenario before
       displayGame = game;
       gameState = game.getSnapshot();
       ctx = main.ctx;
@@ -442,14 +445,13 @@ function installRecorder() {
     // Draws and records one frame, `ms` after the last one.
     frame(ms = 16) {
       now += ms;
+      for (const e of this.events) renderEngineEvent(e);   // as stepEngine(): in the frame that has them
       if (this.screen === 'game') gameState = this.before ? null : this.game.getSnapshot();
       main.items.length = 0;
       invalidateRenderSig();
       renderFrame(now);
       if (this.screen === 'results') {
-        const fade = resultsScreen.getAnimations()[0];
-        fade.pause();
-        fade.currentTime = now - this.endedAt;
+        this.fade.currentTime = now - this.endedAt;
         const { opacity, backgroundColor } = getComputedStyle(resultsScreen);
         demand(backgroundColor === 'rgb(20, 28, 51)', 'results on another background');
         if (+opacity === 1) main.items.length = 0;
@@ -539,6 +541,8 @@ function installRecorder() {
       this.endedAt = now;
       currentScreen = SCREEN.RESULTS;
       resultsScreen.classList.remove('hidden');
+      this.fade = resultsScreen.getAnimations().find((a) => a.animationName === 'fadeIn');
+      this.fade.pause();
       return this;
     }
   }
@@ -618,6 +622,15 @@ const SCENARIOS = [
     t.frame().input(0, 'hard_drop').steps(16, 100, 100, 100, 100);
   }],
 
+  // The lock leaves the line below it one gap short. That gap lights up after the clear.
+  ['clear-opens-gap', HD, some(1), (t) => {
+    t.nearClear(0, 1);
+    const b = t.boards[0];
+    for (let c = 0; c < 9; c++) { b.grid[17][c] = b.grid[18][c]; b.grid[18][c] = c === 6 || c === 3 ? 0 : 4; b.grid[16][c] = 0; }
+    b.gridVersion++;
+    t.frame().input(0, 'hard_drop').steps(16, 200, 200);
+  }],
+
   // Garbage: flight, countdown, delivery, rise.
   ...[['side', HD, 2], ['top', HD, 4], ['split', HD, 8], ['top-scale-2', surface(3840, 2160, 2), 3]].map(([mode, s, n]) =>
     ['attack-' + mode, s, { players: n, levels: [1, 8, 11, 5, 1, 1, 1, 1].slice(0, n) }, (t) => {
@@ -662,8 +675,8 @@ const SCENARIOS = [
   }]),
 
   ['results-burst', HD, { players: 4, levels: [1, 8, 1, 12], ko: [0] }, (t) => t.frame().end(1).still(0, 20, 130, 200, 149, 1, 200, 119, 1, 16)],
-  ['results-burst-neon', HD, { players: 2, levels: [12, 1] }, (t) => t.frame().end(0).still(300, 300)],
-  ['results-solo', HD, some(1, { ko: [0] }), (t) => t.frame().end(-1).still(16, 200, 284, 16)],
+  ['results-burst-neon', HD, { players: 2, levels: [12, 1] }, (t) => t.frame().end(0).still(0, 300, 300)],
+  ['results-solo', HD, some(1, { ko: [0] }), (t) => t.frame().end(-1).still(0, 200, 300, 16)],
 
   ['reduced-motion', HD, { players: 2, levels: [5, 11] }, (t) => {
     t.nearClear(0, 3).queue(1, [2], [0, 2, 3400]).frame();
