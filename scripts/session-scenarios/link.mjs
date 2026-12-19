@@ -183,6 +183,26 @@ export const scenarios = {
       await s.run(100);
     },
   },
+  // The last attempt opens, and the relay is slow to answer: no dead check cuts
+  // it off, since there is no next one.
+  'last-attempt-slow': {
+    async run(s) {
+      await pair(s);
+      await s.play();
+      await s.quiet();
+      await s.event('socket_closed', 1006);
+      for (const wait of [1000, 1500, 2250, 3375]) {
+        await s.run(wait + 20);
+        await s.event('socket_closed', 1006);
+      }
+      await s.run(5020);
+      await s.event('socket_open');
+      await s.run(1500);
+      await s.relay({ type: 'joined', room: 'ABCD', index: 0, peers: [1, 2] });
+      await s.ping(1, 2);
+      await s.run(1200);
+    },
+  },
   // Gave up under a pause by hand: its overlay stays away until the room is back.
   'gave-up-while-paused': {
     async run(s) {
@@ -289,6 +309,21 @@ export const scenarios = {
       await s.run(1100);
     },
   },
+  // The new socket waits for its room longer than a dead check would: the sweep,
+  // heartbeats included, rests until `created`.
+  'room-closed-slow-create': {
+    async run(s) {
+      await pair(s);
+      await s.play();
+      await s.quiet();
+      await s.event('socket_closed', 4001);
+      await s.run(50);
+      await s.event('socket_open');
+      await s.run(7000);
+      await s.created('EFGH', 'eu2');
+      await s.run(1200);
+    },
+  },
   // Another display took the seat: the end, without a way back.
   replaced: {
     async run(s) {
@@ -328,6 +363,16 @@ export const scenarios = {
       await s.relay({ type: 'joined', room: 'ABCD', index: 0, peers: [1, 2] });
       await s.set('echo', true);
       await s.run(1500);
+    },
+  },
+  // Deaf since the lobby, found out in the countdown, which stops.
+  'heartbeat-dead-in-countdown': {
+    async run(s) {
+      await pair(s);
+      await s.set('echo', false);
+      await s.run(4500);
+      await s.say(1, 'start_game');
+      await s.run(3400);
     },
   },
   // The host walks out of the lobby: a fresh room, and the old socket just closes.

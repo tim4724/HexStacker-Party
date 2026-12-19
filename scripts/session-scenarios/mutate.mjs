@@ -94,6 +94,12 @@ const MUTATIONS = [
   ['public/display/display-airconsole.js', '  if (!_adPaused && !_acPaused) _origCheckAutoResume();', '  _origCheckAutoResume();'],
   ['partyplug/RoomFlow.js', '      if (this.masterProvider) {', '      if (false) {'],
   ['partyplug/RoomFlow.js', '      if (nowMs >= this._graceDeadline)', '      if (nowMs > this._graceDeadline)'],
+  ['public/display/DisplayLiveness.js', '  if (exhausted) return true;', ''],
+  ['public/display/DisplayLiveness.js', ' || roomState === ROOM_STATE.COUNTDOWN', ''],
+  ['public/display/display.js', '  stopLivenessCheck();', ''],
+  ['partyplug/PartyFastlane.js', '      self._resetIdleTimer(peer, peerIdx);\n      self._resetWatchdog(peer, peerIdx);', '      self._resetIdleTimer(peer, peerIdx);'],
+  ['public/display/DisplayConnection.js', '  cleanupPlayerInput(peerIndex);', ''],
+  ['public/display/DisplayGame.js', 'return !window.airconsole && ', 'return '],
   ['public/display/ChromeModel.js', 'solo: rows.length === 1', 'solo: rows.filter(function (r) { return !r.joining; }).length === 1'],
 ];
 

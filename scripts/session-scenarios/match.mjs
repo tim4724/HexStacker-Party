@@ -171,6 +171,22 @@ export const scenarios = {
       await s.run(50);
     },
   },
+  // Who leaves in the middle of a soft drop lets go of it. Nobody plays on; with the
+  // drop still held the round would end sooner.
+  'soft-drop-leave': {
+    async run(s) {
+      await s.open();
+      await s.join(1, 'Ann');
+      await s.join(2, 'Ben');
+      await s.say(1, 'set_level', { level: 15 });
+      await s.say(2, 'set_level', { level: 15 });
+      await s.play();
+      await s.say(1, 'soft_drop', { speed: 20 });
+      await s.run(20);
+      await s.leave(1);
+      await s.until(() => roomState === 'results', 60000);
+    },
+  },
   // Muting is the host's and the display's, is stored, and silences the beeps but
   // not the music cues.
   mute: {

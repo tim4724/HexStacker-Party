@@ -52,6 +52,15 @@ export const scenarios = {
       await s.run(100);
     },
   },
+  // A lane that opens and never carries a packet is closed all the same.
+  'silent-lane': {
+    async run(s) {
+      await s.open();
+      await s.join(1, 'Ann');
+      await openLane(s, 1);
+      await s.run(3200);
+    },
+  },
   // A lane's packets prove a controller alive whose relay pings are gone, and a
   // reset closes every lane.
   'lane-keeps-alive': {

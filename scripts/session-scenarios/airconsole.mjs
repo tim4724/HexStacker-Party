@@ -12,7 +12,8 @@ async function pair(s) {
 
 export const scenarios = {
   // The master is the host, also when it changes in the round, and not when it
-  // has no seat. Silence means nothing here.
+  // has no seat. Silence means nothing here, and cleared lines reach no board of
+  // the display's own.
   'airconsole-master': {
     platform: 'airconsole',
     stored: { highscores: '[{"name":"Zoe","lines":7}]', muted: true },
@@ -31,7 +32,8 @@ export const scenarios = {
       await s.relay({ type: 'peer_left', index: 3 });
       await s.event('master', -1);
       await s.run(200);
-      await s.toResults(7);
+      await s.bots([7], 400);
+      await s.until(() => roomState === 'results', 60000);
       await s.run(300);
       await s.event('master', 9);
       await s.say(9, 'return_to_lobby');

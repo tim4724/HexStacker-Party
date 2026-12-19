@@ -38,6 +38,7 @@ const EXPECTED = {
   'pause manual overlay': 10, 'pause manual': 1, 'pause auto': 10, 'pause auto overlay': 4, 'pause connection': 10,
   'muted true': 10, 'epoch 1': 3, 'epoch 2': 2,
   'results solo': 2, 'results of several': 10, 'results row joining': 3, 'results highscore best': 2, 'results highscore color': 4, 'results highscore of old': 2,
+  'airconsole results with lines, without highscores': 1,
 };
 
 export function checkCoverage(transcripts) {
@@ -46,7 +47,7 @@ export function checkCoverage(transcripts) {
   const count = (what) => { seen[what] = (seen[what] || 0) + 1; };
   const message = (where, data) => { if (data && data.type) count(where + data.type); };
 
-  for (const [, ...lines] of transcripts) {
+  for (const [{ platform }, ...lines] of transcripts) {
     for (const { in: input, out } of lines) {
       const [[kind, value]] = Object.entries(input);
       if (kind === 'relay') {
@@ -79,11 +80,11 @@ export function checkCoverage(transcripts) {
       for (const cue of out.audio || []) count('audio ' + cue);
       for (const key of Object.keys(out.store || {})) count('store ' + key);
       if (out.reply) count('reply');
-      if (out.chrome) chrome(out.chrome);
+      if (out.chrome) chrome(out.chrome, platform);
     }
   }
 
-  function chrome(doc) {
+  function chrome(doc, platform) {
     count('screen ' + doc.screen);
     count(doc.room ? 'room with' + (doc.room.joinUrl.includes('#') ? '' : 'out') + ' instance' : 'room null');
     count(doc.relay.region ? 'region known' : 'region null');
@@ -100,6 +101,9 @@ export function checkCoverage(transcripts) {
     if (!doc.results) return;
     count(doc.results.solo ? 'results solo' : 'results of several');
     if (doc.results.rows.some((row) => row.joining)) count('results row joining');
+    if (platform === 'airconsole' && !doc.results.highscores.length && doc.results.rows.some((row) => row.lines > 0)) {
+      count('airconsole results with lines, without highscores');
+    }
     for (const row of doc.results.highscores) {
       if (row.best) count('results highscore best');
       count(row.color === null ? 'results highscore of old' : 'results highscore color');
