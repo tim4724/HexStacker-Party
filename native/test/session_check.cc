@@ -1,17 +1,31 @@
 // Replays the recorded displays against the session, through the C ABI and the
 // drain, as a host runs it:
 //
-//   session/*.jsonl     what the web display did (scripts/gen-session-corpus.mjs,
-//                       which describes the lines), one scenario a file
+//   session/*.jsonl     one scenario a file, first recorded from the JS display the web
+//                       had before, under a fake clock
 //   session-tv.jsonl    what only a TV app does, recorded from this session. Each
 //                       header line starts a scenario and names it. Two inputs more:
 //                       the TV's HEX_EV_*, and {"fixture":"<text>"} for hex_fixture.
 //
+// First line: {"corpus":"session","version":1,"platform","seed","stored","viewport"}.
+// Then one per input, {"t","in","out"}, t in milliseconds:
+//
+//   in    one of  {"boot":true}            the display has loaded and shows its lobby
+//                 {"frame":true}           an animation frame with the timestamp t
+//                 {"tick":true}            the interval of a display that gets no frames
+//                 {"relay":"<text>"}       one relay frame, verbatim
+//                 {"lane":[peer,"<text>"]} one fastlane packet, verbatim
+//                 {"event":[name,arg]}     HEX_EV_<NAME>
+//                 {"jump":ms}              the host stalls: no call, the next line comes late
+//   out   what left since the previous line, by channel as in the drain: the lists `link`,
+//         `send` (parsed, clientIds as "#1", "#2", ...), `rtc` and `audio` in order,
+//         `store` and `reply`, and `chrome`, the whole document when it changed
+//
 // One process plays everything, then everything again in reverse order: nothing may
 // leak from one hex_boot into the next.
 //
-// A pong to a relay frame comes back in `reply`; the web sent it through the socket,
-// so it is put back among the sends, where the recording has it. clientIds are
+// A pong to a relay frame comes back in `reply`. The recordings have it among the sends,
+// so it is put there. clientIds are
 // numbered as they appear. A document in which only the round trip time moved is none.
 
 #include <algorithm>

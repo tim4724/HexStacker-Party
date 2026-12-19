@@ -21,16 +21,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { canonicalStringify } from './lib/engine-state.mjs';
-import { makeRng } from './lib/corpus-ai.mjs';
+import { canonicalStringify } from './lib/canonical-json.mjs';
 
 const require = createRequire(import.meta.url);
 const RoomFlow = require('../partyplug/RoomFlow.js');
-const { LIVENESS_TIMEOUT_MS, LATE_JOINER_GRACE_MS } = require('../server/constants.js');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'tests/fixtures/roomflow-corpus.jsonl');
-const LIVENESS = { timeoutMs: LIVENESS_TIMEOUT_MS, graceMs: LATE_JOINER_GRACE_MS };
+const LIVENESS = { timeoutMs: 3000, graceMs: 5000 };   // roomflow_check compares them with the C++
+
+// mulberry32
+function makeRng(seed) {
+  let s = seed | 0;
+  return function () {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 // It warns on every refused transition, and the sweeps refuse plenty.
 console.warn = () => {};

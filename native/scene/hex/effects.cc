@@ -1,5 +1,5 @@
-// What an event leaves on the screen for a moment. The port of
-// public/display/Animations.js; the random numbers are drawn in its order.
+// What an event leaves on the screen for a moment. effects_check also pins the order
+// in which the random numbers are drawn.
 #include <algorithm>
 #include <cmath>
 

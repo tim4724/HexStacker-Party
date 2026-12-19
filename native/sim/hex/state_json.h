@@ -1,5 +1,20 @@
-// The canonical engine state, byte for byte what scripts/lib/engine-state.mjs
-// writes. The format is described there.
+// The canonical engine state, the one format of every engine, scene and gallery corpus.
+// Canonical JSON: keys sorted at every level, no whitespace, numbers as JSON.stringify
+// prints them. Its hash is FNV-1a 32 over that text.
+//
+// It holds everything that decides what the engine does next, but not the words of the
+// random streams: the vectors pin those, and a stream that went another way shows at the
+// next bag or gap. Per board, in roster order:
+//
+//   grid          171 digits, row by row, the 4 hidden rows first
+//   piece         rot: index into the type's cycle. Rows are absolute
+//   next          the whole queue: 4 after a spawn, 3 after a first hold
+//   bag           what the randomizer still holds. The next draw takes the LAST
+//   clearingCells absolute rows, in the order they were selected
+//   pending       garbage that rises at the next lock or the end of a clear
+//   queue         garbage in flight or counting down towards this board
+//   cooldown      ms until the next hard drop is taken
+//   koEmitted     false while a board that died from an input still owes its KO
 #pragma once
 
 #include <string>

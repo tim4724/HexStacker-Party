@@ -1,5 +1,4 @@
-// The incoming garbage beside a board: one tile per row, oldest at the bottom. The
-// port of public/display/GarbageStack.js.
+// The incoming garbage beside a board: one tile per row, oldest at the bottom.
 #include <algorithm>
 #include <cmath>
 

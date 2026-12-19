@@ -9,7 +9,8 @@
   },
   "ops": [
     {
-      "g": "state"
+      "g": "state",
+      "note": "an empty room"
     },
     {
       "g": "host"
@@ -18,21 +19,24 @@
       "m": "pause",
       "a": [
         "manual"
-      ]
+      ],
+      "note": "REFUSED: the lobby is not a running game"
     },
     {
       "m": "peerJoined",
       "a": [
         1,
         1000
-      ]
+      ],
+      "note": "peer_joined arrives BEFORE hello (the helloSeen placeholder window)"
     },
     {
       "m": "peerJoined",
       "a": [
         1,
         1000
-      ]
+      ],
+      "note": "duplicate: must be refused"
     },
     {
       "m": "peerJoined",
@@ -64,21 +68,24 @@
           "colorIndex": 5
         },
         1100
-      ]
+      ],
+      "note": "Preferred colour collides with Ann's: silently ignored, snapshot is truth."
     },
     {
       "m": "setName",
       "a": [
         1,
         "A\u0000n\u001fn"
-      ]
+      ],
+      "note": "name sanitizing: control chars, ZWJ, overlong, whitespace-only: control chars are stripped"
     },
     {
       "m": "setName",
       "a": [
         2,
         "Bo‍b"
-      ]
+      ],
+      "note": "a zero-width joiner is KEPT"
     },
     {
       "m": "setName",
@@ -92,35 +99,40 @@
       "a": [
         1,
         "fifteen units..😀"
-      ]
+      ],
+      "note": "The cap counts UTF-16 units and never halves a character. straddles unit 16: dropped"
     },
     {
       "m": "setName",
       "a": [
         1,
         "fourteen units😀!"
-      ]
+      ],
+      "note": "ends on unit 16: kept"
     },
     {
       "m": "setName",
       "a": [
         1,
         " ﻿ Ann ﻿ "
-      ]
+      ],
+      "note": "all of it is whitespace to trim()"
     },
     {
       "m": "setName",
       "a": [
         2,
         "   "
-      ]
+      ],
+      "note": "whitespace-only -> auto name"
     },
     {
       "m": "setName",
       "a": [
         1,
         "P3"
-      ]
+      ],
+      "note": "legacy slot name -> auto name"
     },
     {
       "m": "setName",
@@ -134,7 +146,8 @@
       "a": [
         3,
         1200
-      ]
+      ],
+      "note": "a HELLO that asks for an auto name, plus a blocklisted preference"
     },
     {
       "m": "hello",
@@ -163,35 +176,40 @@
       "a": [
         1,
         9
-      ]
+      ],
+      "note": "levels and colours, including every rejection path"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         0
-      ]
+      ],
+      "note": "below range"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         16
-      ]
+      ],
+      "note": "above range"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         "nope"
-      ]
+      ],
+      "note": "unparseable"
     },
     {
       "m": "setLevel",
       "a": [
         99,
         5
-      ]
+      ],
+      "note": "unknown peer"
     },
     {
       "m": "setColor",
@@ -205,21 +223,24 @@
       "a": [
         2,
         3
-      ]
+      ],
+      "note": "no-op, same slot"
     },
     {
       "m": "setColor",
       "a": [
         1,
         3
-      ]
+      ],
+      "note": "taken by peer 2"
     },
     {
       "m": "setColor",
       "a": [
         1,
         99
-      ]
+      ],
+      "note": "out of range"
     },
     {
       "g": "participants"
@@ -229,7 +250,8 @@
       "a": [
         4711,
         1300
-      ]
+      ],
+      "note": "sparse peer indices (AirConsole device_ids are not slots)"
     },
     {
       "m": "hello",
@@ -245,7 +267,8 @@
       "m": "transitionTo",
       "a": [
         "countdown"
-      ]
+      ],
+      "note": "start a round"
     },
     {
       "m": "freezeParticipantOrder",
@@ -272,7 +295,8 @@
       "a": [
         5,
         2000
-      ]
+      ],
+      "note": "a late joiner mid-game waits out the round"
     },
     {
       "m": "hello",
@@ -288,28 +312,33 @@
       "m": "pause",
       "a": [
         "manual"
-      ]
+      ],
+      "note": "the pause state machine: Three rules: a freeze takes only while the room is RUNNING; it is refused while we are already frozen for a different reason (FIRST FREEZE WINS); and a resume takes only if it names the current reason, with 'auto' additionally needing somebody left to play, because \"everyone came back\" IS its trigger. Every step's {changed, reason, publish} is the assertion, publish is 'now' exactly when snapshot.paused flips, i.e. only for the manual pause. -> snapshot.paused true"
     },
     {
       "m": "pause",
       "a": [
         "connection"
-      ]
+      ],
+      "note": "REFUSED: already frozen, manual stands"
     },
     {
       "m": "resume",
       "a": [
         "connection"
-      ]
+      ],
+      "note": "REFUSED: not why we are frozen"
     },
     {
-      "g": "pauseReason"
+      "g": "pauseReason",
+      "note": "...so a link blip leaves the host's pause"
     },
     {
       "m": "pause",
       "a": [
         "auto"
-      ]
+      ],
+      "note": "REFUSED as well: no reason absorbs another"
     },
     {
       "g": "paused"
@@ -318,25 +347,29 @@
       "m": "resume",
       "a": [
         "auto"
-      ]
+      ],
+      "note": "REFUSED: an auto-resume can't lift a host pause"
     },
     {
       "m": "resume",
       "a": [
         "manual"
-      ]
+      ],
+      "note": "Continue lifts what Continue set"
     },
     {
       "m": "resume",
       "a": [
         "manual"
-      ]
+      ],
+      "note": "idempotent: no second publish"
     },
     {
       "m": "pause",
       "a": [
         "bogus"
-      ]
+      ],
+      "note": "unknown reasons are refused, not stored"
     },
     {
       "g": "pauseReason"
@@ -345,13 +378,15 @@
       "m": "pause",
       "a": [
         "connection"
-      ]
+      ],
+      "note": "running -> link drop takes"
     },
     {
       "m": "resume",
       "a": [
         null
-      ]
+      ],
+      "note": "lifecycle clear: ends it, whatever it was"
     },
     {
       "m": "setMuted",
@@ -363,7 +398,8 @@
       "m": "markDisconnected",
       "a": [
         1
-      ]
+      ],
+      "note": "suspend and rejoin: the path a stale native cache would break"
     },
     {
       "m": "isDisconnected",
@@ -372,7 +408,8 @@
       ]
     },
     {
-      "g": "host"
+      "g": "host",
+      "note": "falls back to a present player"
     },
     {
       "m": "allParticipantsDisconnected",
@@ -385,7 +422,8 @@
       ]
     },
     {
-      "g": "host"
+      "g": "host",
+      "note": "the role comes back with them"
     },
     {
       "m": "markDisconnected",
@@ -398,7 +436,8 @@
       "a": [
         6,
         2500
-      ]
+      ],
+      "note": "A different device claims the dropped seat under a FRESH peer index."
     },
     {
       "m": "hello",
@@ -415,7 +454,8 @@
       "g": "participants"
     },
     {
-      "g": "host"
+      "g": "host",
+      "note": "the returning host reclaims it"
     },
     {
       "m": "hello",
@@ -426,7 +466,8 @@
           "rejoinToken": "6"
         },
         2600
-      ]
+      ],
+      "note": "A claim that must be REFUSED: peer 2 is an active participant already."
     },
     {
       "m": "tick",
@@ -436,20 +477,23 @@
           2,
           6
         ]
-      ]
+      ],
+      "note": "liveness: batched tick, expiry, late-joiner grace"
     },
     {
       "m": "tick",
       "a": [
         9000,
         []
-      ]
+      ],
+      "note": "everyone else expires"
     },
     {
       "m": "markDisconnected",
       "a": [
         2
-      ]
+      ],
+      "note": "Every participant, not just the two that were claimed/rejoined: expiry alone does not set the flag, so without 3 and 4711 the grace window below never arms and the whole section asserts nothing."
     },
     {
       "m": "markDisconnected",
@@ -477,61 +521,72 @@
       "m": "pause",
       "a": [
         "manual"
-      ]
+      ],
+      "note": "THE regression this section exists for: a host pause standing when the room empties has to SURVIVE. Convert it to 'auto' and the auto-resume lifts it the moment anyone reconnects, silently restarting a match nobody continued."
     },
     {
       "m": "pause",
       "a": [
         "auto"
-      ]
+      ],
+      "note": "REFUSED: the host's pause stands"
     },
     {
       "m": "resume",
       "a": [
         "auto"
-      ]
+      ],
+      "note": "REFUSED: not why we are frozen..."
     },
     {
-      "g": "pauseReason"
+      "g": "pauseReason",
+      "note": "...so a reconnect cannot end this freeze"
     },
     {
       "m": "resume",
       "a": [
         "manual"
-      ]
+      ],
+      "note": "REFUSED too: no participant is back yet"
     },
     {
-      "g": "paused"
+      "g": "paused",
+      "note": "the host's freeze is intact and still visible"
     },
     {
       "m": "resume",
       "a": [
         null
-      ]
+      ],
+      "note": "the lifecycle clear is exempt"
     },
     {
       "m": "graceTick",
       "a": [
         10000
-      ]
+      ],
+      "note": "arms the deadline"
     },
     {
       "m": "graceTick",
       "a": [
         10001
-      ]
+      ],
+      "note": "still inside the window"
     },
     {
       "m": "graceTick",
       "a": [
         16000
-      ]
+      ],
+      "note": "fires"
     },
     {
       "m": "transitionTo",
       "a": [
         "results"
-      ]
+      ],
+      "note": "results: Sit-outs are appended flagged newPlayer, but only the ones still CONNECTED: peers 3 and 4711 are disconnected above and must not be listed as joining the next round, while the late joiner 5 (never flagged) must be."
     },
     {
       "m": "enrichResults",
@@ -572,7 +627,8 @@
       "a": [
         6,
         "Zoe"
-      ]
+      ],
+      "note": "A rename and a colour pick ON the results screen. Both are allowed there, and the ranking duplicates the roster's name/colour, so each must re-label the stored ranking rather than leave the results rows showing the old label beside a roster showing the new one. Every setName/setColor op above runs in the lobby, where _results is null, so this is the only step that covers it."
     },
     {
       "m": "setColor",
@@ -670,7 +726,8 @@
             "newPlayer": true
           }
         ]
-      ]
+      ],
+      "note": "Local highscores. The stored board arrives as JSON from each platform's storage, so a corrupt one must come out clean: the bad entries drop, and the round's rows (not the sit-out, not the 0-line row) land by lines, a tie behind the older entry, the 11th entry falling off."
     },
     {
       "m": "addHighscores",
@@ -754,13 +811,15 @@
             "lines": 10
           }
         ]
-      ]
+      ],
+      "note": "One row per name, matched ignoring ASCII case: a stored duplicate folds into its best, a lower round leaves the row alone, a higher one moves it, a tie keeps the older row ahead, unnamed rows are dropped. Case beyond ASCII makes two names."
     },
     {
       "m": "transitionTo",
       "a": [
         "lobby"
-      ]
+      ],
+      "note": "back to the lobby, pruning and admitting"
     },
     {
       "m": "pruneDeparted",
@@ -790,13 +849,15 @@
       "m": "peerLeft",
       "a": [
         5
-      ]
+      ],
+      "note": "departures in each state"
     },
     {
       "m": "peerLeft",
       "a": [
         5
-      ]
+      ],
+      "note": "already gone"
     },
     {
       "m": "peerLeft",
@@ -809,7 +870,8 @@
       "a": [
         10,
         30000
-      ]
+      ],
+      "note": "a full room, then one too many"
     },
     {
       "m": "peerJoined",
@@ -851,7 +913,8 @@
       "a": [
         16,
         30000
-      ]
+      ],
+      "note": "room is now full"
     },
     {
       "m": "hello",
@@ -868,7 +931,8 @@
     },
     {
       "m": "reset",
-      "a": []
+      "a": [],
+      "note": "reset"
     },
     {
       "g": "state"
@@ -881,7 +945,8 @@
       "a": [
         20,
         40000
-      ]
+      ],
+      "note": "membership is the relay's call, never a local liveness verdict: A phone whose screen locks stops sending its 1 Hz PING, so the sweep expires it and the display raises a rejoin QR, but its socket is still open, so the relay still holds it and it is still a player. Only a peer_left may remove one."
     },
     {
       "m": "hello",
@@ -931,26 +996,30 @@
       "a": [
         50000,
         []
-      ]
+      ],
+      "note": "neither has pinged: both expire"
     },
     {
       "m": "markDisconnected",
       "a": [
         20
-      ]
+      ],
+      "note": "what raising the rejoin QR does"
     },
     {
       "m": "peerLeft",
       "a": [
         21
-      ]
+      ],
+      "note": "the relay's word, and only its word"
     },
     {
       "m": "isExpired",
       "a": [
         20,
         50000
-      ]
+      ],
+      "note": "expired AND flagged..."
     },
     {
       "m": "transitionTo",
@@ -972,20 +1041,23 @@
       "m": "has",
       "a": [
         20
-      ]
+      ],
+      "note": "...yet still a player"
     },
     {
       "m": "has",
       "a": [
         21
-      ]
+      ],
+      "note": "gone, because the relay said so"
     },
     {
       "m": "onSeen",
       "a": [
         20,
         51000
-      ]
+      ],
+      "note": "And their seat comes back the moment they speak, QR flag and all."
     },
     {
       "m": "isExpired",
@@ -996,7 +1068,8 @@
     },
     {
       "m": "reset",
-      "a": []
+      "a": [],
+      "note": "the colour slots and the fixture path"
     },
     {
       "m": "nextAvailableColorSlot",
@@ -1028,7 +1101,8 @@
     },
     {
       "m": "nextAvailableColorSlot",
-      "a": []
+      "a": [],
+      "note": "the gap"
     },
     {
       "m": "addPlayer",
@@ -1040,26 +1114,30 @@
           "startLevel": 2,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "again: refreshed, joinedAt kept"
     },
     {
       "m": "nextAvailableColorSlot",
-      "a": []
+      "a": [],
+      "note": "below both"
     },
     {
-      "g": "participants"
-    },
-    {
-      "m": "addParticipant",
-      "a": [
-        3
-      ]
+      "g": "participants",
+      "note": "the fixture path seats nobody"
     },
     {
       "m": "addParticipant",
       "a": [
         3
       ]
+    },
+    {
+      "m": "addParticipant",
+      "a": [
+        3
+      ],
+      "note": "twice is once"
     },
     {
       "m": "addParticipant",
@@ -1102,14 +1180,16 @@
       "a": [
         3,
         1
-      ]
+      ],
+      "note": "Ann's"
     },
     {
       "m": "preferredColor",
       "a": [
         3,
         2
-      ]
+      ],
+      "note": "their own"
     },
     {
       "m": "preferredColor",
@@ -1150,35 +1230,40 @@
       "a": [
         1,
         "7"
-      ]
+      ],
+      "note": "numbers off the wire go through parseInt"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         9.7
-      ]
+      ],
+      "note": "cut, not rounded"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         " +3x"
-      ]
+      ],
+      "note": "sign and leading space are fine, the rest is cut"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         " ﻿4"
-      ]
+      ],
+      "note": "so is the whitespace only Unicode calls that"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         "0x5"
-      ]
+      ],
+      "note": "decimal: 0, below range"
     },
     {
       "m": "setLevel",
@@ -1192,14 +1277,16 @@
       "a": [
         1,
         "1e1"
-      ]
+      ],
+      "note": "1"
     },
     {
       "m": "setLevel",
       "a": [
         1,
         1e+21
-      ]
+      ],
+      "note": "prints as 1e+21: 1 as well"
     },
     {
       "m": "setLevel",
@@ -1253,7 +1340,8 @@
           "6",
           7
         ]
-      ]
+      ],
+      "note": "an array prints as its items: 6"
     },
     {
       "m": "setLevel",
@@ -1281,7 +1369,8 @@
       "a": [
         1,
         -0.5
-      ]
+      ],
+      "note": "0, the bottom slot"
     },
     {
       "m": "setColor",
@@ -1322,35 +1411,40 @@
       "a": [
         1,
         "日本語の名前は十六文字ですよねええ"
-      ]
+      ],
+      "note": "names: the cut, the trim, what counts as an auto name. 18 characters, 16 fit"
     },
     {
       "m": "setName",
       "a": [
         1,
         "😀😁😂😃😄😅😆😇😈"
-      ]
+      ],
+      "note": "two units each: 8 fit"
     },
     {
       "m": "setName",
       "a": [
         1,
         "👨‍👩‍👧‍👦‍🧒‍🧑"
-      ]
+      ],
+      "note": "cut inside a joined family"
     },
     {
       "m": "setName",
       "a": [
         1,
         "ééééééééé"
-      ]
+      ],
+      "note": "a combining mark is a unit of its own"
     },
     {
       "m": "setName",
       "a": [
         1,
         "fifteen letters  and more"
-      ]
+      ],
+      "note": "trimmed before the cut, so a space can end it"
     },
     {
       "m": "setName",
@@ -1364,7 +1458,8 @@
       "a": [
         1,
         "᠎​Bea⁠"
-      ]
+      ],
+      "note": "look like spaces, are not whitespace to trim()"
     },
     {
       "m": "setName",
@@ -1378,7 +1473,8 @@
       "a": [
         1,
         42
-      ]
+      ],
+      "note": "not a string: as if empty"
     },
     {
       "m": "setName",
@@ -1392,7 +1488,8 @@
       "a": [
         1,
         "P9"
-      ]
+      ],
+      "note": "no slot name"
     },
     {
       "m": "setName",
@@ -1406,7 +1503,8 @@
       "a": [
         3,
         "hx-8"
-      ]
+      ],
+      "note": "typed, so it stays as spelled..."
     },
     {
       "m": "setName",
@@ -1420,7 +1518,8 @@
       "a": [
         3,
         "hx-8"
-      ]
+      ],
+      "note": "unchanged: nothing to publish"
     },
     {
       "m": "setName",
@@ -1434,21 +1533,24 @@
       "a": [
         1,
         "HX-8"
-      ]
+      ],
+      "note": "...and holds the number"
     },
     {
       "m": "generateAutoName",
       "a": [
         3,
         "HX-8"
-      ]
+      ],
+      "note": "but not against its own row"
     },
     {
       "m": "generateAutoName",
       "a": [
         null,
         "HX-69"
-      ]
+      ],
+      "note": "blocklisted"
     },
     {
       "m": "generateAutoName",
@@ -1476,7 +1578,8 @@
         "Dee",
         1,
         true
-      ]
+      ],
+      "note": "a requested auto name drops the custom one"
     },
     {
       "m": "resolveName",
@@ -1498,13 +1601,15 @@
       "m": "transitionTo",
       "a": [
         "lobby"
-      ]
+      ],
+      "note": "transitions: every one hints now, taken or not. the same state counts as taken"
     },
     {
       "m": "transitionTo",
       "a": [
         "playing"
-      ]
+      ],
+      "note": "refused"
     },
     {
       "m": "transitionTo",
@@ -1528,21 +1633,25 @@
       "m": "transitionTo",
       "a": [
         "lobby"
-      ]
+      ],
+      "note": "an aborted countdown"
     },
     {
       "m": "hasLateJoiners",
-      "a": []
+      "a": [],
+      "note": "nobody is in a round, so everybody waits"
     },
     {
       "m": "allParticipantsDisconnected",
-      "a": []
+      "a": [],
+      "note": "and nobody is missing"
     },
     {
       "m": "transitionTo",
       "a": [
         "countdown"
-      ]
+      ],
+      "note": "HELLO before peer_joined, outside the lobby"
     },
     {
       "m": "freezeParticipantOrder",
@@ -1557,28 +1666,32 @@
           "colorIndex": "2"
         },
         60000
-      ]
+      ],
+      "note": "taken: falls to the lowest free"
     },
     {
       "m": "peerJoined",
       "a": [
         5,
         60000
-      ]
+      ],
+      "note": "refused, the HELLO registered them"
     },
     {
       "m": "setColor",
       "a": [
         5,
         5
-      ]
+      ],
+      "note": "colours move in every state"
     },
     {
       "m": "setLevel",
       "a": [
         5,
         3
-      ]
+      ],
+      "note": "recorded, but nobody needs to hear"
     },
     {
       "m": "transitionTo",
@@ -1605,7 +1718,8 @@
           "autoName": true
         },
         60200
-      ]
+      ],
+      "note": "keeps the auto name it has"
     },
     {
       "m": "hello",
@@ -1616,7 +1730,8 @@
           "autoName": 1
         },
         60200
-      ]
+      ],
+      "note": "only true asks for one"
     },
     {
       "m": "hello",
@@ -1624,7 +1739,8 @@
         6,
         {},
         60300
-      ]
+      ],
+      "note": "nothing said, nothing changed"
     },
     {
       "m": "hello",
@@ -1639,7 +1755,8 @@
       "a": [
         6,
         5
-      ]
+      ],
+      "note": "collisions too"
     },
     {
       "m": "setColor",
@@ -1667,7 +1784,8 @@
       "a": [
         3,
         true
-      ]
+      ],
+      "note": "hints now every time"
     },
     {
       "m": "hasLateJoiners",
@@ -1677,14 +1795,16 @@
       "m": "peerLeft",
       "a": [
         6
-      ]
+      ],
+      "note": "a late joiner goes at once"
     },
     {
       "m": "onSeen",
       "a": [
         1,
         61000
-      ]
+      ],
+      "note": "liveness stamps and the return to everyone-present"
     },
     {
       "m": "onSeen",
@@ -1698,7 +1818,8 @@
       "a": [
         77,
         61000
-      ]
+      ],
+      "note": "unknown: no stamp"
     },
     {
       "m": "isExpired",
@@ -1712,7 +1833,8 @@
       "a": [
         1,
         64000
-      ]
+      ],
+      "note": "exactly the timeout still counts as here"
     },
     {
       "m": "isExpired",
@@ -1743,16 +1865,19 @@
       "m": "expiredPeers",
       "a": [
         64001
-      ]
+      ],
+      "note": "a flagged one is not reported again"
     },
     {
-      "g": "stickyHost"
+      "g": "stickyHost",
+      "note": "the slot stays with them..."
     },
     {
       "m": "isHost",
       "a": [
         1
-      ]
+      ],
+      "note": "...the role does not"
     },
     {
       "m": "isHost",
@@ -1804,7 +1929,8 @@
       "m": "graceTick",
       "a": [
         70000
-      ]
+      ],
+      "note": "arms: 5 is waiting"
     },
     {
       "m": "markReconnected",
@@ -1825,7 +1951,8 @@
         [
           3
         ]
-      ]
+      ],
+      "note": "one is back: disarmed"
     },
     {
       "m": "markDisconnected",
@@ -1838,7 +1965,8 @@
       "a": [
         75001,
         []
-      ]
+      ],
+      "note": "armed afresh"
     },
     {
       "m": "tick",
@@ -1852,14 +1980,16 @@
       "a": [
         80001,
         []
-      ]
+      ],
+      "note": "fires on the deadline"
     },
     {
       "m": "tick",
       "a": [
         80002,
         []
-      ]
+      ],
+      "note": "once, then it arms again"
     },
     {
       "m": "claimablePeerIndex",
@@ -1868,7 +1998,8 @@
         {
           "rejoinToken": 1
         }
-      ]
+      ],
+      "note": "what a claim takes: 1 and 3 are dropped participants, 5 waits."
     },
     {
       "m": "claimablePeerIndex",
@@ -2053,7 +2184,8 @@
           "rejoinToken": 1,
           "rejoinId": 3
         }
-      ]
+      ],
+      "note": "the token leads"
     },
     {
       "m": "claimablePeerIndex",
@@ -2063,7 +2195,8 @@
           "rejoinToken": 4294967297,
           "rejoinId": 3
         }
-      ]
+      ],
+      "note": "even to nobody"
     },
     {
       "m": "claimablePeerIndex",
@@ -2072,7 +2205,8 @@
         {
           "rejoinToken": 5
         }
-      ]
+      ],
+      "note": "themselves"
     },
     {
       "m": "claimablePeerIndex",
@@ -2081,7 +2215,8 @@
         {
           "rejoinToken": 77
         }
-      ]
+      ],
+      "note": "nobody"
     },
     {
       "m": "claimablePeerIndex",
@@ -2090,7 +2225,8 @@
         {
           "rejoinToken": 1
         }
-      ]
+      ],
+      "note": "a participant has a board already"
     },
     {
       "m": "claimablePeerIndex",
@@ -2119,20 +2255,23 @@
         {
           "rejoinToken": 3
         }
-      ]
+      ],
+      "note": "present again"
     },
     {
       "m": "setAlive",
       "a": [
         1,
         false
-      ]
+      ],
+      "note": "a claim moves the record to the end of the roster, not its join order"
     },
     {
       "m": "peerLeft",
       "a": [
         1
-      ]
+      ],
+      "note": "the relay's word..."
     },
     {
       "m": "get",
@@ -2149,7 +2288,8 @@
           "rejoinId": 1
         },
         81000
-      ]
+      ],
+      "note": "...taken back by the legacy id; their name stays"
     },
     {
       "m": "get",
@@ -2175,7 +2315,8 @@
       "m": "expiredPeers",
       "a": [
         90000
-      ]
+      ],
+      "note": "roster order"
     },
     {
       "m": "setParticipants",
@@ -2185,7 +2326,8 @@
     },
     {
       "m": "admitWaiting",
-      "a": []
+      "a": [],
+      "note": "roster order"
     },
     {
       "m": "setParticipants",
@@ -2197,11 +2339,13 @@
           87,
           5
         ]
-      ]
+      ],
+      "note": "ids the roster does not know sink"
     },
     {
       "m": "freezeParticipantOrder",
-      "a": []
+      "a": [],
+      "note": "join order"
     },
     {
       "m": "setParticipants",
@@ -2216,7 +2360,8 @@
       "a": []
     },
     {
-      "g": "host"
+      "g": "host",
+      "note": "only a participant can host a round"
     },
     {
       "m": "setParticipants",
@@ -2246,7 +2391,8 @@
             "lines": 4
           }
         ]
-      ]
+      ],
+      "note": "results: a claim, leaving one by one, the empty board goes home. not on the wire yet"
     },
     {
       "m": "transitionTo",
@@ -2269,7 +2415,8 @@
             "lines": 4
           }
         ]
-      ]
+      ],
+      "note": "a stranger gets no label"
     },
     {
       "m": "markDisconnected",
@@ -2293,7 +2440,8 @@
           "rejoinToken": "5"
         },
         91000
-      ]
+      ],
+      "note": "the ranking follows the claim"
     },
     {
       "m": "setColor",
@@ -2320,7 +2468,8 @@
           "rejoinToken": 3
         },
         91000
-      ]
+      ],
+      "note": "claims before its peer_joined"
     },
     {
       "m": "peerJoined",
@@ -2337,7 +2486,8 @@
           "name": "Nan"
         },
         91100
-      ]
+      ],
+      "note": "joined on results: no row until a relabel"
     },
     {
       "m": "setName",
@@ -2350,7 +2500,8 @@
       "m": "peerLeft",
       "a": [
         2
-      ]
+      ],
+      "note": "a late joiner"
     },
     {
       "m": "peerLeft",
@@ -2365,7 +2516,8 @@
       "m": "peerLeft",
       "a": [
         4
-      ]
+      ],
+      "note": "the last participant: back to the lobby, 9 still waits"
     },
     {
       "g": "results"
@@ -2399,19 +2551,22 @@
       "m": "transitionTo",
       "a": [
         "results"
-      ]
+      ],
+      "note": "an empty ranking is a ranking"
     },
     {
       "m": "peerLeft",
       "a": [
         9
-      ]
+      ],
+      "note": "the room is empty"
     },
     {
       "g": "host"
     },
     {
-      "g": "muted"
+      "g": "muted",
+      "note": "a pause ends with the room, mute does not"
     },
     {
       "m": "peerJoined",
@@ -2436,7 +2591,8 @@
       "m": "resume",
       "a": [
         "auto"
-      ]
+      ],
+      "note": "somebody is here, so it lifts"
     },
     {
       "m": "pause",
@@ -2460,7 +2616,8 @@
       "m": "resume",
       "a": [
         null
-      ]
+      ],
+      "note": "visible, so this one publishes"
     },
     {
       "m": "pause",
@@ -2500,7 +2657,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2512,7 +2670,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2524,7 +2683,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2536,7 +2696,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2548,7 +2709,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2560,7 +2722,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2572,7 +2735,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "addPlayer",
@@ -2584,7 +2748,8 @@
           "startLevel": 1,
           "helloSeen": true
         }
-      ]
+      ],
+      "note": "a HELLO into a full room"
     },
     {
       "m": "nextAvailableColorSlot",
@@ -2682,7 +2847,8 @@
             "lines": 3
           }
         ]
-      ]
+      ],
+      "note": "ASCII-only folding of highscore names"
     },
     {
       "m": "addHighscores",
@@ -2717,7 +2883,8 @@
             "lines": 10
           }
         ]
-      ]
+      ],
+      "note": "Matching one's own row changes nothing, and two new rows on a tie go by rank."
     },
     {
       "m": "addHighscores",
@@ -2728,7 +2895,8 @@
     },
     {
       "m": "reset",
-      "a": []
+      "a": [],
+      "note": "every auto name taken: Only the fixture path seats this many. First the blocklist gives way, then HX-1 repeats."
     },
     {
       "m": "addPlayer",
@@ -3939,7 +4107,8 @@
     },
     {
       "m": "reset",
-      "a": []
+      "a": [],
+      "note": "more highscore names than rows: Three tie for the tenth: the oldest stays."
     },
     {
       "m": "addHighscores",
@@ -4005,14 +4174,16 @@
       "a": [
         1,
         97000
-      ]
+      ],
+      "note": "the seat of somebody who only waited"
     },
     {
       "m": "peerJoined",
       "a": [
         2,
         97000
-      ]
+      ],
+      "note": "the seat of somebody who only waited"
     },
     {
       "m": "transitionTo",
@@ -4053,13 +4224,15 @@
         {
           "rejoinToken": 3
         }
-      ]
+      ],
+      "note": "no board: nothing to claim"
     },
     {
       "m": "transitionTo",
       "a": [
         "results"
-      ]
+      ],
+      "note": "a departure on the results follows the participants as they are now"
     },
     {
       "m": "markDisconnected",
@@ -4074,7 +4247,8 @@
       ]
     },
     {
-      "g": "host"
+      "g": "host",
+      "note": "1 still"
     },
     {
       "m": "peerLeft",
@@ -4083,7 +4257,8 @@
       ]
     },
     {
-      "g": "host"
+      "g": "host",
+      "note": "4, who can host since"
     },
     {
       "m": "claimablePeerIndex",
@@ -4092,7 +4267,8 @@
         {
           "rejoinToken": "0x2"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4101,7 +4277,8 @@
         {
           "rejoinToken": "0X02"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4110,7 +4287,8 @@
         {
           "rejoinToken": "0x1p1"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4119,7 +4297,8 @@
         {
           "rejoinToken": "0x1.0p1"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4128,7 +4307,8 @@
         {
           "rejoinToken": "0x.8p2"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4137,7 +4317,8 @@
         {
           "rejoinToken": "0x1P+1"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4146,7 +4327,8 @@
         {
           "rejoinToken": "0x2."
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4155,7 +4337,8 @@
         {
           "rejoinToken": "+0x2"
         }
-      ]
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
     },
     {
       "m": "claimablePeerIndex",
@@ -4164,7 +4347,155 @@
         {
           "rejoinToken": "0x"
         }
+      ],
+      "note": "a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x"
+    },
+    {
+      "m": "addHighscores",
+      "a": [
+        [
+          {
+            "name": "Ann",
+            "lines": 30
+          }
+        ],
+        [
+          {
+            "playerId": 1,
+            "playerName": "Bo",
+            "rank": 1,
+            "lines": 30
+          },
+          {
+            "playerId": 2,
+            "playerName": "Cy",
+            "rank": 2,
+            "lines": 12
+          }
+        ]
+      ],
+      "note": "matching the first place is no new best: the older row stays ahead"
+    },
+    {
+      "m": "addHighscores",
+      "a": [
+        [
+          {
+            "name": "Ann",
+            "lines": 30
+          }
+        ],
+        [
+          {
+            "playerId": 1,
+            "playerName": "Cy",
+            "rank": 1,
+            "lines": 31
+          },
+          {
+            "playerId": 2,
+            "playerName": "Di",
+            "rank": 2,
+            "lines": 20
+          },
+          {
+            "playerId": 3,
+            "playerName": "Annie",
+            "rank": 3,
+            "lines": 10
+          }
+        ]
+      ],
+      "note": "beating it is one, and a renamed player starts a new row"
+    },
+    {
+      "m": "reset",
+      "a": [],
+      "note": "a player of the running round is announced again and says hello: they keep their seat"
+    },
+    {
+      "m": "hello",
+      "a": [
+        1,
+        {
+          "name": "Ann",
+          "colorIndex": 0
+        },
+        98000
+      ],
+      "note": "the preferred colour is the slot they get anyway"
+    },
+    {
+      "m": "hello",
+      "a": [
+        1,
+        {
+          "name": "Ann",
+          "colorIndex": 0
+        },
+        98000
+      ],
+      "note": "and the one they have: still published"
+    },
+    {
+      "m": "hello",
+      "a": [
+        2,
+        {
+          "name": "Bo",
+          "colorIndex": "red"
+        },
+        98000
       ]
+    },
+    {
+      "m": "freezeParticipantOrder",
+      "a": []
+    },
+    {
+      "m": "transitionTo",
+      "a": [
+        "countdown"
+      ]
+    },
+    {
+      "m": "transitionTo",
+      "a": [
+        "playing"
+      ]
+    },
+    {
+      "m": "peerJoined",
+      "a": [
+        1,
+        99000
+      ]
+    },
+    {
+      "m": "hello",
+      "a": [
+        1,
+        {
+          "name": "Ann",
+          "colorIndex": 0
+        },
+        99000
+      ]
+    },
+    {
+      "g": "participants"
+    },
+    {
+      "m": "setResults",
+      "a": [
+        [
+          {
+            "playerId": 1,
+            "rank": 1
+          }
+        ]
+      ],
+      "note": "no snapshot carries a ranking before the results"
     }
   ],
   "steps": [
@@ -40289,6 +40620,425 @@
             "name": "HX-10",
             "color": 3,
             "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "board": [
+          {
+            "name": "Ann",
+            "lines": 30
+          },
+          {
+            "name": "Bo",
+            "lines": 30
+          },
+          {
+            "name": "Cy",
+            "lines": 12
+          }
+        ],
+        "entries": [
+          {
+            "name": "Ann",
+            "lines": 30,
+            "playerId": null,
+            "best": false,
+            "rank": 1
+          },
+          {
+            "name": "Bo",
+            "lines": 30,
+            "playerId": 1,
+            "best": false,
+            "rank": 2
+          },
+          {
+            "name": "Cy",
+            "lines": 12,
+            "playerId": 2,
+            "best": false,
+            "rank": 3
+          }
+        ]
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "board": [
+          {
+            "name": "Cy",
+            "lines": 31
+          },
+          {
+            "name": "Ann",
+            "lines": 30
+          },
+          {
+            "name": "Di",
+            "lines": 20
+          },
+          {
+            "name": "Annie",
+            "lines": 10
+          }
+        ],
+        "entries": [
+          {
+            "name": "Cy",
+            "lines": 31,
+            "playerId": 1,
+            "best": true,
+            "rank": 1
+          },
+          {
+            "name": "Ann",
+            "lines": 30,
+            "playerId": null,
+            "best": false,
+            "rank": 2
+          },
+          {
+            "name": "Di",
+            "lines": 20,
+            "playerId": 2,
+            "best": false,
+            "rank": 3
+          },
+          {
+            "name": "Annie",
+            "lines": 10,
+            "playerId": 3,
+            "best": false,
+            "rank": 4
+          }
+        ]
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": null,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [],
+        "players": {}
+      }
+    },
+    {
+      "result": {
+        "accepted": true,
+        "isNew": true,
+        "colorIndex": 0,
+        "claimed": false,
+        "oldPeerIndex": null,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "accepted": true,
+        "isNew": false,
+        "claimed": false,
+        "oldPeerIndex": null,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "accepted": true,
+        "isNew": true,
+        "colorIndex": 1,
+        "claimed": false,
+        "oldPeerIndex": null,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": [
+        1,
+        2
+      ],
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "countdown",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "added": false,
+        "publish": "none"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "accepted": true,
+        "isNew": false,
+        "claimed": false,
+        "oldPeerIndex": null,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": [
+        1,
+        2
+      ],
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "Ann",
+            "color": 0
+          },
+          "2": {
+            "name": "Bo",
+            "color": 1
           }
         }
       }

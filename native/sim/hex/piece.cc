@@ -6,9 +6,9 @@ namespace {
 
 struct Cycle { int count; Shape shapes[6]; };
 
-// The cycles server/Piece.js computes from its base shapes: six clockwise turns
-// without the repeats of a symmetric piece, each as the variant that sits closest
-// to the spawn height.
+// Six clockwise turns without the repeats of a symmetric piece, each as the variant
+// that sits closest to the spawn height, so turning does not push a piece down. The
+// spawn orientation is the flattest one, its anchor near the top.
 constexpr Cycle CYCLES[PIECE_TYPES + 1] = {
     {0, {}},
     {3, {{3, {{-1, 0}, {0, 0}, {1, 0}}},

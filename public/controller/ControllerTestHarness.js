@@ -32,7 +32,7 @@
   var scenario = params.get('scenario');
   var colorIdx = Math.max(0, Math.min(parseInt(params.get('color'), 10) || 0, 7));
   var levelParam = parseInt(params.get('level'), 10);
-  // Mirrors GalleryFixtures.NAMES / LONG_NAMES — keep the two in sync. The
+  // Mirrors NAMES and LONG_NAMES in native/session/hex/fixtures.cc — keep the two in sync. The
   // fixture module itself is display-only (it pulls the whole engine in to
   // build boards), so the controller carries its own copy of the rosters.
   // ?names=long swaps in the 16-char set, the same toggle the display honours.

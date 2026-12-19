@@ -1,7 +1,8 @@
-// Replays tests/fixtures/room-core-golden.json, the RoomCore op log, and compares
-// what every op returns and the whole snapshot after it. The answers of the C++
-// are smaller than the JS ones where the caller can ask the room instead, so the
-// JS shape is put together here.
+// Replays tests/fixtures/room-core-golden.json and compares what every op returns and the
+// whole snapshot after it. `ops` is the log, each {m: method, a: [arguments]} or
+// {g: property}, with a `note` where it is not plain what the op is there for. A new case
+// goes to its end; --record writes the `steps`. The room's answers are smaller than the
+// recorded ones where the caller can ask it instead, so that shape is put together here.
 //
 // The log cannot hold the two AirConsole providers (the roomflow corpus does) nor
 // half a surrogate pair; main() checks those by hand.

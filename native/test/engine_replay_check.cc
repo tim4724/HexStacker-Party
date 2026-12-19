@@ -1,7 +1,28 @@
 // Replays every trace in tests/fixtures/engine/ against the simulation, op by op.
-// Each line must come out byte for byte: events, commands, the hash of the full
-// state, and the state where the line carries it. The line format is described
-// in scripts/gen-engine-corpus.mjs.
+// Each line must come out byte for byte. A file is a header {"players","seed",
+// "stateEvery",...}, then one line per op:
+//
+//   {"events":[...],"hash":"8 hex","op":[...],"state":{...}}
+//
+// `hash` is that of the full state after the op (hex/state_json.h). The state itself is
+// on every stateEvery-th line and, in the scripted scenarios, on every line with events.
+// `frame` lines also carry "commands", what the events since the previous frame op mean
+// for the room. The ops (player ids are integers):
+//
+//   ["init"]                     spawns the first pieces
+//   ["update", deltaMs]
+//   ["frame", nowMs]             Game::frame: starts the clock, then updates by [0, 50]
+//   ["resetClock"]
+//   ["input", id, action]        left | right | rotate_cw | hard_drop | hold
+//   ["soft", id, speed]          soft drop start; speed null keeps the current one
+//   ["softEnd", id]
+//   ["pause"] ["resume"]
+//   ["rekey", oldId, newId]
+//   ["seat", state]              loads a full state; the random streams go on
+//   ["garbage", id, lines, gap]  pending on a live board at once
+//
+// The ai-* files are whole matches, played by a placement AI whose inputs were kept.
+// tests/engine-corpus.test.js says what the files have to reach together.
 //
 // One process plays all files, then all again in reverse order with the match
 // moved into a new Game every few ops: nothing may leak from one match into the

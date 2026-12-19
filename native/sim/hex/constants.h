@@ -1,5 +1,5 @@
-// The rules' numbers, from server/constants.js. tests/fixtures/engine/vectors.jsonl
-// pins every one of them.
+// The rules' numbers. tests/fixtures/engine/vectors.jsonl pins every one of them, and
+// the few the web pages need too (server/constants.js).
 #pragma once
 
 namespace hex {
@@ -29,14 +29,19 @@ inline constexpr double MAX_FRAME_DELTA_MS = 50;          // no catch-up after a
 
 inline constexpr double LIVENESS_TIMEOUT_MS = 3000;
 inline constexpr double LATE_JOINER_GRACE_MS = 5000;
+// Without an echo of our own 1 Hz heartbeat the link is dead. Six beats, because with
+// fastlanes the socket is nearly idle and one slow spike must not count.
 inline constexpr double SELF_HEARTBEAT_DEAD_MS = 6000;
 
 // Flat-top hexes in odd-q offset coordinates: an odd column sits half a hex lower.
+// Nine columns take about 2.6 pieces a line, the pace of the classic ten by four.
 inline constexpr int COLS = 9;
 inline constexpr int BUFFER_ROWS = 4;  // hidden rows above the visible ones
 inline constexpr int VISIBLE_ROWS = 15;
 inline constexpr int TOTAL_ROWS = BUFFER_ROWS + VISIBLE_ROWS;
 
+// Moves one INPUT message may ask for. The count comes off the wire, and more than
+// this only pushes into the wall.
 inline constexpr int INPUT_MAX_REPEAT = COLS - 1;
 
 // Grid cells: 0 empty, 1..6 a piece type, 9 garbage.

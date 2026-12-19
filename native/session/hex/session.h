@@ -1,6 +1,5 @@
 // The display: one room, its match and its relay link, and everything that
-// happens in between. The C++ twin of public/display/Display{Connection,Game,
-// Input,Liveness}.js, which explain the rules.
+// happens in between. The same on every platform; session_check replays what it does.
 //
 // No clock, no IO: the host calls in with the time and drains what has to go out.
 // Every entry point is advance(), then one of the calls below it, then pending().
@@ -92,8 +91,8 @@ class Session {
   void askText(Value request) { out_.text.push_back(std::move(request)); }
   bool pending();
   void drain(std::string& json);
-  // For the e2e specs: the fields are explained above _displayState() in
-  // public/display/DisplayTestHarness.js.
+  // For the e2e specs: `snapshot` as published, `order` the participants, `seats` the
+  // boards while a round runs, `ended` on the results, `room` null until one is open.
   Value state() const;
 
  private:

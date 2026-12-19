@@ -1,6 +1,4 @@
 // The screens of the gallery, the clips and the benchmark, put into the live session.
-// The C++ twin of server/GalleryFixtures.js and the scenes of
-// public/display/DisplayTestHarness.js.
 #pragma once
 
 #include <functional>
@@ -10,7 +8,7 @@
 namespace hex {
 
 // `json` is the `fixture` object of a row in scripts/gallery/scenarios.json. The header
-// of scripts/gen-fixtures-corpus.mjs describes its keys. Here there are two things more:
+// of native/test/fixtures_check.cc describes its keys. Two things the corpus does not have:
 //
 //   "replay": true        the scene runs, from `t` on. Without it the screen stands still
 //   "scenario": "bench"   bench_tape.inc, the match of `players` at `level`, over and

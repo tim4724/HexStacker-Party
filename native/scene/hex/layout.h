@@ -1,13 +1,11 @@
-// Where everything of the game screen sits: the port of boardLayout() and
-// calculateLayout() (public/display/DisplayUI.js) and of the metrics of
-// BoardRenderer, UIRenderer and GarbageStack.
+// Where everything of the game screen sits.
 //
 // All results are in layout units: the surface inside its safe insets divided
 // by `scale`, positions offset by the insets. The scene multiplies by `scale`
 // and snaps to pixels.
 //
-// layout_check holds this to the web display's own numbers bit for bit, so the
-// order of the operations in layout.cc matters.
+// layout_check compares bit for bit, so the order of the operations in layout.cc
+// matters.
 #pragma once
 
 #include <vector>

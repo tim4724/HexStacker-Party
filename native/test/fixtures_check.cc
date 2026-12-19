@@ -1,5 +1,35 @@
-// The gallery screens against tests/fixtures/fixtures-corpus.jsonl, which the real web
-// display recorded (scripts/gen-fixtures-corpus.mjs describes the lines), and the bench.
+// The gallery screens against tests/fixtures/fixtures-corpus.jsonl, first recorded from
+// the JS engine and the display the web had before, and the bench.
+//
+// A line is one screen. `fixture` is the input and names it, and is the JSON that
+// hex_fixture() takes:
+//
+//   scenario     'playing', 'lobby', 'results', ...: those of loadFixture()
+//   players      1..8 (the lobby also 0). A variant has its own count
+//   variant      a named set of boards. Without it every board is at `level`
+//   level        default 1. Above 1 it also is the level of every lobby badge
+//   names        'long', or the list of names to use. Default: the short ones
+//   host         the colour slot of the host. One that is not seated takes the last
+//                seat. Default: the room elects
+//   highscores   true: this display's board has scores. 'results-transition' always
+//                ends with them
+//   stacked      true: the attack of 'garbage-attack' gets a second one on top
+//   t            ms since the screen's replay was started, in a match since its first
+//                frame. Default: the still it shows before. A match runs in frames of
+//                16 ms, and every t is a multiple of that
+//
+// The rest is expected:
+//
+//   rows         the keys in scripts/gallery/scenarios.json that show this screen, if any
+//   chrome       the chrome document, as drained
+//   room         the room's snapshot
+//   disconnected the lost seats, each with the text of its rejoin QR
+//   state        the engine (hex/state_json.h), null without a match. Only the first line
+//                with a state has it in full, later ones have its hash
+//   events       what the scene animates, `at` on the clock of t. 'winner' is the burst
+//   globalBoards AirConsole's boards, which the page fills in beside the document
+//
+// Ids are relay peers, slot + 1: peer 0 is the display. The ghost is left out of the state.
 //
 // One session shows every screen after the other, so nothing of one may stay for the
 // next. Each has to stand still, and one with a `t` has to look the same when it got

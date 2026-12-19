@@ -1,6 +1,36 @@
-// hex/scene.h against tests/fixtures/scene-corpus.jsonl, what the real web display
-// drew for the same inputs (scripts/gen-scene-corpus.mjs explains every field).
-// effects_check.cc runs the same comparison over effects-corpus.jsonl.
+// hex/scene.h against tests/fixtures/scene-corpus.jsonl, first recorded from the canvas
+// display the web had before ("the web" below). effects_check.cc runs the same
+// comparison over effects-corpus.jsonl.
+//
+// A line is a scenario: {name, surface, reducedMotion, seed, frames}. `seed` starts the
+// random numbers, which place the confetti. A frame is a complete input of the scene and
+// what was drawn for it. Frames build on each other, so a line is played from its first:
+//
+//   fxMs        the one clock of every effect
+//   state       the engine (hex/state_json.h), null before the match
+//   versions    gridVersion per seat, which the state leaves out
+//   events      since the previous frame
+//   seats       in board order: id, name, color (slot), level, alive, disconnected, claimUrl
+//   screen, winnerId. `lobby`: no match, and what falls behind it ran every 50 ms between
+//               two frames
+//   boards      per seat the settled draws of its board, null when they are the last frame's
+//   draws       what is painted over the boards, every frame in full
+//
+// A list of draws is in paint order and layout units, with positions of centres:
+//
+//   {sprite, color, size, at: [[x, y], ...]}   size: the height of the tile asked for
+//      normal | pillow | neon    a tile of that tier (neon: named by its tile colour)
+//      ghost, socket, neonSocket, preview, nearClear, chevrons, hex (sharp), ring (with lw)
+//      optional: alpha, sx, sy, rot, clip: [top, bottom]
+//   {rect: [x, y, w, h, radius], color}        optional: alpha, stroke (its width)
+//   {outline: [[x, y], ...], color, alpha}     the dim over a board
+//   {line: [x0, x1, y, h], color, alpha}       the level of a counting garbage tile
+//   {text, x, y, px, width, weight, align, color}   y: the alphabetic baseline. The width
+//      is a stub's, not a font's. optional: maxWidth, spacing (em), outline (px), alpha, scale
+//   {qr: [x, y, w, h]}
+//
+// What a later opaque paint of the same box covers is left out, and a translucent fill on
+// an opaque one is one colour.
 //
 // Each line plays its frames through one Scene, with this file as the host: it
 // keeps a batch until changed() names it, and answers text requests with boxes of

@@ -1,5 +1,4 @@
-// One board: well, tiles, trays, and what moves over them. The port of
-// public/display/BoardRenderer.js and the trays and overlays of UIRenderer.js.
+// One board: well, tiles, trays, and what moves over them.
 #include <algorithm>
 #include <cmath>
 

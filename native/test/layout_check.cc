@@ -1,10 +1,22 @@
-// hex/layout.h against tests/fixtures/layout-corpus.jsonl, the layout of the
-// real web display (scripts/gen-layout-corpus.mjs explains every field).
+// hex/layout.h against tests/fixtures/layout-corpus.jsonl, first recorded from the
+// canvas display the web had before. One line per surface and player count:
 //
-// Every field of every line is compared. Without safe insets the port runs the
-// web's own operations in the web's own order, so it must give the SAME
-// DOUBLES, no tolerance. With insets the recorder adds the offset to finished
-// positions, where the port starts from it: the same numbers rounded at another
+//   w, h, scale, safe, n    the input: device pixels, device pixels per layout unit, the
+//                           insets in device pixels, players
+//   mode, cols, rows, d, band, usable, above, below, boardOffset
+//                           what boardLayout() chose
+//   geo                     the tile lattice of a board. tileR, tileH: the drawn tile
+//   boards                  per board its rects and anchors. A text has px, align, baseline
+//                           and, where it is squeezed, maxWidth. cells: the centres of the
+//                           first, the first lowered and the last cell. popups: the middle
+//                           of the first and the last row
+//     header.fit            the font sizes for a name and stats that wide at their full size
+//     stack.cases           the tile centres for rows ready, batches counting down and a rise
+//   timer
+//
+// Every field of every line is compared. Without safe insets it must give the SAME
+// DOUBLES, no tolerance. With insets the recorder added the offset to finished
+// positions, where this code starts from it: the same numbers rounded at another
 // step, so those lines allow INSET_TOLERANCE.
 //
 // Not in the corpus, so held by nothing here: the corner radius of the plate.

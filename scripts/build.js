@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 
-// Build step (esbuild). Emits the portable native core (dist/partycore.js), one
-// content-hashed JS bundle per app (controller/display, plus their AirConsole
-// variants), optional web harness bundles, one hashed CSS bundle per app, hashed
-// copies of the engine's files, and dist/web-manifest.json naming them all.
-//
-// Run directly (`npm run build`) to write artifacts to disk. The build options
-// are also required() by tests so the runtime gate bundles with the exact same
-// config the artifact ships with, and can't drift.
+// Build step (esbuild): one content-hashed JS bundle per app (controller/display,
+// plus their AirConsole variants), optional web harness bundles, one hashed CSS
+// bundle per app, hashed copies of the C++ engine's files, and
+// dist/web-manifest.json naming them all. The engine itself is checked in
+// (native/scripts/build-web.sh).
 
 const path = require('path');
 const fs = require('fs');
@@ -19,29 +16,6 @@ const {
   CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES, resolveAsset,
 } = require('./asset-manifest.js');
 const { ENGINE_ASSETS } = require('./render-shell.js');
-
-// Portable native core: server/core-entry.js -> dist/partycore.js as an iife
-// exposing globalThis.HexCore. platform:'neutral' so esbuild assumes neither
-// Node nor browser globals (the target is a bare JS engine); target es2017 keeps
-// the output within JavaScriptCore (tvOS) / QuickJS (Android TV) support.
-function coreOptions(extra) {
-  return Object.assign({
-    entryPoints: [path.join(ROOT, 'server', 'core-entry.js')],
-    bundle: true,
-    format: 'iife',
-    globalName: 'HexCore',
-    platform: 'neutral',
-    target: 'es2017',
-    legalComments: 'none',
-  }, extra || {});
-}
-
-async function buildCore() {
-  await esbuild.build(coreOptions({
-    outfile: path.join(ROOT, 'dist', 'partycore.js'),
-    sourcemap: true,
-  }));
-}
 
 const hashOf = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 10);
 
@@ -146,14 +120,6 @@ function buildEngine() {
 async function main() {
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
 
-  await buildCore();
-  console.log('build: dist/partycore.js');
-
-  // `--core` (npm run build:core): the native ports need only the portable core
-  // bundle. Stop here so the tvOS pre-build phase / swift tests don't also
-  // sweep and rewrite the git-ignored public/ hashed web bundles.
-  if (process.argv.includes('--core')) return;
-
   // The AirConsole variants share the web stylesheets.
   const [controller, display, controllerAc, displayAc, controllerHarness, displayHarness, controllerCss, displayCss] = await Promise.all([
     buildApp('controller', 'controller', CONTROLLER_SCRIPTS),
@@ -181,11 +147,4 @@ async function main() {
   // the per-deployment version label.
 }
 
-if (require.main === module) {
-  main().catch(function (err) { console.error(err); process.exit(1); });
-}
-
-// Only coreOptions is part of the surface (tests/core-bundle-runtime.test.js
-// bundles the core with the exact shipped config). The build steps run via the
-// CLI entry above.
-module.exports = { coreOptions: coreOptions };
+main().catch(function (err) { console.error(err); process.exit(1); });

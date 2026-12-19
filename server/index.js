@@ -55,10 +55,9 @@ function renderPage(html) {
   return renderShell(html, Object.assign({ versionLabel: APP_VERSION, appVersion: APP_VERSION }, TAGS));
 }
 
-// Allowlist of engine modules serveable via the /engine/ route, derived from the
-// canonical script lists so it can't drift from them. A hand-kept copy did: when
-// RoomCore.js joined DISPLAY_SCRIPTS it was missing here, and dev mode (individual
-// tags) 404'd it while the bundle (which inlines the file) stayed fine.
+// What the /engine/ route may serve out of server/, derived from the canonical script
+// lists: a hand-kept copy once missed a file, which dev mode (individual tags) then
+// 404'd while the bundle (which inlines it) stayed fine.
 const ENGINE_FILES = new Set(
   [].concat(CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS)
     .filter((p) => p.startsWith('/engine/'))

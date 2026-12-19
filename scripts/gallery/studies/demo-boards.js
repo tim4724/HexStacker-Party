@@ -26,7 +26,7 @@
   const levels = {normal:1, pillow:6, neonFlat:11};
 
   // The borderless studies keep their fading grid behind the game renderer.
-  class FadingBoard extends BoardRenderer {
+  class FadingBoard extends StudyRenderer {
     _buildBoardBgCache() {
       const bg = super._buildBoardBgCache();
       if(this._styleTier === STYLE_TIERS.NEON_FLAT) return bg;
@@ -54,14 +54,14 @@
       this.y = y;
       this.angle = angle*Math.PI/180;
       const cell = h/GameConstants.computeHexGeometry(COLS,VISIBLE_ROWS,1).hexH;
-      const Renderer = layout==='tilt'||layout==='close' ? FadingBoard : BoardRenderer;
+      const Renderer = layout==='tilt'||layout==='close' ? FadingBoard : StudyRenderer;
       this.renderer = new Renderer(ctx,0,0,cell,index);
       this.effects = new Animations(ctx);
       this.clock = 0;
       this.move = 0;
       this.turns = 0;
       this.inputAfter = 0;
-      const board = this.board = new PlayerBoardModule.PlayerBoard('demo',7,levels[$('#style').value]);
+      const board = this.board = new StudyBoardModule.StudyBoard('demo',7,levels[$('#style').value]);
       columns.forEach((column,c)=>{
         [...column].forEach((value,i)=>board.grid[TOTAL_ROWS-1-i][c]=Number(value));
       });

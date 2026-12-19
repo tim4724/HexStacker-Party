@@ -2,10 +2,9 @@
 
 // Dev mode (no SERVE_BUNDLES) serves every script/stylesheet in the canonical
 // asset manifest as its own file. The prod bundle concatenates the same list, so
-// a path the server refuses to serve is invisible there. That is exactly how
-// /engine/RoomCore.js shipped 404ing in dev while prod stayed green, silently
-// turning every gallery web capture (which drives the plain dev server) into a
-// welcome-screen shot.
+// a path the server refuses to serve is invisible there: a script once 404'd in dev
+// while prod stayed green, which silently turned every gallery web capture (it drives
+// the plain dev server) into a welcome-screen shot.
 //
 // Boots the real server on an ephemeral port and fetches each asset.
 

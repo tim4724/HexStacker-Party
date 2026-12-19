@@ -19,6 +19,9 @@ Traps. Everything else is in the code.
 - A gate nobody has watched fail is not yet a gate.
 - Corpora are re-recorded, never hand-edited: `npm run test:native -- --record <name>`, then read the diff. An
   unexplained replay failure is a defect in the change, never in the fixture.
+- A source hash over every byte guards the committed wasm, so a comment costs a `npm run build:wasm` too.
+- The bench tape is presses only. After a change of the rules it plays another match: if `fixtures_check` finds
+  too little happening in it, a new one has to be recorded.
 - Outputs queued where no frame follows (background, quit, a stopped pump) are drained by the caller at once.
 - The emscripten glue is never the first file of the web bundle (it carries no `'use strict'`).
 - `hex_scene` never includes a session or room header: everything it draws arrives in `SceneInput`.

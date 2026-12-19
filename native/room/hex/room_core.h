@@ -1,9 +1,9 @@
 // HexStacker's room on top of RoomFlow: names, palette slots, seat claims, the
 // pause, the ranking, and the snapshot controllers draw their whole UI from. The
-// C++ twin of server/RoomCore.js, which explains the rules.
+// one implementation for every display: a shell asks it, it decides nothing itself.
 //
-// Values off the wire arrive as the JSON the phone sent and are read the way the
-// JS reads them (numeric strings count).
+// Values off the wire arrive as the JSON the phone sent and are read the way
+// JavaScript would read them (numeric strings count).
 #pragma once
 
 #include <cstdint>
@@ -73,7 +73,8 @@ class RoomCore {
   bool paused() const { return pauseReason_ != PauseReason::NONE; }
 
   // What controllers get, retained by the relay. A player's startLevel 1, alive
-  // true and helloSeen true are left out.
+  // true and helloSeen true are left out: times eight they would be most of it.
+  // Nothing else may be, since controllers take an absent displayMuted for no news.
   Value snapshot() const;
 
   // ---- peers -----------------------------------------------------------------------
@@ -113,7 +114,9 @@ class RoomCore {
   int preferredColor(int peer, const Value& color) const;   // -1 when invalid or taken
 
   // ---- the pause -----------------------------------------------------------------------
-  // Takes only while a round runs and nothing else froze it.
+  // Takes only while a round runs and nothing else froze it. The first freeze wins:
+  // a host's pause handed to a reason that lifts itself would restart the match
+  // without anybody pressing Continue.
   Change pause(PauseReason reason);
   // Takes only for the reason that froze it; MANUAL and AUTO also need somebody
   // left to play. NONE ends any freeze, for a new match, the lobby, a new room.

@@ -11,7 +11,7 @@
 // URLs to the script that starts the app.
 //
 // Paths are browser URL paths. resolveAsset() maps them to disk:
-//   /engine/*    -> server/*      (UMD engine, also used by node --test)
+//   /engine/*    -> server/*      (the game's tables the pages read)
 //   /partyplug/* -> partyplug/*
 //   /shared/*, /controller/*, /display/*  -> public/*
 

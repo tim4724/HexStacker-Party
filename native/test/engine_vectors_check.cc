@@ -1,5 +1,5 @@
 // Replays tests/fixtures/engine/vectors.jsonl, the tables and pure functions of
-// the simulation, one case per line (scripts/gen-engine-corpus.mjs, vectors()).
+// the simulation, one {"kind":...} case per line.
 // Every kind of case must occur, and a kind without a handler fails.
 
 #include <cmath>

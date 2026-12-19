@@ -12,7 +12,7 @@ namespace {
 
 const double SQRT3 = std::sqrt(3.0);
 
-// computeHexGeometry() of server/constants.js.
+// computeHexGeometry() of server/constants.js, which the atlas is baked with.
 struct Geometry {
   double hexSize, hexH, colW, boardWidth, boardHeight;
   explicit Geometry(double cellSize) {
