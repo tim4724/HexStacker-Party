@@ -52,19 +52,13 @@ jobs:
   android:
     runs-on: ubuntu-latest
     environment: release
-    timeout-minutes: 30
+    timeout-minutes: 150   # minutes, but for a Filament build without a cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The canonical engine bundle ships inside the app (see :tv's
-      # syncEngineBundle task), so it must exist before Gradle runs.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-          cache: 'npm'
-      - run: npm ci
-      - name: Build engine bundle (QuickJS core)
-        run: npm run build:core
+      - uses: ./.github/actions/filament-android-sdk
+      - name: Build the engine (both ABIs)
+        run: bash native/scripts/build-android.sh both
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -114,10 +108,10 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/gradle-release.log"
 
       # AGP strips the prebuilt .so files with the NDK pinned in
-      # android/tv/build.gradle.kts (ndkVersion), which the runner image
-      # preinstalls. If the image drops that version, AGP only warns and
-      # packages libquickjs.so with its debug info, so make the warning fatal.
-      # The fix is to move the pin to a version the image has.
+      # android/tv/build.gradle.kts (ndkVersion), which is the one installed above
+      # for the engine. If a Filament pin moves to another NDK and ndkVersion
+      # stays, AGP only warns and packages the .so files as they are, so make the
+      # warning fatal.
       - name: Verify the native libraries were stripped
         run: |
           if grep -F 'Unable to strip' "$RUNNER_TEMP/gradle-release.log"; then
@@ -154,6 +148,14 @@ jobs:
         with:
           name: hexstacker-android-tv-aab
           path: android/tv/build/outputs/bundle/release/tv-release.aab
+          if-no-files-found: error
+
+      # The shipped engine is stripped: a crash needs these.
+      - name: Upload the engine's symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hexstacker-android-symbols
+          path: native/build/android-symbols
           if-no-files-found: error
 
       # "tv:" is the Android TV form factor prefix (tracks are named
@@ -201,34 +203,18 @@ jobs:
   tvos:
     runs-on: xcode-27
     environment: release
-    timeout-minutes: 40
+    timeout-minutes: 150   # minutes, but for a Filament build without a cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Select latest stable Xcode 27
-        run: |
-          # Real bundles only (the image's Xcode_27.2.app is a symlink to a beta), no
-          # betas, newest by the bundle's own version (the RC folder name sorts badly).
-          XCODE="$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' ! -name '*beta*' \
-            | while read -r x; do echo "$(defaults read "$x/Contents/Info" CFBundleShortVersionString) $x"; done \
-            | sort -V | tail -1 | cut -d' ' -f2-)"
-          echo "Using $XCODE"
-          sudo xcode-select -s "$XCODE"
-
-      # The app's "Sync engine JS" pre-build phase runs npm run build:core, so
-      # the repo-root deps must be installed before xcodebuild archives.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-          cache: 'npm'
-      - run: npm ci
+      - uses: ./.github/actions/select-xcode
 
       - name: Install XcodeGen
         run: brew install --quiet xcodegen
 
-      - name: Generate the Xcode project
-        working-directory: appletv
-        run: xcodegen generate
+      - uses: ./.github/actions/filament-tvos-sdk
+      - name: Build the engine and generate the Xcode project
+        run: appletv/scripts/prepare-native.sh device
 
       # Same cache as tvos.yml: LiveKitWebRTC is a large binary xcframework.
       - name: Cache SPM artifacts

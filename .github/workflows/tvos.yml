@@ -1,40 +1,37 @@
 name: tvOS
 
-# The native tvOS port, guarded against silent drift from the web source. Two
-# parallel jobs (one toolchain invocation per concern): the SwiftPM kit suites
-# for engine/render/netcode parity, and the UI-test bundle that builds the app
-# and captures the per-state screenshot gallery on a booted Apple TV simulator.
-# The screenshot job is the critical path (the TV Gallery workflow polls for this
-# workflow's completion), so nothing else rides in it.
+# Two parallel jobs (one toolchain invocation per concern): the SwiftPM kit
+# suites, and the UI-test bundle that builds the app and captures the per-state
+# screenshot gallery on a booted Apple TV simulator. The screenshot job is the
+# critical path (the TV Gallery workflow polls for this workflow's completion),
+# so nothing else rides in it.
 #
-# Runs on macOS (free on this public repo). Path-filtered, mirroring android.yml,
-# to the inputs that can actually affect the port: the port itself, the engine +
-# shared render/protocol sources it mirrors (RoomFlow.js ships inside the core
-# bundle and PartyFastlane is natively mirrored), the core-bundle build config, and
-# the conformance driver + golden the kit suite replays. Web-only UI changes skip
-# the job. workflow_dispatch is kept for capturing screenshots on demand.
+# A hosted runner's simulator cannot run the renderer, so HEXNOGPU leaves the
+# boards out: this proves the chrome and the link, the boards need a real Mac.
+#
+# Path-filtered to what the app is made of: its own sources, the C++ core, and
+# the recorded documents the kit suites read.
 on:
   push:
     branches: ['**']
     paths:
       - 'appletv/**'
-      - 'server/**'
-      - 'public/shared/**'
-      - 'partyplug/**'
-      - 'scripts/build.js'
-      - 'scripts/build-conformance-bundle.js'
-      - 'scripts/gen-room-core-golden.js'
-      - 'tests/helpers/**'
-      - 'tests/fixtures/**'
+      - 'native/**'
+      - '!native/test/**'
+      - 'public/shared/music/**'
+      - 'tests/fixtures/fixtures-corpus.jsonl'
+      - 'scripts/gallery/scenarios.json'
       - 'scripts/gallery/capture-tvos-clip.sh'
-      - 'package.json'
-      - 'package-lock.json'
       - '.github/workflows/tvos.yml'
+      - '.github/actions/filament-tvos-sdk/**'
+      - '.github/actions/select-xcode/**'
   workflow_dispatch:
 
 concurrency:
   group: tvos-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main, where a run after a pin bump builds the Filament SDK every other
+  # branch restores.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Jobs that need more say so themselves.
 permissions:
@@ -50,30 +47,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The Xcode release.yml ships with.
-      - name: Select latest stable Xcode 27
-        run: |
-          # Real bundles only (the image's Xcode_27.2.app is a symlink to a beta), no
-          # betas, newest by the bundle's own version (the RC folder name sorts badly).
-          XCODE="$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' ! -name '*beta*' \
-            | while read -r x; do echo "$(defaults read "$x/Contents/Info" CFBundleShortVersionString) $x"; done \
-            | sort -V | tail -1 | cut -d' ' -f2-)"
-          echo "Using $XCODE"
-          sudo xcode-select -s "$XCODE"
+      - uses: ./.github/actions/select-xcode
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-          cache: 'npm'
-      # esbuild + node for build:core: the kit suites rebuild it via TestSupport.
-      - run: npm ci
-      - name: Kit test suites (render parity, conformance, engine + game loop, netcode, room/host, localization, live relay socket)
+      - name: Kit test suites (relay socket, addresses, chrome document)
         working-directory: appletv
         run: swift test
 
   build-test-screenshots:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 150   # minutes, but for a Filament build after a pin bump
     permissions:
       contents: read
     env:
@@ -83,21 +65,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The Xcode release.yml ships with. First, so the simulator pre-booted
-      # below belongs to it.
-      - name: Select latest stable Xcode 27
-        run: |
-          # Real bundles only (the image's Xcode_27.2.app is a symlink to a beta), no
-          # betas, newest by the bundle's own version (the RC folder name sorts badly).
-          XCODE="$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' ! -name '*beta*' \
-            | while read -r x; do echo "$(defaults read "$x/Contents/Info" CFBundleShortVersionString) $x"; done \
-            | sort -V | tail -1 | cut -d' ' -f2-)"
-          echo "Using $XCODE"
-          sudo xcode-select -s "$XCODE"
+      # First, so the simulator pre-booted below belongs to it.
+      - uses: ./.github/actions/select-xcode
 
       # Boot the simulator NOW, in the background: xcodebuild otherwise
-      # cold-boots it after the ~2 min of npm ci + project generation + app
-      # compile, spending ~60s of wall clock the boot could have overlapped.
+      # cold-boots it after the minutes of engine + app compile, spending ~60s of
+      # wall clock the boot could have overlapped.
       # `bootstatus -b` boots and waits; nohup + redirect lets the step return
       # once the UDID is resolved (the `simctl list` itself stays synchronous:
       # its ~8s is CoreSimulator warm-up that xcodebuild would otherwise pay
@@ -119,20 +92,17 @@ jobs:
           echo "TV_UDID=$UDID" >> "$GITHUB_ENV"
           nohup xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 &
 
+      # For the manifest script below.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
-      # esbuild + node: the app pre-build phase rebuilds the core bundle via
-      # scripts/sync-engine.sh.
-      - run: npm ci
 
       - name: Install XcodeGen
         run: brew install --quiet xcodegen
 
-      - name: Generate the Xcode project
-        working-directory: appletv
-        run: xcodegen generate
+      - uses: ./.github/actions/filament-tvos-sdk
+      - name: Build the engine and generate the Xcode project
+        run: appletv/scripts/prepare-native.sh simulator
 
       # Cache the resolved SPM artifacts (LiveKitWebRTC is a large binary
       # xcframework) so we don't re-download it on every run. A project.yml edit
@@ -152,10 +122,12 @@ jobs:
       # fails the job here; the if:always() steps below still ship the shots.
       - name: Build the app + capture the screenshot gallery (on the pre-booted Apple TV simulator)
         working-directory: appletv
+        env:
+          TEST_RUNNER_HEXNOGPU: 1
         run: |
           set -o pipefail
           # Join the pre-boot before capturing. The pre-boot step backgrounds
-          # bootstatus so the boot overlaps npm ci + compile, but nothing waited
+          # bootstatus so the boot overlaps the compiles, but nothing waited
           # for it, and XCUITest only ever gates on the app's accessibility tree,
           # which is live well before the window server has drawn anything. A run
           # that got there first photographed the boot logo 24 times and still
@@ -202,10 +174,12 @@ jobs:
           ls screenshots
 
       # The gallery's transition clip, filmed from the app the tests just
-      # installed (HEXCLIP mode), into the same artifact. A failed recording
-      # only leaves the gallery's clip "not captured".
+      # installed, into the same artifact. A failed recording only leaves the
+      # gallery's clip "not captured".
       - name: Record the transition clip
         continue-on-error: true
+        env:
+          SIMCTL_CHILD_HEXNOGPU: 1
         run: bash scripts/gallery/capture-tvos-clip.sh "$TV_UDID" appletv/screenshots/results-transition.mp4
 
       # error, not warn: a run that exports nothing must not pass, as one did

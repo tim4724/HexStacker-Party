@@ -1,0 +1,18 @@
+name: Select Xcode
+description: >-
+  Selects the newest stable Xcode 27 of the runner image, the one release.yml
+  ships with. The Filament tvOS cache is keyed on its major version.
+
+runs:
+  using: composite
+  steps:
+    - name: Select latest stable Xcode 27
+      shell: bash
+      run: |
+        # Real bundles only (the image's Xcode_27.2.app is a symlink to a beta), no
+        # betas, newest by the bundle's own version (the RC folder name sorts badly).
+        XCODE="$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' ! -name '*beta*' \
+          | while read -r x; do echo "$(defaults read "$x/Contents/Info" CFBundleShortVersionString) $x"; done \
+          | sort -V | tail -1 | cut -d' ' -f2-)"
+        echo "Using $XCODE"
+        sudo xcode-select -s "$XCODE"

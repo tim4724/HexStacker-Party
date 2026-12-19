@@ -10,7 +10,8 @@ name: TV Gallery
 # newest commit as the survivor. The native columns come from the TV workflows'
 # artifacts: the Download step waits for this commit's TV runs if they're still
 # in flight, and falls back to the branch's latest for platforms this push didn't
-# touch.
+# touch. Neither TV workflow can draw the engine's boards on its runner, so the
+# rows that are nothing but boards stay "not captured" there.
 #
 # The assembled page ships two ways: an artifact (download fallback) and a
 # browsable deployment on the app preview's own host at
@@ -20,7 +21,7 @@ name: TV Gallery
 # simulator, Robolectric), hence a separate image built here, after assembly.
 on:
   # Any change that can alter a rendered column: the web harness/engine (public,
-  # server, partyplug, scripts, deps) and the native apps (android, appletv).
+  # server, partyplug, scripts, deps) and the native apps (android, appletv, native).
   push:
     branches: ['**']
     paths:
@@ -30,6 +31,8 @@ on:
       - 'scripts/**'
       - 'android/**'
       - 'appletv/**'
+      - 'native/**'
+      - '!native/test/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/tv-gallery.yml'

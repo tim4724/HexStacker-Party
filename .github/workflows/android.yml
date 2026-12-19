@@ -1,31 +1,26 @@
 name: Android TV
 
-# Path-filtered to the inputs that can affect the port (mirroring tvos.yml):
-# the port itself, the engine + shared render/protocol sources it mirrors,
-# the core-bundle build config, and the conformance driver + golden that
-# :core:jvmTest replays in QuickJS. Web-only UI changes skip the Gradle job.
+# Path-filtered to what the app is made of: its own sources, the C++ core, and
+# the recorded documents its tests show.
 on:
   push:
     branches: ['**']
     paths:
       - 'android/**'
-      - 'server/**'
-      - 'public/shared/**'
-      - 'partyplug/**'
-      - 'scripts/build.js'
-      - 'scripts/build-conformance-bundle.js'
-      - 'scripts/gen-room-core-golden.js'
-      - 'tests/helpers/**'
-      - 'tests/fixtures/**'
+      - 'native/**'
+      - '!native/test/**'
+      - 'tests/fixtures/fixtures-corpus.jsonl'
+      - 'scripts/gallery/scenarios.json'
       - 'scripts/gallery/encode-android-clip.sh'
-      - 'package.json'
-      - 'package-lock.json'
       - '.github/workflows/android.yml'
+      - '.github/actions/filament-android-sdk/**'
   workflow_dispatch:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main, where a run after a pin bump builds the Filament SDK every other
+  # branch restores.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Jobs that need more say so themselves.
 permissions:
@@ -34,23 +29,16 @@ permissions:
 jobs:
   build-test-screenshots:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 150   # minutes, but for a Filament build after a pin bump
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # The native core the app runs in QuickJS is the canonical JS engine bundle,
-      # so the engine + conformance-golden bundles must be built before Gradle:
-      # :tv's preBuild copies dist/partycore.js into assets, and :core:jvmTest loads
-      # dist/partycore.js + dist/partycore-frame-test.js as its cross-engine oracles.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-          cache: 'npm'
-      - run: npm ci
-      - name: Build engine bundles (QuickJS core + conformance golden driver)
-        run: npm run build:native
+      - uses: ./.github/actions/filament-android-sdk
+      # Before Gradle, which only checks that the engine is there and current.
+      - name: Build the engine (both ABIs)
+        run: bash native/scripts/build-android.sh both
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -60,10 +48,10 @@ jobs:
 
       # One --continue invocation so a test failure still runs the rest and the
       # screenshots/reports below always upload:
-      #   :core:jvmTest            — 45 engine/render/RoomFlow parity tests
+      #   :core:jvmTest            — the relay socket and the chrome document
       #   :tv:recordRoborazziDebug — runs the :tv unit tests, rendering the Compose
-      #                              screens + Canvas board to PNGs (Robolectric
-      #                              native-graphics, no emulator)
+      #                              screens to PNGs (Robolectric native-graphics,
+      #                              no emulator, and so no boards)
       #   :tv:assembleDebug        — the installable TV APK compiles
       #   :tv:assembleRelease      — the SHIPPING variant: R8 + the resource shrinker.
       #                              Debug exercises neither, and both have broken this
