@@ -677,7 +677,7 @@ function initScenario(opts) {
   // Bail-toast variants. Display gallery iframes are wider than the
   // mobile-only media-query that normally reveals the overlay, so force
   // it visible by removing `.hidden` (the base `.device-choice` rule
-  // already sets display: flex). showBailToast handles the 5s auto-hide.
+  // is already visible). showBailToast handles the 5s auto-hide.
   var bailScenarios = {
     'bail-room-not-found': 'room_not_found',
     'bail-game-full': 'game_full',

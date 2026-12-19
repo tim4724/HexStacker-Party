@@ -45,12 +45,12 @@ function transform(html, { scriptsMarker, acScriptsMarker }) {
   // Strip the controller name-screen legal-links footer (dead DOM in AC).
   html = html.replace(/^\s*<div class="legal-links">[\s\S]*?<\/div>\n/m, '');
 
-  // Strip the device-choice picture and its matching preload. The /artwork/*
-  // sources aren't bundled into the AC zip; without this the browser
-  // would still resolve and fetch them (returning 404) even though the
+  // Strip the device-choice picture and its matching preload. The illustration
+  // isn't bundled into the AC zip; without this the browser
+  // would still resolve and fetch it (returning 404) even though the
   // overlay itself is CSS-hidden in AC.
   html = html.replace(/^\s*<picture>[\s\S]*?<\/picture>\n/m, '');
-  html = html.replace(/^\s*<link rel="preload" as="image" [^>]*imagesrcset="\/artwork\/[^>]*>\n/m, '');
+  html = html.replace(/^\s*<link rel="preload" as="image" [^>]*href="\/shared\/device-setup\.svg[^>]*>\n/m, '');
 
   // Strip the app offer's icon: AC skips the name screen the offer sits on, so
   // the ZIP leaves the image out. The rest of the offer stays, since

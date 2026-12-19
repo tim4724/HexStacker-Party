@@ -4,7 +4,7 @@ const { LOCALES } = require('../../public/shared/i18n.js');
 
 /**
  * The phone device chooser never scrolls: fitDeviceChoice (display.js) drops
- * optional content tier by tier until the column fits. The height it needs
+ * optional content tier by tier until the layout fits. The height it needs
  * depends on locale and fonts, so every locale is checked at sizes spanning
  * each tier: nothing may overflow, clip, or run under the banner's share icon.
  */
@@ -19,6 +19,7 @@ const SIZES = [
   [430, 832],
   [768, 1024], // tablet portrait
   [950, 700],  // narrow desktop window
+  [660, 320],
   [740, 360],  // phone landscape
   [915, 260],  // phone landscape under Chrome's toolbars: the last tiers
 ];
@@ -58,8 +59,11 @@ function findIssues() {
       if (t.left < b.left - 1 || t.right > b.right + 1) issues.push(`"${el.textContent.trim()}" clipped`);
     }
   }
+  const banner = dc.querySelector('.device-choice__banner').getBoundingClientRect();
+  const share = dc.querySelector('.device-choice__share').getBoundingClientRect();
+  if (share.right > banner.right - 6) issues.push('share label crowds the banner edge');
   const icon = dc.querySelector('.device-choice__banner-icon').getBoundingClientRect();
-  for (const el of dc.querySelectorAll('.device-choice__banner-url, .device-choice__banner-sub')) {
+  for (const el of dc.querySelectorAll('.device-choice__banner-url, [data-i18n="device_choice_share"]')) {
     for (const t of textBox(el).getClientRects()) {
       if (t.right > icon.left && t.left < icon.right && t.bottom > icon.top && t.top < icon.bottom) {
         issues.push(`"${el.textContent.trim()}" under the share icon`);
@@ -74,6 +78,8 @@ test.describe('Device chooser fit', () => {
   for (const lang of Object.keys(LOCALES)) {
     test(`${lang}: no overflow, clipping or overlap at any tier`, async ({ page }) => {
       await openChooser(page, lang);
+      await expect(page.locator('#device-choice-share')).toHaveAccessibleName(
+        'hexstacker.com ' + LOCALES[lang].device_choice_share);
       for (const [width, height] of SIZES) {
         await resize(page, width, height);
         expect(await page.evaluate(findIssues), `${lang} ${width}x${height}`).toEqual([]);
@@ -81,12 +87,35 @@ test.describe('Device chooser fit', () => {
     });
   }
 
-  test('a Pixel 7 in Chrome shows the game and phone instructions', async ({ page }) => {
-    for (const lang of ['en', 'de']) {
-      await openChooser(page, lang);
-      await expect(page.locator('.device-choice__screenshot'), lang).toBeVisible();
-      await expect(page.locator('.device-choice__hint'), lang).toBeVisible();
+  test('the setup illustration loads only when the chooser appears and survives rotation', async ({ page }) => {
+    const requests = [];
+    page.on('request', request => {
+      if (request.url().includes('device-setup.svg')) requests.push(request.url());
+    });
+    await page.goto('/?lang=de');
+    expect(requests).toHaveLength(0);
+    for (const [width, height] of [[411, 733], [740, 360]]) {
+      await resize(page, width, height);
+      const art = page.locator('.device-choice__setup');
+      await expect(art).toBeVisible();
+      await expect.poll(() => art.evaluate(img => img.naturalWidth)).toBeGreaterThan(1);
+      await expect(page.locator('.device-choice__hint')).toContainText('Handys als Controller');
     }
+    expect(requests).toHaveLength(1);
+  });
+
+  test('the address and share label open the same share sheet', async ({ page }) => {
+    await openChooser(page, 'de');
+    await page.evaluate(() => {
+      window.shared = [];
+      Object.defineProperty(navigator, 'share', { value: async data => window.shared.push(data.url) });
+    });
+    const share = page.getByRole('button', { name: 'hexstacker.com teilen' });
+    await share.getByText('hexstacker.com').click();
+    await share.getByText('Teilen').click();
+    expect(await page.evaluate(() => window.shared)).toEqual(['https://hexstacker.com', 'https://hexstacker.com']);
+    await page.getByRole('button', { name: 'Diesen Bildschirm nutzen' }).click();
+    await expect(page.locator('#device-choice')).toBeHidden();
   });
 
   test('the bail toast stays on screen and clear of the banner', async ({ page }) => {

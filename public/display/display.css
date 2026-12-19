@@ -99,18 +99,20 @@ body.airconsole #lobby-version-label { display: block; }
 
 #welcome-screen .brand-lockup__text { padding-bottom: .63em; }
 
-.welcome-hint {
+.player-info {
   display: flex;
   align-items: center;
   gap: .92em;
-  margin-bottom: 2.2vh;
-  font: 550 min(1.9vw, 2.96vh)/1.2 var(--font-brand);
   color: var(--text-secondary);
   text-align: center;
 }
-.welcome-hint > span { display: flex; align-items: center; gap: .42em; }
-.welcome-hint svg { height: 1.12em; width: auto; }
-.welcome-hint > span + span::before {
+.welcome-hint {
+  margin-bottom: 2.2vh;
+  font: 550 min(1.9vw, 2.96vh)/1.2 var(--font-brand);
+}
+.player-info > span { display: flex; align-items: center; gap: .42em; }
+.player-info svg { height: 1.12em; width: auto; }
+.player-info > span + span::before {
   content: '';
   width: .09em;
   height: .9em;
@@ -1457,10 +1459,10 @@ body.airconsole #lobby-records { bottom: max(8vh, 44px); font-size: clamp(10px, 
    the welcome screen (lobby/game/results). Resizing during active play
    must not resurface the overlay on top of the board — the user has
    already committed to this device. */
-/* display/index.html repeats this query on the hero <picture> sources and its
-   preload so the screenshot only downloads where the overlay can show. */
+/* display/index.html repeats this query on the hero <picture> source and its
+   preload so the illustration only downloads where the overlay can show. */
 @media (max-width: 950px), (max-height: 500px) {
-  html:not(.device-choice-dismissed):not(.in-session) #device-choice { display: flex; }
+  html:not(.device-choice-dismissed):not(.in-session) #device-choice { display: var(--chooser-layout, flex); }
 }
 
 /* --- AirConsole overrides --- */

@@ -40,9 +40,8 @@ cp -r "$PROJECT_DIR/public/controller" "$BUILD_DIR/controller"
 find "$BUILD_DIR" -type f \( -name '*.js' -o -name '*.js.map' \) -delete
 # The bundles include all stylesheets, including the font faces.
 find "$BUILD_DIR" -type f -name '*.css' -delete
-# The browser app offer's icon: AC never shows the offer
-# (generate-airconsole-html.js strips its <img>).
-rm -f "$BUILD_DIR/shared/paperballoon-controller.webp"
+# generate-airconsole-html.js strips the browser-only offer and chooser images.
+rm -f "$BUILD_DIR/shared/paperballoon-controller.webp" "$BUILD_DIR/shared/device-setup.svg"
 
 # Copy the content-hashed bundles this build produced (names from the build
 # manifest). JS: the AC variants; CSS: the same bundles the web serves.

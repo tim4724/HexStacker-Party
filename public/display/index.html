@@ -25,11 +25,8 @@
        latin-ext subset is unicode-range-gated and skipped: most players never
        trigger it. -->
   <link rel="preload" href="/shared/fonts/Outfit.woff2" as="font" type="font/woff2" crossorigin>
-  <!-- Phones open on the device-choice overlay, whose hero screenshot is the
-       LCP element: start it with the HTML instead of after the CSS. Same
-       media / srcset / sizes as the <picture> sources, so the preload is
-       reused and desktop (overlay hidden) never fetches it. -->
-  <link rel="preload" as="image" type="image/webp" fetchpriority="high" media="(max-width: 950px), (max-height: 500px)" imagesrcset="/artwork/gameplay-2x1-640.webp?v=__APP_V__ 640w, /artwork/gameplay-2x1-960.webp?v=__APP_V__ 960w, /artwork/gameplay-2x1-1280.webp?v=__APP_V__ 1280w, /artwork/gameplay-2x1.webp?v=__APP_V__ 2560w" imagesizes="min(100vw, 440px)">
+  <!-- Match the chooser's picture source so only small screens preload it. -->
+  <link rel="preload" as="image" type="image/svg+xml" fetchpriority="high" media="(max-width: 950px), (max-height: 500px)" href="/shared/device-setup.svg?v=__APP_V__">
   <link rel="icon" href="/favicon.ico?v=__APP_V__" sizes="16x16 32x32 48x48 64x64">
   <link rel="icon" href="/favicon.svg?v=__APP_V__" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__APP_V__">
@@ -56,35 +53,40 @@
       </div>
       <div class="device-choice__hero">
         <picture>
-          <!-- The hero never renders wider than 440px (device-choice.css), so
-               phones pick 640-1280w by density; the 2560w file stays for the
-               trailer poster and any rare >2.9x-DPR case. Both sources carry
-               the overlay's own media query (display.css, mirrored by the
-               preload in <head>): outside it the overlay is display:none, the
-               blank fallback matches, and desktop downloads no hero at all. -->
-          <source media="(max-width: 950px), (max-height: 500px)" type="image/webp" srcset="/artwork/gameplay-2x1-640.webp?v=__APP_V__ 640w, /artwork/gameplay-2x1-960.webp?v=__APP_V__ 960w, /artwork/gameplay-2x1-1280.webp?v=__APP_V__ 1280w, /artwork/gameplay-2x1.webp?v=__APP_V__ 2560w" sizes="min(100vw, 440px)">
-          <source media="(max-width: 950px), (max-height: 500px)" srcset="/artwork/gameplay-2x1.jpg?v=__APP_V__">
-          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" class="device-choice__screenshot" width="2560" height="1280" fetchpriority="high">
+          <source media="(max-width: 950px), (max-height: 500px)" srcset="/shared/device-setup.svg?v=__APP_V__">
+          <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" class="device-choice__setup" width="360" height="216" fetchpriority="high">
         </picture>
-        <p class="device-choice__hint">
-          <span data-i18n="welcome_players"></span>
-          <span aria-hidden="true">&middot;</span>
-          <span data-i18n="welcome_phone"></span>
+        <p class="device-choice__hint player-info">
+          <span>
+            <svg width="32" height="26" viewBox="0 0 32 26" aria-hidden="true"><use href="#players-icon"/></svg>
+            <span data-i18n="welcome_players"></span>
+          </span>
+          <span>
+            <svg width="19" height="26" viewBox="0 0 19 26" aria-hidden="true"><use href="#phone-icon"/></svg>
+            <span data-i18n="device_choice_phones"></span>
+          </span>
         </p>
       </div>
     </div>
     <div class="device-choice__cta">
       <p id="device-choice-toast" class="device-choice__toast hidden" role="status" aria-live="polite"></p>
-      <h2 class="device-choice__banner-sub" id="device-choice-instruction" data-i18n="banner_open_large">Open on a large screen</h2>
-      <button id="device-choice-share" type="button" class="btn btn-primary device-choice__banner" aria-describedby="device-choice-instruction">
-        <span class="device-choice__banner-url" data-i18n="share_aria">Share hexstacker.com</span>
-        <svg class="device-choice__banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
-          <polyline points="16 6 12 2 8 6"/>
-          <line x1="12" y1="2" x2="12" y2="15"/>
+      <button id="device-choice-share" type="button" class="btn device-choice__banner">
+        <span class="device-choice__banner-url">hexstacker.com</span>
+        <span class="device-choice__share">
+          <span data-i18n="device_choice_share">Share</span>
+          <svg class="device-choice__banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+            <polyline points="16 6 12 2 8 6"/>
+            <line x1="12" y1="2" x2="12" y2="15"/>
+          </svg>
+        </span>
+      </button>
+      <button id="device-choice-continue" type="button" class="btn device-choice__continue">
+        <span data-i18n="device_choice_continue">Use this screen</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12h16m-7-7 7 7-7 7"/>
         </svg>
       </button>
-      <button id="device-choice-continue" type="button" class="btn btn-secondary device-choice__continue" data-i18n="device_choice_continue">Continue on this device</button>
     </div>
     <!-- Same badges as #welcome-footer (see the note there). -->
     <div class="store-badges">
@@ -108,20 +110,24 @@
     <span id="welcome-version-label"></span>
     <h1 class="brand-lockup"><span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span></h1>
     <div id="welcome-actions">
-      <p class="welcome-hint">
+      <p class="welcome-hint player-info">
         <span>
-          <svg width="32" height="26" viewBox="0 0 32 26" fill="currentColor" aria-hidden="true">
-            <circle cx="11" cy="7" r="5.6"/><circle cx="23" cy="8" r="4.6" opacity=".8"/>
-            <path d="M1 22a10 8 0 0 1 20 0q0 2-2 2H3q-2 0-2-2Z"/>
-            <path d="M20 15a9 8 0 0 1 11 7q0 2-2 2h-6q1-5-3-9Z" opacity=".8"/>
+          <svg width="32" height="26" viewBox="0 0 32 26" aria-hidden="true">
+            <g id="players-icon" fill="currentColor">
+              <circle cx="11" cy="7" r="5.6"/><circle cx="23" cy="8" r="4.6" opacity=".8"/>
+              <path d="M1 22a10 8 0 0 1 20 0q0 2-2 2H3q-2 0-2-2Z"/>
+              <path d="M20 15a9 8 0 0 1 11 7q0 2-2 2h-6q1-5-3-9Z" opacity=".8"/>
+            </g>
           </svg>
           <span data-i18n="welcome_players"></span>
         </span>
         <span>
           <svg width="19" height="26" viewBox="0 0 19 26" aria-hidden="true">
-            <rect x="1" width="17" height="26" rx="4" fill="currentColor"/>
-            <rect x="3.5" y="3" width="12" height="17" rx="1.5" fill="var(--bg-primary)"/>
-            <path d="M7.5 23h4" stroke="var(--bg-primary)" stroke-width="1.8" stroke-linecap="round"/>
+            <g id="phone-icon">
+              <rect x="1" width="17" height="26" rx="4" fill="currentColor"/>
+              <rect x="3.5" y="3" width="12" height="17" rx="1.5" fill="var(--bg-primary)"/>
+              <path d="M7.5 23h4" stroke="var(--bg-primary)" stroke-width="1.8" stroke-linecap="round"/>
+            </g>
           </svg>
           <span data-i18n="welcome_phone"></span>
         </span>
