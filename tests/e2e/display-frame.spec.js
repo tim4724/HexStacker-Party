@@ -1,6 +1,35 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
+test('Play on the garbage card runs one triple from clear to application', async ({page}) => {
+  const start = new Date('2026-01-01T12:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1000));
+  await page.goto('/?test=1&scenario=playing&variant=garbage&lang=de');
+  await page.clock.runFor(100);
+  await page.waitForFunction(() => window.uiRenderers[1]?.garbageStack.centers.length === 4);
+  const state = await page.evaluate(() => {
+    const [sender, receiver] = window.gameState.players;
+    const [batch] = receiver.garbageQueue;
+    return [sender.id === batch.senderId, receiver.garbageReady, batch.lines,
+      batch.msLeft / window.GameConstants.GARBAGE_COUNTDOWN_MS,
+      receiver.grid.at(-1).includes(window.GameConstants.GARBAGE_CELL)];
+  });
+  expect(state).toEqual([true, 3, 1, .5, true]);
+  await page.getByRole('button', { name: 'Play at 1×' }).click();
+  await page.clock.runFor(600);
+  const attack = () => page.evaluate(() => {
+    const [sender, receiver] = window.gameState.players;
+    return [sender.lines, receiver.pendingGarbage, receiver.garbageReady,
+      receiver.grid.filter(row => row.includes(window.GameConstants.GARBAGE_CELL)).length];
+  });
+  expect(await attack()).toEqual([3,3,0,0]);
+  await page.clock.runFor(3500);
+  expect(await attack()).toEqual([3,3,3,0]);
+  await page.clock.runFor(900);
+  expect(await attack()).toEqual([3,0,0,3]);
+});
+
 test('garbage preview replays the clear, warning and rise at both speeds', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const start = new Date('2026-01-01T12:00:00Z');

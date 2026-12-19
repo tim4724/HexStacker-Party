@@ -77,6 +77,7 @@ function roster(count, longNames) {
 // Named board-state variants — the single source for every gallery game row.
 // levels: per-board displayed level (drives the NORMAL/PILLOW/NEON tier).
 // ko: slots topped out after the scripted drops. garbage: pending-meter lines.
+// raised: garbage rows already on the floor, keyed by player slot.
 var VARIANTS = {
   'solo': { players: 1, levels: [1],              elapsed: 75000 },
   'lv1':  { players: 4, levels: [1, 1, 1, 1],     elapsed: 75000 },
@@ -84,6 +85,7 @@ var VARIANTS = {
   'lv12': { players: 4, levels: [12, 12, 12, 12], elapsed: 75000 },
   'tiers': { players: 3, levels: [1, 8, 12],       elapsed: 75000, fallMs: 1350 },
   '2p':   { players: 2, levels: [3, 5],           garbage: { 1: 3 }, elapsed: 83000 },
+  'garbage': { players: 2, levels: [3, 5], raised: { 0: 3, 1: 1 }, garbage: { 1: 4 }, elapsed: 83000, fallMs: 1350 },
   '3p':   { players: 3, levels: [1, 8, 4],        elapsed: 47000 },
   '4p':   { players: 4, levels: [3, 9, 1, 7],     elapsed: 132000 },
   '8p':   { players: 8, levels: [3, 9, 12, 1, 5, 8, 2, 12], ko: [5], garbage: { 1: 3, 6: 2 }, elapsed: 154000 }
@@ -156,7 +158,7 @@ function _depositStack(grid, rnd, rows) {
 }
 
 // Build one deterministic mid-game snapshot for a variant spec:
-//   { players, levels?|level?, ko?, garbage?, elapsed?, fallMs? }
+//   { players, levels?|level?, ko?, garbage?, raised?, elapsed?, fallMs? }
 // Each board gets a deposited stack (see _depositStack), then a few real
 // engine drops settle on top so the crest, hold slot and piece queues come
 // from actual play. All boards run at startLevel 1 (identical gravity) and
@@ -184,7 +186,9 @@ function gameSnapshot(spec) {
     // KO boards fill nearly to the top so the top-out below reads as a real
     // death; live boards vary between a modest and a threatening stack.
     var rows = ko.indexOf(di) >= 0 ? 12 : 5 + Math.floor(rnd() * 4);
-    _depositStack(dBoard.grid, rnd, rows);
+    const raised = spec.raised?.[di] || 0;
+    _depositStack(dBoard.grid, rnd, rows - raised);
+    if (raised) dBoard.applyGarbage(raised, (di * 3 + 2) % COLS);
     dBoard.gridVersion++;
   }
 

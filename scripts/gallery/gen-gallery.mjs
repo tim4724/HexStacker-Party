@@ -55,7 +55,9 @@ const cell = (row, platform, label) => {
     const media = row.clip
       ? `<video src="${src}" autoplay muted loop playsinline controls preload="auto"></video>`
       : `<img loading="lazy" src="${src}">`;
-    return `<figure><figcaption>${label}${note}</figcaption>${media}</figure>`;
+    const play = row.key === 'game-garbage' && platform === 'web'
+      ? '<a class="play" href="/?test=1&amp;scenario=garbage-attack" target="_blank" rel="noopener">▶ Play triple clear ↗</a>' : '';
+    return `<figure><figcaption>${label}${note}${play}</figcaption>${media}</figure>`;
   }
   const why = mapping ? 'not captured' : 'no equivalent yet';
   return `<figure class="missing"><figcaption>${label}</figcaption><div class="none">${why}</div></figure>`;
@@ -101,6 +103,7 @@ const html = `<!doctype html>
   figcaption { padding: 6px 10px; font-size: 12px; color: #8888aa; border-bottom: 1px solid rgba(255,255,255,0.1);
     text-transform: uppercase; letter-spacing: .08em; }
   figcaption .note { float: right; text-transform: none; letter-spacing: 0; color: #6f6790; font-style: italic; }
+  figcaption .play { float: right; color: #ffcf55; text-transform: none; letter-spacing: 0; }
   figure img, figure video { display: block; width: 100%; height: auto; background: #000; }
   figure.missing .none { display: grid; place-items: center; aspect-ratio: 16/9; color: #5c5578; font-style: italic; }
   @media (max-width: 1200px) { .trio { grid-template-columns: 1fr; } }

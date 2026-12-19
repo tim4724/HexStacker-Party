@@ -1214,6 +1214,15 @@ import Foundation
         #expect(coord.roster().map(\.playerName) == ["Emma", "Jake", "Sofia", "Liam", "Mia", "Noah", "Ava", "Leo"])
     }
 
+    @Test func garbageShotShowsRaisedAndPendingRows() throws {
+        let (coord, fo) = makeShotCoordinator()
+        coord.renderShot("game-garbage")
+        let snap = try #require(fo.lastSnapshot)
+        #expect(snap.players.map(\.pendingGarbage) == [0, 4])
+        let raised = snap.players.map { $0.grid.filter { $0.contains(EngineConstants.garbageCell) }.count }
+        #expect(raised == [3, 1])
+    }
+
     @Test func countdownShotShowsEmptyRosterBoards() {
         let (coord, fo) = makeShotCoordinator()
         coord.renderShot("countdown", playerCount: 4)

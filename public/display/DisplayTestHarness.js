@@ -395,6 +395,13 @@ function _buildFixtureState(playerCount, variantName, level, longNames) {
     snap.players[i].id = 'debug' + slot;
     snap.players[i].playerName = names[slot];
   }
+  // The TV meters show the pending total. Freeze the web stack with one
+  // of those rows halfway through its countdown above the ready rows.
+  if (variantName === 'garbage') {
+    const [sender, receiver] = snap.players;
+    receiver.garbageReady = receiver.pendingGarbage - 1;
+    receiver.garbageQueue = [{ senderId: sender.id, lines: 1, msLeft: GameConstants.GARBAGE_COUNTDOWN_MS / 2 }];
+  }
   return snap;
 }
 
@@ -446,8 +453,8 @@ function onGarbageSent({ toId, senderId, lines }) {
 
 // Real locks exercise the full attack path. In the stacked variant a
 // double follows the triple one second later, on its own countdown.
-function _previewGarbageAttack() {
-  const stacked = urlParams.get('stacked') === '1';
+function _previewGarbageAttack(poster) {
+  const stacked = !poster && urlParams.get('stacked') === '1';
   const stacks = GameEngine.GalleryFixtures.gameSnapshot({ players: 2 }).players;
   const [sender, receiver] = playerOrder;
   function stage() {
@@ -477,7 +484,7 @@ function _previewGarbageAttack() {
     return game;
   }
 
-  window.__TEST__.injectGameState(stage().getSnapshot());
+  window.__TEST__.injectGameState(poster || stage().getSnapshot());
   function replay(speed = 1) {
     stopRenderLoop();
     calculateLayout(); // Drop any in-flight particles and cached rise/clear state.
@@ -534,13 +541,18 @@ function _previewGarbageAttack() {
     for (const [label, speed] of [['1×', 1], ['¼×', 0.25]]) {
       const button = document.createElement('button');
       button.className = 'icon-btn';
-      button.textContent = label;
-      button.title = 'Replay at ' + label;
+      button.textContent = poster && speed === 1 ? '▶ Play' : label;
+      button.title = (poster ? 'Play at ' : 'Replay at ') + label;
+      if (poster && speed === 1) {
+        button.style.width = 'auto';
+        button.style.padding = '0 16px';
+        button.style.borderRadius = '999px';
+      }
       button.setAttribute('aria-label', button.title);
       button.addEventListener('click', () => replay(speed));
       gameToolbar.appendChild(button);
     }
-    replay();
+    if (!poster) replay();
   }
 }
 
@@ -924,6 +936,11 @@ function initScenario(opts) {
   // (identical on web / tvOS / Android TV) so all boards read as realistic
   // mid-game stacks; the effect scenarios stage their animations on top.
   var state = _buildFixtureState(playerCount, opts.variant, level, longNames);
+  if (scenario === 'playing' && opts.variant === 'garbage') {
+    // Keep the cross-platform still until Play, then run one clean triple.
+    _previewGarbageAttack(state);
+    return;
+  }
   window.__TEST__.injectGameState(state);
   startRenderLoop();
 

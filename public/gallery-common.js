@@ -239,7 +239,7 @@ var Gallery = (function() {
       });
       actions.appendChild(replayBtn);
     }
-    if (opts.replayable) addReplayButton('▶', 'Replay animation');
+    if (opts.replayable) addReplayButton(opts.slowMotion ? '▶ Play' : '▶', opts.slowMotion ? 'Play animation' : 'Replay animation');
     if (opts.slowMotion) addReplayButton('▶ ¼×', 'Replay at quarter speed', 0.25);
     var link = document.createElement('a');
     link.className = 'open-link'; link.target = '_blank'; link.rel = 'noopener';

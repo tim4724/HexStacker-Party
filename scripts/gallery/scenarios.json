@@ -79,6 +79,13 @@
       "android": { "file": "game_2p" }
     },
     {
+      "key": "game-garbage",
+      "title": "Garbage (raised and incoming)",
+      "web": { "scenario": "playing", "players": 2, "params": { "variant": "garbage" } },
+      "tvos": { "shot": "game-garbage", "players": 2 },
+      "android": { "file": "game_garbage" }
+    },
+    {
       "key": "game-3p",
       "title": "Game, 3 boards (Normal/Pillow mix)",
       "web": { "scenario": "playing", "players": 3, "params": { "variant": "3p" } },

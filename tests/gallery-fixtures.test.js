@@ -11,7 +11,18 @@ const assert = require('node:assert/strict');
 const { GalleryFixtures } = require('../server/GalleryFixtures');
 const GameConstants = require('../server/constants');
 
-const VARIANT_NAMES = ['solo', 'lv1', 'lv8', 'lv12', 'tiers', '2p', '3p', '4p', '8p'];
+const VARIANT_NAMES = ['solo', 'lv1', 'lv8', 'lv12', 'tiers', '2p', 'garbage', '3p', '4p', '8p'];
+
+test('the garbage screen shows raised rows with a gap and a separate pending attack', () => {
+  const { players } = GalleryFixtures.gameSnapshot(GalleryFixtures.gameVariant('garbage'));
+  assert.deepEqual(players.map(p => p.pendingGarbage), [0, 4]);
+  assert.deepEqual(players.map(p => p.grid.filter(row => row.includes(GameConstants.GARBAGE_CELL)).length), [3, 1]);
+  for (const p of players) {
+    assert.ok(p.alive);
+    assert.equal(p.grid.at(-1).filter(cell => cell === GameConstants.GARBAGE_CELL).length, GameConstants.COLS - 1);
+    assert.ok(p.grid.at(-1).includes(0));
+  }
+});
 
 test('the three-player comparison shows one board of each tile style', () => {
   const { getStyleTier, STYLE_TIERS } = require('../public/shared/theme');

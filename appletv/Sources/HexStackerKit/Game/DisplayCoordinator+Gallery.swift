@@ -97,6 +97,8 @@ public extension DisplayCoordinator {
             showGalleryGame(variant: "lv12")
         case "game-2p":
             showGalleryGame(variant: "2p")
+        case "game-garbage":
+            showGalleryGame(variant: "garbage")
         case "game-3p":
             showGalleryGame(variant: "3p")
         case "game-4p":

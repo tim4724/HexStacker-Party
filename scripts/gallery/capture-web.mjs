@@ -59,7 +59,12 @@ const settleMs = (s) => {
 for (const s of states.filter((s) => !s.clip)) {
   await page.goto(url(s), { waitUntil: 'networkidle' });
   await page.waitForTimeout(settleMs(s));
-  await page.screenshot({ path: join(outDir, `${s.key}.png`) });
+  // The comparison has its own Play link. Don't bake inert replay controls
+  // into the still underneath it.
+  await page.screenshot({
+    path: join(outDir, `${s.key}.png`),
+    style: s.key === 'game-garbage' ? '#game-toolbar { display: none !important }' : undefined,
+  });
   console.log('  captured', s.key);
 }
 

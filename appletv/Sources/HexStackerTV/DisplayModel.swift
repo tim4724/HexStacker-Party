@@ -454,6 +454,7 @@ final class DisplayModel: ObservableObject {
         ("game-lv8", "game-lv8", 4),
         ("game-lv12", "game-lv12", 4),
         ("game-2p", "game-2p", 2),
+        ("game-garbage", "game-garbage", 2),
         ("game-3p", "game-3p", 3),
         ("game-4p", "game-4p", 4),
         ("game-8p", "game-8p", 8),
