@@ -315,23 +315,41 @@ test('winner confetti follows each lobby piece and clears for solo play', async 
   await expect(page.locator('.winner-confetti')).toBeEmpty();
 });
 
-test('winner art stays clear of standings and results buttons', async ({page}) => {
-  for (const [players,highscores] of [[2,0],[3,0],[8,1]]) {
-    await page.goto('/?test=1&scenario=results&lang=de&players='+players+'&highscores='+highscores);
+test('winner art frames one list or spans the screen around two lists', async ({page}) => {
+  // Portuguese has wide buttons and the Russian AirConsole tabs wrap on 4:3.
+  for (const [players,highscores,lang,scenario = 'results'] of [
+    [2,0,'de'], [3,0,'de'], [8,1,'de'], [8,1,'pt'], [8,0,'ru','airconsole-results']
+  ]) {
+    await page.goto('/?test=1&scenario='+scenario+'&lang='+lang+'&players='+players+'&highscores='+highscores);
     await page.evaluate(() => document.fonts.ready);
     for (const [width,height] of [[1280,720],[1024,768],[800,380],[640,360],[390,844],[768,1024],[1080,1920]]) {
       await page.setViewportSize({width,height});
       const clear = await page.evaluate(() => {
-        const panels = ['#results-body','#results-buttons','#round-winner'].map(s =>
-          document.querySelector(s).getBoundingClientRect());
+        const wide = innerWidth > innerHeight && document.querySelector('#results-screen.has-global');
+        const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+        const buttons = bounds('#results-buttons');
+        if (buttons.left < 0 || buttons.right > innerWidth) return false;
+        const title = bounds('#round-winner');
+        const scores = bounds(wide ? '#global-board-list' : '#results-body');
         const art = [...document.querySelectorAll('.winner-confetti svg,.winner-confetti i')];
-        return panels[1].left >= 0 && panels[1].right <= innerWidth && art.every(item => {
+        if (wide) {
+          const left = bounds('#round-board'), right = bounds('#global-board');
+          if (left.width < Math.min(innerWidth * .41, innerHeight * .74)) return false;
+          const scraps = art.filter(item => item.matches('i')).map(item => item.getBoundingClientRect());
+          const behind = list => scraps.some(b => b.width && b.left > list.left && b.right < list.right &&
+            b.top > list.top && b.bottom < list.bottom);
+          if (!behind(bounds('#results-list')) || !behind(scores)) return false;
+          if (!scraps.some(b => b.width && b.left > left.right && b.right < right.left)) return false;
+        }
+        return art.every(item => {
           const b = item.getBoundingClientRect();
-          return panels.every(p => !b.width || !p.width || b.right <= p.left ||
-            b.left >= p.right || b.bottom <= p.top || b.top >= p.bottom);
+          const misses = p => !b.width || !p.width || b.right <= p.left ||
+            b.left >= p.right || b.bottom <= p.top || b.top >= p.bottom;
+          // Only the small scraps pass behind the two lists.
+          return misses(buttons) && ((wide && item.matches('i')) || (misses(scores) && misses(title)));
         });
       });
-      expect(clear, players+' players at '+width+'×'+height).toBe(true);
+      expect(clear, scenario+' '+lang+' '+players+' players at '+width+'×'+height).toBe(true);
     }
   }
 });

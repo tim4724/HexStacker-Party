@@ -1011,8 +1011,7 @@ body.airconsole #qr-container,
   animation: fadeIn 0.5s ease both;
 }
 
-/* Keep the winner's pieces in the space beside the boards, even when
-   the high scores arrive after the standings or the screen rotates. */
+/* With one list, frame the standings on either side. */
 .winner-confetti {
   display: flex;
   justify-content: space-between;
@@ -1031,7 +1030,7 @@ body.airconsole #qr-container,
 }
 /* Use the solid tile faces without the lobby bevel. */
 .winner-confetti svg path:not(:first-child) { display: none; }
-.winner-confetti > div:last-child svg {
+.winner-confetti > div:last-of-type svg {
   top: 37%;
   transform: translate(-50%, -50%) rotate(107deg);
 }
@@ -1041,7 +1040,7 @@ body.airconsole #qr-container,
   left: 73%;
   transform: translate(-50%, -50%) rotate(43deg);
 }
-.winner-confetti > div:last-child svg + svg {
+.winner-confetti > div:last-of-type svg + svg {
   width: min(26%, 10vh);
   top: 13%;
   left: 21%;
@@ -1080,6 +1079,59 @@ body.airconsole #qr-container,
   .winner-confetti svg + svg,
   #results-screen.dense .winner-confetti i,
   #results-screen.has-global .winner-confetti i { display: none; }
+}
+
+/* With two lists the winner's pieces frame the title and actions.
+   Use the full-screen scatter in place of the two narrow side strips. */
+.winner-confetti > i { display: none; }
+@media (orientation: landscape) {
+  .has-global .winner-confetti > div { position: static; }
+  .has-global .winner-confetti > div > i { display: none; }
+  .has-global .winner-confetti > i {
+    display: block;
+    translate: -50% -50%;
+    width: min(.6vw, 1vh);
+  }
+  .has-global .winner-confetti > .hex { width: min(1.4vw, 2.4vh); }
+  .has-global .winner-confetti svg {
+    width: min(12vw, 16vh);
+    left: 17%;
+    top: 10%;
+  }
+  .has-global .winner-confetti > div:last-of-type svg {
+    /* Leave room for a second line of AirConsole tabs above the list. */
+    top: 93%;
+    left: 80%;
+    width: min(11vw, 11vh);
+  }
+  .has-global .winner-confetti > div:first-child svg + svg {
+    top: 91%;
+    left: 22%;
+    width: min(9vw, 12vh);
+  }
+  .has-global .winner-confetti > div:last-of-type svg + svg {
+    top: 10%;
+    left: 82%;
+    width: min(9vw, 12vh);
+  }
+  .has-global.wide-winner .winner-confetti > div:first-child svg:first-child,
+  .has-global.wide-winner .winner-confetti > div:last-of-type svg + svg { display: none; }
+  /* Keep the headings clear and let the confetti show softly through
+     the standings cards and the otherwise transparent high scores. */
+  .has-global #round-winner,
+  .has-global .board-head {
+    background: var(--bg-primary);
+  }
+  .has-global #results-list {
+    background: rgba(var(--bg-primary-rgb), .5);
+  }
+  .has-global #results-list .result-row:not(.result-row--joining) {
+    background: rgba(var(--bg-card-rgb), .6);
+  }
+  .has-global #global-board-list {
+    background: rgba(var(--bg-primary-rgb), .72);
+  }
+  .has-global #round-winner { box-shadow: 0 0 1.5vw 1vw var(--bg-primary); }
 }
 
 /* Leaving results (fadeHide): PLAY AGAIN fades results out while the
@@ -1154,6 +1206,15 @@ body.airconsole #qr-container,
   #results-screen.dense h1,
   #results-screen.has-global h1 {
     display: none;
+  }
+}
+
+/* Without the title, put both remaining pieces beside the buttons. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .has-global .winner-confetti > div:first-child svg {
+    top: 89%;
+    left: 19%;
+    width: min(10vw, 14vh);
   }
 }
 

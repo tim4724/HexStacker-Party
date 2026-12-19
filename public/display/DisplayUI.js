@@ -331,6 +331,10 @@ function fitPlayerNames() {
 
 function fitResultNames() {
   fitNames(resultsScreen.querySelectorAll('.result-name'));
+  // The upper pieces reach 22% in from either edge. Leave a gap for
+  // the winner's name, including when a translation makes it longer.
+  const title = document.getElementById('round-winner');
+  resultsScreen.classList.toggle('wide-winner', title.offsetWidth > innerWidth * .55);
 }
 
 function fitNames(names) {
@@ -527,6 +531,34 @@ const WINNER_CONFETTI = [
    [37,69,0,6], [67,81,-18,3], [30,51,20,6], [79,54,0,4]]
 ];
 
+// Spread scraps across the whole screen, including behind both lists.
+// Favour the space between player names and scores in each column.
+const HIGHSCORE_CONFETTI = [
+  [6,9,21,2], [12,16,0,6], [24,5,-27,4], [31,13,16,3],
+  [69,14,-27,4], [75,6,0,6], [89,15,19,2],
+  [3,26,0,4], [4,43,-17,6], [2,60,21,2], [5,74,0,3],
+  [49.5,23,-19,6], [50.3,36,0,2], [49.6,61,27,4], [50.5,78,-14,3],
+  [97,31,-16,3], [96,47,0,6], [98,63,17,4], [95,76,-21,2],
+  [24,31,-25,2], [33,37,0,6], [19,44,13,4], [28,51,32,3],
+  [21,57,-27,4], [34,64,16,2], [16,77,17,6], [29,79,0,4],
+  [72,33,23,4], [84,41,-19,3], [65,46,0,2], [77,51,31,6],
+  [69,59,-14,3], [83,65,0,4], [64,71,22,6], [75,76,-27,2],
+  [6,87,-23,4], [14,94,0,2], [27,92,23,3], [73,88,0,6],
+  [75,95,-18,2], [86,86,24,4], [92,91,0,3]
+];
+
+function addConfetti(layer, scraps) {
+  for (const [x, y, angle, color] of scraps) {
+    const scrap = document.createElement('i');
+    scrap.style.left = x + '%';
+    scrap.style.top = y + '%';
+    scrap.style.backgroundColor = TILE_COLORS[color];
+    if (angle) scrap.style.transform = 'rotate(' + angle + 'deg)';
+    else scrap.className = 'hex';
+    layer.appendChild(scrap);
+  }
+}
+
 function renderWinnerConfetti(index) {
   const layer = resultsScreen.querySelector('.winner-confetti');
   layer.textContent = '';
@@ -537,17 +569,10 @@ function renderWinnerConfetti(index) {
   for (const scraps of WINNER_CONFETTI) {
     const side = document.createElement('div');
     side.append(piece.cloneNode(true), piece.cloneNode(true));
-    for (const [x, y, angle, color] of scraps) {
-      const scrap = document.createElement('i');
-      scrap.style.left = x + '%';
-      scrap.style.top = y + '%';
-      scrap.style.backgroundColor = TILE_COLORS[color];
-      if (angle) scrap.style.transform = 'rotate(' + angle + 'deg)';
-      else scrap.className = 'hex';
-      side.appendChild(scrap);
-    }
+    addConfetti(side, scraps);
     layer.appendChild(side);
   }
+  addConfetti(layer, HIGHSCORE_CONFETTI);
 }
 
 function renderResults(results) {
