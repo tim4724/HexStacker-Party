@@ -3,42 +3,50 @@
 // =====================================================================
 // Display Entry Point — init, event listeners
 // Depends on: DisplayState.js (urlParams, debugCount), DisplayUI.js,
-//             DisplayConnection.js, DisplayGame.js, DisplayInput.js,
-//             DisplayRender.js, DisplayLiveness.js
+//             DisplayAudio.js, DisplayCore.js
 // Loaded last; wires up event listeners and initializes
 // =====================================================================
 
 // =====================================================================
-// Welcome / UI Buttons
+// The core's documents
 // =====================================================================
 
-function resetToWelcome() {
-  releaseWakeLock();
-  if (party) {
-    party.close();
-    party = null;
+// What moving from one document to the next means for the page around the
+// chrome: the browser's history and the cursor.
+function showDocument(doc) {
+  var prev = coreDoc;
+  coreDoc = doc;
+  if (doc.epoch !== prev.epoch && !window.airconsole) {
+    // A fresh session behind the welcome screen.
+    relayReportBtn.classList.add('hidden');
+    popstateNavigating = false;
+    showScreen(SCREEN.WELCOME);
+  } else {
+    if (doc.screen === SCREEN.GAME && prev.screen !== SCREEN.GAME) {
+      history.pushState({ screen: 'game' }, '');
+      // Unless somebody is at the mouse: hiding the toolbar under them would
+      // make its buttons unclickable.
+      if (cursorTimer === null) {
+        document.body.classList.add('cursor-hidden');
+        gameToolbar.classList.add('toolbar-autohide');
+      }
+    } else if (doc.screen === SCREEN.LOBBY && prev.screen !== SCREEN.LOBBY) {
+      if (!popstateNavigating) {
+        suppressPopstate = true;
+        history.back();
+      }
+      popstateNavigating = false;
+    }
+    refreshChrome();
   }
-  stopLivenessCheck();
-  lastRoomCode = null;
-  lastInstance = null;
-  displayClientId = null;
-  roomCode = null;
-  clearRoomLink();
-  setRoomState(ROOM_STATE.LOBBY);
-  resetRoomData();
-  // Reset relay state so a fresh session starts clean: the sticky CTA
-  // should not carry over, and the chip should not flash the previous
-  // session's region/RTT before the new 'created' lands.
-  consecutiveBadRtt = 0;
-  lastRelayRtt = -1;
-  relayRegion = null;
-  if (relayReportBtn) relayReportBtn.classList.add('hidden');
-  clearTimeout(createTimeout);
-  clearTimeout(disconnectedTimer);
-  preCreatedRoom = null;
-  chromeEpoch++;
-  showScreen(SCREEN.WELCOME);
-  connectAndCreateRoom();
+}
+
+// The engine cannot run here, or has not arrived. Looks like a room that could
+// not be made, and the button loads the page again.
+var bootFailed = false;
+
+function showBootFailure() {
+  showDocument(Object.assign({}, coreDoc, { link: { state: 'gave_up', attempt: 0, max: 0 } }));
 }
 
 // =====================================================================
@@ -66,7 +74,8 @@ showCursor();
 // =====================================================================
 
 window.addEventListener('resize', function() {
-  if (resizeCanvas() && currentScreen === SCREEN.GAME) calculateLayout();
+  DisplayCore.resize();
+  if (currentScreen === SCREEN.GAME) fitRelayChip();
   // The hidden background catches up once when showScreen restarts it.
   if (welcomeBg && welcomeBg.running) welcomeBg.resize(window.innerWidth, window.innerHeight);
   // The lobby's column count follows the orientation.
@@ -79,7 +88,7 @@ document.addEventListener('visibilitychange', function() {
   if (document.visibilityState !== 'visible') return;
   // The browser drops the lock whenever the tab hides, so re-take it for any
   // open room (not just a running match; the lobby needs it just as much).
-  if (!wakeLock && roomCode) acquireWakeLock();
+  if (!wakeLock && chromeDoc.room) acquireWakeLock();
   // If returning to an already-shown results screen, skip replaying the
   // button fade — see the .results-screen--ready CSS rule.
   if (currentScreen === SCREEN.RESULTS && resultsScreen) {
@@ -245,17 +254,11 @@ newGameBtn.addEventListener('click', function() {
     enterFullscreen();
   }
 
-  if (preCreatedRoom) {
-    var pre = preCreatedRoom;
-    preCreatedRoom = null;
-    // applyRoomCreated shows the lobby and paints the QR synchronously.
-    applyRoomCreated(pre);
-  } else {
-    // Relay hasn't responded yet — show lobby so onRoomCreated
-    // applies the room immediately instead of pre-caching it.
-    showScreen(SCREEN.LOBBY);
-    connectAndCreateRoom();
-  }
+  // With the room, if the relay has answered by now.
+  showScreen(SCREEN.LOBBY);
+  if (bootFailed) showBootFailure();
+  // Trouble stayed silent behind the welcome screen: start over.
+  else if (coreDoc.link.state !== 'ok' && coreDoc.link.state !== 'connecting') DisplayCore.event(HEX_EV.RECONNECT);
 
   history.pushState({ screen: SCREEN.LOBBY }, '');
 });
@@ -284,65 +287,32 @@ window.addEventListener('popstate', function(e) {
       suppressPopstate = true;
       history.back();
     } else {
-      resetToWelcome();
+      DisplayCore.event(HEX_EV.RESET);
     }
   } else if (currentScreen === SCREEN.GAME || currentScreen === SCREEN.RESULTS) {
     popstateNavigating = true;
-    if (music) music.stop();
-    showScreen(SCREEN.LOBBY);
-    returnToLobby();
+    DisplayCore.event(HEX_EV.LOBBY);
   }
 });
 
 startBtn.addEventListener('click', function() {
   if (startBtn.disabled) return;
   initMusic();
-  startGame();
-});
-
-// Goodbye on intentional close/navigate-away: tear the room down on the
-// relay. Every controller gets a 4001 "room closed" (its terminal
-// party-over signal) and GET /room/:code turns 404 right away, so stale
-// rejoin links die with the room. Best-effort: pagehide also fires on
-// bfcache freeze (iOS Safari) where the send may not complete before the
-// page is frozen; controllers then fall back to their display-gone flow
-// (reconnect overlay, then their own bail). In test/gallery mode `party`
-// may be a minimal stub (or the AirConsole adapter, where the SDK owns
-// session end), so each call is guarded.
-window.addEventListener('pagehide', function() {
-  if (!party) return;
-  if (typeof party.closeRoom === 'function') {
-    try { party.closeRoom(); } catch (_) {}
-  }
-  if (typeof party.close === 'function') party.close();
+  DisplayCore.event(HEX_EV.START);
 });
 
 playAgainBtn.addEventListener('click', function() {
   initMusic();
-  playAgain();
+  DisplayCore.event(HEX_EV.START);
 });
 
 newGameResultsBtn.addEventListener('click', function() {
-  returnToLobby();
+  DisplayCore.event(HEX_EV.LOBBY);
 });
 
 // --- Mute ---
-
-function setDisplayMuted(next) {
-  next = !!next;
-  if (next === muted) return;
-  var res = roomCore.setMuted(next);
-  try { localStorage.setItem('stacker_muted', muted ? '1' : '0'); } catch (e) { /* iframe sandbox */ }
-  refreshChrome();
-  if (music) music.setMuted(muted);
-  // Publish so the host controller's Game Music toggle reflects changes made
-  // via the display's own mute button, and so a newly-promoted host opening
-  // the settings popup sees the correct state without a page reload.
-  publishAs(res.publish);
-}
-
 muteBtn.addEventListener('click', function() {
-  setDisplayMuted(!muted);
+  DisplayCore.event(HEX_EV.MUTE, coreDoc.muted ? 0 : 1);
 });
 
 // --- Fullscreen ---
@@ -369,32 +339,24 @@ document.addEventListener('fullscreenchange', function() {
 });
 
 // --- Pause (display-side buttons) ---
-// While auto-paused these move the OVERLAY only, never the pause: there is nothing
-// left to pause, and resuming is the returning player's business, not the
-// operator's. Raising it is what puts New Game / Return-to-lobby within reach of a
-// mouse; the TVs bind that action to a remote button instead. Outside an
-// auto-pause both fall through to the shared state machine, which refuses anything
-// that isn't the host's to do.
+// Both are the same event: the core pauses, resumes or, while nobody is there to
+// play, only moves the overlay. Raising that one is what puts New Game within
+// reach of a mouse; the TVs bind that action to a remote button instead.
 pauseBtn.addEventListener('click', function() {
-  if (pauseReason === PAUSE.AUTO) { showPauseOverlay(); return; }
-  pauseGame();
+  DisplayCore.event(HEX_EV.PAUSE);
 });
 
 pauseContinueBtn.addEventListener('click', function() {
-  if (pauseReason === PAUSE.AUTO) { hidePauseOverlay(); return; }
-  resumeGame();
+  DisplayCore.event(HEX_EV.PAUSE);
 });
 
 pauseNewGameBtn.addEventListener('click', function() {
-  returnToLobby();
+  DisplayCore.event(HEX_EV.LOBBY);
 });
 
 reconnectBtn.addEventListener('click', function() {
-  clearTimeout(disconnectedTimer);
-  party.resetReconnectCount();
-  setLinkState('connecting', 0);
-  refreshChrome();
-  party.reconnectNow();
+  if (bootFailed) location.reload();
+  else DisplayCore.event(HEX_EV.RECONNECT);
 });
 
 // --- Version ---
@@ -409,8 +371,6 @@ if (!document.body.classList.contains('airconsole')) {
   if (welcomeVersion) welcomeVersion.textContent = label;
   var lobbyVersion = document.getElementById('lobby-version-label');
   if (lobbyVersion) lobbyVersion.textContent = label;
-  // The local board's #1, the score to beat.
-  if (highscoresOn()) showStoredHighscores();
 }
 
 // Piece centres and tile heights on the 1440 × 810 design. Position
@@ -517,19 +477,21 @@ function initializeDisplayBackground() {
 var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
   || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
 
+// The attribute sits on the script that runs last, this one or the bundle.
+var engineUrls = document.currentScript.dataset.engine.split(' ');
+
 function initializeDisplay() {
   // The first document: the stored mute state reaches the toolbar before it
   // is revealed.
   refreshChrome();
   if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
-  // The welcome gallery can also start a real room.
-  resolveJoinBaseUrl(function(base) {
-    joinBaseUrl = base;
-    if (roomCode) updateJoinUrl();
+  var fixture = window.__TEST__ ? window.__TEST__.requestedFixture() : null;
+  DisplayCore.boot(engineUrls, fixture).catch(function(err) {
+    console.error('[core] boot failed:', err);
+    bootFailed = true;
+    if (!welcomeUp) showBootFailure();
   });
-  if (window.__TEST__ && window.__TEST__.startScenario()) return;
-  if (!displayTestMode) connectAndCreateRoom();
 }
 
 // Install the test API and any seeded randomness before startup.

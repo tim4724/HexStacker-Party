@@ -14,7 +14,7 @@ function displayState(page) {
 async function createRoom(page) {
   // Display page needs a desktop viewport even when running in the controller project
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?test=1', { waitUntil: 'networkidle' });
+  await page.goto('/?test=1&nosurface=1', { waitUntil: 'networkidle' });
   await waitForFont(page);
   const continueBtn = page.locator('#device-choice-continue');
   if (await continueBtn.isVisible()) {

@@ -1,18 +1,30 @@
 'use strict';
 
 // =====================================================================
-// Display Audio — music initialization and countdown beeps
-// Depends on: DisplayState.js (music, muted globals), Music.js
+// Display Audio — music initialization, the core's cues and countdown beeps
+// Depends on: DisplayState.js (music, chromeDoc globals), Music.js
 // =====================================================================
 
 function initMusic() {
-  if (!music) music = new Music(muted);
+  if (!music) music = new Music(chromeDoc.muted);
   music.init();
 }
 
+// Without music yet (nobody has clicked here) there is nothing to play on.
+function playCue(cue) {
+  if (!music) return;
+  switch (cue) {
+    case 'beep': playCountdownBeep(false); break;
+    case 'go': playCountdownBeep(true); break;
+    case 'music_start': music.start(); break;
+    case 'music_pause': music.pause(); break;
+    case 'music_resume': music.resume(); break;
+    case 'music_stop': music.stop(); break;
+  }
+}
+
 function playCountdownBeep(isGo) {
-  if (muted) return;
-  if (!music || !music.ctx) return;
+  if (!music.ctx) return;
   var actx = music.ctx;
   if (actx.state === 'suspended') actx.resume().catch(function () {});
 

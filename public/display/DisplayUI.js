@@ -1,16 +1,40 @@
 'use strict';
 
 // =====================================================================
-// Display UI: renderChrome (the chrome document applied to the DOM), board
-// layout calculation, QR rendering, timer
+// Display UI: renderChrome (the chrome document applied to the DOM), QR rendering
 // Depends on: DisplayState.js (globals)
 // Called by: refreshChrome (DisplayState.js), display.js
 // =====================================================================
 
 // --- Chrome ---
-// Applies a chrome document (ChromeModel.js) to the DOM. `prev` is the document
-// applied before it, null the first time. Only what changed is touched, and the
-// fades, the join drop and the QR swap come out of the difference.
+// The document describes everything the chrome shows, whole every time. Both TV
+// apps decode the same one, so a field means the same on every platform:
+//
+//   epoch      session resets so far (the web returns to its welcome screen)
+//   screen     'lobby' | 'game' | 'results'
+//   room       { code, joinHost, joinUrl }, null until the relay has made one;
+//              joinUrl is what the QR encodes
+//   relay      { region, rtt }, either null while unknown
+//   link       { state, attempt, max }; state is 'connecting' | 'ok' |
+//              'reconnecting' | 'gave_up' | 'replaced'
+//   players    [{ id, name, color, level }] in join order; color is the colour
+//              slot, which also picks the player's piece
+//   host       the effective host's id, or null
+//   canStart   the lobby's Start is live
+//   record     { name, lines }, the top of this display's highscore board
+//   countdown  3 | 2 | 1 | 0 (GO), or null
+//   pause      { reason, overlay }, or null; reason is 'manual' | 'auto' |
+//              'connection', overlay is the pause overlay
+//   muted
+//   results    { solo, winner: { name, color }, rows, highscores }, or null
+//              rows: [{ rank, id, name, color, lines, level, joining }], a late
+//                joiner has joining true and no rank, lines or level
+//              highscores: [{ rank, name, lines, best, color }], color set on
+//                the rows this round's players hold
+//
+// renderChrome applies it to the DOM. `prev` is the document applied before it,
+// null the first time. Only what changed is touched, and the fades, the join drop
+// and the QR swap come out of the difference.
 function renderChrome(doc, prev) {
   prev = prev || {};
   // A session reset takes the link overlay down at once.
@@ -52,6 +76,7 @@ function renderChrome(doc, prev) {
 
   if (!sameChrome(doc.record, prev.record)) showLobbyRecords({ all: doc.record && [doc.record] });
   if (!sameChrome(doc.relay, prev.relay)) renderRelayChip(doc.relay);
+  watchLatency(doc);
   // Link trouble behind the welcome screen stays silent: there is no session
   // yet, and New Game connects from scratch.
   if (!welcomeUp && !sameChrome(doc.link, prev.link)) renderLinkOverlay(doc.link);
@@ -61,6 +86,7 @@ function renderChrome(doc, prev) {
   if (doc.muted !== prev.muted) {
     muteBtn.querySelector('.sound-waves').style.display = doc.muted ? 'none' : '';
     muteBtn.setAttribute('aria-checked', doc.muted ? 'false' : 'true');
+    if (music) music.setMuted(doc.muted);
   }
 
   var results = doc.results;
@@ -82,6 +108,7 @@ function renderJoinLine(room, prev) {
   if (!room) {
     // A new lobby can open before the replacement room has arrived. Do not
     // leave a scannable code or a copy confirmation from the previous session.
+    clearTimeout(copiedTimer);
     delete joinUrlEl.dataset.copied;
     delete joinUrlEl.dataset.joinUrl;
     joinUrlEl.removeAttribute('aria-label');
@@ -109,6 +136,54 @@ function renderJoinLine(room, prev) {
   joinUrlEl.style.setProperty('--join-length', joinUrlEl.textContent.length);
   joinUrlEl.setAttribute('aria-label', t('copy_url') + ' ' + joinUrlEl.textContent);
 }
+
+// Click to copy the full join URL.
+var copiedTimer = null;
+
+function copyJoinUrl() {
+  var room = chromeDoc.room;
+  if (!room) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(room.joinUrl).then(showCopied, copyByCommand);
+  } else {
+    copyByCommand();
+  }
+  // Legacy fallback: an offscreen textarea. The toast only shows when the
+  // copy actually landed.
+  function copyByCommand() {
+    var ta = document.createElement('textarea');
+    ta.value = room.joinUrl;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    document.body.removeChild(ta);
+    if (ok) showCopied();
+  }
+}
+
+function showCopied() {
+  var copiedLabel = t('copied') || 'Copied';
+  joinUrlEl.setAttribute('data-copied-label', copiedLabel);
+  joinUrlEl.setAttribute('data-copied', '1');
+  // Reflect the success state for screen readers — the ::after toast
+  // is purely visual, so aria-label is the only cue they see.
+  joinUrlEl.setAttribute('aria-label', copiedLabel);
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(function() {
+    joinUrlEl.removeAttribute('data-copied');
+    joinUrlEl.setAttribute('aria-label', t('copy_url') + ' ' + joinUrlEl.textContent);
+  }, 1600);
+}
+
+joinUrlEl.setAttribute('role', 'button');
+joinUrlEl.setAttribute('tabindex', '0');
+joinUrlEl.addEventListener('click', copyJoinUrl);
+joinUrlEl.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyJoinUrl(); }
+});
 
 function renderLinkOverlay(link) {
   if (link.state === 'ok') {
@@ -172,7 +247,7 @@ function renderPause(doc, prev) {
   // Toolbar chrome follows the reason: an auto-pause means nobody is at the
   // controllers, so the toolbar stops auto-hiding and the cursor comes back.
   if ((pause && pause.reason) !== (was && was.reason) && inGame && !document.body.classList.contains('airconsole')) {
-    var isAuto = !!pause && pause.reason === PAUSE.AUTO;
+    var isAuto = !!pause && pause.reason === 'auto';
     document.body.classList.toggle('cursor-hidden', !isAuto);
     gameToolbar.classList.toggle('toolbar-autohide', !isAuto);
   }
@@ -282,98 +357,6 @@ function dropIntoSocket(card, color, onLand) {
   return function() { clearTimeout(timer); drop.remove(); };
 }
 
-// --- Layout Calculation ---
-// Each mode is measured in tile diameters. Reserve the toolbar, both
-// preview trays, name/stats and the side stack before fitting
-// the grid. A late attack never moves the well or changes the tile size.
-function boardLayout(w, h, count) {
-  var band = Math.min(92, Math.max(54, h * 0.073));
-  // Connection controls overlay the game without affecting board sizes.
-  var usable = Math.max(1, h - band - 4);
-  var gridH = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
-  var well = gridH.boardHeight / (2 * gridH.hexSize);
-  var best;
-  function fit(cols, mode, width, above, below, threshold = 1) {
-    var rows = Math.ceil(count / cols);
-    var height = above + well + below;
-    var diameter = Math.min(w / cols / width, usable / rows / height);
-    if (!best || diameter > best.diameter * threshold) {
-      best = { cols, rows, mode, diameter, above, below, band, usable };
-    }
-  }
-  // In side layouts the stack fits under Hold. With trays on top it
-  // needs its own strip to the left of the 7.6-diameter padded board.
-  var stackWidth = count > 1 ? .9 : 0;
-  if (count <= 2) fit(count, 'side', 14.3, 1.82, .63);
-  for (var rows = 1; rows <= Math.min(count, 4); rows++) {
-    var cols = Math.ceil(count / rows);
-    if (cols >= 5) fit(cols, 'compact', 8 + stackWidth, 7.12, .75);
-    if (cols <= 5) fit(cols, 'top', count === 1 ? 8.35 : 8 + stackWidth, 3.98, count === 1 ? .63 : .8);
-  }
-  // Prefer two rows of four with wide headers when the tiles remain
-  // within 10% of the single row. Ultrawide screens still use one row.
-  if (count >= 7) fit(4, 'split', 14.5, 2.25, .75, best.mode === 'compact' ? .9 : 1);
-  best.boardOffset = best.mode === 'top' || best.mode === 'compact' ? stackWidth * best.diameter / 2 : 0;
-  return best;
-}
-
-function calculateLayout() {
-  if (!ctx || playerOrder.length === 0) return;
-  // playerOrder is already join-ordered — the room core appends in join order and
-  // pins the sort at game start (freezeParticipantOrder) — so board positions are
-  // stable across colour changes and sticky-host moves without re-sorting here.
-  // Re-sorting would ALSO be a write: playerOrder aliases the room core's own
-  // participant array, and a render pass has no business mutating room state.
-  clearStampCache();
-  // Renderers are being rebuilt, so the last painted frame no longer matches
-  // what render would produce and the identical-frame skip must not fire.
-  invalidateRenderSig();
-
-  var n = playerOrder.length;
-  var w = window.innerWidth;
-  var h = window.innerHeight;
-  var layout = boardLayout(w, h, n);
-  var gridCols = layout.cols, gridRows = layout.rows;
-  var unit = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
-  var cellSize = layout.diameter / (2 * unit.hexSize);
-  var geo = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, cellSize);
-  var boardWidthPx = geo.boardWidth;
-  var boardHeightPx = geo.boardHeight;
-
-  boardRenderers = [];
-  uiRenderers = [];
-  if (!animations) {
-    animations = new Animations(ctx);
-  } else {
-    animations.active = [];
-  }
-
-  var cellAreaW = w / gridCols;
-  var cellAreaH = layout.usable / gridRows;
-  var totalContentH = boardHeightPx + (layout.above + layout.below) * layout.diameter;
-  for (var i = 0; i < n; i++) {
-    var col = i % gridCols;
-    var row = Math.floor(i / gridCols);
-    var boardX = (col + 0.5) * cellAreaW - boardWidthPx / 2 + layout.boardOffset;
-    var boardY = layout.band + row * cellAreaH + (cellAreaH - totalContentH) / 2 + layout.above * layout.diameter;
-    var playerIndex = players.get(playerOrder[i])?.playerIndex ?? i;
-    var br = new BoardRenderer(ctx, boardX, boardY, cellSize, playerIndex);
-    // Per-board dirty-render tile (see DisplayRender.js): this board's
-    // exclusive slice of the canvas. Adjacent tiles share a device-pixel boundary.
-    // The later tile owns the shared edge, as in a full row-major repaint.
-    br.tileRect = {
-      x: col * cellAreaW,
-      y: layout.band + row * cellAreaH,
-      right: (col + 1) * cellAreaW,
-      bottom: layout.band + (row + 1) * cellAreaH,
-      neighborRight: col + 1 < gridCols && i + 1 < n,
-      neighborBelow: i + gridCols < n
-    };
-    boardRenderers.push(br);
-    uiRenderers.push(new UIRenderer(ctx, br, layout.mode));
-  }
-}
-
 // --- Lobby UI ---
 // One silhouette per player colour, so roster compaction keeps the art
 // with its owner. Two rotated pieces complete the six-shape set.
@@ -421,7 +404,7 @@ function renderRoster(list) {
   // Cards pack tightly: N players fill the first N slots. Ordering follows
   // join time so a player's seat is stable across color changes — color
   // picks recolor the card in place rather than swapping slots with a
-  // neighbor. Same rule used by calculateLayout() for the game boards.
+  // neighbor. The boards stand in the same order.
   // The lobby has exactly two shapes, chosen by the roster alone and never
   // by viewport size: a 4-socket grid, opening to all 8 once a 5th player
   // joins. Empty sockets past the roster stay visible as "seats free".
@@ -608,6 +591,28 @@ function renderRelayChip(relay) {
   }
 }
 
+// In a match the region shares the last board's lower right corner.
+function fitRelayChip() {
+  var layout = DisplayCore.state().layout || [];
+  var last = layout.length ? layout[layout.length - 1].plate : null;
+  relayChip.classList.toggle('obstructed',
+    !!last && last.x + last.w > window.innerWidth - 120 && last.y + last.h > window.innerHeight - 20);
+}
+
+// The report button comes up once bad latency has lasted, not after a single
+// spike. From then on it stays until the session ends, so it neither blinks with
+// the RTT nor moves away from under a click.
+var badLatencyTimer = null;
+
+function watchLatency(doc) {
+  if (doc.link.state !== 'ok' || !(doc.relay.rtt > RELAY_RTT_OK_MS)) {
+    clearTimeout(badLatencyTimer);
+    badLatencyTimer = null;
+  } else if (!badLatencyTimer) {
+    badLatencyTimer = setTimeout(function() { relayReportBtn.classList.remove('hidden'); }, RELAY_REPORT_AFTER_MS);
+  }
+}
+
 function buildRelayReportMailto() {
   var subject = 'HexStacker Party: bad latency report';
   var bodyLines = [
@@ -615,7 +620,7 @@ function buildRelayReportMailto() {
     '',
     'My location (city/country): ',
     '',
-    'Server region: ' + (relayRegion || 'unknown'),
+    'Server region: ' + (chromeDoc.relay.region || 'unknown'),
     'App version: ' + (document.getElementById('lobby-version-label')?.textContent || 'unknown'),
     'Timestamp: ' + new Date().toISOString(),
     '',
@@ -633,6 +638,31 @@ if (relayReportBtn) {
 }
 
 // --- QR Code Rendering ---
+// Build the join-QR module matrix in-browser via the vendored qrcode-generator
+// (EC level L, 1-module quiet zone — same shape the server used to return over
+// /api/qr). Returns { size, modules } where modules[row*size+col] & 1 is a dark
+// module, or null on failure so callers/renderQR degrade to a blank QR. The
+// AirConsole entry overrides this to null (players join via the AC app, not a scan).
+function buildQRMatrix(text) {
+  try {
+    var qr = qrcode(0, 'L'); // typeNumber 0 = smallest version that fits
+    qr.addData(text);
+    qr.make();
+    var count = qr.getModuleCount();
+    var quiet = 1;
+    var size = count + quiet * 2;
+    var modules = new Array(size * size).fill(0);
+    for (var row = 0; row < count; row++) {
+      for (var col = 0; col < count; col++) {
+        if (qr.isDark(row, col)) modules[(row + quiet) * size + (col + quiet)] = 1;
+      }
+    }
+    return { size: size, modules: modules };
+  } catch (e) {
+    return null;
+  }
+}
+
 function renderQR(canvas, qrMatrix, targetCssSize) {
   if (!qrMatrix || !qrMatrix.modules) return;
   var size = qrMatrix.size;
@@ -642,7 +672,7 @@ function renderQR(canvas, qrMatrix, targetCssSize) {
   // canvas is already on screen (a display rejoin that landed in a fresh
   // room) fades the new pattern in instead of popping. The FIRST paint is
   // deliberately instant — the lobby is revealed with its QR already
-  // painted (applyRoomCreated) and the entrance stagger carries it. The
+  // painted and the entrance stagger carries it. The
   // signature samples the matrix diagonal: enough to detect a code change.
   var sig = String(size);
   for (var d = 0; d < size; d++) sig += (modules[d * size + d] & 1) ? '1' : '0';
@@ -836,8 +866,8 @@ function showGlobalBoards(boards) {
   // The rows renderGlobalBoard takes: this round's players in their colour.
   function rows(entries) {
     return entries.map(function(e) {
-      var pInfo = e.playerId != null ? players.get(e.playerId) : null;
-      return { rank: e.rank, name: e.name, lines: e.lines, best: e.best, color: pInfo ? pInfo.playerIndex : null };
+      var player = chromeDoc.players.find(function(p) { return p.id === e.playerId; });
+      return { rank: e.rank, name: e.name, lines: e.lines, best: e.best, color: player ? player.color : null };
     });
   }
   if (!globalBoardShown) {
@@ -975,19 +1005,4 @@ function stopGlobalBoards() {
   clearInterval(globalBoardTimer);
   globalBoardTimer = null;
   globalBoardShown = null;
-}
-
-// --- Timer Rendering ---
-function drawTimer(elapsedMs) {
-  var totalSeconds = Math.floor(elapsedMs / 1000);
-  var minutes = Math.floor(totalSeconds / 60);
-  var seconds = totalSeconds % 60;
-  var timeStr = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
-
-  var size = Math.min(54, Math.max(22, cachedH * 0.044));
-  ctx.fillStyle = THEME.color.text.primary;
-  ctx.font = '760 ' + size + 'px ' + getBrandFont();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(timeStr, cachedW / 2, Math.min(70, Math.max(29, cachedH * 0.055)));
 }

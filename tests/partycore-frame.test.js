@@ -274,32 +274,3 @@ test('frame() caps a large nowMs jump to MAX_FRAME_DELTA_MS', () => {
   assert.equal(f.snapshot.elapsed, PartyCore.MAX_FRAME_DELTA_MS,
     'a 200ms jump advances elapsed by the 50ms cap, not 200ms');
 });
-
-test('the web display drives its off-screen effects through the shared mapping', () => {
-  // The web used to hand-write this mapping in its engine callback, and drifted
-  // from the TVs while doing it. It now dispatches the same command list they do,
-  // so the callback must only BUFFER: any send or room mutation inside it is the
-  // per-shell mapping this test exists to keep deleted.
-  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'display', 'DisplayGame.js'), 'utf8');
-  assert.match(src, /PartyCore\.toCommands\(/,
-    'DisplayGame.js no longer maps engine events through PartyCore');
-  for (const type of ['playerState', 'gameEnd']) {
-    assert.ok(src.includes(`'${type}'`), `DisplayGame.js handles no ${type} command`);
-  }
-  const onEvent = src.match(/onEvent: function\(event\) \{([^}]*)\}/);
-  assert.ok(onEvent, 'the engine onEvent callback moved — re-point this guard');
-  assert.match(onEvent[1], /engineEvents\.push/, 'onEvent must buffer the event');
-  assert.ok(!/sendTo|roomCore\.|publishAs/.test(onEvent[1]),
-    'the engine callback acts on events again; route it through toCommands instead');
-});
-
-test('PartyCore.js is wired into the served engine artifacts', () => {
-  // Display load order lives in scripts/asset-manifest.js (the index.html files
-  // carry a <!--DISPLAY_SCRIPTS--> placeholder that the server and the bundle
-  // build expand), so assert against that canonical source. server/index.js
-  // derives its /engine/ allowlist from these same lists, and that every entry
-  // is actually serveable is covered by tests/dev-asset-serving.test.js.
-  const { DISPLAY_SCRIPTS } = require('../scripts/asset-manifest.js');
-  assert.ok(DISPLAY_SCRIPTS.includes('/engine/PartyCore.js'),
-    'display load order (asset-manifest.js) must include /engine/PartyCore.js');
-});
