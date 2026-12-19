@@ -43,10 +43,12 @@ City with TV glow, colour accents, the Together logo animation and the
 Soft mix. `presentation.js` defines the lettering and lighting shared by
 the offline picker and `selected.js`, which captures the export layers.
 
-`pressure.js` stages mid-game stacks and pending attacks, then steps the
-web engine at 60 Hz. Each match must include a new attack and a garbage
-rise. The edit uses the recorded events to time the audio cues. The phones
-leave the screen as the four boards expand to match the next shot.
+`pressure.js` plays four moments of the engine's recorded bench match and
+steps the display at 60 Hz. `shots` picks the moment, level and speed of each.
+Every shot must include a new attack and a garbage rise, or the capture fails.
+The edit uses the recorded events to time the audio cues. The phones leave
+the screen as the four boards expand to match the next shot, so the first shot
+needs its last attack to land before that.
 
 ## Compare individual scenes
 
@@ -96,18 +98,19 @@ card. The AirConsole montage and ending use the music alone.
 
 ## Capture details
 
-Every match is the recorded bench match of the engine. `CLIPS` in
-`../composite/clips/gameplay-clip.js` picks its moment, level and speed.
+The duel and the AirConsole and Apple TV matches are moments of the same bench
+match, picked by `CLIPS` in `../composite/clips/gameplay-clip.js`. After a change
+there, raise `TAKE` in `../capture.js`, or the cached frames are used again.
+`../composite/gestures.js` reads the presses off the pieces.
 
-Chromium captures the two-, four- and eight-player matches at double
-resolution. `artwork.js` captures the web controller for each color and
-records the touchpad bounds. It also renders the Outfit captions and
-extracts the wordmark, floating pieces and stack from
+Chromium captures the duel and AirConsole matches at double
+resolution and the web multiplayer shots at 1.5×. `artwork.js` captures
+the web controller for each color and records the touchpad bounds. It also
+renders the Outfit captions and extracts the wordmark, floating pieces and stack from
 [`airconsole-cover.html`](../../airconsole-cover.html) for the animated ending.
 
-The capture log in `meta.json` includes
-the first and last move of each gesture and the number of columns
-traveled.
+The capture log in `meta.json` includes the first and last successful move
+of each gesture and the number of columns traveled.
 `align_moves()` estimates the capture delay from hard drops and checks the
 adjacent frames on each board. `touch()` draws the same marker on every
 pad. Downward flicks end as the piece lands.

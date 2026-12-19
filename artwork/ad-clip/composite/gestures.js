@@ -4,7 +4,8 @@
 // before its first one.
 
 const TICK_MS = 1000 / 60;        // the tape's
-const SWIPE_GAP_MS = 100;         // the columns of one swipe follow each other faster
+const GAP_MS = 100;               // the columns of one swipe follow each other faster
+const SOFT_ROW_MS = 90;           // and the rows of a soft drop. Gravity takes longer for one
 
 // [{ player, action, count, at, end }] for `ms` of `fixture` from its `t` on, in
 // the game's own time (state().elapsed).
@@ -21,6 +22,7 @@ export async function readGestures(fixture, ms) {
   send({ ...fixture, replay: true }, core._hex_fixture);
 
   const gestures = [];
+  const fell = [];                // when the piece of each seat last sank a row
   let seats = null;
   for (let now = 0; now <= ms; now += TICK_MS) {
     core._hex_frame(now);
@@ -28,10 +30,15 @@ export async function readGestures(fixture, ms) {
     state.seats.forEach((seat, player) => {
       const before = seats && seats[player].piece;
       if (!before) return;
-      const action = pressOf(seats[player], seat);
+      let action = pressOf(seats[player], seat);
+      if (!action && seat.piece.anchorRow > before.anchorRow) {
+        if (state.elapsed - fell[player] < SOFT_ROW_MS) action = 'softDrop';
+        fell[player] = state.elapsed;
+      }
       if (!action) return;
       const last = gestures.findLast((g) => g.player === player);
-      if (last && action.startsWith('swipe') && last.action === action && state.elapsed - last.end < SWIPE_GAP_MS) {
+      const drags = action === 'softDrop' || action.startsWith('swipe');
+      if (last && drags && last.action === action && state.elapsed - last.end < GAP_MS) {
         last.count++;
         last.end = state.elapsed;
       } else {
@@ -45,10 +52,10 @@ export async function readGestures(fixture, ms) {
 
 function pressOf(before, after) {
   const from = before.piece, to = after.piece;
-  // Every piece of the tape goes down by a hard drop. A hold leaves the grid alone.
-  if (!to || to.type !== from.type || to.anchorRow < from.anchorRow - 2) {
-    return after.gridVersion === before.gridVersion ? 'hold' : 'hardDrop';
-  }
+  // Every piece of the tape ends in a hard drop, so only that one touches the grid.
+  if (!to || after.gridVersion !== before.gridVersion) return 'hardDrop';
+  // A swipe lifts the anchor by a row at most and a turn by two. More is a hold.
+  if (to.type !== from.type || to.anchorRow < from.anchorRow - (to.rot === from.rot ? 1 : 2)) return 'hold';
   if (to.rot !== from.rot) return 'rotateCW';
   if (to.anchorCol !== from.anchorCol) return to.anchorCol < from.anchorCol ? 'swipeLeft' : 'swipeRight';
   return null;

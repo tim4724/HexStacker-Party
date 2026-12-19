@@ -123,7 +123,7 @@ const HEARTBEAT_CLIPS = new Set(['logo']);
 // output gets near-1:1 nearest-neighbour copies (rare duplicates).
 const FPS = 60;
 // Bump when the game, its moments or the framing change so earlier frames are recaptured.
-const TAKE = 3;
+const TAKE = 4;
 // Tail buffer captured past the clip's `durationMs` so the closing animation
 // frame lands fully inside the captured timeline. Mirrors the trailing
 // wait(120) at the end of composite.js's run().

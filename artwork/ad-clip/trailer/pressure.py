@@ -41,7 +41,7 @@ def expand_boards(frame, raw, amount):
 def gameplay(shot):
     folder = RAW/'pressure'/str(shot['start'])
     phones = shot['start'] == 16
-    eight = len(shot['floor']) == 8
+    eight = shot['players'] == 8
     if phones:
         shells = [r.handset(r.COLORS[i]) for i in r.FOUR]
     for n in range(cut(shot['end'])-cut(shot['start'])):

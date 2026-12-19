@@ -314,6 +314,8 @@
             size = Math.min(w, h) * 0.6; cx = w * 0.35; cy = h * 0.5; dx =  w * 0.5; dy = 0; break;
           case 'hardDrop':
             size = Math.min(w, h) * 0.7; cx = w * 0.5;  cy = h * 0.25; dx = 0; dy =  h * 0.55; break;
+          case 'softDrop':
+            size = Math.min(w, h) * 0.55; cx = w * 0.5; cy = h * 0.3; dx = 0; dy =  h * 0.35; break;
           case 'hold':
             size = Math.min(w, h) * 0.7; cx = w * 0.5;  cy = h * 0.75; dx = 0; dy = -h * 0.55; break;
           case 'rotateCW':

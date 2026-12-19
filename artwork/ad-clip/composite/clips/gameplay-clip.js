@@ -7,16 +7,18 @@ import { readGestures } from '../gestures.js';
 // Each gameplay beat sits squarely in one tier so the visual style step is
 // obvious between cuts. The tape plays the same match at any `level`, the start
 // level, and the shown one is that plus a tenth of the lines cleared by `t`.
-// `t` picks the moment: built-up boards, a double and garbage on its way.
+// `t` picks the moment: built-up boards, a double and garbage on its way. The
+// level is as high as the tier allows: the tape drops its pieces soon after they
+// appear, so a slow piece is gone before it has left the upper edge.
 //
 // `speed` slows the tape down. Its players press as fast as no thumb does, which
 // suits the eight boards of chaos8p and nobody whose phone is in the picture.
 const CLIPS = {
-  duel:     { players: 2, host: 4, level: 1, t: 17000, speed: .5 },
-  normal4p: { players: 4, level: 1, t: 25300, speed: .5 },
-  pillow4p: { players: 4, level: 5, t: 31000, speed: .6 },
-  neon4p:   { players: 4, level: 9, t: 38000, speed: .7 },
-  chaos8p:  { players: 8, level: 4, t: 55500, speed: 1 },
+  duel:     { players: 2, host: 4, level: 3, t: 36500, speed: .5 },
+  normal4p: { players: 4, level: 3, t: 28750, speed: .5 },
+  pillow4p: { players: 4, level: 9, t: 25000, speed: .6 },
+  neon4p:   { players: 4, level: 12, t: 52000, speed: .7 },
+  chaos8p:  { players: 8, level: 6, t: 55500, speed: 1 },
 };
 
 let gestures;

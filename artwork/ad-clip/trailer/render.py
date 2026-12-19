@@ -172,8 +172,8 @@ def touch(pad, player, n, events, color):
         # individual column steps, with a small lead for finger contact.
         distance = min(390, 95+70*event['count'])
         dx = {'swipeLeft': -distance, 'swipeRight': distance}.get(action, 0)
-        dy = .44*h if action == 'hardDrop' else 0
-        lead = .13 if dy else .075 if dx else 0
+        dy = {'hardDrop': .44*h, 'softDrop': .3*h}.get(action, 0)
+        lead = .13 if action == 'hardDrop' else .075 if dx or dy else 0
         if age < -lead:
             continue
         travel = lead + (event['endMs']-event['ms'])/1000
