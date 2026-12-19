@@ -291,7 +291,12 @@ if (displayTestMode) {
     //   ready          everything on screen is drawn in its final fonts
     state() {
       const state = DisplayCore.state();
-      return Object.assign(state, { preCreated: welcomeUp && !!state.room, room: welcomeUp ? null : state.room });
+      return Object.assign(state, {
+        preCreated: welcomeUp && !!state.room,
+        room: welcomeUp ? null : state.room,
+        // The welcome screen shows no board, and loads nothing for one.
+        ready: welcomeUp ? !!state.roomState : state.ready
+      });
     },
     sent: () => sentFrames.splice(0),
     // A new connection to the pinned room, presenting the same clientId.
