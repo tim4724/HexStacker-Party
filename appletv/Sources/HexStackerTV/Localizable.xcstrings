@@ -362,7 +362,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HOLD"
+            "value" : "HALTEN"
           }
         },
         "en" : {
@@ -374,19 +374,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HOLD"
+            "value" : "RESERVA"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HOLD"
+            "value" : "RÉSERVE"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HOLD"
+            "value" : "RISERVA"
           }
         },
         "ja" : {
@@ -398,25 +398,25 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "홀드"
+            "value" : "보관"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HOLD"
+            "value" : "RESERVA"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ХОЛД"
+            "value" : "ЗАПАС"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HOLD"
+            "value" : "SAKLA"
           }
         },
         "zh" : {
@@ -1553,7 +1553,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NEXT"
+            "value" : "VORSCHAU"
           }
         },
         "en" : {
@@ -1565,19 +1565,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NEXT"
+            "value" : "PRÓXIMAS"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SUIVANT"
+            "value" : "À VENIR"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NEXT"
+            "value" : "PROSSIMI"
           }
         },
         "ja" : {
@@ -1595,25 +1595,25 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NEXT"
+            "value" : "PRÓXIMAS"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ДАЛЕЕ"
+            "value" : "ОЧЕРЕДЬ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NEXT"
+            "value" : "SIRADA"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下一个"
+            "value" : "预览"
           }
         }
       }

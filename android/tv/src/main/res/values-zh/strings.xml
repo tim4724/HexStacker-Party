@@ -2,7 +2,7 @@
     <!-- Chinese — values from public/shared/i18n.js `zh`. Only keys the :tv app uses.
          zh has only the `other` plural category (CLDR). -->
     <string name="hold">暂存</string>
-    <string name="next">下一个</string>
+    <string name="next">预览</string>
     <string name="level">等级</string>
     <string name="lines">行数</string>
     <string name="ko">K.O.</string>

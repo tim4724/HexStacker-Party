@@ -818,6 +818,12 @@ final class BoardNode: SKNode {
         label.verticalAlignmentMode = .top
         label.setStyledText(text, font: AppFont.name, size: labelSize,
                             color: SKTheme.textPrimary(0.6), tracking: 0.2)
+        // Match Android's panel labels: remove tracking first, then fit
+        // longer translations within the tray without changing its height.
+        if label.frame.width > boxSize {
+            label.setStyledText(text, font: AppFont.name, size: labelSize, color: SKTheme.textPrimary(0.6))
+            if label.frame.width > boxSize { label.xScale = boxSize / label.frame.width }
+        }
         label.position = CGPoint(x: centerX, y: flipY(topDown))
         hudLayer.addChild(label)
     }

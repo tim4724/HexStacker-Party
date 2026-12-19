@@ -1,7 +1,7 @@
 <resources>
     <!-- Italian — values from public/shared/i18n.js `it`. Only keys the :tv app uses. -->
-    <string name="hold">HOLD</string>
-    <string name="next">NEXT</string>
+    <string name="hold">RISERVA</string>
+    <string name="next">PROSSIMI</string>
     <string name="level">LIVELLO</string>
     <string name="lines">LINEE</string>
     <string name="ko">K.O.</string>

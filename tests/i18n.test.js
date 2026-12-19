@@ -83,14 +83,25 @@ describe('i18n', function () {
     it('switches to German', function () {
       setLocale('de');
       assert.equal(getLocale(), 'de');
-      assert.equal(t('hold'), 'HOLD');
+      assert.equal(t('hud_hold'), 'Halten');
+      assert.equal(t('hud_next'), 'Vorschau');
       assert.equal(t('go'), 'LOS');
     });
 
     it('handles locale with region code', function () {
       setLocale('fr-CA');
       assert.equal(getLocale(), 'fr');
-      assert.equal(t('hold'), 'HOLD');
+      assert.equal(t('hold'), 'RÉSERVE');
+      assert.equal(t('next'), 'À VENIR');
+    });
+
+    it('uses the same Hold and Next wording in the web and uppercase TV labels', function () {
+      for (const locale of Object.keys(LOCALES)) {
+        setLocale(locale);
+        for (const key of ['hold', 'next']) {
+          assert.equal(t(key), t('hud_' + key).toLocaleUpperCase(locale), locale + ': ' + key);
+        }
+      }
     });
 
     it('falls back to en for unknown locale', function () {

@@ -1,7 +1,7 @@
 <resources>
     <!-- Portuguese — values from public/shared/i18n.js `pt`. Only keys the :tv app uses. -->
-    <string name="hold">HOLD</string>
-    <string name="next">NEXT</string>
+    <string name="hold">RESERVA</string>
+    <string name="next">PRÓXIMAS</string>
     <string name="level">NÍVEL</string>
     <string name="lines">LINHAS</string>
     <string name="ko">K.O.</string>

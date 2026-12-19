@@ -1,7 +1,7 @@
 <resources>
     <!-- Turkish — values from public/shared/i18n.js `tr`. Only keys the :tv app uses. -->
-    <string name="hold">HOLD</string>
-    <string name="next">NEXT</string>
+    <string name="hold">SAKLA</string>
+    <string name="next">SIRADA</string>
     <string name="level">SEVİYE</string>
     <string name="lines">SATIR</string>
     <string name="ko">K.O.</string>

@@ -1,7 +1,7 @@
 <resources>
     <!-- Korean — values from public/shared/i18n.js `ko`. Only keys the :tv app uses.
          ko has only the `other` plural category (CLDR). -->
-    <string name="hold">홀드</string>
+    <string name="hold">보관</string>
     <string name="next">다음</string>
     <string name="level">레벨</string>
     <string name="lines">줄</string>

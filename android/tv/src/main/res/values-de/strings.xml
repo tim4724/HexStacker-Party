@@ -1,7 +1,7 @@
 <resources>
     <!-- German — values from public/shared/i18n.js `de`. Only keys the :tv app uses. -->
-    <string name="hold">HOLD</string>
-    <string name="next">NEXT</string>
+    <string name="hold">HALTEN</string>
+    <string name="next">VORSCHAU</string>
     <string name="level">LEVEL</string>
     <string name="lines">ZEILEN</string>
     <string name="ko">K.O.</string>

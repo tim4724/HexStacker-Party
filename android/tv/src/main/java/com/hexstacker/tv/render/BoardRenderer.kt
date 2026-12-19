@@ -142,7 +142,17 @@ class BoardRenderer(
         typeface = fonts.bold; textSize = labelSizeF; textAlign = Paint.Align.LEFT
         color = Theme.textPrimary.argb(Theme.Opacity.label); letterSpacing = 0.2f
     }
-    private val panelLabelPaint = Paint(labelPaint).apply { textAlign = Paint.Align.CENTER }
+    // Fit each translation once per layout. Give up tracking before narrowing
+    // glyphs so longer titles (e.g. VORSCHAU) stay inside the cached bitmap.
+    private fun panelLabelPaint(label: String) = Paint(labelPaint).apply {
+        textAlign = Paint.Align.CENTER
+        if (measureText(label) > boxSizeF) {
+            letterSpacing = 0f
+            textScaleX = min(1f, boxSizeF / measureText(label))
+        }
+    }
+    private val holdLabelPaint = panelLabelPaint(labelHold)
+    private val nextLabelPaint = panelLabelPaint(labelNext)
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = fonts.bold; textSize = valueSizeF; textAlign = Paint.Align.LEFT
         color = Theme.textPrimary.toArgb()
@@ -636,7 +646,7 @@ class BoardRenderer(
         val panelX = boardX - panelGapF - boxSizeF
         val hold = p.holdPiece
         if (holdPanel == null || cachedHold != hold) {
-            holdPanel = renderPanel(holdPanel, boxSizeF, labelHold, tier) { c, cx, top ->
+            holdPanel = renderPanel(holdPanel, boxSizeF, labelHold, holdLabelPaint, tier) { c, cx, top ->
                 if (hold != null) drawMiniPiece(c, cx, top + boxSizeF / 2f, hold, tier, 255)
             }
             cachedHold = hold
@@ -647,7 +657,7 @@ class BoardRenderer(
     private fun drawNext(canvas: Canvas, p: PlayerState, tier: Theme.StyleTier) {
         val panelX = boardX + boardWidth + panelGapF
         if (nextPanel == null || cachedNext != p.nextPieces) {
-            nextPanel = renderPanel(nextPanel, nextBoxHF, labelNext, tier) { c, cx, top ->
+            nextPanel = renderPanel(nextPanel, nextBoxHF, labelNext, nextLabelPaint, tier) { c, cx, top ->
                 for (i in 0 until min(p.nextPieces.size, 3)) {
                     val py = top + i * pieceSpacingF + pieceSpacingF / 2f
                     val alpha = if (i == 0) 1.0 else 0.7 - i * 0.06
@@ -784,6 +794,7 @@ class BoardRenderer(
         previous: Bitmap?,
         boxH: Float,
         label: String,
+        panelLabelPaint: Paint,
         tier: Theme.StyleTier,
         drawPieces: (Canvas, Float, Float) -> Unit,
     ): Bitmap {
