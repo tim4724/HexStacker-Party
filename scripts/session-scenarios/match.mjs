@@ -143,11 +143,11 @@ export const scenarios = {
         { action: 'left', n: null }, { action: 'rotate_cw', n: 2 }, { action: 'hold' },
         { action: 'up' }, { action: 'toString' }, {},
       ];
-      for (let i = 0; !(await s.page.evaluate(() => roomCore.snapshot().players[1].alive === false)); i++) {
+      await s.repeat(async (i) => {
         await s.say(1, 'input', moves[i % moves.length]);
         await s.say(1, 'input', { action: 'hard_drop', n: i % 3 });
         await s.run(150);
-      }
+      }, () => roomCore.snapshot().players[1].alive === false, 60000);
       await s.run(100);
     },
   },
@@ -160,14 +160,14 @@ export const scenarios = {
       await s.join(2, 'Ben');
       await s.play();
       const speeds = [3, 99, 7.9, 0, -4, 2, '9', null, undefined, 20];
-      for (let i = 0; !(await s.page.evaluate(() => roomState === 'results')); i++) {
+      await s.repeat(async (i) => {
         await s.say(1, 'soft_drop', { speed: speeds[i % speeds.length] });
         await s.run(i % 4 === 3 ? 420 : 90);
         if (i % 3 === 0) {
           await s.say(1, 'soft_drop_end');
           await s.run(200);
         }
-      }
+      }, () => roomState === 'results', 60000);
       await s.run(50);
     },
   },

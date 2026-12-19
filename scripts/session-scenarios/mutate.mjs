@@ -100,6 +100,12 @@ const MUTATIONS = [
   ['partyplug/PartyFastlane.js', '      self._resetIdleTimer(peer, peerIdx);\n      self._resetWatchdog(peer, peerIdx);', '      self._resetIdleTimer(peer, peerIdx);'],
   ['public/display/DisplayConnection.js', '  cleanupPlayerInput(peerIndex);', ''],
   ['public/display/DisplayGame.js', 'return !window.airconsole && ', 'return '],
+  ['public/display/DisplayConnection.js', '    connectionResume();\n', ''],
+  ['public/display/DisplayGame.js', '      if (c.alive === false) publishAs(roomCore.setAlive(c.playerId, false).publish);', ''],
+  ['partyplug/PartyConnection.js', '    if (this.reconnectAttempt <= this.maxReconnectAttempts) {', '    if (this.reconnectAttempt < this.maxReconnectAttempts) {'],
+  ['public/display/DisplayConnection.js', '    preCreatedRoom = null;\n    clearTimeout(createTimeout);\n', '    preCreatedRoom = null;\n'],
+  ['public/display/display.js', '  clearTimeout(disconnectedTimer);\n  preCreatedRoom = null;', '  preCreatedRoom = null;'],
+  ['public/display/DisplayConnection.js', '  if (fastlane) fastlane.close(peerIndex);\n  if (!players.has(peerIndex)) return;', '  if (!players.has(peerIndex)) return;\n  if (fastlane) fastlane.close(peerIndex);'],
   ['public/display/ChromeModel.js', 'solo: rows.length === 1', 'solo: rows.filter(function (r) { return !r.joining; }).length === 1'],
 ];
 

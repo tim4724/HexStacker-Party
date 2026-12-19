@@ -267,6 +267,18 @@ export const scenarios = {
       await s.run(300);
     },
   },
+  // Refused until the attempts are used up. No refusal leaves its create watchdog
+  // behind to fail a later attempt.
+  'create-refused-to-the-end': {
+    async run(s) {
+      await s.run(14);
+      for (const wait of [1000, 1500, 2250, 3375, 5000, 9000]) {
+        await s.event('socket_open');
+        await s.relay({ type: 'error', message: 'invalid url' });
+        await s.run(wait + 20);
+      }
+    },
+  },
   // The room went away while the display was out of it.
   'join-refused': {
     async run(s) {
@@ -386,6 +398,22 @@ export const scenarios = {
       await s.run(700); // the old room's throttled snapshot comes due
       await s.open('EFGH', 'eu2');
       await s.join(1, 'Ben');
+      await s.run(100);
+    },
+  },
+  // The same while the last attempt's grace second runs: it does not give up the
+  // fresh connection.
+  'reset-in-grace': {
+    async run(s) {
+      await pair(s);
+      await s.quiet();
+      for (const wait of [1000, 1500, 2250, 3375, 5000, 400]) {
+        await s.event('socket_closed', 1006);
+        await s.run(wait + 20);
+      }
+      await s.event('reset');
+      await s.run(1500);
+      await s.open('EFGH', 'eu2');
       await s.run(100);
     },
   },

@@ -22,10 +22,14 @@ export class Session {
   }
 
   // Run until `condition` holds in the page, for `ms` at most.
-  async until(condition, ms, arg) {
-    for (const end = this.now + ms; this.now < end;) {
+  until(condition, ms, arg) { return this.repeat(() => this.run(16), condition, ms, arg); }
+
+  // The same with a step of the scenario's own, which gets its number.
+  async repeat(step, condition, ms, arg) {
+    const end = this.now + ms;
+    for (let i = 0; this.now < end; i++) {
       if (await this.page.evaluate(condition, arg)) return;
-      await this.run(16);
+      await step(i);
     }
     throw new Error('never came true: ' + condition);
   }

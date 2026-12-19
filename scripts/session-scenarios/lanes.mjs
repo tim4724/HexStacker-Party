@@ -104,11 +104,25 @@ export const scenarios = {
       await s.lane(1, 2, drop);
       await s.rejoin([1]);
       await s.ping(1);
-      for (let ps = 3; !(await s.page.evaluate(() => roomState === 'results')); ps++) {
-        await s.lane(1, ps, drop, left);
-        ps++;
+      await s.repeat(async (i) => {
+        await s.lane(1, 3 + 2 * i, drop, left);
         await s.run(170);
-      }
+      }, () => roomState === 'results', 60000);
+      await s.run(100);
+    },
+  },
+  // 5 came while the display was out and never says hello. It has no seat, but its
+  // lane closes with it, not with the watchdog.
+  'lane-without-seat': {
+    async run(s) {
+      await s.open();
+      await s.join(1, 'Ann');
+      await s.event('socket_closed', 1006);
+      await s.run(1100);
+      await s.rejoin([1, 5]);
+      await openLane(s, 5);
+      await s.run(200);
+      await s.leave(5);
       await s.run(100);
     },
   },
