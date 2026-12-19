@@ -245,6 +245,40 @@ void refusals() {
   }
 }
 
+// Over a room with people in it, in the countdown and in the round: nothing of it goes on.
+void overLiveRoom() {
+  for (const double ms : {500., 4500.}) {
+    const std::string name = "the fixture " + std::to_string(int(ms)) + " ms into a round";
+    const auto booted = boot();
+    Session& session = *booted;
+    std::string out, reply;
+    session.drain(out);
+    session.socketOpened();
+    session.relay("{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0}", reply);
+    session.relay("{\"type\":\"peer_joined\",\"index\":5}", reply);
+    session.start();
+    double now = 0;
+    const auto run = [&](double until) {
+      for (; now < until; now += 16) {
+        session.advance(now);
+        session.frame(now);
+      }
+    };
+    run(ms);
+    session.drain(out);
+    check(out.find("\"send\"") != std::string::npos, name + ": there was no room");
+    check(!loadFixture(session, json::parse("{\"scenario\":\"playing\",\"players\":2}")), name + " does not load");
+    session.drain(out);
+    const Value first = json::parse(out.c_str());
+    check(first.has("chrome") && !first.has("send") && !first.has("link"), name + " puts out " + out);
+    check(canonical_stringify(json::arr_field(first, "audio")) == (ms > 3000 ? "[\"music_stop\"]" : "[]"), name + " leaves the music on");
+    session.relay("{\"type\":\"peer_joined\",\"index\":6}", reply);
+    run(ms + 10000);
+    session.drain(out);
+    check(out == "{}" && session.state().find("order")->arr.size() == 2, name + " goes on with " + out);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -252,6 +286,7 @@ int main(int argc, char** argv) {
   const int result = corpus::check_lines(argc, argv, "/fixtures-corpus.jsonl", [&](const Value& line) { return screen.recompute(line); });
   if (argc != 2) return result;
   refusals();
+  overLiveRoom();
   benches();
   return result || failures ? 1 : 0;
 }
