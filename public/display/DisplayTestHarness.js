@@ -700,7 +700,7 @@ function initScenario(opts) {
   // Transition tour — plays the real player journey end-to-end so every
   // screen/overlay transition can be reviewed exactly as it ships:
   // welcome → lobby (players trickle in) → countdown → gameplay → pause →
-  // resume → results → play again → results → lobby. Each step visibly
+  // resume → results with highscores → play again → results → lobby. Each step visibly
   // presses the real CTA (.press-sim aliases the button's :active style)
   // and then fires the production trigger (startGame / pauseGame /
   // resumeGame / playAgain / returnToLobby; injectResults reuses the
@@ -787,12 +787,8 @@ function initScenario(opts) {
         roomCore.onSeen(tourRoster[hi].id, Date.now());
       }
     }, 1000);
-    function tourResults() {
-      var r = GameEngine.GalleryFixtures.results(tourRoster.length, longNames);
-      for (var ri = 0; ri < r.results.length; ri++) {
-        r.results[ri].playerId = 'debug' + r.results[ri].playerId;
-      }
-      return r;
+    function showTourResults() {
+      _showGalleryResults(tourRoster.length, longNames, true);
     }
 
     showScreen(SCREEN.WELCOME);
@@ -841,12 +837,12 @@ function initScenario(opts) {
       tourT += PRESS_MS + _dwell(3000);
       setTimeout(function() { press(pauseContinueBtn, resumeGame); }, tourT);
       tourT += PRESS_MS + _dwell(3000);
-      setTimeout(function() { window.__TEST__.injectResults(tourResults()); }, tourT);
+      setTimeout(showTourResults, tourT);
       tourT += _dwell(3000);
       // Results → countdown cross-fade (results fade out over the live boards).
       setTimeout(function() { press(playAgainBtn, playAgain); }, tourT);
       tourT += PRESS_MS + COUNTDOWN_TO_PLAYING_MS + _dwell(3000);
-      setTimeout(function() { window.__TEST__.injectResults(tourResults()); }, tourT);
+      setTimeout(showTourResults, tourT);
       tourT += _dwell(3000);
       setTimeout(function() { press(newGameResultsBtn, returnToLobby); }, tourT);
     }
@@ -954,8 +950,7 @@ function initScenario(opts) {
     // __TEST__.replay starts it, once the recorder is filming.
     window.__TEST__.replay = function() {
       setTimeout(function() {
-        window.__TEST__.injectResults(_galleryResults(playerCount, longNames));
-        renderGlobalBoard(_galleryLocalBoard(playerCount, longNames));
+        _showGalleryResults(playerCount, longNames, true);
       }, 1000);
     };
     return;
@@ -1075,7 +1070,7 @@ function initScenario(opts) {
     return;
   }
   if (scenario === 'results' || scenario === 'airconsole-results') {
-    window.__TEST__.injectResults(_galleryResults(playerCount, longNames));
+    _showGalleryResults(playerCount, longNames, scenario === 'results' && urlParams.get('highscores') === '1');
     // AirConsole adds the global boards beside the standings, rotating
     // between all-time and monthly as in a live session.
     if (scenario === 'airconsole-results') {
@@ -1088,9 +1083,6 @@ function initScenario(opts) {
         });
       });
       showGlobalBoards(boards);
-    } else if (new URLSearchParams(location.search).get('highscores') === '1') {
-      // highscores=1: this display's own board beside the standings.
-      renderGlobalBoard(_galleryLocalBoard(playerCount, longNames));
     }
     return;
   }
@@ -1099,18 +1091,17 @@ function initScenario(opts) {
 
 // The canonical ranking and local board from the shared fixture module,
 // remapped onto the harness's debug roster ids.
-function _galleryResults(count, longNames) {
+function _showGalleryResults(count, longNames, localScores) {
   var r = GameEngine.GalleryFixtures.results(count, longNames);
   r.results.forEach(function(e) { e.playerId = 'debug' + e.playerId; });
-  return r;
-}
+  window.__TEST__.injectResults(r);
 
-function _galleryLocalBoard(count, longNames) {
+  if (!localScores) return;
   var board = GameEngine.GalleryFixtures.localBoard(count, longNames);
   board.forEach(function(e) {
     if (e.playerId !== null) e.playerId = 'debug' + e.playerId;
   });
-  return board;
+  renderGlobalBoard(board);
 }
 
 // Returns true when a scenario has taken over display startup.

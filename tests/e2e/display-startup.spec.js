@@ -315,6 +315,28 @@ test('winner confetti follows each lobby piece and clears for solo play', async 
   await expect(page.locator('.winner-confetti')).toBeEmpty();
 });
 
+test('both rounds of the transition tour show local highscores beside the standings', async ({page}) => {
+  const start = new Date('2026-01-01T12:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1000));
+  await page.goto('/?test=1&scenario=transitions&players=4&host=0&lang=en');
+  const results = page.locator('#results-screen');
+  // Step through the tour without depending on the exact dwell times.
+  async function advanceToResults(visible) {
+    for (let i = 0; i < 60 && await results.isVisible() !== visible; i++) {
+      await page.clock.fastForward(500);
+    }
+    expect(await results.isVisible()).toBe(visible);
+  }
+  for (let round = 0; round < 2; round++) {
+    await advanceToResults(true);
+    await expect(page.locator('#global-board-list .new-best .result-name')).toHaveText('Emma');
+    await expect(page.locator('#global-board-list')).toContainText('Nova');
+    await advanceToResults(false);
+  }
+  expect(await page.evaluate(() => localStorage.getItem('stacker_highscores'))).toBeNull();
+});
+
 test('winner art frames one list or spans the screen around two lists', async ({page}) => {
   // Portuguese has wide buttons and the Russian AirConsole tabs wrap on 4:3.
   for (const [players,highscores,lang,scenario = 'results'] of [
