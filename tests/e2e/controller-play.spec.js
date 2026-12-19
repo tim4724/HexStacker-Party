@@ -1,6 +1,25 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
+test('all four gesture hints fit beside the touchpad on small phones', async ({page}) => {
+  for (const [lang, width, height] of [['de',390,700], ['ru',280,653], ['ja',568,320], ['de',915,260]]) {
+    await page.setViewportSize({width,height});
+    await page.goto('/ABCD?scenario=playing&lang='+lang);
+    await page.evaluate(() => document.fonts.ready);
+    const hints = page.locator('#gesture-hints');
+    await expect(hints.locator('svg')).toHaveCount(4);
+    const fits = await hints.evaluate(el => {
+      const pad = document.getElementById('touch-pad').getBoundingClientRect();
+      return [...el.querySelectorAll('svg,.hint-bar-item__verb,.hint-bar-item__result')].every(item => {
+        const r = item.getBoundingClientRect();
+        return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth &&
+          r.bottom <= innerHeight && (r.right <= pad.left || r.bottom <= pad.top);
+      });
+    });
+    expect(fits, lang+' '+width+'×'+height).toBe(true);
+  }
+});
+
 test('an interrupted soft drop stops until a fresh gesture', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/ABCD?scenario=playing');

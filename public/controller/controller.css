@@ -980,7 +980,18 @@ body.paperballoon .leave-btn__close { display: block; }
 }
 
 .hint-bar-item__icon svg {
-  transform: scale(1.4);
+  width: min(52px, 14vw);
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hint-bar-item__icon .touch-dot {
+  fill: currentColor;
+  stroke: none;
 }
 
 .hint-bar-item__verb {
@@ -996,6 +1007,12 @@ body.paperballoon .leave-btn__close { display: block; }
   font-weight: 500;
   color: var(--text-secondary);
   margin-top: -3px;
+}
+
+@media (max-width: 319px) {
+  #gesture-hints { gap: 4px; padding-inline: 4px; }
+  .hint-bar-item__verb { font-size: 4.1vw; }
+  .hint-bar-item__result { font-size: 3.7vw; }
 }
 
 #touch-area {
@@ -2221,7 +2238,8 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
   }
 
   .hint-bar-item__icon svg {
-    transform: scale(1.2);
+    width: 42px;
+    height: 32px;
   }
 
   /* Centre column: touchpad, full height */
@@ -2231,6 +2249,17 @@ body.airconsole #ac-status-overlay.hidden { display: none; }
     min-height: 0;
     padding: 6px 0;
   }
+}
+
+/* Keep all four actions visible down to a short landscape browser
+   viewport. Budget the icon, both lines and their gaps together. */
+@media (min-aspect-ratio: 5/4) and (max-height: 400px) {
+  #gesture-hints { gap: 2.8vh; }
+  .hint-bar-item { gap: 1.15vh; line-height: 1.12; }
+  .hint-bar-item__icon { height: 7.5vh; }
+  .hint-bar-item__icon svg { height: 8.5vh; }
+  .hint-bar-item__verb { font-size: 4.8vh; }
+  .hint-bar-item__result { font-size: 4.2vh; margin-top: -.5vh; }
 }
 
 /* ============================================================
