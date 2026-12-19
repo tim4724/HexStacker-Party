@@ -1,15 +1,21 @@
-// The bodies behind abi/hex.h, over one hex::Session. hex_surface is not here:
-// each platform's hex_surface_*.cc defines it.
+// The bodies behind abi/hex.h: one hex::Session, and the picture of it. hex_surface
+// is not here: each platform's hex_surface_*.cc defines it.
 #include "hex.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "hex/json_read.h"
 #include "hex/session.h"
+#include "host.h"
+#include "picture.h"
 
 namespace {
 
@@ -17,6 +23,7 @@ constexpr uint32_t MAX_INBOUND = 16 * 1024;   // what the relay takes
 constexpr uint32_t REPLY_CAPACITY = 4096;
 
 std::unique_ptr<hex::Session> session;
+bool tv = false, reducedMotion = false;
 std::string scratch;
 const char* error = "";
 
@@ -51,6 +58,103 @@ bool readEntropy(const std::string& digits, hex::SessionConfig& config) {
   return true;
 }
 
+// ---- between the session and the scene, which do not know each other ----------------------
+
+hex::SceneInput sceneInput() {
+  const hex::RoomCore& room = session->room();
+  const hex::Game* game = session->game();
+  const std::vector<int>& participants = room.participants();
+
+  hex::SceneInput in;
+  in.screen = room.state() == hex::RoomState::LOBBY ? hex::Screen::Lobby
+      : room.state() == hex::RoomState::RESULTS ? hex::Screen::Results : hex::Screen::Game;
+  in.game = game;
+  in.seatCount = game ? game->seatCount : std::min(int(participants.size()), hex::MAX_PLAYERS);
+  for (int i = 0; i < in.seatCount; i++) {
+    hex::SeatView& seat = in.seats[i];
+    seat.id = game ? game->seats[i].id : participants[size_t(i)];
+    const hex::Player* player = room.find(seat.id);
+    if (!player) continue;
+    seat.name = player->name;
+    seat.color = player->color;
+    seat.level = player->startLevel;
+    seat.disconnected = !player->connected;
+    if (seat.disconnected) seat.claimUrl = session->claimUrl(seat.id);
+  }
+  in.fxMs = session->fxMs();
+  in.reducedMotion = reducedMotion;
+  in.ambient = tv;   // a browser keeps its own background behind the lobby
+  if (in.screen == hex::Screen::Results && room.results() && room.results()->size() > 1) {
+    for (const hex::ResultRow& row : *room.results()) {
+      if (row.rank == 1) { in.winnerId = row.playerId; break; }
+    }
+  }
+  in.events = session->frameEvents().items;
+  in.eventCount = size_t(session->frameEvents().count);
+  return in;
+}
+
+hex::Value textValue(const hex::TextRequest& r) {
+  hex::Value text = hex::Value::Obj();
+  text.set("id", hex::Value::Num(r.id));
+  text.set("px", hex::Value::Num(r.px));
+  if (!r.qr.empty()) {
+    text.set("qr", hex::Value::Str(r.qr));
+    return text;
+  }
+  hex::Value parts = hex::Value::Arr();
+  for (const hex::TextPart& p : r.parts) {
+    hex::Value part = hex::Value::Obj();
+    if (p.key) part.set("key", hex::Value::Str(p.key));
+    else part.set("lit", hex::Value::Str(p.literal));
+    if (p.n >= 0) part.set("n", hex::Value::Num(p.n));
+    parts.push(std::move(part));
+  }
+  char color[8];
+  std::snprintf(color, sizeof color, "#%06X", unsigned(r.color));
+  text.set("parts", std::move(parts));
+  text.set("weight", hex::Value::Num(r.weight));
+  text.set("color", hex::Value::Str(color));
+  text.set("spacing", hex::Value::Num(r.spacing));
+  text.set("outline", hex::Value::Num(r.outline));
+  return text;
+}
+
+hex::Value rectValue(const hex::Rect& r) {
+  hex::Value v = hex::Value::Obj();
+  v.set("x", hex::Value::Num(r.x));
+  v.set("y", hex::Value::Num(r.y));
+  v.set("w", hex::Value::Num(r.w));
+  v.set("h", hex::Value::Num(r.h));
+  return v;
+}
+
+// The boards on screen. A stack that sinks right now is given where it comes to rest.
+hex::Value layoutValue() {
+  hex::Value boards = hex::Value::Arr();
+  const hex::SceneInput in = sceneInput();
+  if (!hex::host::attached() || in.screen == hex::Screen::Lobby || !in.seatCount) return boards;
+  const hex::Layout layout = hex::computeLayout(hex::host::surface(), in.seatCount);
+  for (int i = 0; i < in.seatCount; i++) {
+    hex::StackRows rows;
+    if (in.game && in.game->seats[i].board.alive) {
+      int ready = 0;
+      std::vector<int> batches;
+      for (const hex::GarbageBatch& g : in.game->seats[i].board.pending) ready += g.lines;
+      for (const hex::GarbageBatch& g : in.game->seats[i].queue) batches.push_back(g.lines);
+      hex::stackRows(layout.boards[i].stack, ready, batches, 0, rows);
+    }
+    hex::Value stack = hex::Value::Arr();
+    for (const double y : rows.ys) stack.push(hex::Value::Num(y));
+    hex::Value board = hex::Value::Obj();
+    board.set("plate", rectValue(layout.boards[i].plate));
+    board.set("well", rectValue(layout.boards[i].well));
+    board.set("stack", std::move(stack));
+    boards.push(std::move(board));
+  }
+  return boards;
+}
+
 }  // namespace
 
 // Again in a process that has a session (a recreated Android activity): the old one
@@ -74,16 +178,28 @@ int32_t hex_boot(const char* configJson) {
     config.muted = hex::json::truthy(*stored, "muted");
   }
   session = std::make_unique<hex::Session>(config);
+  tv = platform == "tvos" || platform == "androidtv";
+  reducedMotion = hex::json::truthy(json, "reducedMotion");
+  hex::host::setCacheDir(hex::json::str_field(json, "cacheDir"));
+  hex::picture::restart();
   return 1;
 }
 
-int32_t hex_asset(const char*, const uint8_t*, uint32_t) { return fail("there is no renderer to take an atlas"); }
+// The bytes say which page it is.
+int32_t hex_asset(const char*, const uint8_t* bytes, uint32_t length) {
+  error = "";
+  return hex::picture::loadAtlas(bytes, length) ? 1 : fail("no surface to take the page, or not a page of this build");
+}
 
 uint32_t hex_frame(double nowMs) {
   if (!begin(nowMs)) return 0;
+  const auto start = std::chrono::steady_clock::now();
   session->frame(nowMs);
-  // The scene goes here: SceneInput from the session, the host's frame, HEX_PRESENTED.
-  return flags();
+  const double simMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  const bool presented = hex::picture::frame(nowMs, simMs, sceneInput());
+  if (const char* page = hex::picture::takeAsset()) session->askAsset(page);
+  for (const hex::TextRequest& request : hex::picture::takeText()) session->askText(textValue(request));
+  return flags() | (presented ? uint32_t(HEX_PRESENTED) : 0);
 }
 
 uint32_t hex_in(int32_t src, int32_t peer, const uint8_t* bytes, uint32_t length, double nowMs, uint8_t* reply,
@@ -101,6 +217,7 @@ uint32_t hex_in(int32_t src, int32_t peer, const uint8_t* bytes, uint32_t length
     if (length) text.assign(reinterpret_cast<const char*>(bytes), length);
     taken = src == HEX_SRC_RELAY ? session->relay(text, back) : session->lane(peer, text, back);
     if (!taken) fail("the input is not one JSON object");
+    else if (src == HEX_SRC_LANE && session->game()) hex::picture::inputArrived(nowMs);
   }
   // A pong echoes what the phone sent. One that is too long gets none.
   if (back.size() > REPLY_CAPACITY) back.clear();
@@ -128,8 +245,8 @@ uint32_t hex_event(int32_t event, int32_t arg, double nowMs) {
     case HEX_EV_RESET: session->reset(); break;
     case HEX_EV_HOLD: session->setHold(arg != 0); break;
     case HEX_EV_MASTER: session->setMaster(arg < 0 ? hex::NO_PEER : arg); break;
-    case HEX_EV_RETEXT:
-    case HEX_EV_REDUCED_MOTION: break;   // for the scene
+    case HEX_EV_RETEXT: hex::picture::retext(); break;
+    case HEX_EV_REDUCED_MOTION: reducedMotion = arg != 0; break;
     default: fail("unknown event");
   }
   return flags();
@@ -145,7 +262,9 @@ const char* hex_drain(void) {
   return scratch.c_str();
 }
 
-void hex_text(int32_t, uint32_t, uint32_t, int32_t, const uint8_t*) {}
+void hex_text(int32_t id, uint32_t width, uint32_t height, int32_t baseline, const uint8_t* rgbaPremultiplied) {
+  hex::picture::placeText(id, width, height, baseline, rgbaPremultiplied);
+}
 
 // Offline whatever comes of it: a gallery run opens no room over a misspelt name.
 int32_t hex_fixture(const char*) {
@@ -161,9 +280,15 @@ const char* hex_state(void) {
     fail("hex_boot has not been called");
     return "{}";
   }
-  return answer(session->state());
+  hex::Value state = session->state();
+  state.set("layout", layoutValue());
+  state.set("ready", hex::Value::Bool(hex::picture::ready()));
+  return answer(state);
 }
 
-const char* hex_perf(void) { return "{}"; }
+const char* hex_perf(void) {
+  scratch = hex::picture::perf();
+  return scratch.c_str();
+}
 
 const char* hex_error(void) { return error; }

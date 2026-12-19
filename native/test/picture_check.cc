@@ -1,0 +1,372 @@
+// render/picture.h on the recording host: what reaches the surface when Filament
+// declines a frame, the surface is rebuilt, or an answer comes late. What a picture
+// looks like is scene_check's.
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <new>
+#include <string>
+#include <vector>
+
+#include "hex/game.h"
+#include "hex/json_parse.h"
+#include "hex/json_read.h"
+#include "picture.h"
+#include "recording_host.h"
+
+static size_t allocations = 0;
+void* operator new(size_t size) {
+  allocations++;
+  if (void* p = std::malloc(size ? size : 1)) return p;
+  std::abort();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
+
+using namespace hex;
+using host::recording;
+
+namespace {
+
+int failures = 0;
+
+#define CHECK(condition) check(condition, #condition, __LINE__)
+void check(bool ok, const char* what, int line) {
+  if (ok) return;
+  failures++;
+  std::fprintf(stderr, "FAIL line %d: %s\n", line, what);
+}
+
+constexpr Surface HD = {1920, 1080, 1, 0, 0, 0, 0}, UHD = {3840, 2160, 2, 0, 0, 0, 0};
+
+// ---- a match that only moves when told to, and a host that answers ---------------------------
+
+double now = 1000;
+std::vector<const char*> pages;       // asked for, in order
+std::vector<TextRequest> strings;     // of the last frame
+
+Game match(int players) {
+  PlayerSpec specs[MAX_PLAYERS];
+  for (int i = 0; i < players; i++) specs[i] = {i + 1, 1};
+  Game game(specs, players, 7);
+  game.init();
+  return game;
+}
+
+SceneInput gameScreen(const Game& game) {
+  static const char* const NAMES[] = {"Emma", "Jake", "Sofia", "Liam", "Mia", "Noah", "Ava", "Leo"};
+  SceneInput in;
+  in.screen = Screen::Game;
+  in.game = &game;
+  in.seatCount = game.seatCount;
+  for (int i = 0; i < in.seatCount; i++) in.seats[i] = {i + 1, NAMES[i], i, 1, false, {}};
+  return in;
+}
+
+bool loadPage(uint8_t index) { return picture::loadAtlas(&index, 1); }
+
+void answer(const TextRequest& r) {
+  static const uint8_t pixel[4] = {};
+  const uint32_t px = uint32_t(r.px), margin = uint32_t(textMargin(r));
+  if (!r.qr.empty()) picture::placeText(r.id, px, px, 0, pixel);
+  else picture::placeText(r.id, px + 2 * margin, px + 2 * margin, int(px + margin), pixel);
+}
+
+bool frame(const SceneInput& in, bool answers = true) {
+  now += 16;
+  const bool presented = picture::frame(now, 0, in);
+  if (const char* page = picture::takeAsset()) {
+    pages.push_back(page);
+    if (answers) CHECK(loadPage(std::strcmp(page, ATLAS_PAGES[0].name) ? 1 : 0));
+  }
+  strings = picture::takeText();
+  if (answers) for (const TextRequest& r : strings) answer(r);
+  return presented;
+}
+
+void settle(const SceneInput& in) {
+  int frames = 0;
+  do frame(in); while (!picture::ready() && ++frames < 60);
+  CHECK(picture::ready());
+}
+
+using Batches = std::vector<std::vector<Vertex>>;
+Batches surface() { return {recording.onSurface, recording.onSurface + BATCHES}; }
+bool same(const Batches& a, const Batches& b) {
+  for (int i = 0; i < BATCHES; i++) {
+    if (a[i].size() != b[i].size() || (!a[i].empty() && std::memcmp(a[i].data(), b[i].data(), a[i].size() * sizeof(Vertex)))) return false;
+  }
+  return true;
+}
+bool complete(const Batches& b) { return !b[0].empty() && !b[STATIC_TEXT].empty() && !b[DYNAMIC].empty(); }
+
+Value perf() { return json::parse(picture::perf().c_str()); }
+
+// ---- the surface --------------------------------------------------------------------------------
+
+void nothingWithoutOne() {
+  const Game game = match(2);
+  CHECK(!frame(gameScreen(game)) && pages.empty() && strings.empty() && !picture::ready());
+  CHECK(!loadPage(0));
+}
+
+void stillPicture() {
+  const Game game = match(2);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  CHECK(pages.size() == 1 && complete(surface()));
+  const int before = recording.presented;
+  for (int i = 0; i < 60; i++) {
+    const size_t allocated = allocations;
+    CHECK(!frame(in) && allocations == allocated);
+  }
+  CHECK(recording.presented == before);
+  host::detach();
+}
+
+void declined() {
+  Game game = match(2);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+
+  // The match goes on under frames that Filament does not take.
+  recording.decline = true;
+  for (int i = 0; i < 5; i++) {
+    game.input(1, Input::HARD_DROP);
+    game.update(400);
+    game.events.clear();
+    CHECK(!frame(in) && !picture::ready());
+  }
+  recording.decline = false;
+  CHECK(frame(in));
+  settle(in);
+  const Batches after = surface();
+  host::detach();
+  host::attach(nullptr, HD);
+  settle(in);
+  CHECK(same(after, surface()) && complete(after));
+
+  // Nothing moves any more, and still the picture is owed.
+  recording.decline = true;
+  host::resize(HD);
+  for (int i = 0; i < 5; i++) CHECK(!frame(in));
+  recording.decline = false;
+  int presented = 0;
+  for (int i = 0; i < 10; i++) presented += frame(in);
+  CHECK(presented == 3 && same(after, surface()));
+  host::detach();
+}
+
+void rebuilt() {
+  const Game game = match(3);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  const Batches reference = surface();
+
+  for (const bool pageFirst : {false, true}) {
+    host::detach();
+    CHECK(!picture::ready());
+    host::attach(nullptr, HD);
+    if (pageFirst) CHECK(loadPage(0));
+    settle(in);
+    CHECK(same(reference, surface()));
+  }
+
+  // A page that was on its way to the old surface.
+  host::detach();
+  host::attach(nullptr, HD);
+  pages.clear();
+  frame(in, false);
+  host::detach();
+  host::attach(nullptr, HD);
+  settle(in);
+  CHECK(pages.size() == 2);
+
+  // The same surface once more costs a picture, no page and no string.
+  const size_t asked = pages.size();
+  const int uploads = recording.uploads;
+  host::resize(HD);
+  CHECK(!picture::ready() && frame(in));
+  settle(in);
+  CHECK(pages.size() == asked && recording.uploads == uploads && same(reference, surface()));
+  host::detach();
+}
+
+// ---- answers --------------------------------------------------------------------------------------
+
+void latePage() {
+  const Game game = match(1);
+  const SceneInput in = gameScreen(game);
+  pages.clear();
+  host::attach(nullptr, HD);
+  frame(in, false);
+  host::resize(UHD);
+  settle(in);
+  CHECK(pages.size() == 2 && host::atlas() == &ATLAS_PAGES[1]);
+  CHECK(loadPage(0) && !picture::ready());   // the answer to the first request
+  settle(in);
+  CHECK(pages.size() == 3 && host::atlas() == &ATLAS_PAGES[1]);
+  host::detach();
+}
+
+void lateStrings() {
+  const Game game = match(1);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  picture::retext();
+  CHECK(!picture::ready());
+  frame(in, false);
+  const std::vector<TextRequest> first = strings;
+  CHECK(first.size() > 19);
+  picture::retext();
+  frame(in, false);
+  const std::vector<TextRequest> second = strings;
+  CHECK(second.size() == first.size());
+  const int uploads = recording.uploads;
+  for (const TextRequest& r : first) answer(r);
+  CHECK(recording.uploads == uploads);       // outdated
+  for (int i = 0; i < 5; i++) frame(in);
+  CHECK(!picture::ready());
+  for (int twice = 0; twice < 2; twice++) for (const TextRequest& r : second) answer(r);
+  for (int i = 0; i < 3; i++) CHECK(!picture::ready() && frame(in));   // each buffer of a swap chain
+  CHECK(picture::ready());
+  host::detach();
+}
+
+// ---- what goes over -----------------------------------------------------------------------------------
+
+void popupComesAndGoes() {
+  Game game = match(1);
+  SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  CHECK(surface()[OVERLAY_TEXT].empty());
+  SimEvent clear;
+  clear.type = SimEvent::LINE_CLEAR;
+  clear.playerId = 1;
+  clear.lines = 2;
+  clear.cells.push({4, 12});
+  in.events = &clear;
+  in.eventCount = 1;
+  CHECK(frame(in));
+  in.eventCount = 0;
+  in.fxMs += 100;
+  CHECK(frame(in) && !surface()[OVERLAY_TEXT].empty());
+  in.fxMs += 700;
+  CHECK(frame(in) && surface()[OVERLAY_TEXT].empty() && complete(surface()));
+  host::detach();
+}
+
+// From one match straight to the next, without a lobby between them.
+void restarted() {
+  Game old = match(2);
+  for (int i = 0; i < 8; i++) {
+    old.input(2, Input::HARD_DROP);
+    old.update(400);
+  }
+  old.events.clear();
+  const Game next = match(2);
+  SceneInput in = gameScreen(next);
+  host::attach(nullptr, HD);
+  settle(in);
+  const Batches reference = surface();
+
+  SceneInput before = gameScreen(old);
+  before.fxMs = 50000;
+  before.seats[1].disconnected = true;
+  SimEvent lock;
+  lock.type = SimEvent::PIECE_LOCK;
+  lock.playerId = 1;
+  lock.cells.push({4, 12});
+  before.events = &lock;
+  before.eventCount = 1;
+  frame(before);
+  settle(gameScreen(old));
+  CHECK(!same(reference, surface()));
+  picture::retext();
+  frame(gameScreen(old), false);   // a host that asks nobody any more
+  const size_t owed = strings.size();
+  picture::restart();
+  CHECK(!picture::ready() && frame(in, false) && strings.size() == owed);
+  for (const TextRequest& r : strings) answer(r);
+  settle(in);
+  CHECK(same(reference, surface()));
+
+  // Into a lobby, with strings and then a page that nobody brought.
+  picture::retext();
+  frame(in, false);
+  picture::restart();
+  settle(SceneInput());
+  host::detach();
+  host::attach(nullptr, HD);
+  pages.clear();
+  frame(SceneInput(), false);
+  picture::restart();
+  settle(SceneInput());
+  CHECK(pages.size() == 2);
+
+  // Behind a TV's lobby the pieces go on falling, though the clock starts over.
+  SceneInput lobby;
+  lobby.ambient = true;
+  lobby.fxMs = 90000;
+  settle(lobby);
+  picture::restart();
+  lobby.fxMs = 0;
+  frame(lobby);
+  for (int i = 0; i < 4; i++) frame(lobby);
+  lobby.fxMs = 40;
+  CHECK(frame(lobby));
+  host::detach();
+}
+
+// ---- perf ----------------------------------------------------------------------------------------------
+
+void counters() {
+  Game game = match(1);
+  const SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  perf();
+  for (int i = 0; i < 10; i++) frame(in);
+  Value p = perf();
+  CHECK(json::num_field(p, "presented") == 0 && json::num_field(p, "dropped") == 0 && !p.has("inputToFrameMs"));
+  CHECK(json::num_field(*p.find("frameMs"), "p50") == 16);
+
+  // A backlog no batch holds.
+  game.seats[0].queue.push({5000, 0, 1000});
+  CHECK(frame(in));
+  CHECK(json::num_field(perf(), "dropped") > 900);
+  game.seats[0].queue.clear();
+  CHECK(frame(in));
+  CHECK(json::num_field(perf(), "dropped") == 0);
+
+  // To the next picture, however many frames go by without one.
+  picture::inputArrived(now + 6);
+  picture::inputArrived(now + 9);
+  CHECK(!frame(in));
+  game.input(1, Input::LEFT);
+  CHECK(frame(in));
+  CHECK(json::num_field(*perf().find("inputToFrameMs"), "p50") == 26);
+  host::detach();
+}
+
+}  // namespace
+
+int main() {
+  nothingWithoutOne();
+  stillPicture();
+  declined();
+  rebuilt();
+  latePage();
+  lateStrings();
+  popupComesAndGoes();
+  restarted();
+  counters();
+  std::printf("picture: %d failures\n", failures);
+  return failures ? 1 : 0;
+}

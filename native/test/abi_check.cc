@@ -14,6 +14,8 @@
 #include "hex/canonical.h"
 #include "hex/json_parse.h"
 #include "hex/json_read.h"
+#include "hex/theme.h"
+#include "recording_host.h"
 
 static size_t allocations = 0;
 void* operator new(size_t size) {
@@ -102,7 +104,7 @@ void beforeBoot() {
   CHECK(hex_fixture("{}") == 0 && hasError());
   CHECK(hex_asset("atlas-1x", &byte, 1) == 0 && hasError());
   hex_text(1, 1, 1, 0, &byte);
-  CHECK(hex_perf() == std::string("{}"));
+  CHECK(json::num_field(json::parse(hex_perf()), "presented") == 0);
 
   for (const std::string& bad : {std::string(), std::string("{"), std::string("[]"), std::string("7"), std::string("{}"),
                                  config("ps5"), config("web", "12"), config("web", std::string(64, 'g')),
@@ -288,7 +290,11 @@ void timeRunsBackwards() {
   }
   CHECK(beats == 2);
   hex_frame(-1e9);
-  CHECK(hex_frame(3010) == HEX_OUT && sent(drain(), "_heartbeat") == 1);
+  // What such a call starts runs from the time there has been already.
+  hex_event(HEX_EV_LANE_RESET, 1, -1e9);
+  CHECK(hex_frame(3010) == HEX_OUT);
+  const Value out = drain();
+  CHECK(sent(out, "_heartbeat") == 1 && !out.has("rtc"));
 }
 
 // ---- no frame follows ----------------------------------------------------------------------------------
@@ -299,11 +305,310 @@ void goodbyes() {
   Value out = drain();
   CHECK(links(out) == "close " && sent(out, "close_room") == 0);
 
+  // Out of a running round: a sweep that went on would find the link dead.
   bootRoom(0, "androidtv");
-  CHECK(hex_event(HEX_EV_QUIT, 0, 10) == HEX_OUT);
+  say(1, "{\"type\":\"start_game\"}", 1);
+  double t = 16;
+  for (; t < 5000; t += 16) hex_frame(t);
+  hex_drain();
+  CHECK(hex_event(HEX_EV_QUIT, 0, t) == HEX_OUT);
   out = drain();
   CHECK(links(out) == "close " && sent(out, "close_room") == 1);
-  CHECK(hex_frame(60000) == 0);
+  for (const double end = t + 10000; t < end; t += 16) CHECK(hex_frame(t) == 0);
+}
+
+// ---- the picture ---------------------------------------------------------------------------------------------
+
+using host::recording;
+
+// What a host does with the renderer's half of a drain. Returns the drain.
+Value perform() {
+  static const uint8_t pixel[4] = {};
+  const Value out = drain();
+  for (const std::string& page : json::str_list(out, "asset")) {
+    const uint8_t index = page == "atlas-1x" ? 0 : 1;
+    CHECK(hex_asset(page.c_str(), &index, 1) != 0 && !hasError());
+  }
+  for (const Value& r : json::arr_field(out, "text").arr) {
+    const uint32_t side = uint32_t(json::num_field(r, "px")) + (r.has("qr") ? 0 : 4 + 2 * uint32_t(json::num_field(r, "outline") + 1));
+    hex_text(int32_t(json::num_field(r, "id")), side, side, 0, pixel);
+  }
+  return out;
+}
+
+// The screens of one session on one surface, 16 ms a frame. The phones in `present`
+// are heard from all the time, the relay answers the heartbeat.
+struct Display {
+  double t = 0;
+  std::vector<int> present = {1};
+
+  explicit Display(const std::string& platform = "web", bool reducedMotion = false) {
+    std::string json = config(platform);
+    if (reducedMotion) json.insert(1, "\"reducedMotion\":true,");
+    CHECK(hex_boot(json.c_str()) != 0);
+    hex_drain();
+    host::detach();
+    host::attach(nullptr, {1920, 1080, 1, 0, 0, 0, 0});
+    hex_event(HEX_EV_SOCKET_OPEN, 0, 0);
+    relay("{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0,\"instance\":\"eu1\"}", 0);
+    join(1);
+  }
+  ~Display() { host::detach(); }
+
+  void join(int peer) { relay("{\"type\":\"peer_joined\",\"index\":" + std::to_string(peer) + "}", t); }
+
+  uint32_t frame() {
+    t += 16;
+    if (int(t) % 992 == 0) {
+      relay("{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}", t);
+      for (const int peer : present) say(peer, "{\"type\":\"ping\"}", t);
+    }
+    const uint32_t result = hex_frame(t);
+    last = result & HEX_OUT ? perform() : Value::Obj();
+    return result;
+  }
+  // Frames for so long. How many of them reached the surface.
+  int run(double ms) {
+    int presented = 0;
+    for (const double end = t + ms; t < end;) presented += (frame() & HEX_PRESENTED) != 0;
+    return presented;
+  }
+  void start() {
+    say(1, "{\"type\":\"start_game\"}", t);
+    run(4000);
+    CHECK(json::str_field(state(), "roomState") == "playing");
+  }
+
+  Value last;   // what the last frame drained
+};
+
+size_t onSurface(int batch) { return recording.onSurface[batch].size() / 4; }
+bool ready() { return state().find("ready")->b; }
+
+void firstPicture() {
+  Display d;
+  CHECK(!ready());
+  CHECK(d.frame() == (HEX_OUT | HEX_PRESENTED));
+  CHECK(canonical_stringify(*d.last.find("asset")) == "[\"atlas-1x\"]" && !d.last.has("text"));
+  d.run(64);
+  CHECK(ready());
+  const uint8_t unknown = 9;
+  CHECK(hex_asset("atlas-1x", &unknown, 1) == 0 && hasError());
+
+  say(1, "{\"type\":\"set_name\",\"name\":\"Zo\xC3\xAB\"}", d.t);
+  say(1, "{\"type\":\"set_color\",\"colorIndex\":3}", d.t);
+  say(1, "{\"type\":\"set_level\",\"level\":6}", d.t);
+  say(1, "{\"type\":\"start_game\"}", d.t);
+  CHECK(d.frame() == (HEX_OUT | HEX_PRESENTED) && !ready());
+  const std::vector<Value>& text = json::arr_field(d.last, "text").arr;
+  CHECK(text.size() == 21);   // eight labels, eleven glyphs, a name and a stats line
+  std::string stats, label, digit, name;
+  for (Value r : text) {
+    CHECK(json::num_field(r, "id") > 0 && json::num_field(r, "px") > 0);
+    r.set("id", Value::Num(0));
+    r.set("px", Value::Num(0));
+    const std::string s = canonical_stringify(r);
+    if (s.find("hud_level") != std::string::npos) stats = s;
+    if (s.find("scan_to_rejoin") != std::string::npos) label = s;
+    if (s.find("{\"lit\":\"7\"}") != std::string::npos) digit = s;
+    if (s.find("{\"lit\":\"Zo\xC3\xAB\"}") != std::string::npos) name = s;
+  }
+  CHECK(stats == "{\"color\":\"#B7C4DF\",\"id\":0,\"outline\":0,\"parts\":[{\"key\":\"hud_level\",\"n\":6},"
+                 "{\"lit\":\"  \xC2\xB7  \"},{\"key\":\"n_lines\",\"n\":0}],\"px\":0,\"spacing\":0,\"weight\":550}");
+  CHECK(label.find("\"parts\":[{\"key\":\"scan_to_rejoin\"}]") != std::string::npos && label.find("\"spacing\":0.1") != std::string::npos);
+  char color[8];
+  std::snprintf(color, sizeof color, "#%06X", unsigned(theme::PLAYER_COLORS[3]));
+  CHECK(!digit.empty() && name.find(color) != std::string::npos);
+  d.run(500);
+  CHECK(ready() && onSurface(0) > 0 && onSurface(STATIC_TEXT) > 0);
+}
+
+// Nothing to do, nothing done: no allocation, no frame, no word to the host.
+void stillFrames() {
+  Display d;
+  d.join(2);
+  d.start();
+  relay("{\"type\":\"peer_left\",\"index\":2}", d.t);   // their board shows a code
+  d.run(500);
+  CHECK(hex_event(HEX_EV_PAUSE, 0, d.t) == HEX_OUT);
+  d.run(100);
+  int still = 0;
+  for (int i = 0; i < 200; i++) {
+    const double next = d.t += 16;
+    const size_t before = allocations;
+    const uint32_t result = hex_frame(next);
+    const size_t used = allocations - before;
+    if (result & HEX_OUT) {
+      hex_drain();
+      relay("{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}", next);
+      say(1, "{\"type\":\"ping\"}", next);
+      continue;
+    }
+    CHECK(result == 0 && used == 0);
+    still++;
+  }
+  CHECK(still > 190);
+}
+
+// The clock of the effects stands with the room, and a stall costs it 50 ms. A landing
+// is squashed for 155 ms, drawn over the board; the trays move for 180.
+void effectsClock() {
+  enum What { NOTHING, PAUSE, STALL };
+  const auto landing = [](What what) {
+    Display d("tvos");
+    d.start();
+    say(1, "{\"type\":\"input\",\"action\":\"hard_drop\"}", d.t);
+    d.run(64);
+    const size_t quads = onSurface(DYNAMIC);
+    if (what == PAUSE) {
+      hex_event(HEX_EV_PAUSE, 0, d.t);
+      CHECK(d.run(3000) == 0 && onSurface(DYNAMIC) == quads);
+      hex_event(HEX_EV_PAUSE, 0, d.t);
+    }
+    if (what == STALL) d.t += 1000;
+    d.run(32);
+    CHECK(onSurface(DYNAMIC) == quads);
+    d.run(what == STALL ? 48 : 80);
+    CHECK(onSurface(DYNAMIC) < quads);
+  };
+  landing(NOTHING);
+  landing(PAUSE);
+  landing(STALL);
+}
+
+void ambient() {
+  for (const bool tv : {true, false}) {
+    Display d(tv ? "androidtv" : "web");
+    d.run(200);
+    CHECK((onSurface(DYNAMIC) > 0) == tv);
+    const int presented = d.run(1600);
+    CHECK(tv ? presented > 25 && presented < 55 : presented == 0);
+    hex_event(HEX_EV_REDUCED_MOTION, 1, d.t);
+    d.run(100);
+    CHECK(onSurface(DYNAMIC) == 0);
+    CHECK(d.run(500) == 0);
+    hex_event(HEX_EV_REDUCED_MOTION, 0, d.t);
+    d.run(100);
+    CHECK((onSurface(DYNAMIC) > 0) == tv);
+  }
+  Display still("androidtv", true);
+  still.run(200);
+  CHECK(onSurface(DYNAMIC) == 0);
+}
+
+// A dropped player's board carries a code that gives the seat back.
+void rejoinCode() {
+  for (const std::string platform : {"web", "airconsole"}) {
+    Display d(platform);
+    std::vector<std::string> codes;
+    const auto drop = [&] {
+      d.join(2);
+      d.present = {1, 2};
+      d.start();
+      d.present = {1};
+      relay("{\"type\":\"peer_left\",\"index\":2}", d.t);
+      for (int i = 0; i < 200; i++) {
+        d.frame();
+        for (const Value& r : json::arr_field(d.last, "text").arr) {
+          if (r.has("qr")) codes.push_back(json::str_field(r, "qr"));
+        }
+      }
+      CHECK(canonical_stringify(*state().find("disconnected")) == "[2]");
+    };
+    drop();
+    relay("{\"type\":\"created\",\"room\":\"EFGH\",\"index\":0}", d.t);
+    d.join(1);
+    drop();
+    if (platform == "airconsole") CHECK(codes.empty());
+    else CHECK(codes == std::vector<std::string>({"https://play.test/ABCD?claim=2#eu1", "https://play.test/EFGH?claim=2"}));
+  }
+}
+
+// The boards fade for 500 ms, the winner's tiles fly for 820. Nobody beat a lone player.
+void winnerBurst() {
+  const auto flying = [](int players, bool reduced) {
+    Display d("tvos", reduced);
+    if (players == 2) d.join(2);
+    d.present = {1, 2};
+    d.start();
+    say(1, "{\"type\":\"input\",\"action\":\"hard_drop\"}", d.t);
+    const auto over = [&d] { return d.last.has("chrome") && json::str_field(*d.last.find("chrome"), "screen") == "results"; };
+    for (int i = 0; i < 4000 && !over(); i++) {
+      if (i % 20 == 0) say(players, "{\"type\":\"input\",\"action\":\"hard_drop\"}", d.t);
+      d.frame();
+    }
+    CHECK(over() && onSurface(0) > 0);
+    d.run(600);
+    CHECK(onSurface(0) == 0);
+    const size_t tiles = onSurface(DYNAMIC);
+    d.run(300);
+    CHECK(onSurface(DYNAMIC) == 0 && d.run(500) == 0);
+    return tiles;
+  };
+  CHECK(flying(2, false) > 0 && flying(2, false) < 12);   // the one piece the winner put down
+  CHECK(flying(2, true) == 0);
+  CHECK(flying(1, false) == 0);
+}
+
+void layout() {
+  Display d;
+  d.run(100);
+  CHECK(state().find("layout")->arr.empty());
+  d.join(2);
+  d.present = {1, 2};
+  d.start();
+  d.run(100);
+  const Value s = state();
+  const std::vector<Value>& boards = s.find("layout")->arr;
+  CHECK(boards.size() == 2 && boards.size() == s.find("seats")->arr.size());
+  for (const Value& board : boards) {
+    CHECK(canonical_stringify(*board.find("stack")) == "[]");
+    const Value &plate = *board.find("plate"), &well = *board.find("well");
+    CHECK(json::num_field(well, "w") > 100 && json::num_field(well, "x") >= json::num_field(plate, "x"));
+    CHECK(json::num_field(well, "y") + json::num_field(well, "h") <= json::num_field(plate, "y") + json::num_field(plate, "h") + 1);
+  }
+  CHECK(json::num_field(*boards[0].find("plate"), "x") < json::num_field(*boards[1].find("plate"), "x"));
+  host::detach();
+  CHECK(state().find("layout")->arr.empty() && !ready());
+}
+
+void wordsAgain() {
+  Display d;
+  d.start();
+  CHECK(ready());
+  CHECK(hex_event(HEX_EV_RETEXT, 0, d.t) == 0 && !ready());
+  d.frame();
+  CHECK(json::arr_field(d.last, "text").arr.size() == 21);
+  d.run(100);
+  CHECK(ready());
+
+  // Another session on the same surface asks for what it needs, and for no page it has.
+  CHECK(hex_boot(config().c_str()) != 0);
+  CHECK(!ready());
+  hex_drain();
+  hex_event(HEX_EV_SOCKET_OPEN, 0, 0);
+  relay("{\"type\":\"created\",\"room\":\"EFGH\",\"index\":0}", 0);
+  relay("{\"type\":\"peer_joined\",\"index\":1}", 0);
+  d.t = 0;
+  d.frame();
+  CHECK(!d.last.has("asset") && onSurface(0) == 0);
+  d.start();
+  CHECK(ready() && onSurface(0) > 0);
+}
+
+void perfNumbers() {
+  Display d;
+  d.start();
+  hex_perf();
+  hex_event(HEX_EV_LANE_RESET, 1, d.t);
+  in(HEX_SRC_LANE, 1, "{\"ps\":1,\"t\":7,\"h\":[{\"type\":\"input\",\"action\":\"left\",\"es\":1}]}", d.t + 4);
+  d.run(500);
+  const Value perf = json::parse(hex_perf());
+  for (const char* key : {"fps", "presented", "skipped", "late", "frameMs", "simMs", "buildMs", "submitMs", "inputToFrameMs", "quads",
+                          "dropped", "textUploads"}) {
+    CHECK(perf.has(key));
+  }
+  CHECK(json::num_field(perf, "presented") > 0 && json::num_field(*perf.find("inputToFrameMs"), "p50") == 12);
 }
 
 // ---- looking in -------------------------------------------------------------------------------------------
@@ -311,7 +616,7 @@ void goodbyes() {
 void stateNames() {
   bootRoom(0);
   for (const char* key : {"snapshot", "roomState", "paused", "pauseReason", "disconnected", "link", "room", "instance", "order",
-                          "seats", "elapsed", "ended"}) {
+                          "seats", "elapsed", "ended", "layout", "ready"}) {
     CHECK(state().has(key));
   }
   CHECK(canonical_stringify(*state().find("link")) == "{\"attempt\":0,\"max\":5,\"state\":\"ok\"}");
@@ -352,6 +657,15 @@ int main() {
   stalledHost();
   timeRunsBackwards();
   goodbyes();
+  firstPicture();
+  stillFrames();
+  effectsClock();
+  ambient();
+  rejoinCode();
+  winnerBurst();
+  layout();
+  wordsAgain();
+  perfNumbers();
   stateNames();
   fixtures();
   std::printf("abi: %d failures\n", failures);

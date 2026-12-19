@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <optional>
 #include <utility>
 
 #include "host.h"
@@ -16,8 +17,10 @@ constexpr int SETTLE = 3;
 Scene scene;
 uint32_t surfaceSeen = 0, textTexture = 0;
 const AtlasPage* asked = nullptr;
-int awaited = 0;   // strings the host still owes
-int due = 0;       // frames to present, whatever the scene says
+std::vector<int> awaited;   // the strings the host still owes
+int due = 0;                // frames to present, whatever the scene says
+bool anew = false;
+std::optional<double> inputAt;   // the first one no picture has followed
 
 struct Samples {
   float v[512];
@@ -34,7 +37,7 @@ struct Samples {
 };
 
 struct Counters {
-  Samples interval, sim, build, submit, gpu;
+  Samples interval, sim, build, submit, gpu, input;
   double first = 0, last = 0;
   int presented = 0, skipped = 0, textUploads = 0;
   size_t quads = 0;   // at most in a frame
@@ -43,6 +46,25 @@ uint32_t droppedBefore = 0;
 
 using Clock = std::chrono::steady_clock;
 double msSince(Clock::time_point start) { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); }
+
+// Builds the scene and hands the host what changed.
+void draw(const SceneInput& in) {
+  const bool built = scene.build(in);
+  // Also before the first board is drawn, and when build() had nothing to draw.
+  if (textTexture != scene.text().texture) {
+    textTexture = scene.text().texture;
+    awaited.clear();   // every slot was asked for anew
+    host::createText(scene.text().width, scene.text().height);
+  }
+  if (!built) return;
+  due = std::max(due, 1);
+  size_t quads = 0;
+  for (int i = 0; i < BATCHES; i++) {
+    quads += scene.batch(i).count();
+    if (scene.changed() >> i & 1) host::setBatch(i, scene.batch(i));
+  }
+  counters.quads = std::max(counters.quads, quads);
+}
 
 }  // namespace
 
@@ -65,21 +87,15 @@ bool frame(double nowMs, double simMs, SceneInput in) {
   const Surface& s = host::surface();
   in.widthPx = s.widthPx, in.heightPx = s.heightPx, in.scale = s.scale;
   in.safeL = s.safeL, in.safeT = s.safeT, in.safeR = s.safeR, in.safeB = s.safeB;
-  const bool built = scene.build(in);
-  // Also before the first board is drawn, and when build() had nothing to draw.
-  if (textTexture != scene.text().texture) {
-    textTexture = scene.text().texture;
-    host::createText(scene.text().width, scene.text().height);
+  if (anew) {
+    // By way of the lobby, which takes the last match down.
+    SceneInput lobby = in;
+    lobby.screen = Screen::Lobby;
+    scene.redraw();
+    draw(lobby);
+    anew = false;
   }
-  if (built) {
-    due = std::max(due, 1);
-    size_t quads = 0;
-    for (int i = 0; i < BATCHES; i++) {
-      quads += scene.batch(i).count();
-      if (scene.changed() >> i & 1) host::setBatch(i, scene.batch(i));
-    }
-    counters.quads = std::max(counters.quads, quads);
-  }
+  draw(in);
   counters.build.add(msSince(start));
   if (!due) return false;
 
@@ -87,9 +103,20 @@ bool frame(double nowMs, double simMs, SceneInput in) {
   const bool presented = host::present();
   counters.submit.add(msSince(submitted));
   if (const double gpu = host::gpuMs(); gpu > 0) counters.gpu.add(gpu);
-  if (presented) due--;
+  if (presented) {
+    due--;
+    if (inputAt) counters.input.add(std::max(0., nowMs - *inputAt));   // a frame's time may lie before it
+    inputAt.reset();
+  }
   ++(presented ? counters.presented : counters.skipped);
   return presented;
+}
+
+void restart() {
+  anew = true;
+  asked = nullptr;
+  inputAt.reset();
+  retext();
 }
 
 const char* takeAsset() {
@@ -102,7 +129,7 @@ const char* takeAsset() {
 
 std::vector<TextRequest> takeText() {
   std::vector<TextRequest> requests = std::exchange(scene.text().requests, {});
-  awaited += int(requests.size());
+  for (const TextRequest& r : requests) awaited.push_back(r.id);
   return requests;
 }
 
@@ -114,7 +141,7 @@ bool loadAtlas(const uint8_t* png, uint32_t length) {
 }
 
 void placeText(int id, uint32_t width, uint32_t height, int baseline, const uint8_t* rgbaPremultiplied) {
-  awaited--;
+  awaited.erase(std::remove(awaited.begin(), awaited.end(), id), awaited.end());
   const Sprite* at = scene.text().place(id, width, height, baseline);
   if (!at) return;
   host::uploadText(at->x, at->y, width, height, rgbaPremultiplied);
@@ -122,10 +149,18 @@ void placeText(int id, uint32_t width, uint32_t height, int baseline, const uint
   due = SETTLE;
 }
 
-void retext() { scene.resetText(); }
+void retext() {
+  scene.resetText();
+  due = SETTLE;
+}
 
 bool ready() {
-  return host::atlas() && host::atlas() == scene.wantedAtlas() && !awaited && scene.text().requests.empty() && !due;
+  return host::atlas() && host::atlas() == scene.wantedAtlas() && surfaceSeen == host::surfaceRevision()
+      && awaited.empty() && scene.text().requests.empty() && !due;
+}
+
+void inputArrived(double nowMs) {
+  if (!inputAt) inputAt = nowMs;
 }
 
 std::string perf() {
@@ -136,11 +171,12 @@ std::string perf() {
   int late = 0;
   for (uint32_t i = 0; i < std::min(c.interval.count, 512u); i++) late += c.interval.v[i] > frame * 1.5f;
 
-  char out[512];
+  char out[768];
   int n = std::snprintf(out, sizeof out, "{\"fps\":%.1f,\"presented\":%d,\"skipped\":%d,\"late\":%d",
                         c.last > c.first ? c.presented * 1000. / (c.last - c.first) : 0., c.presented, c.skipped, late);
   const std::pair<const char*, const Samples*> times[] = {
-      {"frameMs", &c.interval}, {"simMs", &c.sim}, {"buildMs", &c.build}, {"submitMs", &c.submit}, {"gpuMs", &c.gpu}};
+      {"frameMs", &c.interval}, {"simMs", &c.sim}, {"buildMs", &c.build}, {"submitMs", &c.submit}, {"gpuMs", &c.gpu},
+      {"inputToFrameMs", &c.input}};
   for (const auto& [name, samples] : times) {
     if (samples->count) n += std::snprintf(out + n, sizeof out - n, ",\"%s\":{\"p50\":%.2f,\"p95\":%.2f}", name, samples->at(.5), samples->at(.95));
   }

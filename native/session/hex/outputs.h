@@ -7,6 +7,14 @@
 //           socket before it; nothing that one still says may come in any more.
 //   rtc     {"peer":3,"signal":{"__rtc":...}} | {"peer":3,"close":true}, in order
 //   audio   the cues below, in order
+//   asset   atlas pages for hex_asset: "atlas-1x" | "atlas-full"
+//   text    strings and QR codes for hex_text. native/scene/hex/text_slots.h says what
+//           the bitmap has to look like.
+//             {"id":12,"parts":[{"key":"hud_level","n":3},{"lit":"  \u00b7  "},...],
+//              "px":16,"weight":550,"color":"#B7C4DF","spacing":0,"outline":0}
+//             {"id":40,"qr":"https://...","px":220}
+//           The keys: hud_hold hud_next hud_empty hud_level n_lines ko double triple
+//           disconnected scan_to_rejoin
 //   store   {"highscores":"<text>","muted":true}, what to keep for the next launch
 //   chrome  the document of public/display/ChromeModel.js, whole
 #pragma once
@@ -29,6 +37,8 @@ struct Outputs {
   std::vector<std::string> link;            // a URL to open, empty to close
   std::vector<Rtc> rtc;
   std::vector<Cue> audio;
+  std::vector<std::string> asset;
+  std::vector<Value> text;                  // as they go out
   std::optional<std::string> highscores;
   std::optional<bool> muted;
   Value chrome;                             // UNDEF while it has not moved

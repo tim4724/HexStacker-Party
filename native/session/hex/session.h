@@ -7,8 +7,10 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "hex/canonical.h"
@@ -39,8 +41,18 @@ class Session {
   void advance(double nowMs);
   // One frame of the simulation, by the frames' own clock.
   void frame(double nowMs);
-  // What the simulation did in the last frame, for the effects.
+
+  // ---- what the scene shows ------------------------------------------------------------
+  const RoomCore& room() const { return room_; }
+  // From the first frame of a round until the lobby. Its seats are in board order.
+  const Game* game() const { return game_ ? &*game_ : nullptr; }
+  // What the simulation did in the last frame.
   const List<SimEvent, 9 * MAX_PLAYERS + 1>& frameEvents() const { return frameEvents_; }
+  // The clock of the effects: the frames' own, which a frozen room stops.
+  double fxMs() const { return fxMs_; }
+  // Where the code on a dropped player's board leads. Empty on AirConsole, whose
+  // players join through its app.
+  const std::string& claimUrl(int peer);
 
   // ---- what comes in ------------------------------------------------------------------
   // One frame off the relay, one packet from a peer's lane. False when it is none.
@@ -72,6 +84,9 @@ class Session {
   void goOffline();
 
   // ---- what goes out --------------------------------------------------------------------
+  // What the renderer asks of the host, in the words of outputs.h.
+  void askAsset(const char* page) { out_.asset.push_back(page); }
+  void askText(Value request) { out_.text.push_back(std::move(request)); }
   bool pending();
   void drain(std::string& json);
   // For the e2e specs: the fields are explained above _displayState() in
@@ -137,6 +152,8 @@ class Session {
   std::optional<Game> game_;          // from the first frame of a round until the lobby
   List<SimEvent, 9 * MAX_PLAYERS + 1> frameEvents_;
   std::vector<Lane> lanes_;
+  double frameMs_ = 0, fxMs_ = 0;     // of the last frame
+  std::map<int, std::string> claimUrls_;   // of this room
 
   double now_ = 0;                    // of the call, or of the timer that fires in it
   std::optional<Publish> batch_;      // while a batch runs: what it has earned so far

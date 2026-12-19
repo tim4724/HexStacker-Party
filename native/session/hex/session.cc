@@ -85,6 +85,8 @@ void Session::fire(const Deadlines::Fired& fired) {
 
 void Session::frame(double nowMs) {
   frameEvents_.clear();
+  if (!room_.paused()) fxMs_ += std::clamp(nowMs - frameMs_, 0.0, MAX_FRAME_DELTA_MS);
+  frameMs_ = nowMs;
   if (!game_) return;
   if (room_.state() != RoomState::PLAYING || room_.paused()) return game_->resetFrameClock();
   game_->frame(nowMs);
@@ -310,6 +312,7 @@ void Session::clearRoom() {
   room_.reset();
   overlay_ = false;
   ranking_.clear();
+  claimUrls_.clear();
 }
 
 // ---- liveness -------------------------------------------------------------------------------------
@@ -618,6 +621,15 @@ void Session::closeLane(int peer) {
 
 void Session::closeLanes() {
   while (!lanes_.empty()) closeLane(lanes_.front().peer);
+}
+
+const std::string& Session::claimUrl(int peer) {
+  std::string& url = claimUrls_[peer];
+  if (!url.empty() || airconsole_ || link_.room.empty()) return url;
+  url = link_.joinUrl();
+  // Before the fragment, which carries the instance.
+  url.insert(std::min(url.find('#'), url.size()), "?claim=" + std::to_string(peer));
+  return url;
 }
 
 // ---- what goes out --------------------------------------------------------------------------------------------

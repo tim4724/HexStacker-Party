@@ -6,8 +6,8 @@
 namespace hex {
 
 bool Outputs::empty() const {
-  return send.empty() && link.empty() && rtc.empty() && audio.empty() && !highscores && !muted
-      && chrome.type == Value::UNDEF;
+  return send.empty() && link.empty() && rtc.empty() && audio.empty() && asset.empty() && text.empty()
+      && !highscores && !muted && chrome.type == Value::UNDEF;
 }
 
 void Outputs::drain(std::string& json) {
@@ -33,6 +33,8 @@ void Outputs::drain(std::string& json) {
     return v;
   });
   list("audio", audio, [](Cue cue) { return Value::Str(CUE_NAMES[int(cue)]); });
+  list("asset", asset, [](std::string& page) { return Value::Str(std::move(page)); });
+  list("text", text, [](Value& request) { return std::move(request); });
   if (highscores || muted) {
     Value store = Value::Obj();
     if (highscores) store.set("highscores", Value::Str(std::move(*highscores)));

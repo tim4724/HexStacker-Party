@@ -8,7 +8,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # never needs an edit here. CONFIGURE_DEPENDS re-runs the globs on every build.
 #
 #   <lib>/hex/*.cc        the library of that directory (json, sim, room, session, scene)
-#   render/*.cc, *.mat    the Filament host, only with -DFILAMENT_SDK
+#   render/picture.cc     what hex_core.cc draws with; no Filament in it
+#   render/host.cc, *.mat the Filament host behind it, only with -DFILAMENT_SDK. Without
+#                         one, test/testsupport/recording_host.cc takes its place
 #   abi/hex_surface_*.cc  one per platform, picked by the target platform
 #   test/<name>_check.cc  the ctests <name> and record_<name>
 
@@ -52,7 +54,9 @@ target_link_libraries(hex_double_conversion PUBLIC hex_strict_fp)
 #
 # A library sees its own headers and its dependencies', nothing else. That is
 # what keeps hex_scene free of session and room headers: it links hex_sim only.
-set(HEX_APP_SOURCES ${HEX_DC_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/abi/hex_core.cc)
+set(HEX_CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/abi/hex_core.cc ${CMAKE_CURRENT_SOURCE_DIR}/render/picture.cc)
+set(HEX_RECORDING_HOST ${CMAKE_CURRENT_SOURCE_DIR}/test/testsupport/recording_host.cc)
+set(HEX_APP_SOURCES ${HEX_DC_SOURCES} ${HEX_CORE_SOURCES})
 set(HEX_APP_INCLUDES
   ${CMAKE_CURRENT_SOURCE_DIR}/abi
   ${CMAKE_CURRENT_SOURCE_DIR}/render
@@ -81,11 +85,9 @@ hex_library(hex_session session hex_sim hex_room hex_json)
 hex_library(hex_scene   scene   hex_sim)
 
 # ---- The ABI without a GPU ---------------------------------------------------
-# abi/hex_core.cc with hex_surface_none.cc: what the checks drive through hex.h.
-file(GLOB HEX_SURFACE_NONE CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/abi/hex_surface_none.cc)
-add_library(hex_abi STATIC abi/hex_core.cc ${HEX_SURFACE_NONE})
-target_include_directories(hex_abi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/abi
-  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/render ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb)
+# abi/hex_core.cc on the recording host: what the checks drive through hex.h.
+add_library(hex_abi STATIC ${HEX_CORE_SOURCES} abi/hex_surface_none.cc ${HEX_RECORDING_HOST})
+target_include_directories(hex_abi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/abi ${CMAKE_CURRENT_SOURCE_DIR}/render)
 target_link_libraries(hex_abi PUBLIC hex_session hex_scene)
 
 # ---- Checks ------------------------------------------------------------------
@@ -139,7 +141,7 @@ endforeach()
 
 # ---- The Filament host -------------------------------------------------------
 # Only with -DFILAMENT_SDK, which is what lets CI configure this tree without
-# one. render/*.cc plus the platform's surface file, as OBJECTS that go into the
+# one. render/host.cc plus the platform's surface file, as OBJECTS that go into the
 # app module whole. C++20 without RTTI and exceptions, like Filament.
 #
 # Every render/<name>.mat is compiled per build by the pinned fork's own matc
@@ -158,14 +160,9 @@ if(DEFINED FILAMENT_SDK)
   else()
     message(FATAL_ERROR "FILAMENT_SDK is for the web, tvOS and Android builds (native/scripts/build-*.sh)")
   endif()
-  file(GLOB HEX_RENDER_SOURCES CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/render/*.cc
-    ${CMAKE_CURRENT_SOURCE_DIR}/abi/${surface})
   file(GLOB HEX_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/render/*.mat)
-endif()
 
-if(HEX_RENDER_SOURCES)
-  add_library(hex_render OBJECT ${HEX_RENDER_SOURCES})
+  add_library(hex_render OBJECT render/host.cc render/bench.cc abi/${surface})
   set_target_properties(hex_render PROPERTIES CXX_STANDARD 20 OBJCXX_STANDARD 20)
   # -fno-objc-exceptions: an ObjC++ unit defines __EXCEPTIONS anyway, and
   # Filament's robin-map `throw` then fails to compile.
@@ -233,7 +230,9 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB -sASSERTIONS=0
     "-sEXPORTED_FUNCTIONS=_malloc,_free"
     "-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString")
-  if(TARGET hex_render)
+  if(NOT TARGET hex_render)
+    target_sources(hexcore_web PRIVATE ${HEX_RECORDING_HOST})
+  else()
     target_link_options(hexcore_web PRIVATE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
       --js-library ${CMAKE_CURRENT_SOURCE_DIR}/abi/gl_map_buffer_stubs.js)
   endif()

@@ -19,6 +19,11 @@ namespace hex::picture {
 // nowMs and simMs, the time the caller spent on the simulation, are for perf().
 bool frame(double nowMs, double simMs, SceneInput in);
 
+// Another session, or another match under a running one: the next frame owes
+// nothing to the ones before it, and whatever the host had not answered is asked
+// for again.
+void restart();
+
 // What the host has to answer, each handed out once: the name of an atlas page
 // (null: none) and the strings.
 const char* takeAsset();
@@ -30,6 +35,9 @@ void retext();   // the language or the fonts changed: every string is asked for
 
 // Everything asked for has arrived and been on the surface for a few frames.
 bool ready();
+
+// A player's input arrived. perf() has the time until the next picture.
+void inputArrived(double nowMs);
 
 // Since the last call, as one JSON object. Times have p50 and p95; a frame is late
 // when it came more than half a frame after its turn.
