@@ -6,7 +6,8 @@ const { LOCALES } = require('../../public/shared/i18n.js');
  * The phone device chooser never scrolls: fitDeviceChoice (display.js) drops
  * optional content tier by tier until the layout fits. The height it needs
  * depends on locale and fonts, so every locale is checked at sizes spanning
- * each tier: nothing may overflow, clip, or run under the banner's share icon.
+ * each tier: nothing may overflow, clip, drift from its icon, or run under the
+ * banner's share icon.
  */
 
 const SIZES = [
@@ -20,6 +21,7 @@ const SIZES = [
   [768, 1024], // tablet portrait
   [950, 700],  // narrow desktop window
   [660, 320],
+  [720, 235],  // the first tier widens the hint's column
   [740, 360],  // phone landscape
   [915, 260],  // phone landscape under Chrome's toolbars: the last tiers
 ];
@@ -58,6 +60,16 @@ function findIssues() {
       const t = textBox(el).getBoundingClientRect();
       if (t.left < b.left - 1 || t.right > b.right + 1) issues.push(`"${el.textContent.trim()}" clipped`);
     }
+  }
+  const phones = dc.querySelector('[data-i18n="device_choice_phones"]');
+  if (phones.getClientRects().length) {
+    const stray = phones.getBoundingClientRect().width - textBox(phones).getBoundingClientRect().width;
+    if (stray > 1) issues.push(`phones hint box is ${stray}px wider than its text`);
+    const { width } = phones.style;
+    const wrapped = phones.offsetHeight;
+    phones.style.width = '';
+    if (phones.offsetHeight < wrapped) issues.push('phones hint wraps with room to spare');
+    phones.style.width = width;
   }
   const banner = dc.querySelector('.device-choice__banner').getBoundingClientRect();
   const share = dc.querySelector('.device-choice__share').getBoundingClientRect();

@@ -168,9 +168,17 @@ var BAIL_KEYS = ['room_not_found', 'game_full', 'game_ended'];
 // unknown until they load, can change what wraps.
 function fitDeviceChoice() {
   for (var i = 1; i <= 6; i++) deviceChoice.classList.remove('fit-' + i);
+  var phones = deviceChoice.querySelector('[data-i18n="device_choice_phones"]');
+  phones.style.width = '';
   for (var tier = 1; tier <= 6 && deviceChoice.scrollHeight > deviceChoice.clientHeight; tier++) {
     deviceChoice.classList.add('fit-' + tier);
   }
+  // Wrapped text keeps its full-width box, stranding the centred lines away
+  // from the icon beside them: shrink the box to the lines. Last, because a
+  // tier can widen the column enough to unwrap it.
+  var lines = document.createRange();
+  lines.selectNodeContents(phones);
+  phones.style.width = Math.ceil(lines.getBoundingClientRect().width) + 'px';
 }
 if (deviceChoice && typeof ResizeObserver === 'function') {
   // Border box: the fit's own padding change must not re-trigger the observer.
