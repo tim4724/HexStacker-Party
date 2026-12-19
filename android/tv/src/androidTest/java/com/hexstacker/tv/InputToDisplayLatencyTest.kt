@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
  * the composition is in it, the panel's own processing is not. The boards stand still but
  * for the presses, so every frame belongs to the press before it.
  *
- * Compares debug.hex.early (HexHost) off and on, alternating. Needs an awake TV:
+ * Needs an awake TV:
  *
  *   ./gradlew :tv:connectedDebugAndroidTest \
  *     -Pandroid.testInstrumentationRunnerArguments.class=com.hexstacker.tv.InputToDisplayLatencyTest
@@ -32,15 +32,10 @@ class InputToDisplayLatencyTest {
 
     @Test
     fun pressToPresentedFrame() {
-        try {
-            for (early in listOf(0, 1, 0, 1)) for (players in listOf(1, 8)) measure(early, players)
-        } finally {
-            device.executeShellCommand("setprop debug.hex.early 0")
-        }
+        repeat(2) { for (players in listOf(1, 8)) measure(players) }
     }
 
-    private fun measure(early: Int, players: Int) {
-        device.executeShellCommand("setprop debug.hex.early $early") // read when the host starts
+    private fun measure(players: Int) {
         val activity = instrumentation.startActivitySync(
             Intent(instrumentation.targetContext, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -58,7 +53,7 @@ class InputToDisplayLatencyTest {
             assertTrue("only ${ms.size} of ${presses.size} presses have a frame", ms.size >= presses.size * 0.9)
             Log.i(
                 "HexPerf",
-                "press to presented frame, early=$early, $players player(s): n=${ms.size} p50=%.1f ms p95=%.1f ms"
+                "press to presented frame, $players player(s): n=${ms.size} p50=%.1f ms p95=%.1f ms"
                     .format(ms[ms.size / 2], ms[ms.size * 95 / 100]),
             )
         } finally {
@@ -82,7 +77,7 @@ class InputToDisplayLatencyTest {
         script.writeText(
             """
             layer=$(dumpsys SurfaceFlinger --list | sed -E 's/^RequestedLayerState\{(.*) parentId=.*/\1/' |
-              grep MainActivity | grep -E 'BLAST|^SurfaceView - ' | tail -1)
+              grep MainActivity | grep -E 'BLAST|^SurfaceView - ' | tail -n 1)
             dumpsys SurfaceFlinger --latency "${'$'}layer"
             """.trimIndent(),
         )

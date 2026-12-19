@@ -82,10 +82,6 @@ class HexHost(
     private val logsPerf = debugProperty("debug.hex.perf")
     private var perfAt = 0L
 
-    // adb shell setprop debug.hex.early 1: a press draws at once when the display has no
-    // frame of ours waiting. InputToDisplayLatencyTest measures whether it is worth it.
-    private val earlyFrame = debugProperty("debug.hex.early")
-
     private val socket = RelaySocket(
         post = ::onGame,
         onOpen = { event(Hex.EV_SOCKET_OPEN) },
@@ -245,7 +241,9 @@ class HexHost(
 
     internal fun lane(peer: Int, packet: ByteArray, answer: (ByteArray) -> Unit) = onGame {
         input(Hex.SRC_LANE, peer, packet, answer)
-        if (earlyFrame && idle && pumping) frame(now())
+        // Not at the next vsync: no frame of ours is waiting, and this one makes the
+        // composition before (InputToDisplayLatencyTest).
+        if (idle && pumping) frame(now())
     }
 
     private fun event(event: Int, arg: Int = 0) = called(Hex.event(event, arg, now()))
