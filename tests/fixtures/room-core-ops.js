@@ -522,6 +522,35 @@ const OPS = [
   ...BLOCKED_NAMES.map((n) => (
     { m: 'addPlayer', a: [n, { playerName: 'HX-' + n, playerIndex: 0, startLevel: 1, helloSeen: true }] })),
   { m: 'generateAutoName', a: [null, 'HX-5'] },
+
+  // --- more highscore names than rows ------------------------------------------------------
+  // Three tie for the tenth: the oldest stays.
+  { m: 'reset', a: [] },
+  { m: 'addHighscores', a: [
+    [{ name: 'Kai', lines: 5 }, { name: 'Liv', lines: 5 },
+      ...['Ada', 'Bea', 'Cem', 'Dee', 'Eva', 'Fay', 'Gil', 'Hal', 'Ida'].map((name, i) => ({ name, lines: 20 - i }))],
+    [{ playerId: 1, playerName: 'Max', rank: 1, lines: 5 }],
+  ] },
+
+  // --- the seat of somebody who only waited ---------------------------------------------------
+  ...[1, 2].map((peer) => ({ m: 'peerJoined', a: [peer, 97000] })),
+  { m: 'transitionTo', a: ['countdown'] },
+  { m: 'transitionTo', a: ['playing'] },
+  ...[3, 4].map((peer) => ({ m: 'peerJoined', a: [peer, 97000] })),
+  { m: 'markDisconnected', a: [3] },
+  { m: 'claimablePeerIndex', a: [4, { rejoinToken: 3 }] },   // no board: nothing to claim
+
+  // --- a departure on the results follows the participants as they are now --------------------
+  { m: 'transitionTo', a: ['results'] },
+  { m: 'markDisconnected', a: [2] },
+  { m: 'addParticipant', a: [4] },
+  { g: 'host' },                                         // 1 still
+  { m: 'peerLeft', a: [1] },
+  { g: 'host' },                                         // 4, who can host since
+
+  // --- a rejoin token is what Number() reads, and it reads no hex float nor a signed 0x ---------
+  ...['0x2', '0X02', '0x1p1', '0x1.0p1', '0x.8p2', '0x1P+1', '0x2.', '+0x2', '0x'].map((rejoinToken) => (
+    { m: 'claimablePeerIndex', a: [3, { rejoinToken }] })),
 ];
 
 module.exports = { INIT, OPS };

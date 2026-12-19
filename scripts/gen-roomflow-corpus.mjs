@@ -266,6 +266,18 @@ function sweep(seed) {
 }
 for (let seed = 1; seed <= 24; seed++) scripts.push(sweep(seed));
 
+// Nobody ticks outside the round, where a tick would clear the deadline as well.
+scripts.push({ name: 'grace-does-not-outlive-the-round', ops: [
+  add(0), to('countdown'), to('playing'), add(1),
+  { op: 'markDisconnected', p: 0 },
+  { op: 'graceTick', t: 1000 },                 // arms for 6000
+  { op: 'markReconnected', p: 0 },
+  to('results'), to('countdown'), to('playing'), add(2),
+  { op: 'markDisconnected', p: 0 }, { op: 'markDisconnected', p: 1 },
+  { op: 'graceTick', t: 99000 },                // a window of its own
+  { op: 'graceTick', t: 104000 },
+] });
+
 const recorded = [{ liveness: LIVENESS }, ...scripts.map(runScript)].map(canonicalStringify).join('\n') + '\n';
 if (!process.argv.includes('--check')) {
   fs.writeFileSync(OUT, recorded);

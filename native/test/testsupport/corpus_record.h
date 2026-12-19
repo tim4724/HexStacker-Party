@@ -17,6 +17,8 @@
 // place of the recorded ones. It never invents a case: which ops, in which
 // order, with which arguments is read off the committed file.
 //
+// Where every line can be recomputed on its own, check_lines() is the whole check.
+//
 // An unexplained difference between a re-recorded file and the committed one is
 // a defect in the change, never in the fixture.
 #pragma once
@@ -73,6 +75,36 @@ inline bool wants_record(int argc, char** argv, std::string* fixtures, std::stri
     if (a.rfind("--out=", 0) == 0) { *outDir = a.substr(6); continue; }
   }
   return seen && !outDir->empty();
+}
+
+// Both forms of the command line for one JSONL file: a recomputed line has to be
+// the recorded one.
+inline int check_lines(int argc, char** argv, const std::string& fileName, const Recompute& f) {
+  std::string fixtures, outDir;
+  if (wants_record(argc, argv, &fixtures, &outDir)) return record(fixtures + fileName, outDir + fileName, f);
+  if (argc != 2) {
+    std::fprintf(stderr, "usage: %s <fixtures> | --record <fixtures> --out=<dir>\n", argv[0]);
+    return 2;
+  }
+  const std::string path = argv[1] + fileName;
+  std::ifstream in(path, std::ios::binary);
+  int lines = 0, bad = 0;
+  for (std::string text, err; std::getline(in, text);) {
+    lines++;
+    Value line;
+    if (!read_line(text, line, &err)) {
+      std::fprintf(stderr, "FAIL line %d: %s\n", lines, err.c_str());
+      return 1;
+    }
+    const Diff d = diff_val(line, f(line), "");
+    if (!d.differ || ++bad > 10) continue;
+    const Value* name = line.find(line.has("name") ? "name" : "op");
+    std::fprintf(stderr, "FAIL line %d (%s) at %s\n  recorded %s\n  replayed %s\n", lines, name ? name->str.c_str() : "",
+                 d.path.c_str(), d.expected.c_str(), d.actual.c_str());
+  }
+  std::printf("%s: %d lines, %d bad\n", &fileName[1], lines, bad);
+  if (lines < 2) std::fprintf(stderr, "FAIL nothing to replay in %s\n", path.c_str());   // one may be a header
+  return lines >= 2 && bad == 0 ? 0 : 1;
 }
 
 }  // namespace corpus

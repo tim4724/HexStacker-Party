@@ -1,15 +1,11 @@
 // Replays tests/fixtures/roomflow-corpus.jsonl (scripts/gen-roomflow-corpus.mjs):
 // per op what it returned and everything the room can be asked after it.
 
-#include <cstdio>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "corpus_diff.h"
 #include "corpus_record.h"
-#include "hex/canonical.h"
 #include "hex/json_read.h"
 #include "hex/room_flow.h"
 
@@ -17,8 +13,6 @@ using namespace hex;
 using namespace hex::corpus;
 
 namespace {
-
-const char FILE_NAME[] = "/roomflow-corpus.jsonl";
 
 const RoomState STATES[] = {RoomState::LOBBY, RoomState::COUNTDOWN, RoomState::PLAYING, RoomState::RESULTS};
 
@@ -134,36 +128,8 @@ Value recompute(const Value& line) {
   return out;
 }
 
-int replay(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  int lines = 0, bad = 0;
-  for (std::string text, err; std::getline(in, text);) {
-    lines++;
-    Value line;
-    if (!read_line(text, line, &err)) {
-      std::fprintf(stderr, "FAIL line %d: %s\n", lines, err.c_str());
-      return 1;
-    }
-    const Diff d = diff_val(line, recompute(line), "");
-    if (!d.differ || ++bad > 10) continue;
-    std::fprintf(stderr, "FAIL line %d (%s) at %s\n  recorded %s\n  replayed %s\n", lines,
-                 json::str_field(line, "name").c_str(), d.path.c_str(), d.expected.c_str(), d.actual.c_str());
-  }
-  std::printf("roomflow: %d lines, %d bad\n", lines, bad);
-  if (lines < 2) std::fprintf(stderr, "FAIL nothing to replay in %s\n", path.c_str());
-  return lines >= 2 && bad == 0 ? 0 : 1;
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string fixtures, outDir;
-  if (wants_record(argc, argv, &fixtures, &outDir)) {
-    return record(fixtures + FILE_NAME, outDir + FILE_NAME, recompute);
-  }
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: roomflow_check <fixtures> | --record <fixtures> --out=<dir>\n");
-    return 2;
-  }
-  return replay(std::string(argv[1]) + FILE_NAME);
+  return check_lines(argc, argv, "/roomflow-corpus.jsonl", recompute);
 }

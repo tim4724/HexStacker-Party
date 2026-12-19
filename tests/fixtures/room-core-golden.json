@@ -3936,6 +3936,235 @@
         null,
         "HX-5"
       ]
+    },
+    {
+      "m": "reset",
+      "a": []
+    },
+    {
+      "m": "addHighscores",
+      "a": [
+        [
+          {
+            "name": "Kai",
+            "lines": 5
+          },
+          {
+            "name": "Liv",
+            "lines": 5
+          },
+          {
+            "name": "Ada",
+            "lines": 20
+          },
+          {
+            "name": "Bea",
+            "lines": 19
+          },
+          {
+            "name": "Cem",
+            "lines": 18
+          },
+          {
+            "name": "Dee",
+            "lines": 17
+          },
+          {
+            "name": "Eva",
+            "lines": 16
+          },
+          {
+            "name": "Fay",
+            "lines": 15
+          },
+          {
+            "name": "Gil",
+            "lines": 14
+          },
+          {
+            "name": "Hal",
+            "lines": 13
+          },
+          {
+            "name": "Ida",
+            "lines": 12
+          }
+        ],
+        [
+          {
+            "playerId": 1,
+            "playerName": "Max",
+            "rank": 1,
+            "lines": 5
+          }
+        ]
+      ]
+    },
+    {
+      "m": "peerJoined",
+      "a": [
+        1,
+        97000
+      ]
+    },
+    {
+      "m": "peerJoined",
+      "a": [
+        2,
+        97000
+      ]
+    },
+    {
+      "m": "transitionTo",
+      "a": [
+        "countdown"
+      ]
+    },
+    {
+      "m": "transitionTo",
+      "a": [
+        "playing"
+      ]
+    },
+    {
+      "m": "peerJoined",
+      "a": [
+        3,
+        97000
+      ]
+    },
+    {
+      "m": "peerJoined",
+      "a": [
+        4,
+        97000
+      ]
+    },
+    {
+      "m": "markDisconnected",
+      "a": [
+        3
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        4,
+        {
+          "rejoinToken": 3
+        }
+      ]
+    },
+    {
+      "m": "transitionTo",
+      "a": [
+        "results"
+      ]
+    },
+    {
+      "m": "markDisconnected",
+      "a": [
+        2
+      ]
+    },
+    {
+      "m": "addParticipant",
+      "a": [
+        4
+      ]
+    },
+    {
+      "g": "host"
+    },
+    {
+      "m": "peerLeft",
+      "a": [
+        1
+      ]
+    },
+    {
+      "g": "host"
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x2"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0X02"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x1p1"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x1.0p1"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x.8p2"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x1P+1"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x2."
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "+0x2"
+        }
+      ]
+    },
+    {
+      "m": "claimablePeerIndex",
+      "a": [
+        3,
+        {
+          "rejoinToken": "0x"
+        }
+      ]
     }
   ],
   "steps": [
@@ -39188,6 +39417,878 @@
           "99": {
             "name": "HX-99",
             "color": 0
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": null,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [],
+        "players": {}
+      }
+    },
+    {
+      "result": {
+        "board": [
+          {
+            "name": "Ada",
+            "lines": 20
+          },
+          {
+            "name": "Bea",
+            "lines": 19
+          },
+          {
+            "name": "Cem",
+            "lines": 18
+          },
+          {
+            "name": "Dee",
+            "lines": 17
+          },
+          {
+            "name": "Eva",
+            "lines": 16
+          },
+          {
+            "name": "Fay",
+            "lines": 15
+          },
+          {
+            "name": "Gil",
+            "lines": 14
+          },
+          {
+            "name": "Hal",
+            "lines": 13
+          },
+          {
+            "name": "Ida",
+            "lines": 12
+          },
+          {
+            "name": "Kai",
+            "lines": 5
+          }
+        ],
+        "entries": [
+          {
+            "rank": 1,
+            "name": "Ada",
+            "lines": 20,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 2,
+            "name": "Bea",
+            "lines": 19,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 3,
+            "name": "Cem",
+            "lines": 18,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 4,
+            "name": "Dee",
+            "lines": 17,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 5,
+            "name": "Eva",
+            "lines": 16,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 6,
+            "name": "Fay",
+            "lines": 15,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 7,
+            "name": "Gil",
+            "lines": 14,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 8,
+            "name": "Hal",
+            "lines": 13,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 9,
+            "name": "Ida",
+            "lines": 12,
+            "playerId": null,
+            "best": false
+          },
+          {
+            "rank": 10,
+            "name": "Kai",
+            "lines": 5,
+            "playerId": null,
+            "best": false
+          }
+        ]
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": null,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [],
+        "players": {}
+      }
+    },
+    {
+      "result": {
+        "added": true,
+        "colorIndex": 0,
+        "joinedLobby": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "added": true,
+        "colorIndex": 1,
+        "joinedLobby": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "lobby",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "countdown",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "added": true,
+        "colorIndex": 2,
+        "joinedLobby": false,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "added": true,
+        "colorIndex": 3,
+        "joinedLobby": false,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "playing",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "changed": true,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2,
+          4
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": 1,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 1,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          1,
+          2,
+          4
+        ],
+        "players": {
+          "1": {
+            "name": "HX-77",
+            "color": 0,
+            "helloSeen": false
+          },
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": {
+        "known": true,
+        "action": "removed",
+        "returnedToLobby": false,
+        "publish": "now"
+      },
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": 4,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": 2,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": 2,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
+          }
+        }
+      }
+    },
+    {
+      "result": null,
+      "snapshot": {
+        "roomState": "results",
+        "hostPeerIndex": 4,
+        "paused": false,
+        "displayMuted": false,
+        "participants": [
+          2,
+          4
+        ],
+        "players": {
+          "2": {
+            "name": "HX-22",
+            "color": 1,
+            "helloSeen": false
+          },
+          "3": {
+            "name": "HX-29",
+            "color": 2,
+            "helloSeen": false
+          },
+          "4": {
+            "name": "HX-10",
+            "color": 3,
+            "helloSeen": false
           }
         }
       }

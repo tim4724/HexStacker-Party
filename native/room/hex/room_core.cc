@@ -101,6 +101,9 @@ int peerFrom(const Value* raw) {
     n = raw->num;
   } else if (json::is_str(raw)) {
     const std::string text = trimmed(raw->str);
+    // strtod() also reads a signed 0x and hex floats. Number() does not.
+    const size_t x = text.find_first_of("xX");
+    if (x != std::string::npos && (x != 1 || text.find_first_of(".pP") != std::string::npos)) return NO_PEER;
     char* end = nullptr;
     n = std::strtod(text.c_str(), &end);
     if (text.empty() || end != text.c_str() + text.size()) return NO_PEER;
