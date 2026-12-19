@@ -19,6 +19,10 @@ namespace hex::picture {
 // nowMs and simMs, the time the caller spent on the simulation, are for perf().
 bool frame(double nowMs, double simMs, SceneInput in);
 
+// Lets the scene see a moment that is not presented by itself: an effect starts in the
+// frame of its event, and a fixture can begin in the middle of one.
+void pass(SceneInput in);
+
 // Another session, or another match under a running one: the next frame owes
 // nothing to the ones before it, and whatever the host had not answered is asked
 // for again.

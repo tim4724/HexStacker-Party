@@ -635,7 +635,46 @@ void stateNames() {
   CHECK(hex_drain() == std::string("{}"));
 }
 
+// A screen of the gallery goes the way of every other one: boards, strings, chrome.
 void fixtures() {
+  {
+    Display d;
+    const auto show = [&d](const char* json) {
+      CHECK(hex_fixture(json) != 0 && !hasError() && !ready());
+      d.run(200);
+      CHECK(ready());
+    };
+    show("{\"scenario\":\"playing\",\"variant\":\"garbage\"}");
+    const Value garbage = state();
+    const std::vector<Value>& boards = garbage.find("layout")->arr;
+    CHECK(boards.size() == 2 && boards[0].find("stack")->arr.empty());
+    const std::vector<double> rows = json::num_list(boards[1], "stack");
+    CHECK(rows.size() == 4 && rows[0] > rows[1] && rows[2] - rows[3] > (rows[0] - rows[1]) * 1.1);   // the gap before the batch
+    const size_t quads = onSurface(0);
+    CHECK(d.run(500) == 0);
+
+    // What belonged to the boards before is not on the next ones.
+    show("{\"scenario\":\"disconnected-controller\",\"players\":2}");
+    const size_t codes = onSurface(OVERLAY_TEXT);
+    CHECK(codes > 0 && canonical_stringify(*state().find("disconnected")) == "[2]");
+    show("{\"scenario\":\"ko\",\"players\":2}");
+    CHECK(json::num_list(state().find("layout")->arr.at(1), "stack").empty());
+    show("{\"scenario\":\"playing\",\"variant\":\"garbage\"}");
+    CHECK(onSurface(0) == quads && onSurface(OVERLAY_TEXT) == 0);
+
+    // The bench from one match into the next: no board keeps its KO.
+    CHECK(hex_fixture("{\"scenario\":\"bench\",\"players\":2,\"level\":1}") != 0);
+    double elapsed = 0, before = 0;
+    for (int i = 0; i < 8000 && elapsed >= before; i++) {
+      before = elapsed;
+      d.run(160);
+      elapsed = json::num_field(state(), "elapsed");
+    }
+    CHECK(elapsed < before && before > 70000);
+    d.run(200);
+    CHECK(onSurface(OVERLAY_TEXT) == 0 && onSurface(STATIC_TEXT) > 0);
+  }
+
   bootRoom(0);
   CHECK(hex_fixture("{\"scenario\":\"no such\"}") == 0 && hasError());
   hex_event(HEX_EV_RESET, 0, 10);

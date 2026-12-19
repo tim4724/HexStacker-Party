@@ -108,10 +108,11 @@ set(HEX_RECORD_BYTE_IDENTICAL scene_golden session)
 
 # Under emscripten the checks run in Node (-DCMAKE_CROSSCOMPILING_EMULATOR):
 # NODERAWFS reads the fixtures off the host file system, EXIT_RUNTIME lets ctest
-# see the exit code. On the check executables only, never on the browser module.
+# see the exit code, and the stack is the browser module's: a match alone is larger
+# than the default. On the check executables only, never on the browser module.
 function(hex_emscripten_cli target)
   if(EMSCRIPTEN)
-    target_link_options(${target} PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
+    target_link_options(${target} PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -sSTACK_SIZE=1MB)
   endif()
 endfunction()
 
@@ -162,7 +163,7 @@ if(DEFINED FILAMENT_SDK)
   endif()
   file(GLOB HEX_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/render/*.mat)
 
-  add_library(hex_render OBJECT render/host.cc render/bench.cc abi/${surface})
+  add_library(hex_render OBJECT render/host.cc abi/${surface})
   set_target_properties(hex_render PROPERTIES CXX_STANDARD 20 OBJCXX_STANDARD 20)
   # -fno-objc-exceptions: an ObjC++ unit defines __EXCEPTIONS anyway, and
   # Filament's robin-map `throw` then fails to compile.

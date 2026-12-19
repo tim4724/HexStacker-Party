@@ -20,6 +20,7 @@ const AtlasPage* asked = nullptr;
 std::vector<int> awaited;   // the strings the host still owes
 int due = 0;                // frames to present, whatever the scene says
 bool anew = false;
+uint32_t stale = 0;         // bit i: the host has an older batch i
 std::optional<double> inputAt;   // the first one no picture has followed
 
 struct Samples {
@@ -47,35 +48,33 @@ uint32_t droppedBefore = 0;
 using Clock = std::chrono::steady_clock;
 double msSince(Clock::time_point start) { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); }
 
-// Builds the scene and hands the host what changed.
-void draw(const SceneInput& in) {
-  const bool built = scene.build(in);
+void build(const SceneInput& in) {
+  if (scene.build(in)) {
+    stale |= scene.changed();
+    due = std::max(due, 1);
+  }
   // Also before the first board is drawn, and when build() had nothing to draw.
   if (textTexture != scene.text().texture) {
     textTexture = scene.text().texture;
     awaited.clear();   // every slot was asked for anew
     host::createText(scene.text().width, scene.text().height);
   }
-  if (!built) return;
-  due = std::max(due, 1);
+}
+
+void upload() {
   size_t quads = 0;
   for (int i = 0; i < BATCHES; i++) {
     quads += scene.batch(i).count();
-    if (scene.changed() >> i & 1) host::setBatch(i, scene.batch(i));
+    if (stale >> i & 1) host::setBatch(i, scene.batch(i));
   }
+  stale = 0;
   counters.quads = std::max(counters.quads, quads);
 }
 
 }  // namespace
 
-bool frame(double nowMs, double simMs, SceneInput in) {
-  if (!host::attached()) return false;
-  if (counters.last) counters.interval.add(nowMs - counters.last);
-  else counters.first = nowMs;
-  counters.last = nowMs;
-  counters.sim.add(simMs);
-
-  const Clock::time_point start = Clock::now();
+void pass(SceneInput in) {
+  if (!host::attached()) return;
   if (surfaceSeen != host::surfaceRevision()) {
     surfaceSeen = host::surfaceRevision();
     asked = nullptr;
@@ -92,10 +91,22 @@ bool frame(double nowMs, double simMs, SceneInput in) {
     SceneInput lobby = in;
     lobby.screen = Screen::Lobby;
     scene.redraw();
-    draw(lobby);
+    build(lobby);
     anew = false;
   }
-  draw(in);
+  build(in);
+}
+
+bool frame(double nowMs, double simMs, SceneInput in) {
+  if (!host::attached()) return false;
+  if (counters.last) counters.interval.add(nowMs - counters.last);
+  else counters.first = nowMs;
+  counters.last = nowMs;
+  counters.sim.add(simMs);
+
+  const Clock::time_point start = Clock::now();
+  pass(in);
+  if (stale) upload();
   counters.build.add(msSince(start));
   if (!due) return false;
 

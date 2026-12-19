@@ -43,10 +43,10 @@ async function look(page, box) {
   }, [BACKGROUND, box]);
 }
 
-// One per style tier. At tick 1500 every board holds tiles.
+// One per style tier. After 25 s every board holds tiles.
 for (const [players, level, least] of [[1, 11, .15], [4, 6, .45], [8, 1, .3]]) {
   test(`the engine draws ${players} board(s) at level ${level}, with text`, async ({ page }) => {
-    const errors = await open(page, `players=${players}&level=${level}&t=1500`);
+    const errors = await open(page, `players=${players}&level=${level}&t=25000`);
     const picture = await look(page);
     expect(picture.presented).toBe(true);
     expect(picture.corner).toEqual(BACKGROUND);
@@ -63,7 +63,7 @@ for (const [players, level, least] of [[1, 11, .15], [4, 6, .45], [8, 1, .3]]) {
 
 // The boards of a frame in which two are out and two still play.
 test('the layers lie in order: labels on trays, pieces on wells, KO on the dimmed board', async ({ page }) => {
-  await open(page, 'players=4&level=11&t=4310');
+  await open(page, 'players=4&level=11&t=71834');
   const [ko, labels, piece, dimmed] = await page.evaluate(() => {
     const { width, pixels } = window.smoke.shot();
     return [
@@ -88,11 +88,31 @@ test('the layers lie in order: labels on trays, pieces on wells, KO on the dimme
   expect(dimmed).toBe(0);
 });
 
+// On one surface. The popup is all its layer holds, so an empty layer has to go as well.
+test('a popup appears and goes', async ({ page, context }) => {
+  // The yellow of TRIPLE!, of which the tiles have a little too.
+  const yellow = (p) => p.evaluate(() => {
+    const { pixels } = window.smoke.shot();
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      count += [0xFF, 0xE0, 0x66].every((v, c) => Math.abs(pixels[i + c] - v) < 8);
+    }
+    return count;
+  });
+  const fresh = await context.newPage();
+  await open(fresh, 'players=2&level=11&t=11300');
+  await open(page, 'players=2&level=11&t=10600');
+  expect(await yellow(page)).toBeGreaterThan(await yellow(fresh) + 200);
+  await page.evaluate(() => window.smoke.show({ scenario: 'bench', players: 2, level: 11, t: 11300 }));
+  await ready(page);
+  expect((await look(page)).hash).toBe((await look(fresh)).hash);
+});
+
 test('twice the pixels show the same picture', async ({ page, browser, baseURL }) => {
-  await open(page, 'players=4&t=1500');
+  await open(page, 'players=4&t=25000');
   const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   const dense = await context.newPage();
-  await open(dense, 'players=4&t=1500');
+  await open(dense, 'players=4&t=25000');
   // The mean colours of squares of 16 CSS pixels.
   const [one, two] = await Promise.all([page, dense].map((p) => p.evaluate(() => {
     const { width, height, pixels } = window.smoke.shot();
@@ -110,12 +130,12 @@ test('twice the pixels show the same picture', async ({ page, browser, baseURL }
 });
 
 test('the insets move the picture of the smaller surface', async ({ page, context }) => {
-  await open(page, 'players=4&t=1500&safe=96,54,160,26');
+  await open(page, 'players=4&t=25000&safe=96,54,160,26');
   const inset = await look(page, [96, 54, 1024, 640]);
   expect(inset.outside).toBe(0);
   const small = await context.newPage();
   await small.setViewportSize({ width: 1024, height: 640 });
-  await open(small, 'players=4&t=1500');
+  await open(small, 'players=4&t=25000');
   expect((await look(small)).hash).toBe(inset.hash);
 });
 
@@ -124,7 +144,7 @@ test('a late atlas page does not stay on a surface that wants another', async ({
   const held = new Promise((resolve) => { release = () => resolve(undefined); });
   await page.route('**/atlas-1x.png', async (route) => { await held; await route.continue(); });
   const asked = page.waitForRequest('**/atlas-1x.png');
-  await page.goto('/engine-smoke.html?players=1&t=1500');
+  await page.goto('/engine-smoke.html?players=1&t=25000');
   await asked;
   await page.setViewportSize({ width: 2560, height: 1440 });
   await page.waitForFunction(() => window.smoke.pages.includes('atlas-full'));
@@ -135,7 +155,7 @@ test('a late atlas page does not stay on a surface that wants another', async ({
 });
 
 test('a frozen match draws nothing, a running one every frame', async ({ page }) => {
-  await open(page, 'players=2&t=1500');
+  await open(page, 'players=2&t=25000');
   // Level 1 without a gap to pulse and without garbage: nothing a clock moves.
   await page.evaluate(() => window.smoke.perf());
   await page.evaluate(() => new Promise((done) => { setTimeout(done, 300); }));
@@ -146,8 +166,9 @@ test('a frozen match draws nothing, a running one every frame', async ({ page })
   expect(still.presented).toBe(0);
 });
 
+// At a moment without effects: those do not move to another layout.
 test('the engine follows a resize', async ({ page, context }) => {
-  await open(page, 'players=4&t=1500');
+  await open(page, 'players=2&t=9500');
   const wide = await look(page);
   await page.setViewportSize({ width: 900, height: 700 });
   await page.waitForFunction(() => document.getElementById('board').width === 900);
@@ -158,7 +179,7 @@ test('the engine follows a resize', async ({ page, context }) => {
 
   const fresh = await context.newPage();
   await fresh.setViewportSize({ width: 900, height: 700 });
-  await open(fresh, 'players=4&t=1500');
+  await open(fresh, 'players=2&t=9500');
   expect((await look(fresh)).hash).toBe(resized.hash);
 });
 
@@ -168,7 +189,7 @@ const loseContext = (page) => page.evaluate(() => {
 });
 
 test('the engine comes back from lost contexts, but not without end', async ({ page }) => {
-  await open(page, 'players=4&t=1500');
+  await open(page, 'players=4&t=25000');
   const before = await look(page);
   for (let n = 1; n <= 3; n++) {
     await loseContext(page);
@@ -190,7 +211,7 @@ test('the engine comes back from lost contexts, but not without end', async ({ p
 });
 
 test('twenty rebuilds leak neither contexts nor memory', async ({ page }) => {
-  const errors = await open(page, 'players=8&t=1500');
+  const errors = await open(page, 'players=8&t=25000');
   const before = await look(page);
   let warm = 0;
   for (let n = 1; n <= 20; n++) {

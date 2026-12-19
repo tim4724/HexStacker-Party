@@ -262,6 +262,30 @@ void popupComesAndGoes() {
   host::detach();
 }
 
+// The scene can be walked up to a moment. Only what it has come to goes to the host.
+void walkedTo() {
+  Game game = match(1);
+  SceneInput in = gameScreen(game);
+  host::attach(nullptr, HD);
+  settle(in);
+  SimEvent clear;
+  clear.type = SimEvent::LINE_CLEAR;
+  clear.playerId = 1;
+  clear.lines = 2;
+  clear.cells.push({4, 12});
+  in.events = &clear;
+  in.eventCount = 1;
+  picture::pass(in);
+  in.eventCount = 0;
+  CHECK(recording.batches[OVERLAY_TEXT].empty() && !picture::ready());
+  for (in.fxMs = 20; in.fxMs < 300; in.fxMs += 20) picture::pass(in);
+  CHECK(recording.batches[OVERLAY_TEXT].empty() && strings.empty());
+  CHECK(frame(in) && !surface()[OVERLAY_TEXT].empty());
+  for (; in.fxMs < 900; in.fxMs += 20) picture::pass(in);
+  CHECK(frame(in) && surface()[OVERLAY_TEXT].empty());
+  host::detach();
+}
+
 // From one match straight to the next, without a lobby between them.
 void restarted() {
   Game old = match(2);
@@ -365,6 +389,7 @@ int main() {
   latePage();
   lateStrings();
   popupComesAndGoes();
+  walkedTo();
   restarted();
   counters();
   std::printf("picture: %d failures\n", failures);

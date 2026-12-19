@@ -12,6 +12,7 @@
 #include <string>
 #include <utility>
 
+#include "hex/fixtures.h"
 #include "hex/json_read.h"
 #include "hex/session.h"
 #include "host.h"
@@ -196,6 +197,11 @@ uint32_t hex_frame(double nowMs) {
   const auto start = std::chrono::steady_clock::now();
   session->frame(nowMs);
   const double simMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  // The bench goes from one match straight to the next.
+  const auto& events = session->frameEvents();
+  if (events.count && events[events.count - 1].type == hex::SimEvent::GAME_END && session->room().state() == hex::RoomState::PLAYING) {
+    hex::picture::restart();
+  }
   const bool presented = hex::picture::frame(nowMs, simMs, sceneInput());
   if (const char* page = hex::picture::takeAsset()) session->askAsset(page);
   for (const hex::TextRequest& request : hex::picture::takeText()) session->askText(textValue(request));
@@ -266,12 +272,12 @@ void hex_text(int32_t id, uint32_t width, uint32_t height, int32_t baseline, con
   hex::picture::placeText(id, width, height, baseline, rgbaPremultiplied);
 }
 
-// Offline whatever comes of it: a gallery run opens no room over a misspelt name.
-int32_t hex_fixture(const char*) {
+int32_t hex_fixture(const char* scenarioJson) {
   error = "";
   if (!session) return fail("hex_boot has not been called");
-  session->goOffline();
-  return fail("unknown fixture");
+  hex::picture::restart();
+  const char* why = hex::loadFixture(*session, hex::json::parse_or(scenarioJson, hex::Value()), [] { hex::picture::pass(sceneInput()); });
+  return why ? fail(why) : 1;
 }
 
 const char* hex_state(void) {

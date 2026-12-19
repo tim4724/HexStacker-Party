@@ -11,17 +11,18 @@
 <script src="/shared/qrcode-generator.js"></script>
 <script src="/display/engine/hexcore.js"></script>
 <script>
-// The engine without the display around it: the recorded match of
-// native/render/bench.cc. Driven by tests/e2e/engine-smoke.spec.js.
+// The engine without the display around it: the bench of hex_fixture. Driven by
+// tests/e2e/engine-smoke.spec.js.
 //   ?players=1..8 &level=1..15   the boards
-//   ?t=<tick>                    the match stands still there
+//   ?t=<ms>                      the match stands still there
 //   ?safe=<l>,<t>,<r>,<b>        the insets, in pixels of the surface
 //   ?perf=1                      a HexPerf line every second
 const params = new URLSearchParams(location.search);
-const players = +(params.get('players') ?? 8), level = +(params.get('level') ?? 1), freeze = +(params.get('t') ?? -1);
+const bench = { scenario: 'bench', players: +(params.get('players') ?? 8), level: +(params.get('level') ?? 1) };
+if (params.has('t')) bench.t = +params.get('t');
 const safe = (params.get('safe') ?? '0,0,0,0').split(',').map(Number);
 const HEX_OUT = 1 << 16, HEX_PRESENTED = 1 << 17;   // native/abi/hex.h
-const smoke = window.smoke = { ready: false, rebuilds: 0, attachOnLost: null, pages: [] };
+const smoke = window.smoke = { rebuilds: 0, attachOnLost: null, pages: [] };
 
 // ---- text: the contract is in native/scene/hex/text_slots.h
 
@@ -76,6 +77,9 @@ function rasteriseQr({ qr, px }) {
     core.HEAPU8.set(bytes, at);
     try { return call(at, bytes.length); } finally { core._free(at); }
   };
+  const withText = (text, call) => withBytes(new TextEncoder().encode(text + '\0'), call);
+  const read = (call) => JSON.parse(core.UTF8ToString(call()));
+  const must = (ok) => { if (!ok) throw new Error(core.UTF8ToString(core._hex_error())); };
 
   // ---- the surface
 
@@ -84,7 +88,7 @@ function rasteriseQr({ qr, px }) {
     const canvas = board(), width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio);
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    return withBytes(new TextEncoder().encode('#board\0'), (at) => core._hex_surface(at, width, height, devicePixelRatio, ...safe));
+    return withText('#board', (at) => core._hex_surface(at, width, height, devicePixelRatio, ...safe));
   }
   function detach() {
     board().removeEventListener('webglcontextlost', lost);
@@ -128,16 +132,15 @@ function rasteriseQr({ qr, px }) {
     if (!pages.has(name)) pages.set(name, fetch(`/display/engine/${name}.png`).then((r) => r.arrayBuffer()));
     const png = new Uint8Array(await pages.get(name));
     if (!attached) return;
-    if (!withBytes(png, core._hex_bench_asset)) throw new Error(`${name} refused`);
+    must(withText(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length))));
     smoke.pages.push(name);
   }
   function frame(now) {
-    const result = core._hex_bench(now, players, level, freeze);
-    smoke.ready = !!core._hex_bench_ready();
-    if (result & HEX_OUT) perform(JSON.parse(core.UTF8ToString(core._hex_bench_drain())));
+    const result = core._hex_frame(now);
+    if (result & HEX_OUT) perform(read(core._hex_drain));
     return !!(result & HEX_PRESENTED);
   }
-  function perform({ asset, text }) {
+  function perform({ asset = [], text = [] }) {
     asset.forEach(load);
     for (const request of text) {
       const baseline = request.qr ? rasteriseQr(request) : rasteriseText(request);
@@ -145,7 +148,7 @@ function rasteriseQr({ qr, px }) {
       for (let i = 0; i < pixels.length; i += 4) {
         for (let c = i; c < i + 3; c++) pixels[c] = pixels[c] * pixels[i + 3] / 255;   // clamped arrays round
       }
-      withBytes(pixels, (at) => core._hex_bench_text(request.id, width, height, baseline, at));
+      withBytes(pixels, (at) => core._hex_text(request.id, width, height, baseline, at));
     }
   }
 
@@ -160,12 +163,18 @@ function rasteriseQr({ qr, px }) {
     return { presented, width, height, pixels: copy.getImageData(0, 0, width, height).data };
   };
   smoke.rebuild = () => { detach(); rebuild(); };
-  smoke.perf = () => JSON.parse(core.UTF8ToString(core._hex_bench_perf()));
+  smoke.show = (fixture) => must(withText(JSON.stringify(fixture), core._hex_fixture));
+  smoke.perf = () => read(core._hex_perf);
   smoke.heap = () => core.HEAPU8.length;
 
+  must(withText(JSON.stringify({
+    platform: 'web', relayUrl: 'wss://offline.invalid', baseUrl: 'https://hexstacker.com', entropy: '0'.repeat(64)
+  }), core._hex_boot));
   rebuild();
   smoke.rebuilds = 0;
   if (!attached) throw new Error('hex_surface failed');
+  smoke.show(bench);
+  Object.defineProperty(smoke, 'ready', { get: () => read(core._hex_state).ready });
   requestAnimationFrame(function pump(now) {
     requestAnimationFrame(pump);
     frame(now);
