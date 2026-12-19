@@ -21,7 +21,22 @@ if (urlParams.get('seed') !== null) {
 }
 
 if (displayTestMode) {
+  // Every frame the display has written to its relay socket since the last sent().
+  var _sentFrames = [];
+  var _socketSend = WebSocket.prototype.send;
+  WebSocket.prototype.send = function(frame) {
+    _sentFrames.push(JSON.parse(frame));
+    return _socketSend.call(this, frame);
+  };
+
   window.__TEST__ = {
+    // state(), sent() and reconnect() are how the relay specs look into the
+    // display. They name no JS object, so the native core can answer them too.
+    state: _displayState,
+    sent: function() { return _sentFrames.splice(0); },
+    // A new connection to the pinned room, where the RECONNECT button reuses the old one.
+    reconnect: function() { connectAndCreateRoom(); },
+
     // Adclip captures keep the render loop's identical-frame skip (prod
     // behavior — a skipped repaint leaves the correct pixels on the canvas,
     // and the screencast resampler duplicates the last frame). test/debug
@@ -76,10 +91,6 @@ if (displayTestMode) {
       roomCore.pause(PAUSE.MANUAL);
       freezeGame();
       showPauseOverlay();
-    },
-
-    injectGarbageSent: function(data) {
-      onGarbageSent(data);
     },
 
     injectCountdownGo: function() {
@@ -284,6 +295,62 @@ if (displayTestMode) {
       try { window.parent.postMessage({ type: 'adclip-ready', role: 'display' }, '*'); } catch (_) {}
     }, 0);
   }
+}
+
+// Read-only and JSON-safe.
+//   snapshot       what the controllers are told; its `paused` is a host's pause
+//   paused         any freeze, the reason in pauseReason
+//   disconnected   peers whose board shows the rejoin QR
+//   room           null until the lobby has one; preCreated while one waits
+//                  behind the welcome screen
+//   order          peers in the round, in seat order
+//   seats          the boards on screen, so empty until a running match is drawn
+//   layout         stack: centres of the garbage rows as last drawn, oldest first
+//   ready          everything on screen is drawn in its final fonts
+function _displayState() {
+  return {
+    snapshot: roomCore.snapshot(),
+    roomState: roomState,
+    paused: paused,
+    pauseReason: pauseReason,
+    disconnected: Array.from(disconnectedQRs.keys()),
+    link: linkState,
+    room: roomCode,
+    instance: lastInstance,
+    preCreated: !!preCreatedRoom,
+    order: playerOrder,
+    seats: displayGame && gameState ? displayGame.playerIds.map(_seatState) : [],
+    elapsed: gameState && gameState.elapsed,
+    ended: roomState === ROOM_STATE.RESULTS,
+    layout: uiRenderers.map(function(ui) {
+      return {
+        plate: { x: ui.left, y: ui.top, w: ui.width, h: ui.bottom - ui.top },
+        well: { x: ui.boardX, y: ui.boardY, w: ui.boardWidth, h: ui.boardHeight },
+        stack: ui.garbageStack.centers
+      };
+    }),
+    ready: document.fonts.status === 'loaded' && uiRenderers.every(function(ui) { return !!ui._header; })
+  };
+}
+
+function _seatState(id) {
+  var board = displayGame.boards.get(id);
+  var piece = board.currentPiece;
+  return {
+    id: id,
+    lines: board.lines,
+    level: board.getLevel(),
+    alive: board.alive,
+    readyLines: board.pendingLines(),
+    queue: displayGame.garbageManager.queues.get(id).map(function(g) {
+      return { lines: g.lines, senderId: g.senderId, msLeft: g.msLeft };
+    }),
+    piece: piece && {
+      type: piece.type, rot: piece._rotIndex,
+      anchorCol: piece.anchorCol, anchorRow: piece.anchorRow, anchorY: piece._anchorY
+    },
+    gridVersion: board.gridVersion
+  };
 }
 
 // =====================================================================

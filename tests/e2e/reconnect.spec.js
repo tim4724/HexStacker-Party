@@ -2,6 +2,7 @@
 const { test, expect } = require('@playwright/test');
 const {
   createRoom,
+  displayState,
   joinController,
   waitForDisplayPlayers,
   waitForDisplayGame,
@@ -60,11 +61,9 @@ test.describe('Reconnection', () => {
     await controller.close();
 
     // Display should auto-pause
-    await page.waitForFunction(() => {
-      return typeof pauseReason !== 'undefined' && pauseReason === 'auto';
-    }, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__TEST__.state().pauseReason === 'auto', null, { timeout: 10000 });
 
-    const isPaused = await page.evaluate(() => paused);
+    const isPaused = (await displayState(page)).paused;
     expect(isPaused).toBe(true);
 
     await expect(page.locator('#pause-btn')).toBeEnabled();
@@ -77,14 +76,14 @@ test.describe('Reconnection', () => {
     // Raising it published nothing: an auto-pause is never actionable, and the
     // overlay is a pure view toggle here (tvOS/Android do the same off the remote's
     // pause key — see pauseKeyRaisesTheOverlayWhileAutoPausedWithoutTouchingTheFreeze).
-    expect(await page.evaluate(() => pauseReason)).toBe('auto');
+    expect((await displayState(page)).pauseReason).toBe('auto');
 
     await page.click('#pause-continue-btn');
     await expect(page.locator('#pause-overlay')).toBeHidden();
     await expect(page.locator('#game-toolbar')).toBeVisible();
-    expect(await page.evaluate(() => paused)).toBe(true);
-    expect(await page.evaluate(() => pauseReason)).toBe('auto');
-    expect(await page.evaluate(() => disconnectedQRs.size)).toBe(1);
+    expect((await displayState(page)).paused).toBe(true);
+    expect((await displayState(page)).pauseReason).toBe('auto');
+    expect((await displayState(page)).disconnected).toHaveLength(1);
   });
 
   test('a manual pause survives everyone disconnecting, and a rejoin does not lift it', async ({ page, context }) => {
@@ -101,8 +100,8 @@ test.describe('Reconnection', () => {
     await page.mouse.move(10, 10);
     await page.click('#pause-btn');
     await expect(page.locator('#pause-overlay')).toBeVisible();
-    expect(await page.evaluate(() => paused)).toBe(true);
-    expect(await page.evaluate(() => pauseReason)).toBe('manual');
+    expect((await displayState(page)).paused).toBe(true);
+    expect((await displayState(page)).pauseReason).toBe('manual');
 
     // Now the sole player disconnects. The all-disconnected auto-pause is REFUSED
     // rather than taking the host's pause over (RoomCore rule 2, first freeze
@@ -110,9 +109,9 @@ test.describe('Reconnection', () => {
     // rejoin below silently restart the match.
     const aliceId = await controller.evaluate(() => peerIndex);
     await controller.close();
-    await page.waitForFunction((id) => disconnectedQRs.has(id), aliceId, { timeout: 10000 });
-    expect(await page.evaluate(() => pauseReason)).toBe('manual');
-    expect(await page.evaluate(() => paused)).toBe(true);
+    await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 10000 });
+    expect((await displayState(page)).pauseReason).toBe('manual');
+    expect((await displayState(page)).paused).toBe(true);
     // The overlay stays up, which is also what keeps New Game reachable: with
     // every controller gone it is the only way out of a frozen match.
     await expect(page.locator('#pause-overlay')).toBeVisible();
@@ -121,9 +120,9 @@ test.describe('Reconnection', () => {
     // rather than a fresh late joiner). THE regression: the auto-resume must not
     // fire, because this freeze was never an auto-pause.
     const rejoined = await scanReconnectClaim(context, roomCode, String(aliceId));
-    await page.waitForFunction((id) => !disconnectedQRs.has(id), aliceId, { timeout: 10000 });
-    expect(await page.evaluate(() => paused)).toBe(true);
-    expect(await page.evaluate(() => pauseReason)).toBe('manual');
+    await page.waitForFunction((id) => !window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 10000 });
+    expect((await displayState(page)).paused).toBe(true);
+    expect((await displayState(page)).pauseReason).toBe('manual');
     // Her controller is handed the pause too, so Continue is where she expects it.
     await expect(rejoined.locator('#pause-overlay')).toBeVisible();
 
@@ -131,7 +130,7 @@ test.describe('Reconnection', () => {
     await page.mouse.move(10, 10);
     await page.click('#pause-continue-btn');
     await expect(page.locator('#pause-overlay')).toBeHidden();
-    expect(await page.evaluate(() => paused)).toBe(false);
+    expect((await displayState(page)).paused).toBe(false);
     await rejoined.close();
   });
 
@@ -144,20 +143,18 @@ test.describe('Reconnection', () => {
 
     // Wait until the display is mid-countdown, then drop the sole controller.
     // This lands the game in PLAYING already auto-paused (no live controllers).
-    await page.waitForFunction(() => typeof roomState !== 'undefined' && roomState === ROOM_STATE.COUNTDOWN);
+    await page.waitForSelector('#countdown-overlay:not(.hidden)');
     await controller.close();
 
     // The game silently auto-pauses the instant PLAYING begins.
-    await page.waitForFunction(() => {
-      return typeof pauseReason !== 'undefined' && pauseReason === 'auto';
-    }, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__TEST__.state().pauseReason === 'auto', null, { timeout: 10000 });
 
     // Regression: the render loop must still capture a snapshot so the boards
     // (and the disconnect QR overlay) render, instead of staying on the empty
-    // pre-game boards because gameState was never populated.
-    await page.waitForFunction(() => typeof gameState !== 'undefined' && gameState !== null, null, { timeout: 5000 });
-    expect(await page.evaluate(() => paused)).toBe(true);
-    expect(await page.evaluate(() => disconnectedQRs.size)).toBe(1);
+    // pre-game boards because the match was never captured.
+    await page.waitForFunction(() => window.__TEST__.state().seats.length > 0, null, { timeout: 5000 });
+    expect((await displayState(page)).paused).toBe(true);
+    expect((await displayState(page)).disconnected).toHaveLength(1);
   });
 
   test('two players: both disconnecting during countdown shows disconnect overlays', async ({ page, context }) => {
@@ -171,18 +168,16 @@ test.describe('Reconnection', () => {
     // Drop BOTH controllers mid-countdown. Once every participant is gone (and
     // there are no late joiners), PLAYING begins already auto-paused: the same
     // all-disconnected path as single player, just needing two drops.
-    await page.waitForFunction(() => typeof roomState !== 'undefined' && roomState === ROOM_STATE.COUNTDOWN);
+    await page.waitForSelector('#countdown-overlay:not(.hidden)');
     await Promise.all([c1.close(), c2.close()]);
 
-    await page.waitForFunction(() => {
-      return typeof pauseReason !== 'undefined' && pauseReason === 'auto';
-    }, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__TEST__.state().pauseReason === 'auto', null, { timeout: 10000 });
 
-    // Regression: gameState must be primed so both boards render their
+    // Regression: the match must be captured so both boards render their
     // disconnect QR overlays instead of empty pre-game boards.
-    await page.waitForFunction(() => typeof gameState !== 'undefined' && gameState !== null, null, { timeout: 5000 });
-    expect(await page.evaluate(() => paused)).toBe(true);
-    expect(await page.evaluate(() => disconnectedQRs.size)).toBe(2);
+    await page.waitForFunction(() => window.__TEST__.state().seats.length > 0, null, { timeout: 5000 });
+    expect((await displayState(page)).paused).toBe(true);
+    expect((await displayState(page)).disconnected).toHaveLength(2);
   });
 
   test('display reconnect overlay shows when relay connection drops', async ({ page, context }) => {
@@ -242,7 +237,7 @@ test.describe('Reconnection', () => {
     await expect(page.locator('#reconnect-overlay')).toBeHidden({ timeout: 15000 });
 
     // Display is running again...
-    await page.waitForFunction(() => paused === false, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__TEST__.state().paused === false, null, { timeout: 15000 });
     // ...so the controller must not be sitting behind a pause overlay it cannot
     // dismiss. Settle first: the WELCOME lands right after the rejoin.
     await controller.waitForTimeout(1500);
@@ -288,7 +283,7 @@ test.describe('Reconnection', () => {
     await waitForDisplayPlayers(page, 1);
     await controller.click('#start-btn');
     await waitForDisplayGame(page);
-    expect(await page.evaluate(() => disconnectedQRs.size)).toBe(0);
+    expect((await displayState(page)).disconnected).toEqual([]);
 
     // Sever the link; the reconnect's `joined` is withheld for JOINED_DELAY_MS.
     delayJoined = true;
@@ -299,13 +294,13 @@ test.describe('Reconnection', () => {
     // has been silent only because WE were unreachable, so it must not be
     // flagged, and the sim must stay frozen.
     await page.waitForTimeout(JOINED_DELAY_MS - 1000);
-    expect(await page.evaluate(() => disconnectedQRs.size)).toBe(0);
-    expect(await page.evaluate(() => paused)).toBe(true);
+    expect((await displayState(page)).disconnected).toEqual([]);
+    expect((await displayState(page)).paused).toBe(true);
 
     // `joined` lands: roster reconciled, overlay clears, sim resumes.
     await expect(page.locator('#reconnect-overlay')).toBeHidden({ timeout: 15000 });
-    await page.waitForFunction(() => paused === false, null, { timeout: 15000 });
-    expect(await page.evaluate(() => disconnectedQRs.size)).toBe(0);
+    await page.waitForFunction(() => window.__TEST__.state().paused === false, null, { timeout: 15000 });
+    expect((await displayState(page)).disconnected).toEqual([]);
   });
 
   test('controller in lobby: display vanishing shows reconnect overlay then bails home', async ({ page, context }) => {
@@ -404,11 +399,10 @@ test.describe('Reconnection', () => {
     await c1.close();
 
     // Game should still be running (not ended) after a brief settle period
-    const endedEarly = await page.waitForFunction(
-      () => typeof roomState !== 'undefined' && roomState === 'results',
-      null, { timeout: 2000 }
-    ).then(() => true).catch(() => false);
-    expect(endedEarly).toBe(false);
+    await page.waitForTimeout(2000);
+    const { ended, seats } = await displayState(page);
+    expect(ended).toBe(false);
+    expect(seats).toHaveLength(2);
   });
 
   test('new controller joining mid-game is treated as late joiner', async ({ page, context }) => {
@@ -452,13 +446,11 @@ test.describe('Reconnection', () => {
     const aliceId = await c1.evaluate(() => peerIndex);
     await c1.close();
 
-    // Display should flag Alice as disconnected, and getHostPeerIndex() should
-    // hand off to Bob (lowest-slot among connected playerOrder members).
+    // Display should flag Alice as disconnected and hand the host role to Bob
+    // (lowest slot among the connected players of the round).
     await page.waitForFunction((id) => {
-      return typeof disconnectedQRs !== 'undefined'
-          && disconnectedQRs.has(id)
-          && typeof getHostPeerIndex === 'function'
-          && getHostPeerIndex() !== id;
+      const state = window.__TEST__.state();
+      return state.disconnected.includes(id) && state.snapshot.hostPeerIndex !== id;
     }, aliceId, { timeout: 10000 });
 
     // Bob's controller should receive the LOBBY_UPDATE and flip isHost.
@@ -478,11 +470,9 @@ test.describe('Reconnection', () => {
     await c1.close();
 
     // Display should have a disconnected QR for the lost player
-    await page.waitForFunction(() => {
-      return typeof disconnectedQRs !== 'undefined' && disconnectedQRs.size > 0;
-    }, null, { timeout: 10000 });
+    await page.waitForFunction(() => window.__TEST__.state().disconnected.length > 0, null, { timeout: 10000 });
 
-    const disconnectedCount = await page.evaluate(() => disconnectedQRs.size);
+    const disconnectedCount = (await displayState(page)).disconnected.length;
     expect(disconnectedCount).toBe(1);
   });
 
@@ -498,10 +488,7 @@ test.describe('Reconnection', () => {
     const storedClientId = await c1.evaluate((rc) => localStorage.getItem('clientId_' + rc), roomCode);
     await c1.close();
 
-    await page.waitForFunction((id) => {
-      return typeof disconnectedQRs !== 'undefined'
-          && disconnectedQRs.has(id);
-    }, aliceId, { timeout: 10000 });
+    await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 10000 });
     const claim = String(aliceId);
 
     const reconnected = await scanReconnectClaim(context, roomCode, claim);
@@ -510,9 +497,7 @@ test.describe('Reconnection', () => {
 
     expect(reconnectedClientId).toBe(storedClientId);
     expect(await reconnected.evaluate(() => waitingForNextGame)).toBe(false);
-    await page.waitForFunction((id) => {
-      return typeof disconnectedQRs !== 'undefined' && !disconnectedQRs.has(id);
-    }, aliceId, { timeout: 5000 });
+    await page.waitForFunction((id) => !window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 5000 });
   });
 
   test('different phone scanning reconnect QR claims disconnected player without old client id', async ({ page, context, browser }) => {
@@ -527,10 +512,7 @@ test.describe('Reconnection', () => {
     const oldClientId = await c1.evaluate(() => clientId);
     await c1.close();
 
-    await page.waitForFunction((id) => {
-      return typeof disconnectedQRs !== 'undefined'
-          && disconnectedQRs.has(id);
-    }, aliceId, { timeout: 10000 });
+    await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 10000 });
     const claim = String(aliceId);
 
     const freshContext = await browser.newContext();
@@ -545,15 +527,11 @@ test.describe('Reconnection', () => {
       expect(await replacement.evaluate(() => waitingForNextGame)).toBe(false);
 
       await page.waitForFunction(({ oldId, newId }) => {
-        return typeof disconnectedQRs !== 'undefined'
-            && !disconnectedQRs.has(oldId)
-            && typeof playerOrder !== 'undefined'
-            && playerOrder.indexOf(oldId) < 0
-            && playerOrder.indexOf(newId) >= 0
-            && typeof displayGame !== 'undefined'
-            && displayGame
-            && displayGame.playerIds.indexOf(newId) >= 0
-            && displayGame.playerIds.indexOf(oldId) < 0;
+        const { disconnected, order, seats } = window.__TEST__.state();
+        const seated = seats.map((seat) => seat.id);
+        return !disconnected.includes(oldId)
+            && !order.includes(oldId) && order.includes(newId)
+            && !seated.includes(oldId) && seated.includes(newId);
       }, { oldId: aliceId, newId: replacementId }, { timeout: 5000 });
     } finally {
       await freshContext.close();

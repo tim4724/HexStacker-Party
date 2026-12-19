@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { createRoom, waitForFont } = require('./helpers');
+const { createRoom, joinController, waitForDisplayPlayers } = require('./helpers');
 
 /**
  * The two relay closes PartyConnection treats as terminal (it clears
@@ -80,5 +80,34 @@ test.describe('Terminal relay closes', () => {
     // Terminal means terminal: no silent reconnect behind the overlay.
     await page.waitForTimeout(2000);
     expect(state.sockets).toBe(1);
+  });
+
+  // The display's half of 4001: a closing page has one last moment to send
+  // close_room, and no frame or timer runs after it. A controller that only sees
+  // the display vanish waits on the reconnect overlay for half a minute instead.
+  test('closing the display page closes the room for a joined controller', async ({ page, browser }) => {
+    const { roomCode } = await createRoom(page);
+    // A context of its own, so the interception leaves the display's socket alone.
+    const phone = await browser.newContext();
+    try {
+      const closes = [];
+      await phone.routeWebSocket(/ws\.hexstacker\.com/, (ws) => {
+        const server = ws.connectToServer();
+        server.onClose((code, reason) => {
+          closes.push(code);
+          ws.close({ code, reason });
+        });
+      });
+      const controller = await joinController(phone, roomCode, 'Alice');
+      await waitForDisplayPlayers(page, 1);
+
+      // A real tab close: without the option Playwright skips the page's own handlers.
+      await page.close({ runBeforeUnload: true });
+
+      await expect.poll(() => closes, { timeout: 5000 }).toEqual([4001]);
+      await expect.poll(() => new URL(controller.url()).pathname, { timeout: 5000 }).toBe('/');
+    } finally {
+      await phone.close();
+    }
   });
 });

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { createRoom, joinController, waitForDisplayPlayers } = require('./helpers');
+const { createRoom, displayState, joinController, waitForDisplayPlayers } = require('./helpers');
 const { RELAY_URL } = require('../../public/shared/protocol.js');
 
 /**
@@ -35,7 +35,7 @@ test.describe('Display relay clientId', () => {
     expect(clientId).toMatch(SECRET);
 
     // The takeover the constant allowed: join the room as 'display'.
-    const instance = await page.evaluate(() => lastInstance);
+    const { instance } = await displayState(page);
     const stranger = new WebSocket(`${RELAY_URL}/${roomCode}?instance=${encodeURIComponent(instance)}`);
     const strangerJoined = new Promise((resolve, reject) => {
       stranger.onopen = () => stranger.send(JSON.stringify({ type: 'join', clientId: 'display', room: roomCode }));
@@ -63,11 +63,9 @@ test.describe('Display relay clientId', () => {
     }
   });
 
-  // connectAndCreateRoom() keeps a rejoin branch for a pinned room (sharded URL +
-  // join). No shipped caller takes it today (a welcome-screen pre-create leaves
-  // lastRoomCode unset, so Start creates), but if one does, the brand-new
-  // PartyConnection must present the room's secret: under any other id the relay
-  // seats the display as a new peer and leaves slot 0 vacant.
+  // A reconnect while the room is pinned joins it over a brand-new connection,
+  // which must present the room's secret: under any other id the relay seats the
+  // display as a new peer and leaves slot 0 vacant.
   test('a connection rebuilt for the pinned room rejoins slot 0 with its secret', async ({ page, context }) => {
     const state = { links: [], sent: [], received: [] };
     await interceptRelay(page, state);
@@ -78,7 +76,7 @@ test.describe('Display relay clientId', () => {
     await joinController(context, roomCode, 'Alice');
     await waitForDisplayPlayers(page, 1);
 
-    await page.evaluate(() => connectAndCreateRoom());
+    await page.evaluate(() => window.__TEST__.reconnect());
     await expect.poll(() => ofType(state.received, 'joined').length, { timeout: 15000 }).toBe(1);
     expect(ofType(state.sent, 'join')[0]).toMatchObject({ clientId, room: roomCode });
     expect(ofType(state.received, 'joined')[0].index).toBe(0);
@@ -97,5 +95,7 @@ test.describe('Display relay clientId', () => {
     expect(first).toMatch(SECRET);
     expect(second).toMatch(SECRET);
     expect(second).not.toBe(first);
+    // It waits behind the welcome screen for the next party.
+    await expect.poll(async () => (await displayState(page)).preCreated, { timeout: 10000 }).toBe(true);
   });
 });

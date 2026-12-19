@@ -5,47 +5,11 @@ async function waitForFont(page) {
   await page.waitForTimeout(100);
 }
 
-// Wait for the game screen to be visible and the render loop to draw a frame.
-async function waitForGameRender(page) {
-  await page.waitForSelector('#game-screen:not(.hidden)');
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+// The display as window.__TEST__ reports it, the only way a relay spec looks
+// into it (public/display/DisplayTestHarness.js).
+function displayState(page) {
+  return page.evaluate(() => window.__TEST__.state());
 }
-
-async function stopDisplayBackground(page) {
-  await page.evaluate(() => {
-    if (typeof welcomeBg !== 'undefined' && welcomeBg) {
-      welcomeBg.stop();
-    }
-    const canvas = document.getElementById('bg-canvas');
-    if (canvas) {
-      canvas.style.display = 'none';
-    }
-  });
-}
-
-// --- Display test injection helpers ---
-// These use window.__TEST__ API to inject state directly into the display,
-// avoiding any dependency on Party-Server for e2e tests.
-
-async function injectPause(page) {
-  await page.evaluate(() => {
-    window.__TEST__.injectPause();
-  });
-}
-
-async function injectGarbageSent(page, fromIndex, toIndex, lines) {
-  await page.evaluate(({ senderId, toId, lineCount }) => {
-    window.__TEST__.injectGarbageSent({ senderId, toId, lines: lineCount });
-  }, { senderId: 'player' + (fromIndex + 1), toId: 'player' + (toIndex + 1), lineCount: lines });
-}
-
-// Navigate to display page in test mode
-async function gotoDisplayTest(page) {
-  await page.goto('/?test=1');
-  await waitForFont(page);
-}
-
-// --- Integration test helpers (real Party-Server flows) ---
 
 async function createRoom(page) {
   // Display page needs a desktop viewport even when running in the controller project
@@ -98,11 +62,6 @@ async function waitForDisplayGame(page) {
   await page.waitForTimeout(150);
 }
 
-async function waitForDisplayResults(page) {
-  await page.waitForSelector('#results-screen:not(.hidden)');
-  await page.waitForTimeout(1100);
-}
-
 async function stabilizeControllerUI(page) {
   await page.evaluate((url) => {
     // Freeze latency display to default text
@@ -122,29 +81,6 @@ async function stabilizeControllerUI(page) {
 }
 
 const STABLE_URL = 'https://hexstacker.com/ABCD';
-
-async function stabilizeDisplayLobby(page) {
-  // Wait for layout to settle before rendering QR at a fixed CSS size
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await page.evaluate((url) => {
-    // Write to the host/code child spans — setting textContent on the
-    // parent would destroy them.
-    try {
-      var parsed = new URL(url);
-      var hostEl = document.querySelector('#join-url .join-url__host');
-      var codeEl = document.querySelector('#join-url .join-url__code');
-      if (hostEl) hostEl.textContent = parsed.host + '/';
-      if (codeEl) codeEl.textContent = parsed.pathname.replace(/^\//, '');
-    } catch (_) { /* keep existing content on parse failure */ }
-    // Strip join-pop animations so scale transform doesn't cause anti-aliasing jitter
-    document.querySelectorAll('.player-card.join-pop').forEach(function(el) {
-      el.classList.remove('join-pop');
-    });
-    // buildQRMatrix() (DisplayConnection.js) generates the QR in-browser.
-    renderQR(document.getElementById('qr-code'), buildQRMatrix(url));
-  }, STABLE_URL);
-  await page.waitForTimeout(50);
-}
 
 async function waitForControllerGame(page) {
   await page.waitForSelector('#game-screen:not(.hidden):not(.countdown)');
@@ -166,18 +102,12 @@ async function waitForControllerResults(page) {
 
 module.exports = {
   createRoom,
-  gotoDisplayTest,
-  injectGarbageSent,
-  injectPause,
+  displayState,
   joinController,
   stabilizeControllerUI,
-  stabilizeDisplayLobby,
-  stopDisplayBackground,
   waitForControllerGame,
   waitForControllerResults,
   waitForDisplayGame,
-  waitForGameRender,
   waitForDisplayPlayers,
-  waitForDisplayResults,
   waitForFont,
 };
