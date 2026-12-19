@@ -122,9 +122,6 @@ function connectAndCreateRoom() {
       // Our link dying, not a host decision, so it must not reach controllers as
       // an actionable pause — connectionPause records that reason.
       connectionPause();
-      // Cross-fade: the pause scrim fades out under the reconnect overlay
-      // fading in, instead of flashing the boards between the two.
-      pauseOverlayUp = false;
     }
 
     // A failed *create* (no room yet) and a lost room both drive the same
@@ -384,6 +381,8 @@ function onDisplayRejoined(partyRoomCode, peers) {
     // manual pause leaves that pause standing, which is what tvOS and Android
     // do too now that the state machine is shared.
     connectionResume();
+    // The departures above ran under that freeze, which refuses an auto-pause.
+    checkAllPlayersDisconnected();
   });
 
   if (roomState === ROOM_STATE.LOBBY) showScreen(SCREEN.LOBBY);

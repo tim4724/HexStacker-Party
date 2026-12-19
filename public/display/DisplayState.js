@@ -224,7 +224,8 @@ function chromeInputs() {
     highscores: highscoreEntries,
     countdown: countdownShown,
     pauseReason: pauseReason,
-    pauseOverlay: pauseOverlayUp,
+    // Makes way for the reconnect overlay, and comes back once we are in the room.
+    pauseOverlay: pauseOverlayUp && joinedRoom && linkState.state !== 'reconnecting',
     muted: muted,
     results: resultsShown
   };

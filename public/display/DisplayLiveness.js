@@ -35,8 +35,6 @@ function selfLinkDead(now) {
   if (roomState === ROOM_STATE.PLAYING || roomState === ROOM_STATE.COUNTDOWN) {
     // Our own socket is silently dead, the same category as onClose.
     connectionPause();
-    // Cross-fade with the reconnect overlay appearing above (see onClose).
-    pauseOverlayUp = false;
   }
   // Show the overlay once, on first dead detection: RECONNECTING with no
   // attempt count yet. Later ticks leave alone the attempt text onClose sets,

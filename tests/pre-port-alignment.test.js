@@ -176,6 +176,8 @@ describe('a relay reconnect', () => {
   function blip(ctx) {
     ctx.party.onClose(1, 5, {});
     assert.equal(ctx.chromeInputs().pauseOverlay, false, 'the reconnect overlay has the screen');
+    ctx.setLinkState('connecting', 0);  // the Reconnect button
+    assert.equal(ctx.chromeInputs().pauseOverlay, false, 'and keeps it while connecting');
     ctx.party.onProtocol('joined', { room: 'TEST', peers: [1, 2] });
   }
 
@@ -204,6 +206,22 @@ describe('a relay reconnect', () => {
     blip(ctx);
     assert.equal(ctx.pauseReason, 'auto');
     assert.equal(ctx.chromeInputs().pauseOverlay, false);
+  });
+
+  test('keeps the overlay an operator raised over an auto-pause', () => {
+    const { ctx } = startMatch(loadDisplay());
+    ctx.autoPause();
+    ctx.showPauseOverlay();
+    blip(ctx);
+    assert.equal(ctx.chromeInputs().pauseOverlay, true);
+  });
+
+  test('auto-pauses when every participant left during the drop', () => {
+    const { ctx } = startMatch(loadDisplay());
+    ctx.onPeerJoined(3);  // a late joiner, who sits the round out
+    ctx.party.onClose(1, 5, {});
+    ctx.party.onProtocol('joined', { room: 'TEST', peers: [3] });
+    assert.equal(ctx.pauseReason, 'auto');
   });
 });
 
