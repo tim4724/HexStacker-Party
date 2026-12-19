@@ -320,8 +320,6 @@ function returnToLobbyUI() {
   prevFrameTime = 0;
   disconnectedQRs.clear();
   roomCore.clearDisconnected(Date.now());
-  garbageIndicatorEffects.clear();
-  garbageDefenceEffects.clear();
   showScreen(SCREEN.LOBBY);
   renderRoomLink();
   updateStartButton();
@@ -343,7 +341,6 @@ function stopDisplayGame() {
   // Drop anything the dead game buffered but never drained, so a stale event can
   // never surface against the NEXT match's snapshot.
   engineEvents.length = 0;
-  garbageDefenceEffects.clear();
   clearCountdownTimers();
 }
 
@@ -420,7 +417,6 @@ function renderEngineEvent(event) {
   if (event.type === 'piece_lock') onPieceLock(event);
   else if (event.type === 'line_clear') onLineClear(event);
   else if (event.type === 'garbage_cancelled') onGarbageCancelled(event);
-  else if (event.type === 'garbage_sent') onGarbageSent(event);
 }
 
 // Map PartyCore's normalized host-effect commands to controller sends and the
@@ -501,18 +497,8 @@ function onLineClear(msg) {
 }
 
 function onGarbageCancelled(msg) {
-  garbageIndicatorEffects.delete(msg.playerId);
-  garbageDefenceEffects.set(msg.playerId, [{ startTime: performance.now(), duration: 300 }]);
-}
-
-function onGarbageSent(msg) {
-  if (!animations || !boardRenderers.length) return;
-  var receiver = boardRenderers[playerOrder.indexOf(msg.toId)];
-  var sender = boardRenderers[playerOrder.indexOf(msg.senderId)];
-  if (!receiver) return;
-  var color = sender?.accentColor || THEME.color.text.primary;
-  animations.addAttack(sender, receiver, msg.lines, color);
-  garbageIndicatorEffects.set(msg.toId, [{ startTime: performance.now(), duration: 240, color }]);
+  const ui = uiRenderers[playerOrder.indexOf(msg.playerId)];
+  if (ui && animations) animations.addDefence(ui.garbageStack, msg.lines);
 }
 
 function onPieceLock(msg) {
@@ -538,8 +524,6 @@ function onGameEnd(msg) {
   // prematurely-cleared set would re-promote the left-mid-game host and
   // freeze Play Again / New Game behind a "Waiting for {gone name}" banner.
   // Cleared instead in startNewGame() and returnToLobbyUI().
-  garbageIndicatorEffects.clear();
-  garbageDefenceEffects.clear();
   renderResults(msg.results);
   if (highscoresOn()) recordHighscores(msg.results);
   showScreen(SCREEN.RESULTS);

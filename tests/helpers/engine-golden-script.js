@@ -32,7 +32,7 @@ const HARD_DROP_GUARD_MS = 200;
 
 // Fixed deltaMs cadence (mix of 60fps frames, a 33ms hitch, and a 50ms cap-
 // sized frame) so gravity accumulation, lock timers, the 400ms line-clear
-// delay and the 2000ms garbage delay all get ticked through.
+// delay and the garbage delay all get ticked through.
 const DELTAS = [16, 16, 33, 16, 50];
 
 // Build the operation timeline as a flat list of:
@@ -101,7 +101,7 @@ function buildTimeline() {
     for (let f = 0; f < 5; f++) update();
   }
 
-  // Long tail: drain in-flight timers (400ms clear animations, 2000ms garbage
+  // Long tail: drain in-flight timers (400ms clear animations, garbage
   // delays) so their effects land inside the recorded window.
   for (let f = 0; f < 200; f++) update();
 

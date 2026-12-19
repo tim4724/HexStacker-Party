@@ -206,7 +206,7 @@ var Gallery = (function() {
     card.className = 'card';
 
     var head = document.createElement('div');
-    head.className = 'card-title';
+    head.className = opts.slowMotion ? 'card-title with-speed' : 'card-title';
     var title = document.createElement('span');
     var titleText = document.createTextNode(opts.title);
     title.appendChild(titleText);
@@ -225,19 +225,22 @@ var Gallery = (function() {
     // animated scenarios (countdown, effects, entrance animations) can be
     // re-run without reloading the iframe. Scenarios that don't expose
     // __TEST__.replay silently no-op if the button is somehow clicked.
-    if (opts.replayable) {
+    function addReplayButton(label, description, speed) {
       var replayBtn = document.createElement('button');
-      replayBtn.className = 'card-btn'; replayBtn.textContent = '▶';
-      replayBtn.title = 'Replay animation';
+      replayBtn.className = 'card-btn'; replayBtn.textContent = label;
+      replayBtn.title = description;
+      replayBtn.setAttribute('aria-label', description);
       replayBtn.addEventListener('click', function() {
         try {
           var win = iframe.contentWindow;
           var fn = win && win.__TEST__ && win.__TEST__.replay;
-          if (typeof fn === 'function') fn();
+          if (typeof fn === 'function') fn(speed);
         } catch (_) { /* cross-origin or iframe not ready */ }
       });
       actions.appendChild(replayBtn);
     }
+    if (opts.replayable) addReplayButton('▶', 'Replay animation');
+    if (opts.slowMotion) addReplayButton('▶ ¼×', 'Replay at quarter speed', 0.25);
     var link = document.createElement('a');
     link.className = 'open-link'; link.target = '_blank'; link.rel = 'noopener';
     link.textContent = 'open ↗'; link.href = opts.url;

@@ -49,8 +49,7 @@ function playerTileSig(p, pInfo) {
 }
 
 function withPieceSig(sig, p) {
-  // Delivery changes "+1 (+3)" to "+4" without changing the total or the
-  // board. Invalidate the displayed HUD, but reuse the settled board tile.
+  // Delivery adds chevrons without changing the total or the board.
   if (p.pendingGarbage && displayGame) sig += ':queued=' + displayGame.garbageManager.getPendingLines(p.id);
   var cp = p.currentPiece;
   // cells[0] uniquely identifies rotation for every hex piece type (same
@@ -86,18 +85,6 @@ function computeRenderSig() {
     }
   }
   return sig;
-}
-
-// Returns all effects if any is still active; otherwise clears the map entry and returns [].
-var _EMPTY_EFFECTS = Object.freeze([]);
-function getOrClearEffects(effectsMap, playerId, timestamp) {
-  var effects = effectsMap.get(playerId);
-  if (!effects) return _EMPTY_EFFECTS;
-  for (var i = 0; i < effects.length; i++) {
-    if (timestamp - effects[i].startTime < effects[i].duration) return effects;
-  }
-  effectsMap.delete(playerId);
-  return _EMPTY_EFFECTS;
 }
 
 function startRenderLoop() {
@@ -173,8 +160,7 @@ function renderLoop(timestamp) {
 
   // Throttle to ~4fps when paused/results with no active animations
   var hasAnimations = animations && animations.active.length > 0;
-  var hasGarbageEffects = garbageIndicatorEffects.size > 0 || garbageDefenceEffects.size > 0;
-  if ((paused || currentScreen === SCREEN.RESULTS) && !hasAnimations && !hasGarbageEffects) {
+  if ((paused || currentScreen === SCREEN.RESULTS) && !hasAnimations) {
     if (!lastThrottled) lastThrottled = timestamp;
     if (timestamp - lastThrottled < IDLE_FRAME_INTERVAL_MS) return;
     lastThrottled = timestamp;
@@ -190,15 +176,14 @@ function renderLoop(timestamp) {
   // window.__TEST__ (e2e/gallery) disables skipping because harness helpers
   // like _extraGhosts inject render inputs the signature doesn't track.
   // Adclip captures keep the skip (see the adclip flag in DisplayTestHarness).
-  var mustAnimate = hasAnimations || hasGarbageEffects ||
+  var mustAnimate = hasAnimations ||
     !!(window.__TEST__ && !window.__TEST__.adclip);
   if (!mustAnimate && gameState && gameState.players) {
     for (var mi = 0; mi < gameState.players.length; mi++) {
       var mp = gameState.players[mi];
-      // Only repaint the countdown while it is actually on screen. Rows
-      // already waiting for lock take precedence over later attacks.
+      // Each later batch keeps counting down above the ready rows.
       if (!paused && mp.alive && mp.pendingGarbage &&
-          displayGame?.garbageManager.getPendingLines(mp.id) === mp.pendingGarbage) {
+          displayGame?.garbageManager.getPendingLines(mp.id) > 0) {
         mustAnimate = true;
         break;
       }
@@ -314,18 +299,11 @@ function drawBoardOverlays(j, playerData) {
   }
 }
 
-// The region label shares the last board's empty corner. Yield that
-// corner to the row warning when the two would collide. These bounds
-// include the chip's inset and longest city, without a DOM layout read.
+// The region label shares the last board's lower right corner.
 function fitRelayChip() {
-  const index = uiRenderers.length - 1;
-  const ui = uiRenderers[index];
+  const ui = uiRenderers[uiRenderers.length - 1];
   if (!ui || currentScreen !== SCREEN.GAME) return;
-  const p = gameState?.players?.[index];
-  const warning = p?.alive && p.pendingGarbage;
-  const right = ui.left + ui.width;
-  const bottom = ui.bottom + (warning ? ui.d * (ui.compact || ui.split ? 1.45 : .86) : 0);
-  relayChip.classList.toggle('obstructed', right > cachedW - 120 && bottom > cachedH - 20);
+  relayChip.classList.toggle('obstructed', ui.left + ui.width > cachedW - 120 && ui.bottom > cachedH - 20);
 }
 
 function renderFrame(timestamp) {
@@ -357,8 +335,6 @@ function renderFrame(timestamp) {
         id: playerOrder[i],
         alive: true,
         lines: 0, level: pInfo?.startLevel || 1,
-        garbageIndicatorEffects: _EMPTY_EFFECTS,
-        garbageDefenceEffects: _EMPTY_EFFECTS,
         playerName: pInfo?.playerName || PLAYER_NAMES[i],
         playerColor: PLAYER_COLORS[pInfo?.playerIndex ?? i]
       };
@@ -369,6 +345,7 @@ function renderFrame(timestamp) {
   }
 
   if (gameState.players) {
+    let stacks = 0;
     for (var j = 0; j < gameState.players.length; j++) {
       var playerData = gameState.players[j];
       if (!boardRenderers[j] || !uiRenderers[j]) continue;
@@ -377,22 +354,14 @@ function renderFrame(timestamp) {
       }
 
       var pInfo = players.get(playerData.id);
-      var activeGarbageIndicatorEffects = getOrClearEffects(garbageIndicatorEffects, playerData.id, timestamp);
-      var activeGarbageDefenceEffects = getOrClearEffects(garbageDefenceEffects, playerData.id, timestamp);
-      // playerData contains live references (blocks, cells, grid rows) —
-      // consume within this frame. Mutating here avoids Object.assign overhead.
-      // Use engine time. Once the delay expires, rows are on the board's
-      // pending list until lock. Older delivered rows take priority when
-      // another attack is still travelling.
-      var queue = playerData.pendingGarbage && displayGame
-        ? displayGame.garbageManager.queues.get(playerData.id) : null;
-      var ready = playerData.pendingGarbage && displayGame
-        ? (displayGame.boards.get(playerData.id)?.pendingLines() || 0) : 0;
-      playerData.garbageReady = ready;
-      playerData.garbageDelay = !ready && queue?.length ? queue[0].msLeft : 0;
-      playerData.garbageBatch = ready || queue?.[0]?.lines || playerData.pendingGarbage;
-      playerData.garbageIndicatorEffects = activeGarbageIndicatorEffects;
-      playerData.garbageDefenceEffects = activeGarbageDefenceEffects;
+      // Queue entries are live engine references, consumed within this
+      // frame. Still gallery fixtures may have ready rows without a game.
+      if (displayGame) {
+        playerData.garbageQueue = playerData.pendingGarbage
+          ? displayGame.garbageManager.queues.get(playerData.id) : null;
+        playerData.garbageReady = playerData.pendingGarbage
+          ? displayGame.boards.get(playerData.id).pendingLines() : 0;
+      }
       playerData.playerName = pInfo?.playerName || PLAYER_NAMES[j];
       playerData.playerColor = PLAYER_COLORS[pInfo?.playerIndex ?? j];
 
@@ -402,13 +371,25 @@ function renderFrame(timestamp) {
       var br = boardRenderers[j];
       br.trackGarbage(playerData, timestamp);
       uiRenderers[j].trackPreviews(playerData, timestamp);
-      var animated = uiRenderers[j].moving || br._rising || playerData.garbageDelay > 0 || activeGarbageIndicatorEffects.length > 0
-        || activeGarbageDefenceEffects.length > 0 || br._cachedNcCells.length > 0
+      var animated = uiRenderers[j].moving || br._rising || playerData.garbageQueue?.length || br._cachedNcCells.length > 0
         || (playerData.clearingCells && playerData.clearingCells.length > 0);
       if (partial && !animated && br._displayed === sig) continue;
       paintBoardTile(j, playerData, timestamp, livePieces ? baseSig : sig,
         forceDirty || (!livePieces && animated), livePieces);
       br._displayed = animated ? null : sig;
+      if (playerData.alive && playerData.pendingGarbage) stacks |= 1 << j;
+      else uiRenderers[j].garbageStack.centers.length = 0;
+    }
+
+    // Flights cross tiles in either direction. Paint over the completed
+    // boards, and clear the whole frame next time to erase the flight.
+    for (let i = 0; stacks; i++, stacks >>>= 1) {
+      if (!(stacks & 1)) continue;
+      const p = gameState.players[i];
+      const rise = boardRenderers[i].riseRows(timestamp);
+      if (uiRenderers[i].garbageStack.draw(ctx, p.garbageReady ?? p.pendingGarbage, p.garbageQueue || [], rise)) {
+        frameKey = null;
+      }
     }
   }
 

@@ -462,8 +462,6 @@ function onPeerLeft(peerIndex) {
     showDisconnectQR(peerIndex);
     checkAllPlayersDisconnected();
   } else {
-    garbageIndicatorEffects.delete(peerIndex);
-    garbageDefenceEffects.delete(peerIndex);
     if (roomState === ROOM_STATE.LOBBY) {
       updatePlayerList();
       updateStartButton();
@@ -526,26 +524,20 @@ function rekeyDisplayGamePlayer(oldId, newId) {
   gm.rekeyPlayer(oldId, newId);
 }
 
-function transferMapEntry(map, oldId, newId) {
-  if (!map || !map.has(oldId)) return;
-  var value = map.get(oldId);
-  map.delete(oldId);
-  map.set(newId, value);
-}
-
 // Finish a cross-device rejoin the room core has already accepted: everything keyed
 // by peer index that lives OUTSIDE the room (input state, the QR canvases, the
-// garbage effect maps, the engine's boards) moves from the old index to the new
-// one. The room half (roster record, sticky host slot, participant order,
-// alive flags, cached ranking) moved inside roomCore.claimReconnect.
+// engine's boards) moves to the new index. The room half (roster record,
+// sticky host slot, participant order, alive flags, cached ranking) moved
+// inside roomCore.claimReconnect.
 function applyReconnectClaim(oldId, fromId) {
   cleanupPlayerInput(oldId);
   cleanupPlayerInput(fromId);
-  transferMapEntry(garbageIndicatorEffects, oldId, fromId);
-  transferMapEntry(garbageDefenceEffects, oldId, fromId);
   disconnectedQRs.delete(oldId);
   disconnectedQRs.delete(fromId);
   rekeyDisplayGamePlayer(oldId, fromId);
+  // A paused game won't take another snapshot until resume. Refresh now
+  // so its board and incoming attacks still resolve under the new ID.
+  if (displayGame && gameState) gameState = displayGame.getSnapshot();
   calculateLayout();
 }
 

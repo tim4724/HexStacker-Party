@@ -263,13 +263,13 @@ final class BoardNode: SKNode {
     }
 
     /// Incoming-garbage telegraph: a brief attacker-colored flash over the bottom
-    /// `lines` meter cells, fading over ~1s (web drawGarbageIndicatorEffects).
+    /// `lines` meter cells, fading over ~1s.
     func flashGarbageIncoming(lines: Int, color: UIColor) {
         garbageFlash(lines: lines, color: color, duration: 1.0, maxAlpha: 0.94, stripeAlpha: 0.2)
     }
 
     /// Defence/cancel flash: a cream pulse over the bottom `lines` meter cells,
-    /// fading over ~0.4s (web drawGarbageDefenceEffects, _getDefenceColor).
+    /// fading over ~0.4s.
     func flashGarbageDefence(lines: Int) {
         garbageFlash(lines: lines, color: SKTheme.textPrimary(), duration: 0.4, maxAlpha: 0.9, stripeAlpha: 0.3)
     }

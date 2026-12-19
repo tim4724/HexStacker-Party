@@ -61,8 +61,7 @@ var HEX_MINI_BOUNDS = {};
   }
 })();
 
-// Trays and text are part of the retained tile. Only the warning at
-// the bottom of the well changes while the garbage clock is running.
+// Trays and text are part of the retained tile. The stack is painted separately.
 class UIRenderer {
   constructor(ctx, board, mode) {
     this.ctx = ctx;
@@ -86,6 +85,7 @@ class UIRenderer {
     this.compact = mode === 'compact';
     this.split = mode === 'split';
     this.side = mode === 'side' || this.split;
+    this.garbageStack = new GarbageStack(this);
     this.headerWidth = this.width + (this.split ? this.d * 6.08 : 0);
   }
 
@@ -202,38 +202,6 @@ class UIRenderer {
     var d = this.d;
     if (this.holdEnd > timestamp) this.drawTray(p, true, d * 0.13 * ((this.holdEnd-timestamp)/180)**2);
     if (this.queueEnd > timestamp) this.drawTray(p, false, d * 0.24 * ((this.queueEnd-timestamp)/180)**2);
-    var cx = this.left + this.width/2;
-    var half = this.width/2 - d * 0.45;
-    var y = this.bottom;
-    var ctx = this.ctx;
-    var delay = p.garbageDelay || 0;
-    var color = delay ? THEME.color.triple : '#ff826c';
-    var thickness = d * (this.compact ? 0.22 : 0.14);
-    function bar(scale, paint) {
-      ctx.fillStyle = paint;
-      ctx.beginPath();
-      _addRoundRectSubPath(ctx, cx-half*scale, y-thickness/2, half*scale*2, thickness, thickness/2);
-      ctx.fill();
-    }
-    if (p.pendingGarbage) {
-      if (delay) bar(1, '#45404b');
-      bar(delay ? delay / GameConstants.GARBAGE_DELAY_MS : 1, color);
-      var textY = y + d * (this.compact || this.split ? .91 : .47);
-      var size = d * (this.compact || this.split ? .76 : .52);
-      var detail = delay ? (Math.ceil(delay/100)/10).toFixed(1)+'s' : t('hud_lock');
-      var rows = t('hud_rows', {count:p.garbageBatch});
-      if (p.garbageBatch < p.pendingGarbage) rows += ' (+' + (p.pendingGarbage-p.garbageBatch) + ')';
-      this.text(rows, cx-half, textY, size, half*0.98, color, 760, 'left');
-      this.text(detail, cx+half, textY, size, half*0.98, color, 680, 'right');
-    }
-    // A defence or a new attack briefly flashes the same baseline.
-    var effects = p.garbageDefenceEffects?.length ? p.garbageDefenceEffects : p.garbageIndicatorEffects;
-    if (effects?.length) {
-      var last = effects[effects.length-1];
-      ctx.globalAlpha = Math.min(1, Math.max(0, 1-(timestamp-last.startTime)/last.duration));
-      bar(1, last.color || THEME.color.text.primary);
-      ctx.globalAlpha = 1;
-    }
   }
 
   drawKOOverlay() {

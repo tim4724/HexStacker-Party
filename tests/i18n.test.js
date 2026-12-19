@@ -140,7 +140,7 @@ describe('i18n', function () {
       'waiting_for_players', 'start_n_players', 'start',
       'lobby_start', 'lobby_count', 'lobby_scan', 'play_again',
       'welcome_players', 'welcome_phone', 'round_winner', 'local_scores',
-      'hud_hold', 'hud_next', 'hud_empty', 'hud_level', 'hud_lock', 'hud_rows',
+      'hud_hold', 'hud_next', 'hud_empty', 'hud_level',
       'new_game', 'continue_btn',
       'reconnect', 'join', 'share_aria',
       'reconnecting', 'disconnected', 'connecting', 'loading',

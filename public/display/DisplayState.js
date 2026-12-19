@@ -140,8 +140,6 @@ var music = null;
 var canvas = null;
 var ctx = null;
 var disconnectedQRs = new Map();
-var garbageIndicatorEffects = new Map();
-var garbageDefenceEffects = new Map();
 var welcomeBg = null;
 var displayGame = null;
 var joinBaseUrl = null;    // resolved LAN or hosted URL for phones
@@ -210,8 +208,6 @@ function resetRoomData() {
   boardRenderers = [];
   uiRenderers = [];
   disconnectedQRs.clear();
-  garbageIndicatorEffects.clear();
-  garbageDefenceEffects.clear();
 }
 
 // Browser history navigation state

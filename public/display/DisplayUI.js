@@ -89,12 +89,11 @@ function dropIntoSocket(card, color, onLand) {
 
 // --- Layout Calculation ---
 // Each mode is measured in tile diameters. Reserve the toolbar, both
-// preview trays, name/stats and the incoming-row warning before fitting
+// preview trays, name/stats and the side stack before fitting
 // the grid. A late attack never moves the well or changes the tile size.
 function boardLayout(w, h, count) {
   var band = Math.min(92, Math.max(54, h * 0.073));
-  // Only a small edge inset below the row warning. Connection controls
-  // overlay the game and never affect board size or position.
+  // Connection controls overlay the game without affecting board sizes.
   var usable = Math.max(1, h - band - 4);
   var gridH = GameConstants.computeHexGeometry(GameConstants.COLS, GameConstants.VISIBLE_ROWS, 1);
   var well = gridH.boardHeight / (2 * gridH.hexSize);
@@ -107,17 +106,19 @@ function boardLayout(w, h, count) {
       best = { cols, rows, mode, diameter, above, below, band, usable };
     }
   }
-  // Solo has no incoming rows. A small edge margin is enough.
-  var below = count === 1 ? .63 : 1.16;
-  if (count <= 2) fit(count, 'side', 14.3, 1.82, below);
+  // In side layouts the stack fits under Hold. With trays on top it
+  // needs its own strip to the left of the 7.6-diameter padded board.
+  var stackWidth = count > 1 ? .9 : 0;
+  if (count <= 2) fit(count, 'side', 14.3, 1.82, .63);
   for (var rows = 1; rows <= Math.min(count, 4); rows++) {
     var cols = Math.ceil(count / rows);
-    if (cols >= 5) fit(cols, 'compact', 8, 7.12, 1.93);
-    if (cols <= 5) fit(cols, 'top', 8.35, 3.98, below);
+    if (cols >= 5) fit(cols, 'compact', 8 + stackWidth, 7.12, .75);
+    if (cols <= 5) fit(cols, 'top', count === 1 ? 8.35 : 8 + stackWidth, 3.98, count === 1 ? .63 : .8);
   }
   // Prefer two rows of four with wide headers when the tiles remain
   // within 10% of the single row. Ultrawide screens still use one row.
-  if (count >= 7) fit(4, 'split', 14.5, 2.25, 1.75, best.mode === 'compact' ? .9 : 1);
+  if (count >= 7) fit(4, 'split', 14.5, 2.25, .75, best.mode === 'compact' ? .9 : 1);
+  best.boardOffset = best.mode === 'top' || best.mode === 'compact' ? stackWidth * best.diameter / 2 : 0;
   return best;
 }
 
@@ -158,7 +159,7 @@ function calculateLayout() {
   for (var i = 0; i < n; i++) {
     var col = i % gridCols;
     var row = Math.floor(i / gridCols);
-    var boardX = (col + 0.5) * cellAreaW - boardWidthPx / 2;
+    var boardX = (col + 0.5) * cellAreaW - boardWidthPx / 2 + layout.boardOffset;
     var boardY = layout.band + row * cellAreaH + (cellAreaH - totalContentH) / 2 + layout.above * layout.diameter;
     var playerIndex = players.get(playerOrder[i])?.playerIndex ?? i;
     var br = new BoardRenderer(ctx, boardX, boardY, cellSize, playerIndex);

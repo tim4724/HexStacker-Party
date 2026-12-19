@@ -86,8 +86,8 @@ data class SeatMeta(
 
 /**
  * One animated garbage-meter effect (render-thread-owned). Incoming-attack indicators
- * carry the attacker color; defence cancel-flashes carry white. `rowStart`/`lines` are
- * mutated by the shift/trim bookkeeping (port of DisplayGame.js garbage effect logic).
+ * carry the attacker color and defence flashes use white. The meter shifts and
+ * trims `rowStart` and `lines` as pending rows change.
  */
 internal class GarbageFx(
     val startMs: Double,
@@ -155,8 +155,7 @@ class BoardSurfaceView @JvmOverloads constructor(
     // long enough for minutes to reach 3 digits ("100:00" and beyond, 6+ glyphs).
     private var timerAdvances = FloatArray(5)
 
-    // Garbage-meter effects (render-thread-owned): playerId -> active fx. Mirrors the web
-    // garbageIndicatorEffects / garbageDefenceEffects maps (attacker-colored + white flashes).
+    // Active garbage-meter effects per player, owned by the render thread.
     private val garbageIndicator = HashMap<Int, MutableList<GarbageFx>>()
     private val garbageDefence = HashMap<Int, MutableList<GarbageFx>>()
     // Last-drawn pendingGarbage per player (pre-event), so a garbage_cancelled can place its
@@ -652,7 +651,7 @@ class BoardSurfaceView @JvmOverloads constructor(
                 rendererFor(toId)?.let { animations.addGarbageShake(it.boardX, it.boardY) } // shake the RECEIVER
                 val attacker = e.senderId?.let { seatColorInt(it) } ?: TvColors.white.toArgb()
                 // Shift existing indicators up by `lines`, drop scrolled-off, push the new one
-                // over the top rows of the (grown) meter. Port of onGarbageSent (DisplayGame.js).
+                // over the top rows of the (grown) meter.
                 val list = garbageIndicator.getOrPut(toId) { mutableListOf() }
                 for (fx in list) fx.rowStart -= lines
                 list.removeAll { it.rowStart + it.lines <= 0 }
@@ -665,7 +664,6 @@ class BoardSurfaceView @JvmOverloads constructor(
                 val cancelled = minOf(lines, oldPending)
                 if (cancelled > 0) {
                     // Flash the rows that vanish from the TOP of the old meter
-                    // (cream defence — web _getDefenceColor = text.primary, A2).
                     garbageDefence.getOrPut(pid) { mutableListOf() }
                         .add(GarbageFx(nowMs, 400.0, 0.9, Theme.textPrimary.toArgb(), cancelled, VIS_ROWS - oldPending))
                 }

@@ -127,25 +127,22 @@ class Animations {
     });
   }
 
-  addAttack(from, to, lines, color) {
-    if (reducedMotion.matches || !from || !to) return;
-    const stamp = getHexStamp(STYLE_TIERS.NORMAL, color, Math.min(from.hexH,to.hexH)*0.65);
-    const x0 = from.x+from.boardWidth/2, x1 = to.x+to.boardWidth/2;
-    const y0 = from.y+from.boardHeight, y1 = to.y+to.boardHeight;
-    const arc = Math.min(110, to.boardHeight*0.18);
+  addDefence(stack, lines) {
+    if (reducedMotion.matches || !stack.centers.length) return;
+    const centers = stack.centers.slice(0, lines);
+    const pitch = stack.drawnPitch;
     this.active.push({
-      type:'attack', startTime:performance.now(), duration:580,
+      type: 'defence', startTime: performance.now(), duration: 300,
       render(ctx, progress) {
-        for (let i=0; i<Math.min(lines,3); i++) {
-          const t = (progress-i*0.1)/0.8;
-          if (t <= 0 || t >= 1) continue;
-          ctx.save();
-          ctx.translate(x0+(x1-x0)*t, y0+(y1-y0)*t-4*arc*t*(1-t));
-          ctx.globalAlpha = Math.min(1,t*8,(1-t)*8);
-          ctx.rotate(Math.PI*t);
-          ctx.drawImage(stamp,-stamp.cssW/2,-stamp.cssH/2,stamp.cssW,stamp.cssH);
-          ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = 1 - progress;
+        ctx.strokeStyle = THEME.color.text.primary;
+        ctx.lineWidth = pitch * .075;
+        for (const y of centers) {
+          hexPathRounded(ctx, stack.x, y, pitch * (.48 + progress * .1), pitch * .12);
+          ctx.stroke();
         }
+        ctx.restore();
       }
     });
   }

@@ -24,7 +24,11 @@ const GARBAGE_TABLE = {
   3: 3,  // triple sends 3 — the new ceiling
 };
 
-const GARBAGE_DELAY_MS = 2000;   // Milliseconds before garbage rises, allowing counterplay
+// The attack can be defended from launch. Once the flight and countdown
+// finish, the remaining rows are ready to rise on the next piece lock.
+const GARBAGE_FLIGHT_MS = 580;
+const GARBAGE_COUNTDOWN_MS = 3000;
+const GARBAGE_DELAY_MS = GARBAGE_FLIGHT_MS + GARBAGE_COUNTDOWN_MS;
 
 // Room settings
 const MAX_PLAYERS = 8;
@@ -306,6 +310,8 @@ exports.LINE_CLEAR_DELAY_MS = LINE_CLEAR_DELAY_MS;
 exports.MAX_DROPS_PER_TICK = MAX_DROPS_PER_TICK;
 exports.LOGIC_TICK_MS = LOGIC_TICK_MS;
 exports.GARBAGE_TABLE = GARBAGE_TABLE;
+exports.GARBAGE_FLIGHT_MS = GARBAGE_FLIGHT_MS;
+exports.GARBAGE_COUNTDOWN_MS = GARBAGE_COUNTDOWN_MS;
 exports.GARBAGE_DELAY_MS = GARBAGE_DELAY_MS;
 exports.MAX_PLAYERS = MAX_PLAYERS;
 exports.COUNTDOWN_SECONDS = COUNTDOWN_SECONDS;

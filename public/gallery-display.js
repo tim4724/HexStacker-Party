@@ -30,6 +30,7 @@ var DISPLAY_CARDS = [
   { key: 'effects-combo',    title: 'Game (Normal · Lv 1)',  level: 1,  animated: true, replayable: true },
   { key: 'effects-combo',    title: 'Game (Pillow · Lv 8)',  level: 8,  animated: true, replayable: true },
   { key: 'effects-combo',    title: 'Game (Neon · Lv 12)',   level: 12, animated: true, replayable: true },
+  { key: 'garbage-attack',   title: 'Line clear → Incoming garbage', replayable: true, slowMotion: true, params: { players: 2, stacked: 1 } },
   { key: 'ko',               title: 'KO' },
   { key: 'create-error-retry', title: 'Create failed (retrying)' },
   { key: 'create-error',       title: 'Create failed (disconnected)' },
@@ -102,7 +103,8 @@ function render() {
       frameClass: 'display',
       logical: d,
       url: cardURL(c),
-      replayable: !!c.replayable
+      replayable: !!c.replayable,
+      slowMotion: c.slowMotion
     });
     strip.appendChild(card);
     allCards.push(card);

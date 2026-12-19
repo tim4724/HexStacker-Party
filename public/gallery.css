@@ -70,6 +70,9 @@ section.rail { padding: 20px 20px 8px; }
 }
 .card-title .tag { font-size: 10px; color: #666; font-weight: 400; }
 .card-title .actions { display: flex; gap: 4px; }
+.card-title.with-speed { flex-wrap: wrap; }
+.card-title.with-speed > span { flex: 1 1 115px; }
+.card-title.with-speed .actions { flex-wrap: wrap; align-items: center; white-space: nowrap; }
 .card-title a.open-link { color: #8899ff; text-decoration: none; font-size: 10px; padding: 2px 6px; border-radius: 4px; }
 .card-title a.open-link:hover { text-decoration: underline; }
 button.card-btn { padding: 2px 6px; min-height: 20px; font-size: 11px; line-height: 1; }

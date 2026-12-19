@@ -27,7 +27,7 @@ object EngineConstants {
     const val LINE_CLEAR_DELAY_MS = 400.0
     const val MAX_DROPS_PER_TICK = 5
     const val LOGIC_TICK_MS = 1000.0 / 60.0
-    const val GARBAGE_DELAY_MS = 2000.0
+    const val GARBAGE_DELAY_MS = 3580.0
     const val SOFT_DROP_TIMEOUT_MS = 300.0
     const val HARD_DROP_MIN_INTERVAL_MS = 150.0
     const val MAX_FRAME_DELTA_MS = 50.0

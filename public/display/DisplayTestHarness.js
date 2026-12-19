@@ -264,9 +264,6 @@ if (displayTestMode) {
       if (!board || !board.alive) return false;
       var gap = (toPlayerIdx * 3 + 5) % GameConstants.COLS;
       board.applyGarbage(lines, gap);
-      // Fire the indicator animation so the receiver visually shakes.
-      var senderId = playerOrder[(toPlayerIdx + 1) % playerOrder.length] || id;
-      onGarbageSent({ toId: id, senderId: senderId, lines: lines });
       return true;
     }
   };
@@ -420,6 +417,131 @@ function _fireLineClear(playerIdx, lines) {
   }
   gameState.players[playerIdx].clearingCells = cells;
   animations.addHexCellClear(boardRenderers[playerIdx], cells, rowCount);
+}
+
+// The older static gallery cards have no engine clock. Give the receiver
+// a single timed batch and leave it waiting for lock when the effect ends.
+function onGarbageSent({ toId, senderId, lines }) {
+  const player = gameState?.players.find(p => p.id === toId);
+  if (!player || !animations) return;
+  const duration = GameConstants.GARBAGE_DELAY_MS;
+  const batch = { senderId, lines, msLeft: duration };
+  player.pendingGarbage = lines;
+  player.garbageReady = 0;
+  player.garbageQueue = [batch];
+  // Layout changes discard canvas effects. Keep this timer on the fixture
+  // so a resize during the flight or countdown doesn't strand the rows.
+  const end = performance.now() + duration;
+  requestAnimationFrame(function tick(now) {
+    if (player.garbageQueue?.[0] !== batch) return;
+    batch.msLeft = Math.max(0, end - now);
+    if (batch.msLeft > 0) {
+      requestAnimationFrame(tick);
+    } else {
+      player.garbageQueue = null;
+      player.garbageReady = lines;
+    }
+  });
+}
+
+// Real locks exercise the full attack path. In the stacked variant a
+// double follows the triple one second later, on its own countdown.
+function _previewGarbageAttack() {
+  const stacked = urlParams.get('stacked') === '1';
+  const stacks = GameEngine.GalleryFixtures.gameSnapshot({ players: 2 }).players;
+  const [sender, receiver] = playerOrder;
+  function stage() {
+    // Seed 7 opens with I3. Leave a vertical slot through the sender's stack.
+    const game = new GameEngine.Game(new Map([[sender, {}], [receiver, {}]]), {
+      onEvent: renderEngineEvent
+    }, 7);
+    game.init();
+    for (const [i, id] of playerOrder.entries()) {
+      const board = game.boards.get(id);
+      // Give the receiver enough headroom to keep falling until the
+      // scripted lock, even with the full countdown.
+      const rows = stacks[i].grid.slice(id === sender ? -6 : -4).map(row => row.slice());
+      if (id === sender) {
+        board.rotateCW();
+        const gap = board.currentPiece.anchorCol;
+        if (stacked) board.nextPieces[0] = 'I3';
+        for (const row of rows.slice(stacked ? -5 : -3)) {
+          for (let c = 0; c < row.length; c++) row[c] ||= row[c - 1] || 3;
+        }
+        for (const row of rows) row[gap] = 0;
+      }
+      board.grid.splice(-rows.length, rows.length, ...rows);
+      board.gridVersion++;
+    }
+    game.update(2350); // Bring both falling pieces into view.
+    return game;
+  }
+
+  window.__TEST__.injectGameState(stage().getSnapshot());
+  function replay(speed = 1) {
+    stopRenderLoop();
+    calculateLayout(); // Drop any in-flight particles and cached rise/clear state.
+    const game = stage();
+    displayGame = game;
+    const sendAt = game.elapsed + 400;
+    const lockAt = sendAt + GameConstants.GARBAGE_DELAY_MS + 260;
+    const finishAt = lockAt + (stacked ? 1000 : 0) + 600;
+    let last, renderTime;
+    function drop(id) {
+      const firstEffect = animations.active.length;
+      game.processInput(id, 'hard_drop');
+      // Effects start on performance.now(). Put each new one on the same
+      // clock as the board, the warning meter and the renderer.
+      for (const effect of animations.active.slice(firstEffect)) effect.startTime = renderTime;
+    }
+    function frame(now) {
+      // The staged game already has 2.35s of play. Start drawing on the
+      // browser clock so returning to normal RAF never rewinds tray motion.
+      if (last == null) last = renderTime = now;
+      const delta = Math.min((now - last) * speed, MAX_FRAME_DELTA_MS);
+      last = now;
+      renderTime += delta;
+      const before = game.elapsed;
+      game.update(delta);
+      const time = game.elapsed;
+      if (before < sendAt && time >= sendAt) drop(sender);
+      if (stacked) {
+        if (before < sendAt + 500 && time >= sendAt + 500) game.processInput(sender, 'rotate_cw');
+        if (before < sendAt + 1000 && time >= sendAt + 1000) drop(sender);
+        if (before < lockAt + 1000 && time >= lockAt + 1000) drop(receiver);
+      }
+      if (before < lockAt && time >= lockAt) drop(receiver);
+      gameState = game.getSnapshot();
+      renderFrame(renderTime);
+      if (time < finishAt) {
+        rafId = requestAnimationFrame(frame);
+      } else {
+        // Keep the settled snapshot responsive to gallery resizes.
+        stopDisplayGame();
+        rafId = null;
+        startRenderLoop();
+      }
+    }
+    rafId = requestAnimationFrame(frame);
+  }
+  window.__TEST__.replay = replay;
+  if (window.self === window.top) {
+    // Keep the replay controls available after the game's idle timeout.
+    document.removeEventListener('mousemove', showCursor);
+    clearTimeout(cursorTimer);
+    muteBtn.classList.add('hidden');
+    pauseBtn.classList.add('hidden');
+    for (const [label, speed] of [['1×', 1], ['¼×', 0.25]]) {
+      const button = document.createElement('button');
+      button.className = 'icon-btn';
+      button.textContent = label;
+      button.title = 'Replay at ' + label;
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('click', () => replay(speed));
+      gameToolbar.appendChild(button);
+    }
+    replay();
+  }
 }
 
 function _fakeLobbyQR() {
@@ -733,8 +855,14 @@ function initScenario(opts) {
   }
 
   // All other scenarios need players + some game state.
+  if (scenario === 'garbage-attack') playerCount = 2;
   var debugPlayers = _buildDebugPlayers(playerCount, level, hostSlot, longNames);
   window.__TEST__.addPlayers(debugPlayers);
+
+  if (scenario === 'garbage-attack') {
+    _previewGarbageAttack();
+    return;
+  }
 
   if (scenario === 'countdown') {
     setRoomState(ROOM_STATE.COUNTDOWN);
@@ -847,10 +975,6 @@ function initScenario(opts) {
         senderId: debugPlayers[Math.min(1, debugPlayers.length - 1)].id,
         lines: 3
       });
-      // Leave the meter filled in — the indicator animation is temporary but
-      // the pending count should persist so the "incoming garbage" state is
-      // visible after the effect fades.
-      state.players[0].pendingGarbage = 3;
     });
     return;
   }
@@ -899,7 +1023,6 @@ function initScenario(opts) {
             senderId: debugPlayers[2].id,
             lines: 3
           });
-          state.players[1].pendingGarbage = 3;
 
           onGarbageCancelled({ playerId: debugPlayers[2].id, lines: 2 });
           state.players[2].pendingGarbage = 1;

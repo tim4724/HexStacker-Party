@@ -248,7 +248,7 @@ public enum EngineConstants {
     public static let maxPlayers = 8
     public static let lockDelayMs = 500.0
     public static let lineClearDelayMs = 400.0
-    public static let garbageDelayMs = 2000.0
+    public static let garbageDelayMs = 3580.0
     public static let softDropMultiplier = 20
     public static let maxSpeedLevel = 15
     public static let countdownSeconds = 3

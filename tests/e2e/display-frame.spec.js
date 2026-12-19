@@ -1,6 +1,55 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
+test('garbage preview replays the clear, warning and rise at both speeds', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = new Date('2026-01-01T12:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1000));
+  await page.goto('/?scenario=garbage-attack&stacked=1');
+  await page.waitForFunction(() => !!window.__TEST__?.replay);
+  const state = () => page.evaluate(() => {
+    const [sender, receiver] = window.gameState.players;
+    return {
+      lines: sender.lines,
+      attack: !!receiver.garbageQueue?.some(q => q.msLeft > window.GameConstants.GARBAGE_COUNTDOWN_MS),
+      pending: receiver.pendingGarbage,
+      ready: receiver.garbageReady,
+      rising: !!window.boardRenderers[1]._rising,
+      rows: receiver.grid.filter(row => row.includes(window.GameConstants.GARBAGE_CELL)).length
+    };
+  });
+  await page.clock.runFor(600);
+  expect(await state()).toMatchObject({ lines: 3, attack: true, pending: 3, ready: 0 });
+
+  // On first load the staged match is older than the page. Handing control
+  // back to the browser clock must not restart Jake's settled Next tray.
+  await page.clock.runFor(5500);
+  expect(await page.evaluate(() => ({
+    finished: window.displayGame === null,
+    moving: window.uiRenderers[1].moving
+  }))).toEqual({ finished: true, moving: false });
+
+  // Restart mid-flight. Nothing from the first run should survive.
+  await page.getByRole('button', { name: 'Replay at 1×' }).click();
+  await page.clock.runFor(600);
+  await page.getByRole('button', { name: 'Replay at ¼×' }).click();
+  await page.clock.runFor(600);
+  expect(await state()).toMatchObject({ lines: 0, attack: false, pending: 0 });
+  await page.clock.runFor(1800);
+  expect(await state()).toMatchObject({ lines: 3, attack: true, pending: 3, ready: 0 });
+
+  await page.getByRole('button', { name: 'Replay at 1×' }).click();
+  await page.clock.runFor(4130);
+  expect(await state()).toMatchObject({ lines: 5, pending: 4, ready: 3, rows: 0 });
+  await page.clock.runFor(210);
+  expect(await state()).toMatchObject({ pending: 1, ready: 0, rising: true, rows: 3 });
+  await page.clock.runFor(800);
+  expect(await state()).toMatchObject({ pending: 1, ready: 1, rising: false, rows: 3 });
+  await page.clock.runFor(650);
+  expect(await state()).toMatchObject({ pending: 0, rising: false, rows: 4 });
+});
+
 test('countdown ticks and same-size resize events reuse the initial layout', async ({ page }) => {
   await page.goto('/?test=1');
   const layouts = await page.evaluate(() => {
@@ -157,17 +206,21 @@ test('the board background changes only when entering or leaving Neon', async ({
   expect(states).toEqual([[false, false], [false, true], [true, false], [true, true], [false, false]]);
 });
 
-test('pulses and garbage flashes animate without rebuilding the well or leaving a stale overlay', async ({ page }) => {
+test('pulses and defence flashes animate without rebuilding the well or leaving a stale overlay', async ({ page }) => {
   await page.goto('/?test=1&seed=7');
   const facts = await page.evaluate(async () => {
     await document.fonts.ready;
     window.__TEST__.adclip = true;
-    window.__TEST__.bootLocalGame({ seed: 7, playerInfo: [{ id: 'a', name: 'A' }] });
+    window.__TEST__.bootLocalGame({ seed: 7, playerInfo: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] });
     window.stopRenderLoop();
     const board = window.displayGame.boards.get('a');
     board.grid.at(-1).fill(1);
     board.grid.at(-1)[2] = 0;
     board.gridVersion++;
+    // Compress the stack and cross a batch boundary in the first three rows.
+    board.addPendingGarbage(1, 0);
+    for (let i = 0; i < 6; i++) window.displayGame.garbageManager.processLineClear('b', 3);
+    window.displayGame.garbageManager.tick(1000);
     window.gameState = window.displayGame.getSnapshot();
     const br = window.boardRenderers[0];
     let wells = 0;
@@ -179,23 +232,30 @@ test('pulses and garbage flashes animate without rebuilding the well or leaving 
     };
     const a = pixels(600);
     const pulse = pixels(750);
-    window.garbageIndicatorEffects.set('a', [{
-      startTime: 800, duration: 1000, rowStart: 12, lines: 3, color: '#ff0044',
-    }]);
+    const stack = window.uiRenderers[0].garbageStack;
+    const centers = stack.centers.slice(0, 3);
+    window.onGarbageCancelled({playerId: 'a', lines: 3});
+    window.animations.active.at(-1).startTime = 1100;
+    const outlines = [];
+    const path = window.hexPathRounded;
+    window.hexPathRounded = (ctx, x, y) => outlines.push(y);
+    window.animations.active.at(-1).render(window.ctx, 1);
+    window.hexPathRounded = path;
     const flash = pixels(1200);
     const clean = pixels(2400); // same pulse phase as 600, effect expired
     return {
       wells,
+      aligned: centers.length === 3 && outlines.length === 3 && centers.every((y,i) => y === outlines[i]),
       pulseChanges: pulse.some((v, i) => v !== a[i]),
       flashChanges: flash.some((v, i) => v !== a[i]),
       clean: clean.every((v, i) => v === a[i]),
     };
   });
-  expect(facts).toEqual({ wells: 1, pulseChanges: true, flashChanges: true, clean: true });
+  expect(facts).toEqual({ wells: 1, aligned: true, pulseChanges: true, flashChanges: true, clean: true });
 });
 
 test('incoming rows follow the simulation clock, defence and piece lock', async ({page}) => {
-  await page.goto('/?test=1&seed=7');
+  await page.goto('/?test=1&seed=7&lang=en');
   const states = await page.evaluate(() => {
     window.__TEST__.adclip = true;
     window.__TEST__.bootLocalGame({seed: 7, playerInfo: [
@@ -204,14 +264,21 @@ test('incoming rows follow the simulation clock, defence and piece lock', async 
     window.stopRenderLoop();
     const game = window.displayGame;
     const receiver = window.boardRenderers[1];
+    const stack = window.uiRenderers[1].garbageStack;
+    const draw = stack.drawCountdown.bind(stack);
+    const flight = stack.drawFlight.bind(stack);
+    let markers;
+    stack.drawCountdown = (...args) => { markers.push(+args.at(-1).toFixed(4)); draw(...args); };
+    stack.drawFlight = (...args) => { markers.push('flight'); flight(...args); };
     let time = performance.now();
     const frames = [];
     function step(ms) {
       time += ms;
       window.gameState = window.stepEngine(ms);
+      markers = [];
       window.renderFrame(time);
       const p = window.gameState.players[1];
-      frames.push([p.pendingGarbage, p.garbageDelay, p.garbageReady, !!receiver._rising]);
+      frames.push([p.pendingGarbage, markers, p.garbageReady, !!receiver._rising]);
     }
     // Stand an I3 upright over a gap in one or three complete rows.
     function clear(id, rows) {
@@ -228,26 +295,72 @@ test('incoming rows follow the simulation clock, defence and piece lock', async 
       game.processInput(id, 'hard_drop');
     }
     clear('a', 3);
-    step(250);
+    step(579);
     game.pause();
     step(800);
     game.resume();
+    step(1);
     clear('b', 1);
-    step(250);
     step(1500);
+    step(1499);
+    step(1);
     game.processInput('b', 'hard_drop');
     step(16);
     step(220);
     return frames;
   });
   expect(states).toEqual([
-    [3, 1750, 0, false], [3, 1750, 0, false],
-    [2, 1500, 0, false], [2, 0, 2, false],
-    [0, 0, 0, true], [0, 0, 0, false],
+    [3, ['flight','flight','flight'], 0, false], [3, ['flight','flight','flight'], 0, false],
+    [3, [0,0,0], 0, false], [2, [.5,.5], 0, false],
+    [2, [.9997,.9997], 0, false], [2, [], 2, false],
+    [0, [], 0, true], [0, [], 0, false],
   ]);
 });
 
-test('a second delivery refreshes the on-lock count even when the total stays the same', async ({page}) => {
+test('stack colors and chevrons follow each sender even above ready rows', async ({page}) => {
+  await page.goto('/?test=1&seed=7');
+  const result = await page.evaluate(() => {
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({seed: 7, playerInfo: [
+      {id: 'a', name: 'Emma', slot: 4}, {id: 'b', name: 'Jake'}, {id: 'c', name: 'Ana', slot: 6}
+    ]});
+    const game = window.displayGame;
+    const gm = game.garbageManager;
+    const stack = window.uiRenderers[1].garbageStack;
+    const sample = (row, fraction) => {
+      const y = stack.bottom - stack.pitch * (row + .5 + fraction);
+      return [...window.ctx.getImageData(stack.x, y, 1, 1).data].slice(0, 3);
+    };
+    const paint = ms => {
+      gm.tick(ms).forEach(g => game.boards.get(g.playerId).addPendingGarbage(g.lines, g.gapColumn));
+      window.gameState = game.getSnapshot();
+      window.renderFrame(1000);
+    };
+    const target = id => id === 'b' ? 0 : -1;
+    gm.processLineClear('a', 3, target);
+    paint(1000);
+    gm.processLineClear('c', 2, target);
+    paint(1580);
+    // Two thirds gray below, one third gray above. All three of Emma's
+    // hexes fill together. The edge pixels are antialiased, sample inside.
+    const lower = [0,1,2].map(i => [sample(i,.27),sample(i,-.18)]);
+    const upper = [sample(3.17,.18),sample(3.17,-.27)];
+    paint(1000);
+    const y = stack.bottom - stack.pitch * .5;
+    const patch = window.ctx.getImageData(stack.x-6, y-7, 12, 14).data;
+    const chevrons = patch.some((v,i) => i%4===0 && v>215 && patch[i+1]<100);
+    const before = sample(3.17,.27);
+    paint(800);
+    const after = sample(3.17,.27);
+    window.stopRenderLoop();
+    return { lower, upper, chevrons, before, after };
+  });
+  const teal = [78,205,196], violet = [167,139,250], gray = [137,149,174];
+  expect(result).toEqual({ lower: Array(3).fill([teal,gray]), upper: [violet,gray],
+    chevrons: true, before: violet, after: gray });
+});
+
+test('a second delivery refreshes the ready markers even when the total stays the same', async ({page}) => {
   await page.goto('/?test=1&seed=7&lang=en');
   const counts = await page.evaluate(async () => {
     await document.fonts.ready;
@@ -260,20 +373,81 @@ test('a second delivery refreshes the on-lock count even when the total stays th
     game.boards.get('b').addPendingGarbage(1, 0);
     game.garbageManager.processLineClear('a', 3);
     game.garbageManager.tick(window.GameConstants.GARBAGE_DELAY_MS - 16);
-    const ui = window.uiRenderers[1];
+    const stack = window.uiRenderers[1].garbageStack;
     const paints = [];
-    const render = ui.renderEffects.bind(ui);
-    ui.renderEffects = (p, now) => {
-      paints.push([p.garbageBatch, p.pendingGarbage]);
-      render(p, now);
-    };
+    const drawReady = stack.drawReady.bind(stack);
+    let markers;
+    stack.drawReady = (...args) => { markers++; drawReady(...args); };
     for (const ms of [0, 16]) {
       window.gameState = window.stepEngine(ms);
+      markers = 0;
       window.renderFrame(1000 + ms);
+      paints.push([markers, window.gameState.players[1].pendingGarbage]);
     }
     return paints;
   });
   expect(counts).toEqual([[1, 4], [4, 4]]);
+});
+
+test('reduced motion shows incoming rows immediately and respects cancellation during flight', async ({page}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?test=1');
+  const frames = await page.evaluate(() => {
+    window.__TEST__.adclip = true;
+    window.__TEST__.bootLocalGame({seed: 7, playerInfo: [{id:'a', name:'Emma'}, {id:'b', name:'Jake'}]});
+    window.stopRenderLoop();
+    const game = window.displayGame;
+    const stack = window.uiRenderers[1].garbageStack;
+    const counts = [];
+    let rows = 0;
+    stack.drawFlight = () => { throw new Error('unexpected flight'); };
+    stack.drawCountdown = () => { rows++; };
+    function paint() {
+      rows = 0;
+      window.gameState = game.getSnapshot();
+      window.renderFrame(100);
+      counts.push(rows);
+    }
+    game.garbageManager.processLineClear('a', 3);
+    paint();
+    game.garbageManager.processLineClear('b', 1);
+    paint();
+    game.garbageManager.processLineClear('b', 2);
+    paint();
+    return counts;
+  });
+  expect(frames).toEqual([3, 2, 0]);
+});
+
+test('a cross-device claim during manual pause keeps both ready and incoming rows', async ({page}) => {
+  await page.goto('/?test=1');
+  const result = await page.evaluate(() => {
+    window.__TEST__.bootLocalGame({seed: 7, playerInfo: [{id:1, name:'Emma'}, {id:2, name:'Jake'}]});
+    window.stopRenderLoop();
+    const game = window.displayGame;
+    game.boards.get(2).addPendingGarbage(2, 0);
+    game.garbageManager.processLineClear(1, 3);
+    window.gameState = window.stepEngine(1000);
+    window.renderFrame(1000);
+    window.pauseGame();
+    window.roomCore.peerLeft(2);
+    window.roomCore.markDisconnected(2);
+    const claim = window.roomCore.claimReconnect(3, {rejoinToken: '2'}, Date.now());
+    if (!claim.claimed) throw new Error('expected to reclaim seat 2');
+    window.applyReconnectClaim(claim.oldPeerIndex, 3);
+    window.renderFrame(1500);
+    const p = window.gameState.players[1];
+    return [window.paused, p.id, p.playerName, p.garbageReady, p.garbageQueue[0].msLeft,
+      window.uiRenderers[1].garbageStack.centers.length];
+  });
+  expect(result).toEqual([true, 3, 'Jake', 2, 2580, 5]);
+});
+
+test('static gallery attacks reach the ready state after a layout change', async ({page}) => {
+  await page.goto('/?scenario=garbage-add&players=2');
+  await page.waitForFunction(() => window.gameState?.players[0].garbageQueue?.length);
+  await page.setViewportSize({width: 1024, height: 768});
+  await page.waitForFunction(() => window.gameState.players[0].garbageReady === 3, null, {timeout: 6000});
 });
 
 test('long HUD names keep their natural proportions beside the level and line count', async ({page}) => {
@@ -362,7 +536,7 @@ test('the clear flash finishes halfway through the delay and stack motion pauses
   expect(frames[5].clearing).toBe(false);
 });
 
-test('the three-player layout keeps only the warning lane below the boards when the pointer hides', async ({page}) => {
+test('the three-player layout stays fixed when the pointer hides or garbage arrives', async ({page}) => {
   await page.setViewportSize({width:1280,height:720});
   await page.goto('/?test=1&bg=1&lang=en&scenario=playing&players=3&level=1&variant=tiers');
   const bar = page.locator('#relay-status-bar');
@@ -379,7 +553,7 @@ test('the three-player layout keeps only the warning lane below the boards when 
   await page.mouse.move(170,170);
   await expect(bar).toHaveCSS('opacity','1');
   await page.evaluate(() => {window.gameState.players[2].pendingGarbage=2;});
-  await expect(page.locator('#relay-chip')).toBeHidden();
+  await expect(page.locator('#relay-chip')).toBeVisible();
   expect(await bounds()).toEqual(visible);
   await page.evaluate(() => {window.gameState.players[2].pendingGarbage=0;});
   await expect(page.locator('#relay-chip')).toBeVisible();
@@ -415,14 +589,14 @@ test('each HUD fits its tile and distinguishes Hold from Next for 1–8 players'
           ui.renderBase(window.gameState.players[i]);
           ctx.roundRect = draw;
           const [hold,next] = trays;
-          let bottom = ui.bottom;
+          const bottom = ui.bottom;
           if (count > 1) {
-            const fill = ctx.fillText;
-            ctx.fillText = (text,x,y) => {
-              bottom = Math.max(bottom, y + ctx.measureText(text).actualBoundingBoxDescent);
-            };
-            ui.renderEffects({pendingGarbage:3,garbageBatch:3},100);
-            ctx.fillText = fill;
+            const stack = ui.garbageStack;
+            const radius = stack.pitch * .5;
+            if (stack.x - radius < tile.x || stack.x + radius > ui.left ||
+                stack.bottom > bottom || stack.bottom - stack.height < hold.y + hold.h - .01) {
+              errors.push({count,i,tile,stack,hold});
+            }
           }
           if (hold.x + hold.w >= next.x || hold.y !== next.y ||
               hold.x < tile.x || next.x + next.w > tile.right ||

@@ -202,15 +202,20 @@ class BoardRenderer {
   // Delivered garbage can also disappear through defence. Only animate
   // a changed grid with new garbage at the floor, never a cancelled batch.
   trackGarbage(p, now) {
-    var removed = this._readyLines - p.garbageReady;
-    this._readyLines = p.garbageReady;
+    const ready = p.garbageReady || 0;
+    const removed = this._readyLines - ready;
+    this._readyLines = ready;
     if (this._rising && (p.gridVersion !== this._rising.version || now >= this._rising.end)) {
       this._rising = null;
     }
     if (removed > 0 && p.alive && !p.clearingCells && !reducedMotion.matches &&
         p.gridVersion !== this._cachedGridVersion && p.grid?.[HEX_VIS_ROWS-1]?.includes(GameConstants.GARBAGE_CELL)) {
-      this._rising = { distance:removed*this.hexH, version:p.gridVersion, end:now+210 };
+      this._rising = { rows:removed, version:p.gridVersion, end:now+210 };
     }
+  }
+
+  riseRows(timestamp) {
+    return this._rising ? this._rising.rows * ((this._rising.end - timestamp) / 210) ** 2 : 0;
   }
 
   renderPieces(playerState, timestamp) {
@@ -221,7 +226,7 @@ class BoardRenderer {
 
     if (this._rising && this._gridCache) {
       // Composite the existing bitmaps without invalidating either cache.
-      var dy = this._rising.distance * Math.pow((this._rising.end-timestamp)/210, 2);
+      var dy = this.hexH * this.riseRows(timestamp);
       var bg = this._boardBgCache;
       ctx.drawImage(bg, this.x-bg.pad, this.y-bg.pad, bg.cssW, bg.cssH);
       ctx.save();

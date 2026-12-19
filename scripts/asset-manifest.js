@@ -85,6 +85,7 @@ const DISPLAY_SCRIPTS = [
   // precede DisplayConnection.js, which calls its global `qrcode` in buildQRMatrix.
   '/shared/qrcode-generator.js',
   '/display/BoardRenderer.js',
+  '/display/GarbageStack.js',
   '/display/UIRenderer.js',
   '/display/Animations.js',
   '/display/Music.js',
