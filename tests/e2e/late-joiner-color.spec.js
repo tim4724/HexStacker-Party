@@ -5,6 +5,7 @@ const {
   waitForDisplayPlayers,
   waitForDisplayGame,
   waitForFont,
+  phonePath
 } = require('./helpers');
 
 async function joinMidGame(context, roomCode, name) {
@@ -18,7 +19,7 @@ async function joinMidGame(context, roomCode, name) {
     // simulate a previous session where this user picked blue (idx 5)
     localStorage.setItem('stacker_color_index', '5');
   }, roomCode);
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.fill('#name-input', name);
   await page.click('#name-join-btn');

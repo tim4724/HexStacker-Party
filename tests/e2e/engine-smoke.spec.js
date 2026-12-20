@@ -134,7 +134,14 @@ test('the insets move the picture of the smaller surface', async ({ page, contex
   const small = await context.newPage();
   await small.setViewportSize({ width: 1024, height: 640 });
   await open(small, 'players=4&t=25000');
-  expect((await look(small)).hash).toBe(inset.hash);
+  // Elsewhere on the canvas a browser may round a mixed pixel the other way.
+  const pixels = (p, left, top) => p.evaluate(([x, y]) => {
+    const { width, pixels: all } = window.smoke.shot();
+    return Array.from({ length: 640 }, (_, row) => all.slice(((y + row) * width + x) * 4, ((y + row) * width + x + 1024) * 4).join()).join();
+  }, [left, top]).then((text) => text.split(','));
+  const [moved, own] = await Promise.all([pixels(page, 96, 54), pixels(small, 0, 0)]);
+  expect(own.length).toBe(1024 * 640 * 4);
+  expect(own.filter((v, i) => Math.abs(+v - +moved[i]) > 2).length).toBe(0);
 });
 
 test('a late atlas page does not stay on a surface that wants another', async ({ page }) => {

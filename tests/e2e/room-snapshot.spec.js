@@ -8,6 +8,7 @@ const {
   waitForControllerResults,
   waitForDisplayGame,
   waitForDisplayPlayers,
+  phonePath
 } = require('./helpers');
 
 /**
@@ -268,7 +269,7 @@ test.describe('Room snapshot as the single source of truth', () => {
 
     const bob = await context.newPage();
     await bob.addInitScript((rc) => localStorage.removeItem('clientId_' + rc), roomCode);
-    await bob.goto(`/${roomCode}?test=1`);
+    await bob.goto(phonePath(roomCode));
     await bob.fill('#name-input', 'Bob');
     await bob.click('#name-join-btn');
 

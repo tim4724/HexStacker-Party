@@ -3,7 +3,7 @@
 // (showAppOffer in controller.js); the browser stays one tap away.
 // tests/app-offer.test.js covers the links themselves.
 const { test, expect } = require('@playwright/test');
-const { createRoom } = require('./helpers');
+const { createRoom, phonePath } = require('./helpers');
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID_CHROME = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
@@ -13,7 +13,7 @@ async function openPhone(browser, baseURL, roomCode, userAgent) {
     baseURL, userAgent, viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true,
   });
   const phone = await context.newPage();
-  await phone.goto(`/${roomCode}?test=1`);
+  await phone.goto(phonePath(roomCode));
   return { context, phone };
 }
 

@@ -4,6 +4,7 @@ const {
   createRoom,
   waitForDisplayPlayers,
   waitForFont,
+  phonePath
 } = require('./helpers');
 
 const HX_NAME_RE = /^HX-(?:[1-9][0-9]?)$/;
@@ -16,7 +17,7 @@ async function joinEmptyController(context, roomCode, preferredAutoName) {
     localStorage.removeItem('stacker_player_name');
     if (autoName) localStorage.setItem('stacker_auto_player_name', autoName);
   }, { rc: roomCode, autoName: preferredAutoName || '' });
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.click('#name-join-btn');
   await page.waitForSelector('#player-identity:not(.hidden)', { timeout: 10000 });

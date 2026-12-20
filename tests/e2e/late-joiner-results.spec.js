@@ -5,6 +5,7 @@ const {
   waitForDisplayPlayers,
   waitForDisplayGame,
   waitForFont,
+  phonePath
 } = require('./helpers');
 
 // A controller that joins after the game has already started. The display
@@ -19,7 +20,7 @@ async function joinMidGame(context, roomCode, name) {
       sessionStorage.setItem(key, '1');
     }
   }, roomCode);
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.fill('#name-input', name);
   await page.click('#name-join-btn');

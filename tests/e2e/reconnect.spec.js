@@ -7,6 +7,7 @@ const {
   waitForDisplayPlayers,
   waitForDisplayGame,
   waitForFont,
+  phonePath
 } = require('./helpers');
 
 /**
@@ -22,7 +23,7 @@ async function joinMidGame(context, roomCode, name) {
       sessionStorage.setItem(key, '1');
     }
   }, roomCode);
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.fill('#name-input', name);
   await page.click('#name-join-btn');
@@ -39,7 +40,7 @@ async function joinMidGame(context, roomCode, name) {
 
 async function scanReconnectClaim(context, roomCode, claim) {
   const page = await context.newPage();
-  await page.goto(`/${roomCode}?test=1&claim=${encodeURIComponent(claim)}`);
+  await page.goto(phonePath(roomCode, '&claim=' + encodeURIComponent(claim)));
   await waitForFont(page);
   await page.waitForSelector('#game-screen:not(.hidden)', { timeout: 15000 });
   await page.waitForFunction(() => typeof waitingForNextGame !== 'undefined' && waitingForNextGame === false);

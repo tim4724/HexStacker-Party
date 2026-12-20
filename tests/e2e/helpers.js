@@ -58,6 +58,11 @@ async function fakeRelay(page, { room, instance }) {
   return relay;
 }
 
+// What the QR code of a room opens on a phone. It names the relay machine the room is on.
+// By the code alone the relay has to look for it, and now and then finds no such room.
+const instances = new Map();   // room code -> '#<instance>'
+const phonePath = (roomCode, query = '') => `/${roomCode}?test=1${query}${instances.get(roomCode) ?? ''}`;
+
 async function createRoom(page) {
   // Display page needs a desktop viewport even when running in the controller project
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -78,6 +83,7 @@ async function createRoom(page) {
 
   const joinUrl = (await page.textContent('#join-url')).trim();
   const roomCode = (await page.textContent('#join-url .join-url__code')).trim();
+  instances.set(roomCode, new URL(await page.getAttribute('#join-url', 'data-join-url')).hash);
   return { joinUrl, roomCode };
 }
 
@@ -87,7 +93,7 @@ async function joinController(context, roomCode, name) {
   // controller starts as a fresh player. Reconnect tests that need identity
   // persistence should open their own controller page without this helper.
   await page.addInitScript((rc) => localStorage.removeItem('clientId_' + rc), roomCode);
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.fill('#name-input', name);
   await page.click('#name-join-btn');
@@ -105,7 +111,7 @@ async function waitForDisplayGame(page) {
   await page.waitForSelector('#game-screen:not(.hidden)');
   await page.waitForFunction(() => {
     return document.getElementById('countdown-overlay').classList.contains('hidden');
-  });
+  }, null, { timeout: 10000 });   // the countdown alone takes four seconds
   await page.waitForTimeout(150);
 }
 
@@ -153,6 +159,7 @@ module.exports = {
   fakeRelay,
   from,
   joinController,
+  phonePath,
   openScenario,
   relayFrames,
   stabilizeControllerUI,
