@@ -342,7 +342,7 @@ test.describe('AirConsole Integration', () => {
   });
 
   // The SDK says everything once and does not wait for the engine to load.
-  test('nothing AirConsole says while the engine boots is lost', async ({ page, context }) => {
+  test('nothing AirConsole says while the engine boots is lost', { tag: '@smoke' }, async ({ page, context }) => {
     test.skip(!USE_MOCK, 'Requires mock SDK events');
     let arrive;
     const arrived = new Promise((resolve) => { arrive = resolve; });

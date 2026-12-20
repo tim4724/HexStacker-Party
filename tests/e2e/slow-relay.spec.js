@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const { displayState, from, waitForFont } = require('./helpers');
 
 test.describe('Slow relay', () => {
-  test('unanswered joins reach Reconnect and the button recovers the same lobby', async ({ page }) => {
+  test('unanswered joins reach Reconnect and the button recovers the same lobby', { tag: '@smoke' }, async ({ page }) => {
     let first, client, recover = false;
     const joins = [];
     await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {

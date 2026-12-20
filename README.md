@@ -240,6 +240,10 @@ The local server (`npm run dev`, e2e):
 npm test
 npm run test:watch              # same suite, re-run on save
 
+# Fast local feedback without a live relay or TV SDKs
+npm run test:quick              # native replay + Node + bundled Chromium smoke tests
+npm run test:e2e:all -- --grep @smoke   # just the browser subset, including mock AirConsole
+
 # Both E2E projects — prefer this over running the two separately, which
 # rebuilds and re-boots the test server twice
 npm run test:e2e:all

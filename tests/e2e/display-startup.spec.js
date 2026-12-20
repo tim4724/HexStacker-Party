@@ -168,7 +168,7 @@ test('the welcome screen loads no atlas, the lobby behind it does', async ({page
   await page.waitForFunction(() => window.__TEST__.state().ready);
 });
 
-test('a rejected atlas download is fetched again before drawing the boards', async ({page}) => {
+test('a rejected atlas download is fetched again before drawing the boards', { tag: '@smoke' }, async ({page}) => {
   let requests = 0;
   await page.route(/\/atlas-.*\.png$/, route => {
     if (++requests === 1) return route.fulfill({ status: 200, body: 'truncated image' });
@@ -179,7 +179,7 @@ test('a rejected atlas download is fetched again before drawing the boards', asy
   await page.waitForFunction(() => window.__TEST__.state().ready);
 });
 
-test('board labels still load when canvas only reports text width', async ({page}) => {
+test('board labels still load when canvas only reports text width', { tag: '@smoke' }, async ({page}) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => {
@@ -194,7 +194,7 @@ test('board labels still load when canvas only reports text width', async ({page
   expect(errors).toEqual([]);
 });
 
-test('a cached display restored after pagehide opens a fresh room', async ({page}) => {
+test('a cached display restored after pagehide opens a fresh room', { tag: '@smoke' }, async ({page}) => {
   const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
   await page.goto('/?test=1&nosurface=1');
   await page.locator('#new-game-btn').click();
@@ -209,7 +209,7 @@ test('a cached display restored after pagehide opens a fresh room', async ({page
   await expect(page.locator('#join-url')).toContainText('ABCD');
 });
 
-test('Play Again keeps a single history entry for the match', async ({page}) => {
+test('Play Again keeps a single history entry for the match', { tag: '@smoke' }, async ({page}) => {
   const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
   await page.goto('/?test=1&nosurface=1');
   await page.locator('#new-game-btn').click();

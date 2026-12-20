@@ -11,6 +11,7 @@
     "check:artifact": "node --test tests/native-artifact.test.js",
     "dev": "node scripts/generate-airconsole-html.js && node --watch server/index.js",
     "test": "node --test \"tests/**/*.test.js\" \"partyplug/tests/**/*.test.js\"",
+    "test:quick": "npm run test:native && npm test && npm run test:e2e:all -- --grep @smoke --workers=3",
     "test:watch": "node --test --watch \"tests/**/*.test.js\" \"partyplug/tests/**/*.test.js\"",
     "test:e2e": "npx playwright test --project=e2e",
     "test:e2e:airconsole": "AC_MOCK=1 npx playwright test --project=e2e-airconsole",

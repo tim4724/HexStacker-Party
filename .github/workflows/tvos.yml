@@ -92,11 +92,6 @@ jobs:
           echo "TV_UDID=$UDID" >> "$GITHUB_ENV"
           nohup xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 &
 
-      # For the manifest script below.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version-file: .nvmrc
-
       - name: Install XcodeGen
         run: brew install --quiet xcodegen
 
@@ -159,18 +154,16 @@ jobs:
         if: always()
         working-directory: appletv
         run: |
-          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots
-          node - <<'EOF'
-          const fs = require('fs');
-          for (const test of JSON.parse(fs.readFileSync('screenshots/manifest.json', 'utf8'))) {
-            for (const a of test.attachments) {
-              const file = `screenshots/${a.exportedFileName}`;
-              if (a.suggestedHumanReadableName.endsWith('.png')) fs.renameSync(file, `screenshots/${a.suggestedHumanReadableName}`);
-              else fs.rmSync(file);
-            }
-          }
-          fs.rmSync('screenshots/manifest.json');
-          EOF
+          set -eo pipefail
+          raw="$RUNNER_TEMP/attachments"
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path "$raw"
+          mkdir -p screenshots
+          # jq is already used to select the simulator. Fail on an empty export.
+          jq -er '.[] | .attachments[] | select(.suggestedHumanReadableName | endswith(".png"))
+            | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$raw/manifest.json" |
+          while IFS=$'\t' read -r file name; do
+            mv "$raw/$file" "screenshots/$name"
+          done
           ls screenshots
 
       # The gallery's transition clip, filmed from the app the tests just

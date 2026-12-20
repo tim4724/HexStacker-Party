@@ -37,7 +37,7 @@ async function pauseClock(page) {
   await page.clock.pauseAt(new Date(start.getTime() + 1000));
 }
 
-test('Play on the garbage card runs one triple from clear to application', async ({ page }) => {
+test('Play on the garbage card runs one triple from clear to application', { tag: '@smoke' }, async ({ page }) => {
   await pauseClock(page);
   await openScenario(page, 'scenario=playing&variant=garbage&lang=de');
   const { seats: [sender, receiver], layout } = await displayState(page);
@@ -359,7 +359,7 @@ test('the board of a dropped player shows the code that claims it, as large as i
   }
 });
 
-test('a disconnected board repaints its claim QR when rejoining changes the room code', async ({ page }) => {
+test('a disconnected board repaints its claim QR when rejoining changes the room code', { tag: '@smoke' }, async ({ page }) => {
   const relay = await fakeRelay(page, { room: 'ABCD', instance: 'eu/1' });
   await page.route('**/api/baseurl', route => route.fulfill({ json: { baseUrl: 'https://hexstacker.com' } }));
   await page.goto('/?test=1');
