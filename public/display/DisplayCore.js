@@ -203,6 +203,7 @@ const DisplayCore = (function () {
         baseUrl,
         entropy: displayEntropy,
         reducedMotion: reducedMotion.matches,
+        hideTimer: urlParams.get('adclip') === '1',
         stored: storedSettings()
       };
       if (!withString(JSON.stringify(config), (at) => core._hex_boot(at))) throw new Error(string(core._hex_error()));

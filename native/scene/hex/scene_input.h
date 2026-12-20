@@ -36,6 +36,7 @@ struct SceneInput {
 
   double fxMs = 0;               // the clock of every effect; stands still while the room is frozen
   bool reducedMotion = false;
+  bool hideTimer = false;        // trailer captures
   bool ambient = false;          // falling pieces behind the lobby
   int winnerId = -1;             // on entering results: whose board bursts, -1 for nobody's
   const SimEvent* events = nullptr;   // since the last build

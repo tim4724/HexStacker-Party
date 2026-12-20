@@ -229,6 +229,16 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
     });
   }
 
+  // A small layer of its own keeps the corner clock out of the (sometimes
+  // distant) first board's cached canvas. The digits alone change each second.
+  const bool showTimer = shown && seconds >= 0 && !in.hideTimer;
+  const bool showPlate = showTimer && page;
+  if (all || showPlate != (batches[TIMER_PLATE].count() != 0)) {
+    fill(TIMER_PLATE, [&](Quads& q) {
+      if (showPlate) Canvas{q, *page, k}.rect(layout.timerPlate, theme::color(theme::BG_BOARD));
+    });
+  }
+
   fill(DYNAMIC, [&](Quads& q) {
     if (!page) return;
     Canvas c{q, *page, k};
@@ -279,7 +289,7 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
       text.draw(q, TextSlots::NEXT, b.nextLabel, k);
       if (!pictures[i].hold) text.draw(q, TextSlots::EMPTY, b.holdEmpty, k);
     }
-    if (shown && seconds >= 0) text.drawTimer(q, seconds, layout.timer, k);
+    if (showTimer) text.drawTimer(q, seconds, layout.timer, k);
   });
 
   fill(OVERLAY_TEXT, [&](Quads& q) {

@@ -1,5 +1,5 @@
 // The game screen, and the ambient of the TV lobby: turns a SceneInput into the
-// quads of eleven batches and asks for the strings it needs. No Filament.
+// quads and asks for the strings it needs. No Filament.
 //
 // A host draws a frame like this:
 //   scene.setAtlas(the page it holds)          wantedAtlas() is the one to load
@@ -17,10 +17,10 @@
 
 namespace hex {
 
-// In paint order, as the host's batch table has them: a static batch per board
-// first. STATIC_TEXT and OVERLAY_TEXT sample the text texture, the others the atlas.
-enum Batch { STATIC_TEXT = MAX_PLAYERS, DYNAMIC, OVERLAY_TEXT, BATCHES };
-inline constexpr size_t BATCH_QUADS[BATCHES] = {512, 512, 512, 512, 512, 512, 512, 512, 512, 4096, 512};
+// In paint order: the boards and clock background are cached separately.
+// STATIC_TEXT and OVERLAY_TEXT sample the text texture, the others the atlas.
+enum Batch { TIMER_PLATE = MAX_PLAYERS, STATIC_TEXT, DYNAMIC, OVERLAY_TEXT, BATCHES };
+inline constexpr size_t BATCH_QUADS[BATCHES] = {512, 512, 512, 512, 512, 512, 512, 512, 9, 512, 4096, 512};
 
 class Scene {
  public:

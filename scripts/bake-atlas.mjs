@@ -24,13 +24,11 @@ const STAMP = 'native/art/ATLAS_STAMP.json';
 const TABLE = 'native/scene/hex/atlas_table.h';
 
 // Tile heights in px. Minification blurs the one-pixel outline of the ghost even
-// on a much denser ladder, so a rung sits at, or under .75 px above, every board
-// tile of 1 to 8 players at 1080p: web, Android TV (5 % overscan) and tvOS (safe
-// area). The renderer draws those at scale 1.
-const LADDER_1X = [16, 19, 22.4, 24.9, 27.1, 29.5, 32.5, 35.4, 40.4, 44.9, 46.4, 51.5];
-// Above 1080p the same holds for a 4K Apple TV. Other sizes (1440p, HiDPI and 4K
-// browser windows) are minified by up to 1.23, which softens only the ghost's outline.
-const LADDER_FULL = [...LADDER_1X, 54.1, 65, 80, 91.7, 108, 128];
+// on a much denser ladder. Keep a rung within .75 px of every board tile at
+// 1080p (web, Android TV, Apple TV) and on a 4K Apple TV. See scene_check.cc.
+// The larger page needs the smaller sizes only for previews and effects.
+const LADDER_1X = [16, 19, 22.4, 25, 26.4, 29, 31.1, 34.8, 37.1, 43, 46, 48.5, 51.4, 53.1, 55.7];
+const LADDER_FULL = [16, 19, 22.4, 26.4, 31.1, 37.1, 43, 49.8, 58.7, 70, 86.1, 90.6, 103.8, 128];
 // Confetti is a few pixels tall, far below the ladder.
 const SPARKS = [2, 2.8, 4, 5.7, 8, 11.3];
 const PAGES = [
@@ -237,8 +235,8 @@ function tableSource(pages) {
 namespace hex {
 
 // The sprites of one tile size. \`tile\` is the painted height in texels: draw a
-// tile of height h with the first rung that has tile >= h, at scale h / tile, or
-// at scale 1 when tile - h < .75: one-pixel outlines only stay sharp unscaled.
+// tile of height h with the first rung that has tile >= h, at scale h / tile.
+// At rest a rung within .75 px stays unscaled for sharp one-pixel outlines.
 // Every sprite of a rung is centred on the tile's centre, the white ones take a tint.
 struct AtlasRung {
   float tile;
@@ -264,7 +262,7 @@ struct AtlasPage {
   Sprite white;
   AtlasSpark sparks[${SPARKS.length}];
   int rungCount;
-  AtlasRung rungs[${LADDER_FULL.length}];
+  AtlasRung rungs[${Math.max(...pages.map(p => p.rungs.length))}];
 };
 
 inline constexpr AtlasPage ATLAS_PAGES[${pages.length}] = {

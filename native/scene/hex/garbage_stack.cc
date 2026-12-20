@@ -85,7 +85,7 @@ void drawStack(Canvas& c, const Layout& l, int seat, const SeatPicture& p, doubl
       const Point at = {stack.x, view.rows.ys[row++]};
       if (batch.msLeft > GARBAGE_COUNTDOWN_MS && !reducedMotion) {
         const double progress = (GARBAGE_DELAY_MS - batch.msLeft) / GARBAGE_FLIGHT_MS;
-        drawFlight(c, sprite, c.exact(size).scale, l.boards[batch.sender], at, progress, i, batch.lines);
+        drawFlight(c, sprite, tile.scale, l.boards[batch.sender], at, progress, i, batch.lines);
       } else {
         drawCountdown(c, sprite, gray, tile.scale, at, size, std::max(0., 1 - batch.msLeft / GARBAGE_COUNTDOWN_MS));
       }

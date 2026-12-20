@@ -79,17 +79,26 @@ void drawClear(Canvas& c, const Layout& l, const BoardRects& b, const SeatPictur
 
 // ---- canvas ------------------------------------------------------------------
 
-Canvas::Tile Canvas::exact(double height) const {
-  const double h = height * k;
+static int rungFor(const AtlasPage& page, double h) {
   int i = 0;
   while (i < page.rungCount - 1 && page.rungs[i].tile < h - .01) i++;
-  return {page.rungs[i], float(h / page.rungs[i].tile)};
+  return i;
+}
+
+Canvas::Tile Canvas::exact(double height) const {
+  const double h = height * k;
+  const AtlasRung& rung = page.rungs[rungFor(page, h)];
+  return {rung, float(h / rung.tile)};
 }
 
 Canvas::Tile Canvas::tile(double height) const {
-  const Tile t = exact(height);
-  const double spare = t.rung.tile - height * k;
-  return {t.rung, spare > -.01 && spare < .75 ? 1 : t.scale};
+  const double h = height * k;
+  const int i = rungFor(page, h);
+  const AtlasRung& rung = page.rungs[i];
+  // Neighbouring board sizes can share a sharp sprite. Only use the smaller
+  // rung at its native size, never scale it up to reach the next one.
+  if (i && h - page.rungs[i - 1].tile < std::min(.75, rung.tile - h)) return {page.rungs[i - 1], 1};
+  return {rung, std::abs(rung.tile - h) < .75 ? 1 : float(h / rung.tile)};
 }
 
 void Canvas::rect(const Rect& r, Color c) {

@@ -186,6 +186,9 @@ function switchScreen(name) {
   var prev = currentScreen;
   currentScreen = name;
   relayStatusBar.classList.toggle('in-game', name === SCREEN.GAME);
+  // The upper-left corner belongs to the clock in odd-player matches.
+  if (name === SCREEN.GAME) gameToolbar.prepend(relayReportBtn);
+  else if (prev === SCREEN.GAME) relayStatusBar.appendChild(relayReportBtn);
   // Suppress the mobile-hint overlay once the user is past the welcome
   // screen. Without this, narrowing a desktop browser during an active
   // lobby/game/results session would re-fire the size-based media query

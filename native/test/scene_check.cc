@@ -41,7 +41,7 @@
 //   PLACE      anything in motion: position, size, rect, dim
 //   whole px   a sprite or string at rest sits on whole pixels, so it may be half
 //              a pixel off; which pixel has to be the right one within PLACE
-//   ladder     at rest a tile is up to .75 px taller: the atlas' rung, unscaled
+//   ladder     at rest a tile may differ by up to .75 px: the atlas' rung, unscaled
 //   TEXT       a bitmap is as wide as its advance rounded up, which the fit of a
 //              header passes on to its size. The timer is a bitmap per glyph
 //   colour     one step of 255 per channel; what is fainter than a step may be missing
@@ -85,6 +85,7 @@
 #include "corpus_record.h"
 #include "hex/game.h"
 #include "hex/scene.h"
+#include "hex/scene_state.h"
 #include "hex/state_json.h"
 #include "hex/theme.h"
 
@@ -499,9 +500,8 @@ const char* differs(const Item& e, const Item& a) {
   switch (e.kind) {
     case Item::SPRITE: {
       const double height = e.size * e.sy, width = e.size * e.sx, tile = a.size * a.sy;
-      // Unscaled, the rung may be taller than the tile.
-      const double spare = a.size - e.size;
-      const bool rung = spare > -.02 && spare < .76 && near(a.sy, e.sy, .001) && near(a.sx, e.sx, .001);
+      const double spare = std::fabs(a.size - e.size);
+      const bool rung = spare < .76 && near(a.sy, e.sy, .001) && near(a.sx, e.sx, .001);
       if (a.atRest && e.sx == 1 && e.sy == 1 && e.rot == 0 && spare > .01 && spare < .74 && a.sy != 1 && !near(a.sy, 1, 1e-5)) return "sharpness";
       if (!rung && !(near(tile, height, PLACE) && near(a.size * a.sx, width, PLACE))) return "size";
       if (!near(std::remainder(e.rot - a.rot, 2 * 3.14159265358979), 0, .001)) return "rotation";
@@ -649,28 +649,27 @@ Value obj(std::initializer_list<std::pair<const char*, Value>> fields) {
 }
 Value nums(std::initializer_list<double> list) {
   Value v = Value::Arr();
-  for (const double n : list) v.push(Value::Num(n));
+  // The recorder's millipixels keep float projection noise out of the file.
+  for (const double n : list) v.push(Value::Num(std::round(n * 1000) / 1000));
   return v;
 }
 
 // An item in the corpus' own terms.
 Value toJson(const Item& i, double k) {
-  Value v = obj({{"alpha", Value::Num(i.alpha)}, {"color", Value::Str(hexColor(i.color))}});
+  Value v = obj({{"color", Value::Str(hexColor(i.color))}});
+  if (i.alpha != 1) v.set("alpha", Value::Num(i.alpha));
   switch (i.kind) {
     case Item::SPRITE: {
       const size_t space = i.name.find(' ');
       v.set("sprite", Value::Str(i.name.substr(0, space)));
       if (space != std::string::npos) v.set("color", Value::Str(i.name.substr(space + 1)));
       v.set("size", Value::Num(i.size / k));
-      v.set("sx", Value::Num(i.sx));
-      v.set("sy", Value::Num(i.sy));
-      v.set("rot", Value::Num(i.rot));
+      if (!near(i.sx, 1, 1e-5)) v.set("sx", Value::Num(i.sx));
+      if (!near(i.sy, 1, 1e-5)) v.set("sy", Value::Num(i.sy));
+      if (i.rot != 0) v.set("rot", Value::Num(i.rot));
       if (i.name == "ring") v.set("lw", Value::Num(i.lw / k));
       if (i.top > -1e9 || i.bottom < 1e9)
         v.set("clip", nums({std::max(i.top, i.y - i.size * i.sy / 2) / k, std::min(i.bottom, i.y + i.size * i.sy / 2) / k}));
-      Value at = Value::Arr();
-      at.push(nums({i.x / k, i.y / k}));
-      v.set("at", at);
       break;
     }
     case Item::RECT: v.set("rect", nums({i.x / k, i.y / k, i.w / k, i.h / k, i.r / k})); break;
@@ -691,6 +690,32 @@ Value toJson(const Item& i, double k) {
       v.set("align", Value::Str("center"));
   }
   return v;
+}
+
+// Keep consecutive copies of a sprite together, as in the original corpus.
+// In particular one entry describes the 135 sockets of a board.
+Value recordDraws(const std::vector<Item>& items, size_t& pos, int endBatch, double k) {
+  Value draws = Value::Arr();
+  while (pos < items.size() && items[pos].batch < endBatch) {
+    const Item& first = items[pos++];
+    Value draw = toJson(first, k);
+    if (first.kind == Item::SPRITE) {
+      Value at = Value::Arr();
+      at.push(nums({first.x / k, first.y / k}));
+      while (pos < items.size()) {
+        const Item& next = items[pos];
+        if (next.batch != first.batch || next.kind != first.kind || next.name != first.name ||
+            next.color != first.color || next.alpha != first.alpha || next.size != first.size || next.rot != first.rot ||
+            !near(next.sx, first.sx, 1e-5) || !near(next.sy, first.sy, 1e-5) ||
+            next.top > -1e9 || next.bottom < 1e9 || first.top > -1e9 || first.bottom < 1e9) break;
+        at.push(nums({next.x / k, next.y / k}));
+        pos++;
+      }
+      draw.set("at", std::move(at));
+    }
+    draws.push(std::move(draw));
+  }
+  return draws;
 }
 
 SimEvent parseEvent(const Value& v) {
@@ -779,13 +804,19 @@ Value recompute(const Value& line) {
   Value out = line;
   const double k = num(*line.find("surface"), "scale");
   Value frames = Value::Arr();
+  std::string previous[MAX_PLAYERS];
   const std::string error = play(line, [&](size_t f, const std::vector<Item>& items) {
-    Value frame = line.find("frames")->arr[f], draws = Value::Arr(), boards = Value::Arr();
-    for (const Item& i : items) draws.push(toJson(i, k));
-    for (size_t i = 0; i < frame.find("seats")->arr.size(); i++) boards.push(Value::Arr());
-    frame.set("draws", draws);
-    frame.set("boards", boards);
-    frames.push(frame);
+    Value frame = line.find("frames")->arr[f], boards = Value::Arr();
+    size_t pos = 0;
+    for (size_t i = 0; i < frame.find("seats")->arr.size(); i++) {
+      Value board = recordDraws(items, pos, int(i + 1), k);
+      const std::string encoded = canonical_stringify(board);
+      boards.push(previous[i] == encoded ? Value::Null() : std::move(board));
+      previous[i] = encoded;
+    }
+    frame.set("draws", recordDraws(items, pos, BATCHES, k));
+    frame.set("boards", std::move(boards));
+    frames.push(std::move(frame));
     return std::string();
   });
   if (!error.empty()) std::fprintf(stderr, "--record: %s: %s\n", str(line, "name").c_str(), error.c_str());
@@ -969,8 +1000,14 @@ void fits() {
         host.draw(in);
         for (const std::string& start : {name, std::string("Lv ")}) {
           const Quad quad = quadAt(host.batches[STATIC_TEXT], start == name ? 0 : 1);
-          const auto placed = std::find_if(host.texts.begin(), host.texts.end(), [&](const Placed& p) { return p.text.rfind(start, 0) == 0; });
+          // A clock beside a name changes that seat's available width. The
+          // same name can now have several bitmaps, so follow this quad's UV.
+          const auto placed = std::find_if(host.texts.begin(), host.texts.end(), [&](const Placed& p) {
+            return near(quad.c[0].uv.x, p.at.x + 1, .1) && near(quad.c[0].uv.y, p.at.y + 1, .1);
+          });
           EXPECT(placed != host.texts.end());
+          if (placed == host.texts.end()) continue;
+          EXPECT(placed->text.rfind(start, 0) == 0);
           const double scale = (quad.c[3].at.y - quad.c[0].at.y) / (placed->at.h - 2);
           EXPECT(scale > .895 && scale < 1.015);
         }
@@ -1139,6 +1176,47 @@ void pages() {
     EXPECT(pageOf(1920, 1080, 1, players) == "atlas-1x");
     EXPECT(pageOf(3840, 2160, 2, players) == "atlas-full");
   }
+  // A change in the board fit must not blur the one-pixel ghost outline.
+  for (const Surface& s : {Surface{1920, 1080, 1, 0, 0, 0, 0}, Surface{1920, 1080, 1, 96, 54, 96, 54},
+                           Surface{1920, 1080, 1, 80, 60, 80, 60}, Surface{3840, 2160, 2, 160, 120, 160, 120}}) {
+    const auto& page = ATLAS_PAGES[s.scale == 2];
+    Quads unused(1, 1, 1, 1, 0);
+    Canvas canvas{unused, page, s.scale};
+    for (int n = 1; n <= MAX_PLAYERS; n++) {
+      const double height = computeLayout(s, n).tileH;
+      const auto tile = canvas.tile(height);
+      EXPECT(tile.scale == 1 && near(tile.rung.tile, height * s.scale, .75));
+    }
+  }
+}
+
+// The last flight frame and the first countdown frame must use the same
+// sprite scale, including when a smaller atlas rung fits the stack best.
+void garbageLanding() {
+  const auto check = [](const Surface& s, int players) {
+    const Layout layout = computeLayout(s, players);
+    const AtlasPage& page = ATLAS_PAGES[0];
+    Quads q(float(s.widthPx), float(s.heightPx), page.w, page.h, 1);
+    Canvas canvas{q, page, s.scale};
+    SeatPicture receiver;
+    receiver.incoming.push({1, 0, GARBAGE_COUNTDOWN_MS});
+    StackView stack;
+    const int colors[MAX_PLAYERS] = {};
+    const auto height = [&](double remaining) {
+      q.clear();
+      receiver.incoming[0].msLeft = remaining;
+      drawStack(canvas, layout, 1, receiver, 0, colors, false, stack);
+      EXPECT(q.count() == 1 && !q.dropped);
+      if (!q.count()) return 0.;
+      const Quad tile = quadAt(q, 0);
+      return std::hypot(tile.c[3].at.x - tile.c[0].at.x, tile.c[3].at.y - tile.c[0].at.y);
+    };
+    const double flying = height(GARBAGE_COUNTDOWN_MS + .001);
+    EXPECT(near(flying, height(GARBAGE_COUNTDOWN_MS), .01));
+  };
+  check({1280, 720, 1, 0, 0, 0, 0}, 3);
+  check({1920, 1080, 1, 96, 54, 96, 54}, 8);
+  check({1920, 1080, 1, 80, 60, 80, 60}, 8);
 }
 
 // Everything at once still fits the batches.
@@ -1185,6 +1263,6 @@ int main(int argc, char** argv) {
   std::string fixtures, out;
   if (corpus::wants_record(argc, argv, &fixtures, &out)) return corpus::record(fixtures + CORPUS, out + CORPUS, recompute);
   if (argc != 2) { std::fprintf(stderr, "usage: %s <fixtures>\n", argv[0]); return 2; }
-  for (const auto check : {ambient, slots, requests, fits, changes, transitions, pages, capacity}) check();
+  for (const auto check : {ambient, slots, requests, fits, changes, transitions, pages, garbageLanding, capacity}) check();
   return replay(argv[1] + std::string(CORPUS)) || failed ? 1 : 0;
 }

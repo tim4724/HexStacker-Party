@@ -3,8 +3,7 @@
 //
 //   w, h, scale, safe, n    the input: device pixels, device pixels per layout unit, the
 //                           insets in device pixels, players
-//   mode, cols, rows, d, band, usable, above, below, boardOffset
-//                           what boardLayout() chose
+//   mode, cols, rows, d     the grid and tile diameter
 //   geo                     the tile lattice of a board. tileR, tileH: the drawn tile
 //   boards                  per board its rects and anchors. A text has px, align, baseline
 //                           and, where it is squeezed, maxWidth. cells: the centres of the
@@ -13,7 +12,7 @@
 //     header.fit            the font sizes for a name and stats that wide at their full size
 //     stack.cases           the tile centres for rows ready, batches counting down and a rise.
 //                           The widths, cases and popup rows are the same for every board
-//   timer
+//   timer, timerPlate       the clock and its fixed background
 //
 // Every field of every line is compared. Without safe insets it must give the SAME
 // DOUBLES, no tolerance. With insets the recorder added the offset to finished
@@ -22,6 +21,7 @@
 //
 // Not in the corpus, so held by nothing here: the corner radius of the plate.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -113,7 +113,8 @@ Value json(const Layout& l, const BoardRects& b) {
       {"cells", object({{"first", json(cellCenter(l, b, 0, 0))},
                         {"odd", json(cellCenter(l, b, 1, 0))},
                         {"last", json(cellCenter(l, b, 8, 14))}})},
-      {"header", object({{"w", num(l.headerWidth)}, {"name", json(header.name)}, {"stats", json(header.stats)}, {"fit", fits}})},
+      {"header", object({{"x", num(b.headerX)}, {"w", num(b.headerWidth)}, {"name", json(header.name)},
+                         {"stats", json(header.stats)}, {"fit", fits}})},
       {"hold", object({{"tray", json(b.holdTray)}, {"label", json(b.holdLabel)}, {"piece", json(b.hold)}, {"empty", json(b.holdEmpty)}})},
       {"next", object({{"tray", json(b.nextTray)}, {"label", json(b.nextLabel)}, {"pieces", next}})},
       {"stack", object({{"x", num(b.stack.x)}, {"bottom", num(b.stack.bottom)}, {"height", num(b.stack.height)},
@@ -125,12 +126,47 @@ Value json(const Layout& l, const BoardRects& b) {
   });
 }
 
+Surface surfaceOf(const Value& line) {
+  const Value& safe = *line.find("safe");
+  return {line.find("w")->num, line.find("h")->num, line.find("scale")->num,
+          safe.find("l")->num, safe.find("t")->num, safe.find("r")->num, safe.find("b")->num};
+}
+
+// Check the relationships independently of the recorded coordinates. A new
+// recording must not be able to bless a lopsided row or an obscured name.
+const char* placement(const Surface& surface, int count) {
+  const Layout l = computeLayout(surface, count);
+  const double w = surface.widthPx / surface.scale, h = surface.heightPx / surface.scale;
+  const double left = std::max(.025 * w, surface.safeL / surface.scale);
+  const double right = w - std::max(.025 * w, surface.safeR / surface.scale);
+  const double centre = (left + right) / 2;
+  const Rect& clock = l.timerPlate;
+  if (std::abs(count % 2 ? clock.x - left : clock.x + clock.w / 2 - centre) > .01) return "clock anchor";
+  if (clock.y < std::max(.025 * h, surface.safeT / surface.scale) - .01) return "clock above safe area";
+  const double end = clock.y + clock.h;
+  for (int i = 0, first = 0; i < count; i++) {
+    const BoardRects& b = l.boards[i];
+    if (b.holdTray.y < end || b.nextTray.y < end) return "clock over tray";
+    if (b.headerY >= clock.y && b.headerY <= end &&
+        b.headerX - b.headerWidth / 2 < clock.x + clock.w && b.headerX + b.headerWidth / 2 > clock.x)
+      return "clock over header";
+    const double limit = i == first ? surface.safeL / surface.scale : l.boards[i - 1].plate.x + l.boards[i - 1].plate.w;
+    if (count > 1 && (b.stack.x - b.stack.pitch / 2 < limit || b.stack.x + b.stack.pitch / 2 > b.well.x))
+      return "garbage outside gap";
+    if (i + 1 == count || l.boards[i + 1].plate.y != b.plate.y) {
+      const double x0 = l.boards[first].holdTray.x, x1 = b.nextTray.x + b.nextTray.w;
+      if (x0 < left - .01 || x1 > right + .01 || std::abs((x0 + x1) / 2 - centre) > .01) return "row margins";
+      first = i + 1;
+    }
+  }
+  return nullptr;
+}
+
 // The line again, with this build's answers in place of the recorded ones.
 Value recompute(const Value& line) {
   const Value &w = *line.find("w"), &h = *line.find("h"), &scale = *line.find("scale"),
               &safe = *line.find("safe"), &n = *line.find("n");
-  const Layout l = computeLayout({w.num, h.num, scale.num, safe.find("l")->num, safe.find("t")->num,
-                                  safe.find("r")->num, safe.find("b")->num}, int(n.num));
+  const Layout l = computeLayout(surfaceOf(line), int(n.num));
   Value boards = Value::Arr();
   for (int i = 0; i < int(n.num); i++) boards.push(json(l, l.boards[i]));
 
@@ -138,12 +174,11 @@ Value recompute(const Value& line) {
   return object({
       {"w", w}, {"h", h}, {"scale", scale}, {"safe", safe}, {"n", n},
       {"mode", Value::Str(modes[int(l.mode)])}, {"cols", num(l.cols)}, {"rows", num(l.rows)}, {"d", num(l.d)},
-      {"band", num(l.band)}, {"usable", num(l.usable)}, {"above", num(l.above)}, {"below", num(l.below)},
-      {"boardOffset", num(l.boardOffset)},
       {"geo", object({{"cellSize", num(l.cellSize)}, {"hexSize", num(l.hexSize)}, {"hexH", num(l.hexH)},
                       {"colW", num(l.colW)}, {"pad", num(l.pad)}, {"tileR", num(l.tileR)}, {"tileH", num(l.tileH)}})},
       {"boards", boards},
       {"timer", json(l.timer)},
+      {"timerPlate", json(l.timerPlate)},
   });
 }
 
@@ -169,6 +204,10 @@ int replay(const std::string& path) {
     if (!corpus::read_line(text, recorded, &err)) {
       std::fprintf(stderr, "line %d: %s\n", lines, err.c_str());
       return 2;
+    }
+    if (const char* why = placement(surfaceOf(recorded), int(recorded.find("n")->num))) {
+      std::fprintf(stderr, "FAIL line %d: %s\n", lines, why);
+      failures++;
     }
     Value actual = recompute(recorded);
     for (const auto& inset : recorded.find("safe")->obj)

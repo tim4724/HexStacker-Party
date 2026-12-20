@@ -384,14 +384,6 @@ html:not(.in-session) #relay-status-bar { display: none; }
   letter-spacing: 0;
 }
 #relay-status-bar.in-game .relay-chip.obstructed { display: none; }
-/* A translated report button can be much wider than the chip. Put it
-   opposite the game toolbar, outside the row warnings. */
-#relay-status-bar.in-game .relay-report-btn {
-  position: fixed;
-  top: max(env(safe-area-inset-top), 10px);
-  left: max(env(safe-area-inset-left), 10px);
-  max-width: 35vw;
-}
 
 .relay-chip {
   position: relative;
@@ -890,6 +882,11 @@ body.airconsole #qr-container { display: none; }
   pointer-events: none;
 }
 
+#game-toolbar.toolbar-autohide:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 #game-toolbar.hidden {
   display: none;
 }
@@ -897,6 +894,23 @@ body.airconsole #qr-container { display: none; }
 #game-toolbar .icon-btn {
   width: clamp(44px, 5vh, 64px);
   height: clamp(44px, 5vh, 64px);
+}
+
+#game-toolbar .relay-report-btn {
+  align-self: center;
+  max-width: 21vw;
+  background: var(--bg-board);
+}
+
+/* Keep long translations on the toolbar's side of the clock. */
+@media (max-width: 1100px) {
+  #game-toolbar .relay-report-btn {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: max-content;
+    max-width: 38vw;
+  }
 }
 
 #game-toolbar .hidden {

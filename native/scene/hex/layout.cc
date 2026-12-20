@@ -12,46 +12,59 @@ namespace {
 
 const double SQRT3 = std::sqrt(3.0);
 
-// The atlas is baked with the same hexSize: computeHexSize() of server/constants.js.
-struct Geometry {
-  double hexSize, hexH, colW, boardWidth, boardHeight;
-  explicit Geometry(double cellSize) {
-    hexSize = COLS * cellSize / (1.5 * COLS + .5);
-    hexH = SQRT3 * hexSize;
-    colW = 1.5 * hexSize;
-    boardWidth = colW * (COLS - 1) + 2 * hexSize;
-    boardHeight = hexH * (VISIBLE_ROWS - 1) + hexH + hexH * .5;
-  }
-};
+// Dimensions in tile diameters. Count the last half row of the staggered grid.
+constexpr double PAD = .25;
+constexpr double WELL_W = (1.5 * COLS + .5) / 2;
+const double WELL_H = SQRT3 * (VISIBLE_ROWS + .5) / 2;
+constexpr double SIDE_TRAY = 2.83, SIDE_GAP = .21;
+constexpr double STACK_OFFSET = .235, STACK_PITCH = .575;
+constexpr double MARGIN = .025;
+
+bool sideTrays(Mode mode) { return mode == Mode::Side || mode == Mode::Split; }
+
+double nameOffset(Mode mode) {
+  return mode == Mode::Split ? .98 : mode == Mode::Side ? .78 : mode == Mode::Compact ? 5.8 : 3.03;
+}
+
+double nameSize(Mode mode) { return mode == Mode::Compact ? 1.46 : mode == Mode::Split ? 1.24 : 1.02; }
+
+double groupWidth(Mode mode) { return WELL_W + 2 * PAD + (sideTrays(mode) ? 2 * (SIDE_TRAY + SIDE_GAP) : 0); }
+double headerHeight(Mode mode) { return nameOffset(mode) + .405 * nameSize(mode); }
+double groupHeight(Mode mode) { return headerHeight(mode) + WELL_H + 2 * PAD; }
+double rowGap(Mode mode) { return sideTrays(mode) ? .8 : .85; }
+
+// Put a partial row first, leaving the corners free (e.g. three above four).
+int firstRowSize(int count, int cols) { return (count - 1) % cols + 1; }
+
+// On a narrow display an even party can wrap to an odd first row. Only
+// then does the centred clock need space above a name.
+double clockSpace(int count, int cols) { return count % 2 == 0 && firstRowSize(count, cols) % 2 == 1 ? 1.6 : 0; }
+
+// Under a side tray the stack is already inside the group. With trays on
+// top it hugs the plate's rim and uses the gap to the previous player.
+double stackReach(Mode mode, int count) {
+  return count == 1 || sideTrays(mode) ? 0 : STACK_OFFSET + STACK_PITCH / 2 + .05;
+}
 
 // Picks the grid and mode with the largest tiles.
-void chooseGrid(Layout& l, double w, double h, int count) {
-  l.band = std::min(92., std::max(54., h * .073));
-  l.usable = std::max(1., h - l.band - 4);
-  const Geometry unit(1);
-  const double well = unit.boardHeight / (2 * unit.hexSize);
-  l.d = 0;
-  const auto fit = [&](int cols, Mode mode, double width, double above, double below, double threshold = 1) {
+void chooseGrid(Layout& l, double w, double h, double safeWidth, int count) {
+  const auto fit = [&](int cols, Mode mode, double threshold = 1) {
     const int rows = (count + cols - 1) / cols;
-    const double height = above + well + below;
-    const double d = std::min(w / cols / width, l.usable / rows / height);
+    const double width = cols * groupWidth(mode) + (cols - 1) * (sideTrays(mode) ? .78 : .70);
+    const double height = rows * groupHeight(mode) + (rows - 1) * rowGap(mode) + clockSpace(count, cols);
+    const double d = std::min({w / width, safeWidth / (width + 2 * stackReach(mode, count)), h / height});
     if (d > l.d * threshold) {
-      l.cols = cols; l.rows = rows; l.mode = mode; l.d = d; l.above = above; l.below = below;
+      l.cols = cols; l.rows = rows; l.mode = mode; l.d = d;
     }
   };
-  // In side layouts the stack fits under Hold. With trays on top it needs its
-  // own strip to the left of the plate.
-  const double stackWidth = count > 1 ? .9 : 0;
-  if (count <= 2) fit(count, Mode::Side, 14.3, 1.82, .63);
+  if (count <= 2) fit(count, Mode::Side);
   for (int rows = 1; rows <= std::min(count, 4); rows++) {
     const int cols = (count + rows - 1) / rows;
-    if (cols >= 5) fit(cols, Mode::Compact, 8 + stackWidth, 7.12, .75);
-    if (cols <= 5) fit(cols, Mode::Top, count == 1 ? 8.35 : 8 + stackWidth, 3.98, count == 1 ? .63 : .8);
+    if (cols >= 5) fit(cols, Mode::Compact);
+    if (cols <= 5) fit(cols, Mode::Top);
   }
-  // Two rows of four with wide headers win while their tiles stay within 10 %
-  // of a single row's.
-  if (count >= 7) fit(4, Mode::Split, 14.5, 2.25, .75, l.mode == Mode::Compact ? .9 : 1);
-  l.boardOffset = l.mode == Mode::Top || l.mode == Mode::Compact ? stackWidth * l.d / 2 : 0;
+  // Prefer wide headers while the tiles stay within 10% of a single row's.
+  if (count >= 7) fit(4, Mode::Split, l.mode == Mode::Compact ? .9 : 1);
 }
 
 // Text whose capitals are centred on the line y.
@@ -59,19 +72,20 @@ Text centred(double x, double y, double px, double maxWidth = 0, Align align = A
   return {x, y + px * .335, px, maxWidth, align};
 }
 
-BoardRects board(const Layout& l, const Geometry& geo, double x, double y) {
+BoardRects board(const Layout& l, double midX, double top) {
   const bool compact = l.mode == Mode::Compact, split = l.mode == Mode::Split;
-  const bool side = l.mode == Mode::Side || split;
-  const double d = 2 * l.hexSize;   // l.d up to rounding; the web uses both
-  const double width = geo.boardWidth + 2 * l.pad, height = geo.boardHeight + 2 * l.pad;
-  const double left = x - l.pad, top = y - l.pad, bottom = y + geo.boardHeight + l.pad;
+  const bool side = sideTrays(l.mode);
+  const double d = l.d, width = (WELL_W + 2 * PAD) * d, height = (WELL_H + 2 * PAD) * d;
+  const double left = midX - width / 2, bottom = top + height;
   BoardRects b;
-  b.well = {x, y, geo.boardWidth, geo.boardHeight};
+  b.well = {left + l.pad, top + l.pad, WELL_W * d, WELL_H * d};
   b.plate = {left, top, width, height, d * .58};
-  b.headerY = top - d * (split ? .98 : side ? .78 : compact ? 5.8 : 3.03);
+  b.headerX = midX;
+  b.headerY = top - d * nameOffset(l.mode);
+  b.headerWidth = split ? groupWidth(l.mode) * d : width;
 
-  const double gap = d * (side ? .21 : .24), trayRadius = d * (compact ? .5 : .4);
-  const double holdWidth = d * (side ? 2.83 : 2.15), nextWidth = side ? holdWidth : width - holdWidth - gap;
+  const double gap = d * (side ? SIDE_GAP : .24), trayRadius = d * (compact ? .5 : .4);
+  const double holdWidth = d * (side ? SIDE_TRAY : 2.15), nextWidth = side ? holdWidth : width - holdWidth - gap;
   const double holdHeight = d * (side ? 3.04 : compact ? 2.83 : 2.02), nextHeight = side ? d * 6.75 : holdHeight;
   const double trayY = side ? top : top - gap - holdHeight;
   b.holdTray = {left + (side ? -gap - holdWidth : 0), trayY, holdWidth, holdHeight, trayRadius};
@@ -93,55 +107,102 @@ BoardRects board(const Layout& l, const Geometry& geo, double x, double y) {
     b.next[j] = {nextX + dx, pieceY + dy, size * shrink[j]};
   }
 
-  b.stack.x = left - d * (side ? .9 : .57);
+  b.stack.x = left - d * (side ? .9 : STACK_OFFSET);
   b.stack.bottom = bottom - l.hexH * .25;
   // In side layouts the Hold tray shares this column.
   b.stack.height = b.stack.bottom - top - (side ? 3.25 * d : 0);
-  b.stack.pitch = l.hexH * (side ? 1 : .86);
+  b.stack.pitch = side ? l.hexH : STACK_PITCH * d;
 
-  const double midX = x + geo.boardWidth / 2, midY = y + geo.boardHeight / 2;
+  const double midY = top + height / 2;
   b.ko = {midX, midY, d * 1.65, 0, Align::Center, Baseline::Middle};
-  b.disconnected = {midX, midY, d * .85, geo.boardWidth * .9, Align::Center, Baseline::Middle};
+  b.disconnected = {midX, midY, d * .85, b.well.w * .9, Align::Center, Baseline::Middle};
 
   // Card and label are centred as one group. Its height counts a label size
   // the label is not drawn at, as on the web.
   const double groupPx = std::max(10., l.cellSize * .9), labelGap = groupPx * 1.2;
-  const double code = std::min(geo.boardWidth, geo.boardHeight) * .5, margin = code * .06;
-  const double card = code + margin * 2, cardX = x + (geo.boardWidth - card) / 2;
-  const double cardY = y + (geo.boardHeight - (card + labelGap + groupPx)) / 2;
+  const double code = std::min(b.well.w, b.well.h) * .5, margin = code * .06;
+  const double card = code + margin * 2, cardX = midX - card / 2;
+  const double cardY = midY - (card + labelGap + groupPx) / 2;
   b.qrCard = {cardX, cardY, card, card, code * .08};
   b.qrCode = {cardX + margin, cardY + margin, code, code};
-  b.qrLabel = {midX, cardY + card + labelGap, d * .85, geo.boardWidth * .9, Align::Center, Baseline::Top};
+  b.qrLabel = {midX, cardY + card + labelGap, d * .85, b.well.w * .9, Align::Center, Baseline::Top};
   return b;
+}
+
+// The clock's footprint stays fixed through countdown and changes of digits.
+// Use any spare height before taking space from the adjacent headers.
+void placeTimer(Layout& l, const Rect& area, double spaceAbove, int firstRow, bool corner) {
+  // When several rows fill the height the whole clock, including its
+  // background, must still clear the Hold and Next trays underneath.
+  constexpr double PLATE_HEIGHT = 1.18;
+  const double room = l.boards[0].holdTray.y - area.y - .12 * l.d;
+  const double px = std::min({area.h * .036, l.d * (l.rows > 1 ? 1.07 : .95), room / PLATE_HEIGHT});
+  const double halfW = px * 1.82, halfH = px * PLATE_HEIGHT / 2;
+  const double x = area.x + (corner ? halfW : area.w / 2);
+  const bool above = spaceAbove >= 1.35 * px;
+  const double y = std::max(area.y + halfH, above ? area.y + spaceAbove - 1.25 * px : l.boards[0].headerY);
+  l.timer = centred(x, y, px, 3.06 * px);
+  l.timerPlate = {x - halfW, y - halfH, 2 * halfW, 2 * halfH, .52 * px};
+  if (above) return;
+
+  const double clearance = halfW + .35 * px;
+  for (int i = 0; i < firstRow; i++) {
+    BoardRects& b = l.boards[i];
+    double left = b.headerX - b.headerWidth / 2, right = b.headerX + b.headerWidth / 2;
+    if (b.headerX < x) right = std::min(right, x - clearance);
+    else left = std::max(left, x + clearance);
+    // Keep a two-line header centred on its well if there's room for it.
+    const double centredWidth = 2 * std::min(b.headerX - left, right - b.headerX);
+    if (l.mode == Mode::Compact && centredWidth >= 3.25 * l.d) {
+      b.headerWidth = centredWidth;
+    } else {
+      b.headerX = (left + right) / 2;
+      b.headerWidth = right - left;
+    }
+  }
 }
 
 }  // namespace
 
 Layout computeLayout(const Surface& s, int playerCount) {
-  const double w = (s.widthPx - s.safeL - s.safeR) / s.scale, h = (s.heightPx - s.safeT - s.safeB) / s.scale;
-  const double x0 = s.safeL / s.scale, y0 = s.safeT / s.scale;
-  Layout l;
-  chooseGrid(l, w, h, playerCount);
+  const double w = s.widthPx / s.scale, h = s.heightPx / s.scale;
+  const double left = std::max(w * MARGIN, s.safeL / s.scale), right = std::max(w * MARGIN, s.safeR / s.scale);
+  const double top = std::max(h * MARGIN, s.safeT / s.scale), bottom = std::max(h * MARGIN, s.safeB / s.scale);
+  const Rect area = {left, top, std::max(1., w - left - right), std::max(1., h - top - bottom)};
+  // The outside stack can use the screen margin, but never TV overscan.
+  // Leave the same room on both ends even when the stack is empty.
+  const double spare = std::min(left - s.safeL / s.scale, right - s.safeR / s.scale);
+  const double safeWidth = area.w + 2 * spare;
+  Layout l{};
+  chooseGrid(l, area.w, area.h, safeWidth, playerCount);
 
-  l.cellSize = l.d / (2 * Geometry(1).hexSize);
-  const Geometry geo(l.cellSize);
-  l.hexSize = geo.hexSize;
-  l.hexH = geo.hexH;
-  l.colW = geo.colW;
-  l.pad = l.cellSize * .385;
+  // Match computeHexSize(cellSize) in server/constants.js, including rounding.
+  l.cellSize = WELL_W * l.d / COLS;
+  l.hexSize = COLS * l.cellSize / (1.5 * COLS + .5);
+  l.hexH = SQRT3 * l.hexSize;
+  l.colW = 1.5 * l.hexSize;
+  l.pad = PAD * l.d;
   l.tileR = l.hexSize - l.cellSize * theme::BLOCK_GAP * 2 / SQRT3;
   l.tileH = SQRT3 * l.tileR;
-  l.headerWidth = geo.boardWidth + 2 * l.pad + (l.mode == Mode::Split ? 2 * l.hexSize * 6.08 : 0);
   l.popupPx = l.cellSize * .73;
 
-  const double areaW = w / l.cols, areaH = l.usable / l.rows;
-  const double contentH = geo.boardHeight + (l.above + l.below) * l.d;
-  for (int i = 0; i < playerCount; i++) {
-    const int col = i % l.cols, row = i / l.cols;
-    l.boards[i] = board(l, geo, x0 + ((col + .5) * areaW - geo.boardWidth / 2 + l.boardOffset),
-                        y0 + (l.band + row * areaH + (areaH - contentH) / 2 + l.above * l.d));
+  const double available = std::min(area.w, safeWidth - 2 * stackReach(l.mode, playerCount) * l.d);
+  const double groupW = groupWidth(l.mode) * l.d, groupH = groupHeight(l.mode) * l.d;
+  // On wide screens stop spreading players once their trays are well separated.
+  const double stepX = l.cols == 1 ? 0 : std::min({(available - groupW) / (l.cols - 1), w / l.cols, groupW + 1.62 * l.d});
+  const double stepY = groupH + rowGap(l.mode) * l.d;
+  const double above = std::max(clockSpace(playerCount, l.cols) * l.d, (area.h - groupH - (l.rows - 1) * stepY) / 2);
+  const double plateTop = top + above + headerHeight(l.mode) * l.d;
+  const int firstRow = firstRowSize(playerCount, l.cols);
+  int seat = 0;
+  for (int row = 0; row < l.rows; row++) {
+    const int n = row == 0 ? firstRow : l.cols;
+    for (int col = 0; col < n; col++) {
+      const double mid = left + area.w / 2 + (col - (n - 1) * .5) * stepX;
+      l.boards[seat++] = board(l, mid, plateTop + row * stepY);
+    }
   }
-  l.timer = {x0 + w / 2, y0 + std::min(70., std::max(29., h * .055)), std::min(54., std::max(22., h * .044))};
+  placeTimer(l, area, above, firstRow, playerCount % 2 == 1);
   return l;
 }
 
@@ -151,16 +212,17 @@ Point cellCenter(const Layout& l, const BoardRects& b, int col, int row) {
 
 Header fitHeader(const Layout& l, const BoardRects& b, double nameWidth, double statsWidth) {
   const bool compact = l.mode == Mode::Compact, split = l.mode == Mode::Split;
-  const double d = 2 * l.hexSize, width = l.headerWidth;
-  const double namePx = d * (compact ? 1.46 : split ? 1.24 : 1.02);
+  const double d = l.d, width = b.headerWidth;
+  const double namePx = d * nameSize(l.mode);
   const double statsPx = d * (compact ? .84 : split ? .76 : .52);
   const double statsFit = std::min(statsWidth, width * (compact ? 1 : .47));
   const double nameFit = compact ? width : width - statsFit - d * .25;
-  const double mid = b.plate.x + b.plate.w / 2;
+  // With side trays in two rows, keep short names close to their own stats.
+  const double inset = split ? std::max(0., (width - nameWidth - statsFit - 1.2 * d) / 2) : 0;
   return {
-      centred(compact ? mid : mid - width / 2, b.headerY,
+      centred(compact ? b.headerX : b.headerX - width / 2 + inset, b.headerY,
               namePx * std::min(1., nameFit / std::max(1., nameWidth)), 0, compact ? Align::Center : Align::Left),
-      centred(compact ? mid : mid + width / 2, b.headerY + d * (compact ? 1.73 : .08),
+      centred(compact ? b.headerX : b.headerX + width / 2 - inset, b.headerY + d * (compact ? 1.73 : .08),
               statsPx * std::min(1., statsFit / std::max(1., statsWidth)), 0, compact ? Align::Center : Align::Right),
   };
 }

@@ -12,8 +12,8 @@ async function open(page, query) {
 }
 const ready = (page) => page.waitForFunction(() => window.smoke?.ready);
 
-// What is on the surface. `band`: painted pixels of the strip with the timer, where
-// nothing but text is drawn. `boards`: the share of the rest that is not background.
+// What is on the surface. `band`: painted pixels near the names and timer.
+// `boards`: the share of the rest that is not background.
 // `hash`: of the part in `box`, left, top, width and height. `outside`: painted pixels
 // around it.
 async function look(page, box) {
@@ -65,10 +65,10 @@ test('the layers lie in order: labels on trays, pieces on wells, KO on the dimme
   const [ko, labels, piece, dimmed] = await page.evaluate(() => {
     const { width, pixels } = window.smoke.shot();
     return [
-      [0xFF4444, 130, 410, 222, 468],    // KO on board 1
-      [0xFFF5DF, 680, 115, 953, 136],    // Hold and Next on board 3
-      [0x00FFE5, 1060, 505, 1130, 595],  // the falling piece on board 4
-      [0x7CFF00, 40, 190, 313, 694]      // the tiles of board 1, bright only without the dim
+      [0xFF4444, 125, 395, 225, 456],    // KO on board 1
+      [0xFFF5DF, 654, 82, 937, 104],     // Hold and Next on board 3
+      [0x00FFE5, 1050, 490, 1120, 580],  // the falling piece on board 4
+      [0x7CFF00, 32, 162, 316, 689]      // the tiles of board 1, bright only without the dim
     ].map(([rgb, left, top, right, bottom]) => {
       let count = 0;
       for (let y = top; y < bottom; y++) {
@@ -127,19 +127,20 @@ test('twice the pixels show the same picture', async ({ page, browser, baseURL }
   expect(Math.max(...one.sums.map((v, i) => Math.abs(v - two.sums[i])))).toBeLessThan(40);   // edges: 20, another layout: 100
 });
 
-test('the insets move the picture of the smaller surface', async ({ page, context }) => {
+test('moving an inset area moves the same picture without a second margin', async ({ page, context }) => {
   await open(page, 'players=4&t=25000&safe=96,54,160,26');
   const inset = await look(page, [96, 54, 1024, 640]);
   expect(inset.outside).toBe(0);
-  const small = await context.newPage();
-  await small.setViewportSize({ width: 1024, height: 640 });
-  await open(small, 'players=4&t=25000');
+  // The same 1024 x 640 safe area centred on the screen. Both sets of
+  // insets already cover the game's minimum 2.5% screen margin.
+  const centred = await context.newPage();
+  await open(centred, 'players=4&t=25000&safe=128,40,128,40');
   // Elsewhere on the canvas a browser may round a mixed pixel the other way.
   const pixels = (p, left, top) => p.evaluate(([x, y]) => {
     const { width, pixels: all } = window.smoke.shot();
     return Array.from({ length: 640 }, (_, row) => all.slice(((y + row) * width + x) * 4, ((y + row) * width + x + 1024) * 4).join()).join();
   }, [left, top]).then((text) => text.split(','));
-  const [moved, own] = await Promise.all([pixels(page, 96, 54), pixels(small, 0, 0)]);
+  const [moved, own] = await Promise.all([pixels(page, 96, 54), pixels(centred, 128, 40)]);
   expect(own.length).toBe(1024 * 640 * 4);
   expect(own.filter((v, i) => Math.abs(+v - +moved[i]) > 2).length).toBe(0);
 });

@@ -1,8 +1,7 @@
 // Where everything of the game screen sits.
 //
-// All results are in layout units: the surface inside its safe insets divided
-// by `scale`, positions offset by the insets. The scene multiplies by `scale`
-// and snaps to pixels.
+// Results are in layout units. The gameplay margin includes the safe insets
+// of the surface. The scene multiplies by `scale` and snaps to pixels.
 //
 // layout_check compares bit for bit, so the order of the operations in layout.cc
 // matters.
@@ -31,7 +30,7 @@ struct Stack { double x, bottom, height, pitch; };
 
 struct BoardRects {
   Rect plate, well;
-  double headerY;                // the line the name is centred on
+  double headerX, headerY, headerWidth;  // centre and width available beside the clock
   Rect holdTray, nextTray;
   Text holdLabel, holdEmpty, nextLabel;
   PreviewPiece hold, next[3];
@@ -48,13 +47,11 @@ struct Layout {
   Mode mode;
   int cols, rows;
   double d;                      // tile diameter, the unit of every distance below
-  double band, usable;           // the strip of the timer, and the height under it
-  double above, below;           // what a board needs over and under its well, in d
-  double boardOffset;            // boards move right by it, for the stack's strip
   double cellSize, hexSize, hexH, colW, pad;
   double tileR, tileH;           // a drawn tile: circumradius and height
-  double headerWidth, popupPx;   // popupPx: DOUBLE and TRIPLE!, before their animation
+  double popupPx;                // DOUBLE and TRIPLE!, before their animation
   BoardRects boards[8];               // the first playerCount are set, in seat order
+  Rect timerPlate;
   Text timer;
 };
 

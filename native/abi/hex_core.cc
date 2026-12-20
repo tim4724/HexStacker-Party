@@ -26,7 +26,7 @@ constexpr uint32_t MAX_INBOUND = 16 * 1024;   // what the relay takes
 constexpr uint32_t REPLY_CAPACITY = 4096;
 
 std::unique_ptr<hex::Session> session;
-bool tv = false, reducedMotion = false;
+bool tv = false, reducedMotion = false, hideTimer = false;
 std::string scratch;
 const char* error = "";
 
@@ -87,6 +87,7 @@ hex::SceneInput sceneInput() {
   }
   in.fxMs = session->fxMs();
   in.reducedMotion = reducedMotion;
+  in.hideTimer = hideTimer;
   in.ambient = tv;   // a browser keeps its own background behind the lobby
   if (in.screen == hex::Screen::Results && room.results() && room.results()->size() > 1) {
     for (const hex::ResultRow& row : *room.results()) {
@@ -189,6 +190,7 @@ int32_t hex_boot(const char* configJson) {
   session = std::make_unique<hex::Session>(config);
   tv = platform == "tvos" || platform == "androidtv";
   reducedMotion = hex::json::truthy(json, "reducedMotion");
+  hideTimer = hex::json::truthy(json, "hideTimer");
   hex::host::setCacheDir(hex::json::str_field(json, "cacheDir"));
   hex::picture::restart();
   return 1;

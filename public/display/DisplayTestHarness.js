@@ -268,11 +268,6 @@ if (displayTestMode) {
     for (const id of ['game-toolbar', 'lobby-version-label', 'welcome-version-label', 'lobby-footer']) {
       document.getElementById(id).style.display = 'none';
     }
-    const rasterise = DisplayText.rasterise;
-    DisplayText.rasterise = (request) => {
-      const isTimer = request.parts && request.parts.length === 1 && /^[\d:]$/.test(request.parts[0].lit);
-      return rasterise(isTimer ? Object.assign({}, request, { color: 'transparent' }) : request);
-    };
   }
 
   // ---- the API ---------------------------------------------------------------------------------------

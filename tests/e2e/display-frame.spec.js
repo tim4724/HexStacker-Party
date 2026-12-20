@@ -414,11 +414,43 @@ test('the three-player layout stays fixed when the pointer hides or garbage arri
   expect(await plates()).toEqual(visible);
 });
 
-// What the web's old renderer laid out on a surface, held by native/test/layout_check.cc.
+// The shared scene layout, held by native/test/layout_check.cc.
 const CORPUS = fs.readFileSync(path.join(__dirname, '../fixtures/layout-corpus.jsonl'), 'utf8')
   .trim().split('\n').map((line) => JSON.parse(line));
 const recordedLayouts = (width, height) =>
   CORPUS.filter(({ w, h, scale, safe }) => w === width && h === height && scale === 1 && !safe.l && !safe.t);
+
+test('the clock appears beside the names without moving the boards after countdown', async ({ page }) => {
+  await openScenario(page, 'bg=1&lang=de&scenario=countdown&players=4&level=1');
+  for (const n of [4, 3]) {
+    const { timerPlate } = recordedLayouts(1280, 720).find(layout => layout.n === n);
+    const show = async (scenario) => {
+      await page.evaluate(fixture => window.__TEST__.fixture(fixture), { scenario, players: n, names: 'long' });
+      await ready(page);
+      return page.evaluate(({ x, y, w, h }) => {
+        const ctx = document.getElementById('game-canvas').getContext('2d');
+        const pixels = ctx.getImageData(x + 2, y + 2, w - 4, h - 4).data;
+        const plates = window.__TEST__.state().layout.map(b => b.plate);
+        const painted = pixels.filter((v, i) => i % 4 === 0 && v > 200).length;
+        return { plates, painted };
+      }, timerPlate);
+    };
+    const countdown = await show('countdown');
+    const playing = await show('playing');
+    expect(countdown.painted).toBe(0);
+    expect(playing.painted).toBeGreaterThan(100);
+    expect(playing.plates).toEqual(countdown.plates);
+    const first = playing.plates[0], last = playing.plates.at(-1);
+    expect(first.x).toBeCloseTo(1280 - last.x - last.w, 6);
+    if (n === 4) {
+      expect(first.x).toBeCloseTo(32, 6);
+      expect(timerPlate.x + timerPlate.w / 2).toBeCloseTo(640, 6);
+    } else {
+      expect(timerPlate.x).toBeCloseTo(32, 6);
+      expect(timerPlate.x + timerPlate.w).toBeLessThan(first.x);
+    }
+  }
+});
 
 test('the relay chip and the report button leave the boards of 1 to 8 players free', async ({ page }) => {
   await openScenario(page, 'lang=de&scenario=playing&players=1');
@@ -430,7 +462,7 @@ test('the relay chip and the report button leave the boards of 1 to 8 players fr
     await page.setViewportSize({ width, height });
     const layouts = recordedLayouts(width, height);
     expect(layouts.map(({ n }) => n).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    for (const { n, band, boards } of layouts) {
+    for (const { n, timerPlate, boards } of layouts) {
       await page.evaluate((players) => {
         window.__TEST__.fixture({ scenario: 'playing', players });
         window.dispatchEvent(new Event('resize'));
@@ -448,7 +480,10 @@ test('the relay chip and the report button leave the boards of 1 to 8 players fr
         expect(covered, where + ': the chip lies on board ' + i).toBeFalsy();
       });
       expect(report.height).toBeGreaterThan(0);
-      expect(report.bottom, where).toBeLessThanOrEqual(band);
+      expect(report.left, where).toBeGreaterThanOrEqual(timerPlate.x + timerPlate.w);
+      expect(report.bottom, where).toBeLessThanOrEqual(plates[0].y);
     }
   }
+  await page.evaluate(() => window.__TEST__.fixture({ scenario: 'lobby', players: 2 }));
+  await expect(page.locator('#relay-status-bar #relay-report-btn')).toHaveCount(1);
 });

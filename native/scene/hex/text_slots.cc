@@ -85,7 +85,7 @@ void TextSlots::reset(const Layout& l, double k, int seatCount) {
       const double px = (item == NAME ? header.name : header.stats).px;
       const bool narrow = item == STATS && l.mode != Mode::Compact;
       slots[of(seat, item)].wanted.px = px * k;
-      reserve(of(seat, item), l.headerWidth * (narrow ? .47 : 1) / .9, px);
+      reserve(of(seat, item), l.boards[seat].headerWidth * (narrow ? .47 : 1) / .9, px);
     }
     const int code = int(b.qrCode.w * k + .5);
     slots[of(seat, QR)].wanted.px = code;
@@ -220,11 +220,16 @@ void TextSlots::drawTimer(Quads& q, int seconds, const Text& t, double k) const 
   const double px = t.px * k;
   double width = 0;
   for (int i = 0; i < count; i++) width += slots[glyphs[i]].advance;
-  double x = t.x * k - width * px / 2;
+  if (!(width > 0)) return;
+  // Long rounds can add a third minute digit. Keep it inside the same
+  // plate, centred on the same line as the two-digit clock.
+  const double fit = std::min(1., t.maxWidth * k / (width * px));
+  const double baseline = t.y * k - (1 - fit) * px * .335;
+  double x = t.x * k - width * px * fit / 2;
   while (count > 0) {
     const Slot& s = slots[glyphs[--count]];
-    put(q, s, x, t.y * k, 1, 1, true, Color::opacity(1));
-    x += s.advance * px;
+    put(q, s, x, baseline, fit, fit, true, Color::opacity(1));
+    x += s.advance * px * fit;
   }
 }
 
