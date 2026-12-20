@@ -239,52 +239,28 @@ test('a pause stops the match and its effects where they are', async ({ page }) 
   await expect.poll(elapsed).toBeGreaterThan(at);
 });
 
-test('a lost WebGL context costs the match nothing, and is not rebuilt without end', async ({ page }) => {
+// The crash of a GPU process clears every canvas, also those the painter keeps.
+test('the picture comes back when its canvases were lost', async ({ page }) => {
+  await page.addInitScript(() => {
+    const { putImageData } = CanvasRenderingContext2D.prototype;
+    window.sheets = new Set();
+    CanvasRenderingContext2D.prototype.putImageData = function(...args) {
+      window.sheets.add(this);
+      putImageData.apply(this, args);
+    };
+  });
   await openScenario(page, 'scenario=playing&variant=4p');
   await ready(page);
   const before = await picture(page);
-  const lose = () => page.evaluate(() => {
-    window.lostCanvas = document.getElementById('game-canvas');
-    window.lostCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  await page.evaluate(() => {
+    const board = document.getElementById('game-canvas');
+    for (const { canvas } of [...window.sheets, board.getContext('2d')]) canvas.width = canvas.width;   // clears it
+    board.dispatchEvent(new Event('contextrestored'));
   });
-  for (let n = 0; n < 3; n++) {
-    await lose();
-    await page.waitForFunction(() => !window.lostCanvas.isConnected);
-    await frames(page);
-    await ready(page);
-    expect((await picture(page)).equals(before)).toBe(true);
-  }
-  await lose();
-  await page.waitForFunction(() => !window.__TEST__.state().ready);
-  await page.waitForTimeout(1200);
-  expect(await page.evaluate(() => window.lostCanvas.isConnected)).toBe(true);
-  expect((await displayState(page)).seats.length).toBe(4);
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await frames(page);
   await ready(page);
   expect((await picture(page)).equals(before)).toBe(true);
-});
-
-test('a context lost twice in a row is rebuilt once when the page is shown meanwhile', async ({ page }) => {
-  await openScenario(page, 'scenario=playing&variant=4p');
-  await ready(page);
-  const before = await picture(page);
-  const lose = () => page.evaluate(() => {
-    window.lostCanvas = document.getElementById('game-canvas');
-    window.lostCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
-  });
-  await lose();
-  await page.waitForFunction(() => !window.lostCanvas.isConnected);
-  await lose();   // rebuilt a second later
-  await page.waitForFunction(() => !window.__TEST__.state().ready);
-  await page.evaluate(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.rebuiltCanvas = document.getElementById('game-canvas');
-  });
-  await page.waitForTimeout(1200);
-  expect(await page.evaluate(() => window.rebuiltCanvas.isConnected)).toBe(true);
-  await ready(page);
-  expect((await picture(page)).equals(before)).toBe(true);
+  expect((await displayState(page)).seats.length).toBe(4);
 });
 
 test('an atlas page that failed to load is asked for again', async ({ page }) => {

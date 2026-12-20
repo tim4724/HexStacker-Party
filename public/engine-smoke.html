@@ -22,7 +22,7 @@ const bench = { scenario: 'bench', players: +(params.get('players') ?? 8), level
 if (params.has('t')) bench.t = +params.get('t');
 const safe = (params.get('safe') ?? '0,0,0,0').split(',').map(Number);
 const HEX_OUT = 1 << 16, HEX_PRESENTED = 1 << 17;   // native/abi/hex.h
-const smoke = window.smoke = { rebuilds: 0, attachOnLost: null, pages: [] };
+const smoke = window.smoke = { pages: [] };
 
 // ---- text: the contract is in native/scene/hex/text_slots.h
 
@@ -83,47 +83,14 @@ function rasteriseQr({ qr, px }) {
 
   // ---- the surface
 
-  const board = () => document.getElementById('board');
+  const board = document.getElementById('board');
   function attach() {
-    const canvas = board(), width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio);
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
-    return withText('#board', (at) => core._hex_surface(at, width, height, devicePixelRatio, ...safe));
+    const width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio);
+    if (board.width !== width) board.width = width;
+    if (board.height !== height) board.height = height;
+    must(withText('#board', (at) => core._hex_surface(at, width, height, devicePixelRatio, ...safe)));
   }
-  function detach() {
-    board().removeEventListener('webglcontextlost', lost);
-    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
-    attached = false;
-  }
-  let attached = false;
-  // On a fresh canvas: a lost context never comes back to life for the engine.
-  function rebuild() {
-    const fresh = board().cloneNode();
-    fresh.addEventListener('webglcontextlost', lost);
-    board().replaceWith(fresh);
-    attached = !!attach();
-    smoke.rebuilds++;
-  }
-  // Synchronous: after an await the pump could run on the dead engine. Bounded, or
-  // pages above the browser's limit of contexts evict each other without end: one
-  // a second, and after three within ten seconds not before the page is shown again.
-  let recent = [];
-  function lost() {
-    detach();
-    smoke.attachOnLost = attach();
-    const now = performance.now();
-    recent = recent.filter((at) => now - at < 10000);
-    if (recent.length >= 3) return;
-    const wait = recent.length ? recent.at(-1) + 1000 - now : 0;
-    recent.push(now + Math.max(0, wait));
-    if (wait > 0) setTimeout(rebuild, wait); else rebuild();
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
-    recent = [];
-    if (attached) attach(); else rebuild();   // attach: the picture has to be drawn again
-  });
-  addEventListener('resize', () => { if (attached) attach(); });
+  addEventListener('resize', attach);
 
   // ---- a frame, and what the engine asks for in it
 
@@ -131,7 +98,6 @@ function rasteriseQr({ qr, px }) {
   async function load(name) {
     if (!pages.has(name)) pages.set(name, fetch(`/display/engine/${name}.png`).then((r) => r.arrayBuffer()));
     const png = new Uint8Array(await pages.get(name));
-    if (!attached) return;
     must(withText(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length))));
     smoke.pages.push(name);
   }
@@ -154,15 +120,18 @@ function rasteriseQr({ qr, px }) {
 
   // ---- for the spec
 
-  // One frame, read back in the same task: the drawing buffer is gone after it.
+  // One frame, read back.
   smoke.shot = () => {
     attach();
     const presented = frame(performance.now());
-    const { width, height } = board(), copy = new OffscreenCanvas(width, height).getContext('2d');
-    copy.drawImage(board(), 0, 0);
+    const { width, height } = board, copy = new OffscreenCanvas(width, height).getContext('2d');
+    copy.drawImage(board, 0, 0);
     return { presented, width, height, pixels: copy.getImageData(0, 0, width, height).data };
   };
-  smoke.rebuild = () => { detach(); rebuild(); };
+  smoke.restart = () => {
+    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
+    attach();
+  };
   smoke.show = (fixture) => must(withText(JSON.stringify(fixture), core._hex_fixture));
   smoke.perf = () => read(core._hex_perf);
   smoke.heap = () => core.HEAPU8.length;
@@ -170,9 +139,7 @@ function rasteriseQr({ qr, px }) {
   must(withText(JSON.stringify({
     platform: 'web', relayUrl: 'wss://offline.invalid', baseUrl: 'https://hexstacker.com', entropy: '0'.repeat(64)
   }), core._hex_boot));
-  rebuild();
-  smoke.rebuilds = 0;
-  if (!attached) throw new Error('hex_surface failed');
+  attach();
   smoke.show(bench);
   Object.defineProperty(smoke, 'ready', { get: () => read(core._hex_state).ready });
   requestAnimationFrame(function pump(now) {

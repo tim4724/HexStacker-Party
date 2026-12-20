@@ -9,8 +9,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #
 #   <lib>/hex/*.cc        the library of that directory (json, sim, room, session, scene)
 #   render/picture.cc     what hex_core.cc draws with; no Filament in it
-#   render/host.cc, *.mat the Filament host behind it, only with -DFILAMENT_SDK. Without
-#                         one, test/testsupport/recording_host.cc takes its place
+#   render/host.cc, *.mat the Filament host behind it, only with -DFILAMENT_SDK
+#   render/host_canvas.cc the one of a browser, with canvas.js. The checks have neither:
+#                         there test/testsupport/recording_host.cc takes the place
 #   abi/hex_surface_*.cc  one per platform, picked by the target platform
 #   test/<name>_check.cc  the ctests <name> and record_<name>
 
@@ -152,18 +153,16 @@ endforeach()
 #   };
 if(DEFINED FILAMENT_SDK)
   include(cmake/FilamentSdk.cmake)
-  if(EMSCRIPTEN)
-    set(surface hex_surface_web.cc)
-  elseif(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+  if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
     set(surface hex_surface_tvos.mm)
   elseif(ANDROID)
     set(surface hex_surface_android.cc)
   else()
-    message(FATAL_ERROR "FILAMENT_SDK is for the web, tvOS and Android builds (native/scripts/build-*.sh)")
+    message(FATAL_ERROR "FILAMENT_SDK is for the tvOS and Android builds (native/scripts/build-*.sh)")
   endif()
   file(GLOB HEX_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/render/*.mat)
 
-  add_library(hex_render OBJECT render/host.cc abi/${surface})
+  add_library(hex_render OBJECT render/host.cc render/atlas_png.cc abi/${surface})
   set_target_properties(hex_render PROPERTIES CXX_STANDARD 20 OBJCXX_STANDARD 20)
   # -fno-objc-exceptions: an ObjC++ unit defines __EXCEPTIONS anyway, and
   # Filament's robin-map `throw` then fails to compile.
@@ -219,24 +218,18 @@ function(hex_module target)
 endfunction()
 
 # Web: hexcore.js + hexcore.wasm, a classic script (no EXPORT_ES6: the glue
-# rides inside the display bundle). Without an SDK this is CI's link check of
-# the browser ABI. Never -sFULL_ES3: its client-side-array emulation costs a
-# blocking GPU round trip per vertex-array bind.
+# rides inside the display bundle).
 if(EMSCRIPTEN)
-  add_executable(hexcore_web ${HEX_APP_SOURCES})
+  add_executable(hexcore_web ${HEX_APP_SOURCES} render/host_canvas.cc render/atlas_png.cc abi/hex_surface_web.cc)
   hex_module(hexcore_web)
   set_target_properties(hexcore_web PROPERTIES OUTPUT_NAME hexcore)
   target_link_options(hexcore_web PRIVATE
     -O2 --no-entry -sMODULARIZE=1 -sEXPORT_NAME=createHexCore -sENVIRONMENT=web,node
     -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB -sASSERTIONS=0
     "-sEXPORTED_FUNCTIONS=_malloc,_free"
-    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString")
-  if(NOT TARGET hex_render)
-    target_sources(hexcore_web PRIVATE ${HEX_RECORDING_HOST})
-  else()
-    target_link_options(hexcore_web PRIVATE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
-      --js-library ${CMAKE_CURRENT_SOURCE_DIR}/abi/gl_map_buffer_stubs.js)
-  endif()
+    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString"
+    --js-library ${CMAKE_CURRENT_SOURCE_DIR}/render/canvas.js)
+  set_property(TARGET hexcore_web APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/render/canvas.js)
 endif()
 
 # tvOS: libhexcore_tvos.a, configured once per SDK (device and simulator are

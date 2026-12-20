@@ -24,12 +24,6 @@ test('the committed engine was built from the current native/ sources', async ()
     `hexcore.wasm is stale: ${REBUILD} (what counts: node native/scripts/source-hash.mjs --files)`);
 });
 
-test('the committed engine was built against the pinned Filament', () => {
-  const pin = read('native/filament.pin').toString().match(/^FILAMENT_COMMIT=([0-9a-f]{40})$/m);
-  assert.ok(pin, 'native/filament.pin has no FILAMENT_COMMIT line');
-  assert.equal(stamp.filament, pin[1], REBUILD);
-});
-
 test('the committed atlas was baked from the current painters', async () => {
   const { staleAtlas } = await import('../scripts/bake-atlas.mjs');
   assert.equal(staleAtlas(), null);

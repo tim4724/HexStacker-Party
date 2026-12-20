@@ -1,9 +1,8 @@
-// The Filament host: one engine on one surface, the atlas page and the text
-// texture, and the batches of hex::Scene, one draw call each in the order of
-// hex::Batch. It knows textures and vertices, nothing of the game.
-//
-// No Filament type appears here: abi/hex_core.cc includes this in builds
-// without an SDK too.
+// What draws: the atlas page and the text texture on one surface, and the batches of
+// hex::Scene over each other in the order of hex::Batch. It knows textures and
+// vertices, nothing of the game. host.cc does it with Filament on the TVs,
+// host_canvas.cc with a 2D canvas in a browser, and both give the same picture.
+// Whatever the scene wants drawn is a quad, or it has to be written twice.
 //
 // Everything lives from attach() to detach(). After a rebuild atlas() is null
 // and hasText() false until both are supplied again; batches without their
@@ -22,7 +21,7 @@
 namespace hex::host {
 
 // ---- For abi/hex_surface_*.cc ----
-// window: CAMetalLayer*, ANativeWindow*, or null for the current WebGL context.
+// window: CAMetalLayer*, ANativeWindow*, or the CSS selector of a canvas.
 bool attach(void* window, const Surface& surface);
 void detach();
 bool attached();
@@ -53,7 +52,7 @@ bool hasText();
 // Replaces the content of a batch; it is drawn until it is set again.
 void setBatch(int batch, const Quads& quads);
 
-// False when Filament declined the frame: the surface still shows the last one.
+// False when the frame was declined: the surface still shows the last one.
 bool present();
 // Of the newest frame the GPU has finished since the last call, or negative.
 double gpuMs();

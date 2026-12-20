@@ -1,7 +1,5 @@
-# The Filament toolchain pin: every artifact build (web today, tvOS / Android TV
-# via the same sourced resolver) compiles against exactly this fork commit.
-# Resolved by native/scripts/filament-checkout.sh; enforced at commit time by
-# tests/native-artifact.test.js against the commit stamped in BUILD_STAMP.json.
+# The Filament toolchain pin: the engines of both TV apps compile against exactly
+# this fork commit, resolved by native/scripts/filament-checkout.sh.
 #
 # THE COMMIT MUST BE HELD BY A TAG on the fork, not merely by a branch. The
 # branches this tree builds from are proposed upstream, so they get rebased and
@@ -22,9 +20,7 @@
 # date says that; a version number invites someone to
 # match it against a Filament release note.
 #
-# To upgrade Filament: tag the new fork commit and push the TAG, change
-# FILAMENT_COMMIT, run native/scripts/build-web.sh, and commit the pin and
-# public/display/engine/ TOGETHER: materials are MATERIAL_VERSION-locked to the
-# tree.
+# To upgrade Filament: tag the new fork commit, push the TAG and change
+# FILAMENT_COMMIT.
 FILAMENT_REMOTE=https://github.com/tim4724/filament.git
 FILAMENT_COMMIT=096c3411a81ee0f7c2cd87cedb63865e425da7ad

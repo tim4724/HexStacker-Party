@@ -46,7 +46,7 @@ fi
 #
 # CALLED BY LEG, not once for the whole checkout, because a leg can only answer
 # for its own directories: a poisoned tvos dir must not block an Android build.
-# The argument is the out/cmake- suffix that leg builds ("android-", "wasm-",
+# The argument is the out/cmake- suffix that leg builds ("android-",
 # "tvos-"). The desktop out/cmake-release is exempt everywhere and has no call:
 # every script uses it in place, for out/cmake-release/tools/matc, and never
 # reads what it installed, so its prefix cannot mislead anyone.

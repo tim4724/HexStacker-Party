@@ -1,13 +1,12 @@
 # IMPORTED interface over an installed Filament SDK. FILAMENT_SDK must point at
 # the install root: the directory holding include/filament/Engine.h and lib/.
-# Platform-agnostic: each target points at its own SDK build (web:
-# out/wasm-release/filament; tvOS and Android: the fork's build.sh -p tvos /
-# -p android), see native/scripts/build-*.sh.
+# Platform-agnostic: each target points at its own SDK build (the fork's build.sh
+# -p tvos / -p android), see native/scripts/build-*.sh.
 
 if (NOT DEFINED FILAMENT_SDK OR NOT EXISTS "${FILAMENT_SDK}/include/filament/Engine.h")
     message(FATAL_ERROR
         "FILAMENT_SDK not set or invalid: '${FILAMENT_SDK}'. Point it at an installed "
-        "Filament SDK root (native/scripts/build-web.sh builds and installs the web one)")
+        "Filament SDK root (native/scripts/build-tvos.sh and build-android.sh use one)")
 endif()
 
 # Link every installed archive; the linker dead-strips what the app does not use.

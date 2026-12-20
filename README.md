@@ -116,7 +116,8 @@ expands the placeholders per request to individual files (dev) or to bundles
 ## The shared core
 
 Every display runs the C++ core in `native/`: the rules, the room, the relay protocol
-and the picture of the boards, drawn with [Filament](https://github.com/google/filament).
+and the picture of the boards, which [Filament](https://github.com/google/filament) draws on
+the TVs and a 2D canvas in the browser.
 The browser gets it as WebAssembly, Apple TV and Android TV, which have no usable
 browser for a display, link it. What is around it is native to the platform: DOM,
 SwiftUI or Compose for the menus, and the sockets, audio and storage. Controllers are
@@ -129,7 +130,7 @@ npm run build:atlas            # after a change of a tile painter: the sprites, 
 ```
 
 The browser's engine is committed under `public/display/engine/`, so nothing of this is
-needed to run, deploy or test the web version. Everything below and `build:wasm` links
+needed to run, deploy or test the web version. The TV apps link
 the Filament commit named in `native/filament.pin`. The build scripts fetch it and build
 its libraries on first use where they can, which takes long, and say what to do where they cannot.
 
@@ -249,7 +250,7 @@ E2E tests use Playwright against a live server on port 4100, which the Playwrigh
 - **Runtime**: Node.js
 - **Relay**: [Party-Sockets](https://github.com/tim4724/Party-Sockets) WebSocket relay (signaling + game events)
 - **P2P**: WebRTC DataChannels for low-latency controller input
-- **Core**: C++17, drawn with [Filament](https://github.com/google/filament) (WebGL2, Metal, OpenGL ES)
+- **Core**: C++17, drawn with [Filament](https://github.com/google/filament) on the TVs (Metal, OpenGL ES) and a 2D canvas on the web
 - **Frontend**: Vanilla JavaScript
 - **QR codes**: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT), vendored at `public/shared/qrcode-generator.js` and run client-side. The native ports use their platform's own encoder (CoreImage on tvOS, [ZXing](https://github.com/zxing/zxing) on Android TV)
 - **TV apps**: Swift + SwiftUI (tvOS), Kotlin + Compose (Android TV)

@@ -53,7 +53,7 @@ jobs:
 
   wasm:
     # The same checks compiled with emscripten and run under Node, and the link
-    # of the browser module without a renderer.
+    # of the browser module.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

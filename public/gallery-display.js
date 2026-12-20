@@ -48,8 +48,8 @@ var state = Gallery.loadState();
 
 // Display uses its own cards-per-row and players keys so switching between
 // display and controller pages doesn't clobber each other's preference.
-var DISPLAY_MAX_COLS = 2;   // a window shows more cards of three columns than can be live
-var DISPLAY_DEFAULT_COLS = 2;
+var DISPLAY_MAX_COLS = 5;
+var DISPLAY_DEFAULT_COLS = 4;
 var DISPLAY_DEFAULT_PLAYERS = 4;
 var stored = parseInt(state.displayCardsPerRow, 10);
 state.displayCardsPerRow = Math.max(1, Math.min(stored || DISPLAY_DEFAULT_COLS, DISPLAY_MAX_COLS));
@@ -86,7 +86,6 @@ function cardTag(c) {
 
 function render() {
   Gallery.resetQueue();
-  allCards.forEach(function(card) { card._unmount(); });
   var host = document.getElementById('display-rows');
   host.innerHTML = '';
 
@@ -113,7 +112,7 @@ function render() {
     if (c.hostVariant) hostVariantCards.push({ card: card, scenario: c });
   }
   host.appendChild(strip);
-  Gallery.keepNearLive(strip, allCards);
+  Gallery.lazyMount(allCards);
 }
 
 // viewAs swaps the `host` param on each host-variant card's iframe in place.

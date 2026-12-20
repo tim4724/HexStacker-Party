@@ -32,14 +32,7 @@
 #include <vector>
 #endif
 
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"
-#define STB_IMAGE_IMPLEMENTATION
-#define STB_IMAGE_STATIC
-#define STBI_ONLY_PNG
-#include "stb_image.h"
-#pragma clang diagnostic pop
-
+#include "atlas_png.h"
 #include "hex/theme.h"
 
 namespace hex::host {
@@ -90,12 +83,6 @@ Host* host = nullptr;
 Surface current{};
 uint32_t revision = 0;
 std::string cacheDir;
-
-uint32_t fnv1a32(const uint8_t* bytes, size_t length) {
-  uint32_t h = 2166136261u;
-  for (size_t i = 0; i < length; i++) h = (h ^ bytes[i]) * 16777619u;
-  return h;
-}
 
 #if defined(__ANDROID__)
 // THE LINKED GL PROGRAMS OUTLIVE THE PROCESS. A GL driver links every program
@@ -321,20 +308,15 @@ const Surface& surface() { return current; }
 
 bool loadAtlas(const uint8_t* png, uint32_t length) {
   if (!host) return false;
-  const uint32_t hash = fnv1a32(png, length);
-  for (const AtlasPage& page : ATLAS_PAGES) {
-    if (page.fnv1a != hash) continue;
-    int width, height, channels;
-    uint8_t* pixels = stbi_load_from_memory(png, int(length), &width, &height, &channels, 4);
-    if (!pixels) return false;
-    for (size_t i = 0, end = size_t(width) * height * 4; i < end; i += 4)
-      for (int c = 0; c < 3; c++) pixels[i + c] = uint8_t((pixels[i + c] * pixels[i + 3] + 127) / 255);
-    setTexture(host->atlas, uint32_t(width), uint32_t(height));
-    upload(host->atlas.texture, 0, 0, uint32_t(width), uint32_t(height), pixels);
-    host->page = &page;
-    return true;
-  }
-  return false;
+  const AtlasPixels pixels = decodeAtlas(png, length);
+  if (!pixels.page) return false;
+  uint8_t* rgba = pixels.rgba;
+  for (size_t i = 0, end = size_t(pixels.width) * pixels.height * 4; i < end; i += 4)
+    for (int c = 0; c < 3; c++) rgba[i + c] = uint8_t((rgba[i + c] * rgba[i + 3] + 127) / 255);
+  setTexture(host->atlas, uint32_t(pixels.width), uint32_t(pixels.height));
+  upload(host->atlas.texture, 0, 0, uint32_t(pixels.width), uint32_t(pixels.height), rgba);
+  host->page = pixels.page;
+  return true;
 }
 
 const AtlasPage* atlas() { return host ? host->page : nullptr; }
@@ -375,19 +357,9 @@ void setBatch(int batch, const Quads& quads) {
 }
 
 bool present() {
-  if (!host) return false;
-  const bool accepted = host->renderer->beginFrame(host->swapChain);
-#if !defined(__EMSCRIPTEN__)
-  // A browser paces the page itself, and its fences signal so late that
-  // Filament would drop frames on an idle GPU.
-  if (!accepted) return false;
-#endif
+  if (!host || !host->renderer->beginFrame(host->swapChain)) return false;
   host->renderer->render(host->view);
   host->renderer->endFrame();
-#if defined(__EMSCRIPTEN__)
-  (void)accepted;
-  host->engine->execute();   // no driver thread
-#endif
   return true;
 }
 

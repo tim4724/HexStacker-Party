@@ -6,8 +6,6 @@ const BACKGROUND = [0x14, 0x1C, 0x33];
 async function open(page, query) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  // Chromium says so when a page holds more contexts than it may.
-  page.on('console', (m) => { if (/WebGL contexts|CONTEXT_LOST/.test(m.text())) errors.push(m.text()); });
   await page.goto(`/engine-smoke.html?${query}`);
   await ready(page);
   return errors;
@@ -157,11 +155,15 @@ test('a late atlas page does not stay on a surface that wants another', async ({
 test('a frozen match draws nothing, a running one every frame', async ({ page }) => {
   await open(page, 'players=2&t=25000');
   // Level 1 without a gap to pulse and without garbage: nothing a clock moves.
-  await page.evaluate(() => window.smoke.perf());
-  await page.evaluate(() => new Promise((done) => { setTimeout(done, 300); }));
-  const still = await page.evaluate(() => window.smoke.perf());
+  // Since the last call, so it is asked once for each.
+  const perf = () => page.evaluate(async () => {
+    window.smoke.perf();
+    for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+    return window.smoke.perf();
+  });
+  const still = await perf();
   await open(page, 'players=2');
-  await page.waitForFunction(() => window.smoke.perf().presented > 5);
+  expect((await perf()).presented).toBeGreaterThan(5);
   expect(still.frameMs.p50).toBeGreaterThan(0);
   expect(still.presented).toBe(0);
 });
@@ -183,39 +185,12 @@ test('the engine follows a resize', async ({ page, context }) => {
   expect((await look(fresh)).hash).toBe(resized.hash);
 });
 
-const loseContext = (page) => page.evaluate(() => {
-  window.lostCanvas = document.getElementById('board');
-  window.lostCanvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
-});
-
-test('the engine comes back from lost contexts, but not without end', async ({ page }) => {
-  await open(page, 'players=4&t=25000');
-  const before = await look(page);
-  for (let n = 1; n <= 3; n++) {
-    await loseContext(page);
-    await page.waitForFunction((count) => window.smoke.rebuilds === count, n);
-    expect(await page.evaluate(() => window.lostCanvas.isConnected)).toBe(false);
-    // Building an engine on the lost context would abort the module.
-    expect(await page.evaluate(() => window.smoke.attachOnLost)).toBe(0);
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    await ready(page);
-    expect((await look(page)).hash).toBe(before.hash);
-  }
-  await loseContext(page);
-  await page.waitForFunction(() => !window.smoke.ready);
-  await page.evaluate(() => new Promise((done) => { setTimeout(done, 1200); }));
-  expect(await page.evaluate(() => window.smoke.rebuilds)).toBe(3);
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await page.waitForFunction(() => window.smoke.rebuilds === 4 && window.smoke.ready);
-  expect((await look(page)).hash).toBe(before.hash);
-});
-
-test('twenty rebuilds leak neither contexts nor memory', async ({ page }) => {
+test('twenty new surfaces show the same picture and leak no memory', async ({ page }) => {
   const errors = await open(page, 'players=8&t=25000');
   const before = await look(page);
   let warm = 0;
   for (let n = 1; n <= 20; n++) {
-    await page.evaluate(() => window.smoke.rebuild());
+    await page.evaluate(() => window.smoke.restart());
     await page.evaluate(() => new Promise(requestAnimationFrame));
     await ready(page);
     if (n === 3) warm = await page.evaluate(() => window.smoke.heap());

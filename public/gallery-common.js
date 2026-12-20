@@ -164,8 +164,7 @@ var Gallery = (function() {
       iframe.addEventListener('error', finish, { once: true });
       // Fallback: treat 8s without load event as done.
       setTimeout(finish, 8000);
-      // Not `src`: every navigation would be one more step for the Back button.
-      iframe.contentWindow.location.replace(url);
+      iframe.src = url;
     }
   }
   function enqueueLoad(iframe, url, onDone) {
@@ -175,9 +174,6 @@ var Gallery = (function() {
   // Drop pending work but let in-flight loads finish naturally — zeroing
   // `active` here would push it negative as their `finish` callbacks fire.
   function resetQueue() { queue = []; }
-  function dequeue(iframe) {
-    queue = queue.filter(function(task) { return task.iframe !== iframe; });
-  }
 
   // Auto-pause loading while a header <select> popup is open. Only selects
   // need this — buttons and number inputs have no popup that an iframe load
@@ -321,22 +317,8 @@ var Gallery = (function() {
       });
     }
 
+    card._loadUrl = loadUrl;
     card._initialUrl = opts.url;
-    var mounted = false;
-    card._mount = function() {
-      if (mounted) return;
-      mounted = true;
-      loadUrl(card._initialUrl);
-    };
-    card._unmount = function() {
-      if (!mounted) return;
-      mounted = card._loaded = false;
-      card._pendingUrl = null;
-      _loadGen++;
-      dequeue(iframe);
-      wrap.classList.add('pending');
-      iframe.contentWindow.location.replace('about:blank');
-    };
     card._applyDims = applyDims;
     card._setLabel = function(newTitle, newTag) {
       titleText.nodeValue = newTitle;
@@ -362,61 +344,25 @@ var Gallery = (function() {
   }
 
   // --- Intersection-based lazy mount ---
-  // Observes cards and mounts them only when they approach viewport.
+  // Observes cards and calls loadUrl only when they approach viewport.
   // Avoids slamming the browser with 128 concurrent iframe loads on
   // initial render of the controller page.
   function lazyMount(cards) {
     if (!('IntersectionObserver' in window)) {
       // Graceful fallback: load all sequentially.
-      for (var i = 0; i < cards.length; i++) cards[i]._mount();
+      for (var i = 0; i < cards.length; i++) cards[i]._loadUrl(cards[i]._initialUrl);
       return;
     }
     var io = new IntersectionObserver(function(entries) {
       for (var i = 0; i < entries.length; i++) {
         if (entries[i].isIntersecting) {
-          io.unobserve(entries[i].target);
-          entries[i].target._mount();
+          var c = entries[i].target;
+          io.unobserve(c);
+          c._loadUrl(c._initialUrl);
         }
       }
     }, { rootMargin: '400px 0px' });
     for (var j = 0; j < cards.length; j++) io.observe(cards[j]);
-  }
-
-  // --- Display cards: live near the viewport, blank elsewhere ---
-  // Each display owns a wasm instance and a WebGL context, and above its cap (16,
-  // 8 on Android) a browser takes the oldest context away.
-  var MAX_LIVE = 7;
-  var LIVE_MARGIN = 400;
-  var liveCards = [];
-  function updateLive() {
-    var height = window.innerHeight;
-    // The cards of which most shows first, then those closest to the window. Among
-    // equals the nearest to a line that moves down the window with the scroll
-    // position: every card gets its turn, also when the window shows more than
-    // MAX_LIVE.
-    var line = height * window.scrollY / Math.max(1, document.documentElement.scrollHeight - height);
-    var near = liveCards.map(function(card) {
-      var r = card.getBoundingClientRect();
-      // Below zero off screen: how far, in pixels.
-      var shown = Math.min(r.bottom, height) - Math.max(r.top, 0);
-      if (shown > 0) shown = Math.round(shown / r.height * 100) / 100;
-      return { card: card, shown: shown, far: Math.abs((r.top + r.bottom) / 2 - line) };
-    }).filter(function(c) { return c.shown >= -LIVE_MARGIN; })
-      .sort(function(a, b) { return b.shown - a.shown || a.far - b.far; })
-      .slice(0, MAX_LIVE).map(function(c) { return c.card; });
-    liveCards.forEach(function(card) { if (near.indexOf(card) < 0) card._unmount(); });
-    near.forEach(function(card) { card._mount(); });
-  }
-  var liveTimer = null;
-  function scheduleLive() {
-    clearTimeout(liveTimer);
-    liveTimer = setTimeout(updateLive, 100);
-  }
-  // `strip` holds the cards; its size follows the window and the options.
-  function keepNearLive(strip, cards) {
-    if (!liveCards.length) window.addEventListener('scroll', scheduleLive, { passive: true });
-    liveCards = cards;
-    new ResizeObserver(scheduleLive).observe(strip);
   }
 
   // --- Mobile options toggle ---
@@ -467,7 +413,6 @@ var Gallery = (function() {
     controllerURL: controllerURL,
     makeCard: makeCard,
     lazyMount: lazyMount,
-    keepNearLive: keepNearLive,
     resetQueue: resetQueue,
     setLoadingPaused: setLoadingPaused,
     autoPauseOnHeaderFocus: autoPauseOnHeaderFocus,

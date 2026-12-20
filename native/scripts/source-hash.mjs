@@ -14,9 +14,10 @@ import path from 'node:path';
 // Everything under native/ feeds the module, except what only other targets
 // read. Of scripts/ only the web build recipe counts.
 const SKIP = new Set(['native/build', 'native/test', 'native/art', 'native/scripts',
-  'native/abi/hex_jni.cc', 'native/abi/hex_surface_android.cc', 'native/abi/hex_surface_none.cc']);
-const RECIPE = ['native/scripts/build-web.sh', 'native/scripts/filament-checkout.sh'];
-const EXTS = new Set(['.cc', '.h', '.inc', '.txt', '.cmake', '.sh', '.mat', '.js']);
+  'native/abi/hex_jni.cc', 'native/abi/hex_surface_android.cc', 'native/abi/hex_surface_none.cc',
+  'native/render/host.cc', 'native/cmake']);
+const RECIPE = ['native/scripts/build-web.sh'];
+const EXTS = new Set(['.cc', '.h', '.inc', '.txt', '.sh', '.js']);
 
 function walk(abs, rel, out) {
   if (SKIP.has(rel)) return;

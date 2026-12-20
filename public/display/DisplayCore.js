@@ -129,53 +129,22 @@ const DisplayCore = (function () {
   // ---- the surface ------------------------------------------------------------------------
 
   const surface = urlParams.get('nosurface') !== '1';   // off in the specs that look at no board
-  let attached = false;
-  let rebuilds = [];
-
-  const canvas = () => document.getElementById('game-canvas');
 
   function attach() {
     const scale = window.devicePixelRatio || 1;
-    const el = canvas(), width = Math.round(innerWidth * scale), height = Math.round(innerHeight * scale);
+    const el = document.getElementById('game-canvas');
+    const width = Math.round(innerWidth * scale), height = Math.round(innerHeight * scale);
     if (el.width !== width) el.width = width;
     if (el.height !== height) el.height = height;
-    return !!withString('#game-canvas', (at) => core._hex_surface(at, width, height, scale, 0, 0, 0, 0));
-  }
-
-  function detach() {
-    canvas().removeEventListener('webglcontextlost', contextLost);
-    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
-    attached = false;
-  }
-
-  // On a fresh canvas: the old one's context never comes back for the engine.
-  function rebuild() {
-    if (attached) return;   // the page was shown before a rebuild that had to wait
-    const fresh = canvas().cloneNode();
-    fresh.addEventListener('webglcontextlost', contextLost);
-    canvas().replaceWith(fresh);
-    attached = attach();
-  }
-
-  // At once, so no frame runs on the dead context. Bounded, or pages above the
-  // browser's limit of contexts evict each other without end: one a second, and
-  // after three in ten seconds not before the page is shown again.
-  function contextLost() {
-    detach();
-    rebuilds = rebuilds.filter((at) => now() - at < 10000);
-    if (rebuilds.length >= 3) return;
-    const wait = rebuilds.length ? Math.max(0, rebuilds[rebuilds.length - 1] + 1000 - now()) : 0;
-    rebuilds.push(now() + wait);
-    if (wait) setTimeout(rebuild, wait);
-    else rebuild();
+    return withString('#game-canvas', (at) => core._hex_surface(at, width, height, scale, 0, 0, 0, 0));
   }
 
   // Follows the window's size.
   function resize() {
-    if (attached) attach();
+    if (core && surface) attach();
   }
 
-  const pages = new Map();   // atlas page -> its bytes, kept for a rebuilt surface
+  const pages = new Map();   // atlas page -> its bytes, kept for a surface that starts over
   const loading = new Set();   // the core asks again at every resize: one attempt at a time
   let heldPage = null;       // the one asked for behind the welcome screen
 
@@ -200,7 +169,6 @@ const DisplayCore = (function () {
     try {
       const png = new Uint8Array(await pages.get(name));
       loading.delete(name);
-      if (!attached) return;
       withString(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length)));
     } catch (err) {
       pages.delete(name);
@@ -236,10 +204,7 @@ const DisplayCore = (function () {
         stored: storedSettings()
       };
       if (!withString(JSON.stringify(config), (at) => core._hex_boot(at))) throw new Error(string(core._hex_error()));
-      if (surface) {
-        rebuild();
-        if (!attached) throw new Error('no WebGL2 surface');
-      }
+      if (surface && !attach()) throw new Error(string(core._hex_error()));
     } catch (err) {
       core = null;
       throw err;
@@ -247,10 +212,12 @@ const DisplayCore = (function () {
     if (fixture) playFixture(fixture);
 
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden || !surface) return;
-      rebuilds = [];
-      if (attached) attach();   // a tab that comes back may have lost its picture
-      else rebuild();
+      if (!document.hidden) resize();   // a tab that comes back may have lost its picture
+    });
+    // The crash of a GPU process clears every canvas, the ones behind the picture as well.
+    document.getElementById('game-canvas').addEventListener('contextrestored', () => {
+      core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
+      attach();
     });
     document.fonts.addEventListener('loadingdone', () => event(HEX_EV.RETEXT));
     reducedMotion.addEventListener('change', () => event(HEX_EV.REDUCED_MOTION, reducedMotion.matches ? 1 : 0));

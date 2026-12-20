@@ -7,7 +7,7 @@ Traps. Everything else is in the code.
   the Streamer (the GE9215 rejected a valid material before).
 - `featureLevel : 0` in it keeps Android TV boxes with OpenGL ES 2.0: without it Filament aborts there. Test on an
   emulator whose app runs on ANGLE, with `setprop debug.filament.es2 1`.
-- Never `-sFULL_ES3`, never `matc -Os`, never a Filament assert as a guard on the 32-bit boxes.
+- Never `matc -Os`, never a Filament assert as a guard on the 32-bit boxes.
 - Automatic instancing off on Android GL; UBO batching left at the fork default.
 - GL program binaries are persisted (`persistGlPrograms`).
 - The display link is paused in background; the Choreographer callback is removed before the host is destroyed.
