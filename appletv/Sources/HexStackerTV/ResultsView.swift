@@ -92,8 +92,8 @@ struct ResultsView: View {
         .padding(.top, H * 0.044 - vp.safe.top)
         .padding(.bottom, H * 0.044 - vp.safe.bottom)
         .background {
-            // web renderResults: only a ranked winner of more than one row.
-            if !results.solo, rows.first?.rank == 1, let slot = winner?.color, PlayerPieces.cells.indices.contains(slot) {
+            if rows.first?.rank == 1, !results.solo || results.highscores.first?.best == true,
+               let slot = winner?.color, PlayerPieces.cells.indices.contains(slot) {
                 // web fitResultNames: a long title needs the room of the upper pieces.
                 let wide = AppFont.width(of: title, font: AppFont.extraBold, size: titleSize, tracking: 0) > W * 0.55
                 WinnerConfetti(slot: slot, sideW: board ? nil : (W - standingsW) / 2, wideWinner: wide, vp: vp)
@@ -220,12 +220,12 @@ private struct WinnerConfetti: View {
         (6, 9, 21, 2), (12, 16, 0, 6), (24, 5, -27, 4), (31, 13, 16, 3),
         (69, 14, -27, 4), (75, 6, 0, 6), (89, 15, 19, 2),
         (3, 26, 0, 4), (4, 43, -17, 6), (2, 60, 21, 2), (5, 74, 0, 3),
-        (49.5, 23, -19, 6), (50.3, 36, 0, 2), (49.6, 61, 27, 4), (50.5, 78, -14, 3),
+        (49.5, 23, -19, 6), (50.3, 36, 0, 2), (50.5, 49, -14, 3), (49.6, 61, 27, 4),
         (97, 31, -16, 3), (96, 47, 0, 6), (98, 63, 17, 4), (95, 76, -21, 2),
         (24, 31, -25, 2), (33, 37, 0, 6), (19, 44, 13, 4), (28, 51, 32, 3),
         (21, 57, -27, 4), (34, 64, 16, 2), (16, 77, 17, 6), (29, 79, 0, 4),
         (72, 33, 23, 4), (84, 41, -19, 3), (65, 46, 0, 2), (77, 51, 31, 6),
-        (69, 59, -14, 3), (83, 65, 0, 4), (64, 71, 22, 6), (75, 76, -27, 2),
+        (69, 59, -14, 3), (83, 65, 0, 4), (64, 64, 22, 6), (75, 76, -27, 2),
         (6, 87, -23, 4), (14, 94, 0, 2), (27, 92, 23, 3), (73, 88, 0, 6),
         (75, 95, -18, 2), (86, 86, 24, 4), (92, 91, 0, 3),
     ]

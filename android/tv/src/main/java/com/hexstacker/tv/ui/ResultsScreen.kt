@@ -123,9 +123,9 @@ fun ResultsScreen(
             color = winner?.color?.let { playerColor(it) } ?: Color(0xFFFFD700),
         )
 
-        // Only a won round celebrates: more than one row, and the top one ranked
-        // first (a lone player, or a round of late joiners, has no winner).
-        val winnerColor = winner?.color?.takeIf { !solo && rows.first().rank == 1 }
+        val winnerColor = winner?.color?.takeIf {
+            rows.firstOrNull()?.rank == 1 && (!solo || highscores.firstOrNull()?.best == true)
+        }
         if (winnerColor != null) {
             if (withBoard) {
                 // .wide-winner: the upper pieces reach 22% in from either edge, so a

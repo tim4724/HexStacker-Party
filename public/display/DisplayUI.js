@@ -30,7 +30,7 @@
 //              rows: [{ rank, id, name, color, lines, level, joining }], a late
 //                joiner has joining true and no rank, lines or level
 //              highscores: [{ rank, name, lines, best, color }], color set on
-//                the rows this round's players hold
+//                the rows this round's players hold, best on a new local #1
 //
 // renderChrome applies it to the DOM. `prev` is the document applied before it,
 // null the first time. Only what changed is touched, and the fades, the join drop
@@ -92,6 +92,9 @@ function renderChrome(doc, prev) {
   var results = doc.results;
   if (results && !sameChrome(results, prev.results)) {
     if (!prev.results || !sameChrome(results.rows, prev.results.rows)) renderResultRows(results);
+    // The local record can change without a change in the standings.
+    const celebrate = results.rows[0]?.rank === 1 && (!results.solo || results.highscores[0]?.best);
+    renderWinnerConfetti(celebrate ? results.winner.color : null);
     // This display's board, beside the standings once it has a score, on a
     // landscape screen only (portrait has no room for two columns).
     if (results.highscores.length && innerWidth > innerHeight) renderGlobalBoard(results.highscores);
@@ -717,17 +720,17 @@ const WINNER_CONFETTI = [
 ];
 
 // Spread scraps across the whole screen, including behind both lists.
-// Favour the space between player names and scores in each column.
+// Keep the bottom centre clear for the buttons even with a single score.
 const HIGHSCORE_CONFETTI = [
   [6,9,21,2], [12,16,0,6], [24,5,-27,4], [31,13,16,3],
   [69,14,-27,4], [75,6,0,6], [89,15,19,2],
   [3,26,0,4], [4,43,-17,6], [2,60,21,2], [5,74,0,3],
-  [49.5,23,-19,6], [50.3,36,0,2], [49.6,61,27,4], [50.5,78,-14,3],
+  [49.5,23,-19,6], [50.3,36,0,2], [50.5,49,-14,3], [49.6,61,27,4],
   [97,31,-16,3], [96,47,0,6], [98,63,17,4], [95,76,-21,2],
   [24,31,-25,2], [33,37,0,6], [19,44,13,4], [28,51,32,3],
   [21,57,-27,4], [34,64,16,2], [16,77,17,6], [29,79,0,4],
   [72,33,23,4], [84,41,-19,3], [65,46,0,2], [77,51,31,6],
-  [69,59,-14,3], [83,65,0,4], [64,71,22,6], [75,76,-27,2],
+  [69,59,-14,3], [83,65,0,4], [64,64,22,6], [75,76,-27,2],
   [6,87,-23,4], [14,94,0,2], [27,92,23,3], [73,88,0,6],
   [75,95,-18,2], [86,86,24,4], [92,91,0,3]
 ];
@@ -764,10 +767,7 @@ function renderWinnerConfetti(index) {
 function renderResultRows(results) {
   var rows = results.rows;
   resultsList.innerHTML = '';
-  if (!rows.length) {
-    renderWinnerConfetti(null);
-    return;
-  }
+  if (!rows.length) return;
 
   var winner = results.winner;
   var title = document.getElementById('round-winner');
@@ -776,7 +776,6 @@ function renderResultRows(results) {
 
   var solo = results.solo;
   title.textContent = solo ? winnerName : t('round_winner', {name:winnerName});
-  renderWinnerConfetti(!solo && rows[0].rank === 1 ? winner.color : null);
   // Row height is shared out in CSS from the row count.
   resultsList.style.setProperty('--n', rows.length);
   resultsScreen.classList.toggle('dense', rows.length > 4);

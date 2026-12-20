@@ -497,7 +497,7 @@ test('all eight lobby colours have unique, unclipped pieces that follow their pl
   await expect.poll(async () => (await art())[0]).toBe(original[0]);
 });
 
-test('winner confetti follows each lobby piece and clears for solo play', async ({page}) => {
+test('winner confetti follows each lobby piece and clears for ordinary solo play', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
   await scenario(page, 'lobby&players=8');
   const pieces = selector => page.locator(selector).evaluateAll(nodes =>
@@ -517,6 +517,46 @@ test('winner confetti follows each lobby piece and clears for solo play', async 
   }
   await scenario(page, 'results&players=1');
   await expect(page.locator('.winner-confetti')).toBeEmpty();
+});
+
+test('solo confetti follows the new local record even when the standings stay the same', async ({page}) => {
+  await scenario(page, 'results&players=1&highscores=1&lang=en');
+  const art = page.locator('.winner-confetti');
+  const record = await page.evaluate(() => coreDoc.results.highscores[0]);
+  await expect(page.locator('#round-winner')).toHaveText('Emma');
+  await expect(page.locator('#global-board-list .new-best .result-name')).toHaveText('Emma');
+  await expect(art.locator('svg')).toHaveCount(4);
+  await expect(art.locator(':scope > i').first()).toBeVisible();
+  await expect(art).toHaveCSS('color', await page.locator('#round-winner').evaluate(el => getComputedStyle(el).color));
+
+  // A tie leaves the previous record in place. A lower score can still
+  // enter the board in the player's colour without earning "New best".
+  const showScores = highscores => page.evaluate(scores => {
+    showDocument({...coreDoc, results: {...coreDoc.results, highscores: scores}});
+  }, highscores);
+  for (const lines of [record.lines, record.lines + 1]) {
+    await showScores([
+      {rank: 1, name: 'Nova', lines, best: false, color: null},
+      {...record, rank: 2, best: false}
+    ]);
+    await expect(page.locator('#global-board-list .new-best')).toHaveCount(0);
+    await expect(art).toBeEmpty();
+  }
+
+  // The very first record also gets the celebration.
+  await showScores([record]);
+  await expect(art.locator('svg')).toHaveCount(4);
+  await expect(page.locator('#global-board-list .new-best')).toHaveCount(1);
+
+  // Missing the top ten keeps both lists visible, with Emma only in this match.
+  const leaders = Array.from({length: 10}, (_, i) => ({
+    rank: i + 1, name: 'HX-' + (i + 1), lines: record.lines + 10 - i, best: false, color: null
+  }));
+  await showScores(leaders);
+  await expect(page.locator('#results-list .result-name')).toHaveText('Emma');
+  await expect(page.locator('#global-board')).toBeVisible();
+  await expect(page.locator('#global-board-list .result-name')).toHaveText(leaders.map(entry => entry.name));
+  await expect(art).toBeEmpty();
 });
 
 test('both rounds of the transition tour show local highscores beside the standings', async ({page}) => {
@@ -548,7 +588,7 @@ test('both rounds of the transition tour show local highscores beside the standi
 test('winner art frames one list or spans the screen around two lists', async ({page}) => {
   // Portuguese has wide buttons and the Russian AirConsole tabs wrap on 4:3.
   for (const [players,highscores,lang,screen = 'results'] of [
-    [2,0,'de'], [3,0,'de'], [8,1,'de'], [8,1,'pt'], [8,0,'ru','airconsole-results']
+    [1,1,'en'], [2,0,'de'], [3,0,'de'], [8,1,'de'], [8,1,'pt'], [8,0,'ru','airconsole-results']
   ]) {
     await page.setViewportSize({width:1280, height:720});
     await scenario(page, screen+'&lang='+lang+'&players='+players+'&highscores='+highscores);
