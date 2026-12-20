@@ -132,8 +132,10 @@ test('the canvas paints the quads as a GPU does', async ({ page }) => {
     lib.hexCanvasDraw(0, 1024, quads.length);
     const direct = worst();
     // A board at rest takes the way over a canvas of its own.
+    // Other quads lay after the first seven, which it keeps.
     lib.hexCanvasClear(0x141C33);
-    lib.hexCanvasLayer(3, 1024, quads.length, 1, 1, 198, 118);
+    lib.hexCanvasLayer(3, 1024, 9, 7, 1, 1, 198, 118);
+    lib.hexCanvasLayer(3, 1024, quads.length, 7, 1, 1, 198, 118);
     lib.hexCanvasStamp(3);
     return { direct, layer: worst() };
   });

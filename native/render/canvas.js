@@ -5,28 +5,31 @@
 addToLibrary({
   $HexCanvas: {
     ctx: null,
-    sheets: [],   // 0: the atlas page, 1: the strings
+    // 0: the atlas page, 1: the strings. Each bitmap on a canvas of its own, or a new string
+    // would cost a copy of all. They stay in main memory, where the browser keeps the small
+    // canvases of the tints as well: from the GPU every tint would fetch the whole page back.
+    sheets: [],
     layers: [],   // the boards at rest, each on a canvas of its own
 
-    blank(width, height) {
-      const ctx = document.createElement('canvas').getContext('2d');
+    blank(width, height, options) {
+      const ctx = document.createElement('canvas').getContext('2d', options);
       ctx.canvas.width = width;
       ctx.canvas.height = height;
       return ctx;
     },
 
-    // `at`: hex::Vertex, 16 bytes, four to a quad, clockwise from the top left. (left,
+    // `vertices`: hex::Vertex, 16 bytes, four to a quad, clockwise from the top left. (left,
     // top) of the surface lies on the origin of `ctx`.
-    draw(ctx, sheet, at, count, left, top) {
-      const { width, height } = HexCanvas.ctx.canvas, source = sheet.ctx.canvas;
-      const xy = new Float32Array(HEAPU8.buffer, at, count * 16);
-      const uv = new Uint16Array(HEAPU8.buffer, at, count * 32);
-      const bytes = new Uint8Array(HEAPU8.buffer, at, count * 64);
+    draw(ctx, sheet, vertices, count, left, top) {
+      const { width, height } = HexCanvas.ctx.canvas;
+      const xy = new Float32Array(HEAPU8.buffer, vertices, count * 16);
+      const uv = new Uint16Array(HEAPU8.buffer, vertices, count * 32);
+      const bytes = new Uint8Array(HEAPU8.buffer, vertices, count * 64);
       // What was whole before it went through the vertex is whole again.
       const x = (q, i) => Math.round((xy[q * 16 + i * 4] + 1) / 2 * width * 64) / 64 - left;
       const y = (q, i) => Math.round((1 - xy[q * 16 + i * 4 + 1]) / 2 * height * 64) / 64 - top;
-      const u = (q, i) => Math.round(uv[q * 32 + i * 8 + 4] / 65535 * source.width * 8) / 8;
-      const v = (q, i) => Math.round(uv[q * 32 + i * 8 + 5] / 65535 * source.height * 8) / 8;
+      const u = (q, i) => Math.round(uv[q * 32 + i * 8 + 4] / 65535 * sheet.width * 8) / 8;
+      const v = (q, i) => Math.round(uv[q * 32 + i * 8 + 5] / 65535 * sheet.height * 8) / 8;
       const pixel = (edge) => Math.ceil(edge - .5);
       const color = (q) => bytes[q * 64 + 12] << 24 | bytes[q * 64 + 13] << 16 | bytes[q * 64 + 14] << 8 | bytes[q * 64 + 15];
       const plain = (q) => u(q, 0) === u(q, 2) && v(q, 0) === v(q, 2);
@@ -35,14 +38,14 @@ addToLibrary({
         const c = q * 64 + 12, r = bytes[c], g = bytes[c + 1], b = bytes[c + 2], a = bytes[c + 3];
         if (!a) continue;
         ctx.globalAlpha = a / 255;
-        const x0 = x(q, 0), y0 = y(q, 0), x1 = x(q, 1), y1 = y(q, 1), x2 = x(q, 2), y2 = y(q, 2), x3 = x(q, 3), y3 = y(q, 3);
-        const upright = x0 === x3 && x1 === x2 && y0 === y1 && y2 === y3;
+        const at = q * 16, upright = xy[at] === xy[at + 12] && xy[at + 1] === xy[at + 5] && xy[at + 4] === xy[at + 8] && xy[at + 9] === xy[at + 13];
+        const x0 = x(q, 0), y0 = y(q, 0), x2 = x(q, 2), y2 = y(q, 2);
         let u0 = u(q, 0), v0 = v(q, 0), w = u(q, 2) - u0, h = v(q, 2) - v0;
 
         if (!w && !h) {   // one white texel: a plain area
           ctx.fillStyle = `rgb(${HexCanvas.straight(r, g, b, a)})`;
           if (upright) {
-            ctx.fillRect(pixel(x0), pixel(y0), pixel(x1) - pixel(x0), pixel(y2) - pixel(y0));
+            ctx.fillRect(pixel(x0), pixel(y0), pixel(x2) - pixel(x0), pixel(y2) - pixel(y0));
             continue;
           }
           // Neighbours of one colour in one path, or their common edges would show.
@@ -57,22 +60,26 @@ addToLibrary({
           continue;
         }
 
+        const bitmap = sheet.bitmaps.find((b) => u0 >= b.x && v0 >= b.y && u0 < b.x + b.canvas.width && v0 < b.y + b.canvas.height);
+        if (!bitmap) continue;
+        u0 -= bitmap.x;
+        v0 -= bitmap.y;
         // The side of a rounded rectangle: one row or column of texels, stretched.
         if (!w) { u0 -= .5; w = 1; }
         if (!h) { v0 -= .5; h = 1; }
-        let image = source;
+        let image = bitmap.canvas;
         if (r !== a || g !== a || b !== a) {
-          const tint = HexCanvas.tint(sheet, u0, v0, w, h, r, g, b, a);
+          const tint = HexCanvas.tint(bitmap, u0, v0, w, h, r, g, b, a);
           image = tint.canvas;
           u0 -= tint.left;
           v0 -= tint.top;
         }
         if (upright) {
-          const px = pixel(x0), py = pixel(y0), pw = pixel(x1) - px, ph = pixel(y2) - py;
-          const sx = w / (x1 - x0), sy = h / (y2 - y0);
+          const px = pixel(x0), py = pixel(y0), pw = pixel(x2) - px, ph = pixel(y2) - py;
+          const sx = w / (x2 - x0), sy = h / (y2 - y0);
           if (pw > 0 && ph > 0) ctx.drawImage(image, u0 + (px - x0) * sx, v0 + (py - y0) * sy, pw * sx, ph * sy, px, py, pw, ph);
         } else {
-          ctx.setTransform((x1 - x0) / w, (y1 - y0) / w, (x3 - x0) / h, (y3 - y0) / h, x0, y0);
+          ctx.setTransform((x(q, 1) - x0) / w, (y(q, 1) - y0) / w, (x(q, 3) - x0) / h, (y(q, 3) - y0) / h, x0, y0);
           ctx.drawImage(image, u0, v0, w, h, 0, 0, w, h);
           ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
@@ -83,20 +90,20 @@ addToLibrary({
     // Without the opacity that a colour was multiplied with.
     straight: (r, g, b, a) => [r, g, b].map((c) => Math.round(c * 255 / a)),
 
-    // A canvas has no tint of its own: the white part of the sheet, painted once in the
+    // A canvas has no tint of its own: the white part of a bitmap, painted once in the
     // colour and kept. A faded colour has lost bits, so one that gives the same bytes
     // at this opacity will do.
-    tint(sheet, u, v, w, h, r, g, b, a) {
+    tint(bitmap, u, v, w, h, r, g, b, a) {
       const key = ((u * 8 * 32768 + v * 8) * 1024 + w * 2) * 1024 + h * 2;
-      let tints = sheet.tints.get(key);
-      if (!tints) sheet.tints.set(key, tints = []);
+      let tints = bitmap.tints.get(key);
+      if (!tints) bitmap.tints.set(key, tints = []);
       const same = (kept, c) => Math.abs(kept * a / 255 - c) < 1;
       let tint = tints.find((t) => same(t.rgb[0], r) && same(t.rgb[1], g) && same(t.rgb[2], b));
       if (tint) return tint;
       // With the texels around it, which its edges are mixed with.
       const left = Math.floor(u) - 1, top = Math.floor(v) - 1;
       const ctx = HexCanvas.blank(Math.ceil(u + w) + 1 - left, Math.ceil(v + h) + 1 - top);
-      ctx.drawImage(sheet.ctx.canvas, -left, -top);
+      ctx.drawImage(bitmap.canvas, -left, -top);
       ctx.globalCompositeOperation = 'source-in';
       const rgb = HexCanvas.straight(r, g, b, a);
       ctx.fillStyle = `rgb(${rgb})`;
@@ -122,15 +129,20 @@ addToLibrary({
 
   hexCanvasSheet__deps: ['$HexCanvas'],
   hexCanvasSheet: (index, width, height) => {
-    HexCanvas.sheets[index] = { ctx: HexCanvas.blank(width, height), tints: new Map() };
+    HexCanvas.sheets[index] = { width, height, bitmaps: [] };
   },
 
-  // Straight RGBA, as a canvas takes it.
+  // A bitmap at (x, y) of a sheet, in place of the one that began there. Straight RGBA,
+  // as a canvas takes it.
   hexCanvasPixels__deps: ['$HexCanvas'],
   hexCanvasPixels: (index, x, y, width, height, rgba) => {
     const pixels = new ImageData(width, height);
     pixels.data.set(HEAPU8.subarray(rgba, rgba + width * height * 4));
-    HexCanvas.sheets[index].ctx.putImageData(pixels, x, y);
+    const { canvas } = HexCanvas.blank(width, height, { willReadFrequently: true });
+    canvas.getContext('2d').putImageData(pixels, 0, 0);
+    const sheet = HexCanvas.sheets[index];
+    sheet.bitmaps = sheet.bitmaps.filter((b) => b.x !== x || b.y !== y);
+    sheet.bitmaps.push({ x, y, canvas, tints: new Map() });
   },
 
   hexCanvasClear__deps: ['$HexCanvas'],
@@ -143,14 +155,23 @@ addToLibrary({
   hexCanvasDraw__deps: ['$HexCanvas'],
   hexCanvasDraw: (index, quads, count) => HexCanvas.draw(HexCanvas.ctx, HexCanvas.sheets[index], quads, count, 0, 0),
 
-  // Paints a layer of `width` by `height` pixels at (left, top) anew.
+  // Paints a layer of `width` by `height` pixels at (left, top) anew. Its first `same`
+  // quads are those of the last time: they are kept as a picture.
   hexCanvasLayer__deps: ['$HexCanvas'],
-  hexCanvasLayer: (layer, quads, count, left, top, width, height) => {
-    const kept = HexCanvas.layers[layer] ||= { ctx: HexCanvas.blank(0, 0) };
-    Object.assign(kept, { left, top });
-    kept.ctx.canvas.width = width;   // clears it, too
-    kept.ctx.canvas.height = height;
-    HexCanvas.draw(kept.ctx, HexCanvas.sheets[0], quads, count, left, top);
+  hexCanvasLayer: (layer, quads, count, same, left, top, width, height) => {
+    let kept = HexCanvas.layers[layer];
+    if (kept?.ctx.canvas.width !== width || kept.ctx.canvas.height !== height) {
+      kept = HexCanvas.layers[layer] = { ctx: HexCanvas.blank(width, height), base: HexCanvas.blank(width, height), same: 0 };
+    }
+    const { ctx, base } = kept, [sheet] = HexCanvas.sheets;
+    if (same !== kept.same || left !== kept.left || top !== kept.top) {
+      base.clearRect(0, 0, width, height);
+      HexCanvas.draw(base, sheet, quads, same, left, top);
+    }
+    Object.assign(kept, { left, top, same });
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(base.canvas, 0, 0);
+    HexCanvas.draw(ctx, sheet, quads + same * 64, count - same, left, top);
   },
 
   hexCanvasStamp__deps: ['$HexCanvas'],

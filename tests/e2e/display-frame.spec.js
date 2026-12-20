@@ -285,7 +285,7 @@ test('the strings come back when their canvas was lost', async ({ page }) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(type, options) {
-      if (type === '2d' && options?.willReadFrequently) window.pen = this;
+      if (type === '2d' && options?.willReadFrequently) window.pen ??= this;   // the painter's bitmaps come later
       return getContext.call(this, type, options);
     };
   });

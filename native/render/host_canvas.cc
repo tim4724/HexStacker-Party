@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #include "atlas_png.h"
@@ -17,7 +18,7 @@ void hexCanvasSheet(int index, uint32_t width, uint32_t height);
 void hexCanvasPixels(int index, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const uint8_t* rgba);
 void hexCanvasClear(uint32_t rgb);
 void hexCanvasDraw(int index, const hex::Vertex* quads, size_t count);
-void hexCanvasLayer(int layer, const hex::Vertex* quads, size_t count, int left, int top, int width, int height);
+void hexCanvasLayer(int layer, const hex::Vertex* quads, size_t count, size_t same, int left, int top, int width, int height);
 void hexCanvasStamp(int layer);
 }
 
@@ -30,6 +31,7 @@ Sheet sheetOf(int batch) { return batch == STATIC_TEXT || batch == OVERLAY_TEXT 
 bool live = false, text = false;
 const AtlasPage* page = nullptr;
 std::vector<Vertex> batches[BATCHES];
+size_t steady[STATIC_TEXT] = {};   // the quads a board has begun with ever since, the well above all
 Surface current{};
 uint32_t revision = 0;
 
@@ -44,7 +46,7 @@ void paintLayer(int batch) {
   const auto x = [](float clip) { return (clip + 1) / 2 * current.widthPx; };
   const auto y = [](float clip) { return (1 - clip) / 2 * current.heightPx; };
   const int left = int(std::floor(x(x0))), top = int(std::floor(y(y1)));
-  hexCanvasLayer(batch, quads.data(), quads.size() / 4, left, top, int(std::ceil(x(x1))) - left + 1, int(std::ceil(y(y0))) - top + 1);
+  hexCanvasLayer(batch, quads.data(), quads.size() / 4, steady[batch], left, top, int(std::ceil(x(x1))) - left + 1, int(std::ceil(y(y0))) - top + 1);
 }
 
 }  // namespace
@@ -105,6 +107,12 @@ bool hasText() { return text; }
 
 void setBatch(int batch, const Quads& quads) {
   if (!live) return;
+  if (batch < STATIC_TEXT) {
+    const std::vector<Vertex>& old = batches[batch];
+    size_t same = 0;
+    while (same < std::min(old.size(), quads.v.size()) / 4 && !std::memcmp(&old[same * 4], &quads.v[same * 4], 4 * sizeof(Vertex))) same++;
+    steady[batch] = steady[batch] ? std::min(steady[batch], same) : same;
+  }
   if (sheetOf(batch) == TEXT ? text : page != nullptr) batches[batch] = quads.v;
   else batches[batch].clear();
   if (batch < STATIC_TEXT && !batches[batch].empty()) paintLayer(batch);
