@@ -48,12 +48,10 @@ function keepDeviceShots(platform, device, ...keys) {
   const kept = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {};
   const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: here, encoding: 'utf8' }).trim();
   const native = sourceHash(root);
-  for (const { key, clip } of scenarios.filter((s) => !keys.length || keys.includes(s.key))) {
-    if (clip && platform === 'tvos') continue;   // what lies there is the simulator's: ScreenshotTests takes stills
-    const src = join(from, `${key}.${clip ? 'mp4' : 'png'}`);
+  for (const { key } of scenarios.filter((s) => !keys.length || keys.includes(s.key))) {
+    const src = join(from, `${key}.png`);
     if (!existsSync(src)) { console.warn(`  missing ${key} (not in ${from})`); continue; }
-    if (clip) copyFileSync(src, join(to, `${key}.mp4`));
-    else execFileSync('cwebp', ['-quiet', '-q', '80', '-resize', '1280', '0', src, '-o', join(to, `${key}.webp`)]);
+    execFileSync('cwebp', ['-quiet', '-q', '80', '-resize', '1280', '0', src, '-o', join(to, `${key}.webp`)]);
     kept[key] = { sha, device, native };
     console.log('  kept', key);
   }
@@ -91,21 +89,8 @@ const findFor = (s) => (pngs.find(({ name }) => name === `${s.key}.png`)
 const outDir = join(here, 'shots', platform);
 mkdirSync(outDir, { recursive: true });
 
-// Clips arrive encoded as <key>.mp4 (capture-tvos-clip.sh, encode-android-clip.sh).
-const collectClip = (s) => {
-  const src = join(srcDir, `${s.key}.mp4`);
-  if (!existsSync(src)) return false;
-  copyFileSync(src, join(outDir, `${s.key}.mp4`));
-  return true;
-};
-
 let copied = 0;
 for (const s of scenarios) {
-  if (s.clip) {
-    if (collectClip(s)) copied += 1;
-    else console.warn(`  missing ${s.key} (no clip in ${srcDir})`);
-    continue;
-  }
   const src = findFor(s);
   if (!src) { console.warn(`  missing ${s.key} (no match in ${srcDir})`); continue; }
   copyFileSync(src, join(outDir, `${s.key}.png`));

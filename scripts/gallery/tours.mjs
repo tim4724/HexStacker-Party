@@ -1,16 +1,17 @@
-// The gallery ships reviewed native recordings. Hosted runners verify the media
-// without having to bring up two GPU-backed TV devices.
+// The gallery ships reviewed recordings. Hosted runners verify the media
+// without bringing up GPU-backed TVs or recording 2,400 web frames per push.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sourceHash } from '../../native/scripts/source-hash.mjs';
+import { DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, DISPLAY_STYLES, resolveAsset } from '../asset-manifest.js';
 
 const here = import.meta.dirname;
 const root = resolve(here, '../..');
-const platforms = ['tvos', 'android'];
+const platforms = ['web', 'tvos', 'android'];
 const manifest = readFileSync(join(here, 'scenarios.json'));
 const { tour } = JSON.parse(manifest);
 const directory = platform => join(here, 'shots-device', platform);
@@ -19,6 +20,12 @@ const directory = platform => join(here, 'shots-device', platform);
 // test code and the videos themselves. Works in a shallow checkout.
 function fingerprint(platform) {
   const hash = createHash('sha256').update(sourceHash(root)).update(manifest);
+  if (platform === 'web') {
+    for (const asset of ['/display/index.html', ...DISPLAY_SCRIPTS, ...DISPLAY_HARNESS_SCRIPTS, ...DISPLAY_STYLES]) {
+      hash.update(asset).update(readFileSync(resolveAsset(asset)));
+    }
+    return hash.update(readFileSync(join(here, 'capture-web-tour.mjs'))).digest('hex');
+  }
   const dirs = platform === 'tvos' ? ['appletv/Sources'] : [
     'android/tv/src/main', 'android/core/src/commonMain', 'android/core/src/jvmAndroidMain'
   ];
@@ -55,9 +62,10 @@ function check(video, durationMs) {
 }
 
 function keep(platform, video) {
-  assert(platforms.includes(platform) && video, 'use --keep <tvos|android> <video.mp4>');
+  assert(platforms.includes(platform) && video, 'use --keep <web|tvos|android> <video.mp4>');
   check(video, tour.durationMs);
   const dir = directory(platform);
+  mkdirSync(dir, { recursive: true });
   const sha = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: here, encoding: 'utf8' }).trim();
   const chapters = tour.steps.filter(step => step.chapter).map(({ at, chapter }) => [at / 1000, chapter]);
   // Keep the chapter times of this cut even if the next timeline changes.
@@ -78,5 +86,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       check(join(directory(platform), 'tour.mp4'), durationMs);
       console.log(platform, sha, stale ? 'sources changed since capture' : 'current');
     }
-  } else throw Error('use --check or --keep <tvos|android> <video.mp4>');
+  } else throw Error('use --check or --keep <web|tvos|android> <video.mp4>');
 }

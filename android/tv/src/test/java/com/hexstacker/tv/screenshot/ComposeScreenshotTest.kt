@@ -10,11 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.hexstacker.core.UiModel
 import com.hexstacker.tv.DisplayChrome
 import com.hexstacker.tv.LobbyPage
+import com.hexstacker.tv.R
 import com.hexstacker.tv.ui.LicenseEntry
 import com.hexstacker.tv.ui.LicensesScreen
 import com.hexstacker.tv.ui.LobbyScreen
@@ -22,10 +24,12 @@ import com.hexstacker.tv.ui.PauseOverlay
 import com.hexstacker.tv.ui.QrRenderer
 import com.hexstacker.tv.ui.Tokens
 import com.hexstacker.tv.ui.assembleLicenseList
+import com.hexstacker.tv.ui.webLabel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -151,22 +155,19 @@ class ComposeScreenshotTest {
         shoot("results-highscores-wide-winner", 2_600L) { DisplayChrome(model = model, picture = {}) }
     }
 
-    // Gallery clip (scenarios.json `results-transition`): 1s in, the round ends into
-    // results with the local board, the web and tvOS clips' timeline. Filmed on the
-    // virtual clock, two 16ms frames per capture (31.25 fps) for 5s, into
-    // results-transition/NNN.png (scripts/gallery/encode-android-clip.sh).
+    // The full tour records this transition. Test the controls and scores
+    // after the swap without producing a second video.
     @Test
-    fun resultsTransitionClip() {
-        var model by mutableStateOf(GalleryFixtures.chrome("results-transition", t = 992))
-        compose.mainClock.autoAdvance = false
+    fun roundEndShowsResults() {
+        var model by mutableStateOf(GalleryFixtures.chrome("game"))
         compose.setContent { Backdrop { DisplayChrome(model = model, picture = {}) } }
-        for (frame in 0 until CLIP_FRAMES) {
-            if (frame == CLIP_SWITCH_FRAME) {
-                model = GalleryFixtures.chrome("results-transition", t = 1008)
-            }
-            compose.mainClock.advanceTimeBy(CLIP_FRAME_MS)
-            compose.onRoot().captureRoboImage("$OUT/results-transition/%03d.png".format(frame))
-        }
+        val results = GalleryFixtures.chrome("results-highscores")
+        val resources = RuntimeEnvironment.getApplication().resources
+        val again = compose.onNodeWithText(resources.webLabel(R.string.play_again))
+        again.assertDoesNotExist()
+        compose.runOnIdle { model = results }
+        again.assertExists()
+        compose.onNodeWithText(resources.getString(R.string.local_scores), ignoreCase = true).assertExists()
     }
 
     // ── Countdown / pause ─────────────────────────────────────────────────────────
@@ -200,8 +201,5 @@ class ComposeScreenshotTest {
     private companion object {
         // Roborazzi resolves relative paths from the module dir (the test working dir).
         const val OUT = "build/outputs/roborazzi"
-        const val CLIP_FRAME_MS = 32L
-        const val CLIP_FRAMES = 157          // 5s
-        const val CLIP_SWITCH_FRAME = 31     // 1s
     }
 }

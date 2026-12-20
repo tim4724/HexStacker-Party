@@ -303,7 +303,8 @@ if (displayTestMode) {
     reconnect: () => DisplayCore.event(HEX_EV.RECONNECT),
 
     fixture(json) {
-      if (welcomeUp && json.scenario !== 'welcome') showScreen(SCREEN.LOBBY);
+      if (json.scenario === 'welcome' && !welcomeUp) showScreen(SCREEN.WELCOME);
+      else if (json.scenario !== 'welcome' && welcomeUp) showScreen(SCREEN.LOBBY);
       DisplayCore.playFixture(json);
     },
     relay: (frame) => DisplayCore.relay(JSON.stringify(frame)),

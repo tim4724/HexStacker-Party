@@ -12,6 +12,7 @@ test('the offline TV tour plays every scene and lets the garbage land', async ()
   display.boot({ platform: 'tvos' });
   const rows = new Map(scenarios.map(row => [row.key, row.fixture]));
   const attack = [];
+  const finish = [];
   assert.equal(tour.steps[0].at, 0);
   for (const [i, step] of tour.steps.entries()) {
     const end = tour.steps[i + 1]?.at ?? tour.durationMs;
@@ -22,10 +23,15 @@ test('the offline TV tour plays every scene and lets the garbage land', async ()
     display.fixture(fixture);
     for (let t = step.at; t < end; t += 20) {
       if (display.frame(t)) assert.equal(display.drain().link, undefined, 'tour opened a relay socket');
+      if (step.chapter === 'Results' && [900, 1100].includes(t - step.at)) {
+        const { roomState, snapshot } = display.state();
+        finish.push([roomState, snapshot.results?.length ?? 0]);
+      }
       if (fixture.scenario !== 'garbage-attack' || !fixture.replay || ![600, 4100, 5800].includes(t - step.at)) continue;
       const [sender, receiver] = display.state().seats;
       attack.push([sender.lines, receiver.queue.length, receiver.readyLines]);
     }
   }
   assert.deepEqual(attack, [[3, 1, 0], [5, 1, 3], [5, 0, 0]]);
+  assert.deepEqual(finish, [['playing', 0], ['results', 4]]);
 });

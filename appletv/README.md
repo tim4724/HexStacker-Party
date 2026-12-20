@@ -63,7 +63,7 @@ Environment variables of the Run scheme (`SIMCTL_CHILD_<name>` for
 
 | Variable | Effect |
 | --- | --- |
-| `HEXSHOT=<key>` | The frozen fixture of one `scripts/gallery/scenarios.json` row, offline. Prints `HexShot: ready <key>` once it is on the screen. A clip row holds its first frame for 5 s, then prints `HexShot: replay <key>` and plays |
+| `HEXSHOT=<key>` | The frozen fixture of one `scripts/gallery/scenarios.json` row, offline. Prints `HexShot: ready <key>` once it is on the screen. |
 | `HEXGALLERY=1` | All the stills in one launch, Play/Pause advances (drives `ScreenshotTests`) |
 | `HEXTOUR=1` | Every screen change in a row, for `scripts/record-transitions-tvos.sh` |
 | `HEXDEMO=1` | The bench match, offline, over and over. `HEXPLAYERS=<n>` sets the board count (8), `HEXLEVEL=<n>` the level (1) |

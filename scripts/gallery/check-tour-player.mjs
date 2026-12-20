@@ -15,21 +15,28 @@ try {
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/gallery-tv/`);
   const films = page.locator('.films video');
-  await expect(films).toHaveCount(2);
+  await expect(films).toHaveCount(3);
+  await expect(page.locator('.state video')).toHaveCount(0);
   expect(downloads).toEqual([]);
   const chapter = page.getByRole('button', { name: /Triple clear/ });
   await expect(chapter).toBeVisible();
   if (await films.first().evaluate(v => v.canPlayType('video/mp4; codecs="avc1.640028"'))) {
     await chapter.click();
-    const times = () => films.evaluateAll(videos => videos.map(v => v.currentTime));
-    await expect.poll(async () => Math.min(...await times()), { timeout: 15000 }).toBeGreaterThan(14);
-    await page.getByRole('button', { name: 'Pause both' }).click();
+    async function checkPlayback(start) {
+      await expect.poll(() => films.evaluateAll((videos, at) => {
+        const times = videos.map(v => v.currentTime);
+        return videos.every(v => !v.paused && !v.seeking && v.currentTime > at + .5 && v.currentTime < at + 5)
+          && Math.max(...times) - Math.min(...times) < .35;
+      }, start), { timeout: 15000 }).toBe(true);
+    }
+    await checkPlayback(13);
+    await page.getByRole('button', { name: 'Pause all' }).click();
     await expect.poll(() => films.evaluateAll(videos => videos.every(v => v.paused))).toBe(true);
-    const [apple, android] = await times();
-    expect(Math.abs(apple - android)).toBeLessThan(0.5);
+    await page.getByRole('button', { name: /Results/ }).click();
+    await checkPlayback(61);
     await page.getByRole('button', { name: /About \+ licenses/ }).click();
-    await expect.poll(async () => Math.min(...await times())).toBeGreaterThan(71);
-    console.log('Both tours play and seek together.');
+    await checkPlayback(71.5);
+    console.log('All three tours play and seek together.');
   } else {
     console.log('No H.264 playback in this Chromium build. Video decoding checked by FFmpeg.');
   }

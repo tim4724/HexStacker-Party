@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
         reduceMotion = systemAnimationsRemoved(this)
         music = MusicPlayer(this)
         // adb shell am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity --es hexShot game-8p
-        val shot = tour.firstOrNull()?.let { Shot("tour", it.fixture, false) }
+        val shot = tour.firstOrNull()?.let { Shot("tour", it.fixture) }
             ?: intent.getStringExtra("hexShot")?.let { readShot(this, it) }
         host = HexHost(this, music, reduceMotion, shot, relayUrl)
         picture = SurfaceView(this).apply {

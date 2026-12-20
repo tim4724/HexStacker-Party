@@ -1,5 +1,5 @@
 {
-  "$comment": "The screens of the cross-platform gallery, one row each. `fixture` is what every platform hands to the core's hex_fixture() (native/session/hex/fixtures.h). `tvOnly`: the web has no such screen. `clip`: a video instead of a still (README.md).",
+  "$comment": "The screens of the cross-platform gallery, one row each. `fixture` is what every platform hands to the core's hex_fixture() (native/session/hex/fixtures.h). `tvOnly`: the web has no such screen.",
   "tour": {
     "durationMs": 80000,
     "steps": [
@@ -191,12 +191,6 @@
       "key": "results-highscores-8p",
       "title": "Results + highscores (8 players)",
       "fixture": { "scenario": "results", "players": 8, "host": 0, "highscores": true }
-    },
-    {
-      "key": "results-transition",
-      "title": "Clip: round end into results + highscores (4 players)",
-      "fixture": { "scenario": "results-transition", "players": 4, "host": 0, "variant": "lv1" },
-      "clip": true
     },
     {
       "key": "about",

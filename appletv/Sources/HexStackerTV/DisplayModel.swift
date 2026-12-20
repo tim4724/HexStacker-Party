@@ -20,9 +20,7 @@ final class DisplayModel: ObservableObject {
     // render one settled state, with no animations at all: DisplayRootView zeroes
     // every transaction's animation in this mode, so captures always show end
     // frames and no future animation can reintroduce mid-flight gallery shots.
-    // A clip is there for its motion.
-    let shotMode = launchEnvironment["HEXGALLERY"] != nil
-        || launchEnvironment["HEXSHOT"].map { DisplayModel.row($0)?["clip"] == nil } == true
+    let shotMode = launchEnvironment["HEXGALLERY"] != nil || launchEnvironment["HEXSHOT"] != nil
     private var galleryIndex = 0
 
     // The one transition token: every screen/overlay change cross-fades with
@@ -52,10 +50,7 @@ final class DisplayModel: ObservableObject {
         if galleryMode {
             presentGalleryState()
         } else if let key = launchEnvironment["HEXSHOT"] {
-            show(shot: key) { [weak self] in
-                print("HexShot: ready \(key)")
-                if Self.row(key)?["clip"] != nil { self?.replay(key) }
-            }
+            show(shot: key) { print("HexShot: ready \(key)") }
         } else if launchEnvironment["HEXTOUR"] != nil {
             tour()
         } else if launchEnvironment["HEXDEMO"] != nil {
@@ -171,7 +166,7 @@ final class DisplayModel: ObservableObject {
     private static let gallery = rows.filter { row in
         let scenario = (row["fixture"] as? [String: Any])?["scenario"] as? String
         let boardsOnly = scenario == "playing" || scenario == "disconnected-controller"
-        return row["clip"] == nil && !(boardsOnly && launchEnvironment["HEXNOGPU"] != nil)
+        return !(boardsOnly && launchEnvironment["HEXNOGPU"] != nil)
     }
     static var galleryCount: Int { gallery.count }
 
@@ -203,15 +198,6 @@ final class DisplayModel: ObservableObject {
         // (after a results state) resets it to [] as it attaches.
         let path: [AboutRoute] = key == "about" ? [.about] : key == "licenses" ? [.about, .licenses] : []
         DispatchQueue.main.async { [weak self] in self?.ui.aboutPath = path }
-    }
-
-    /// A clip row stands at its first frame until the recorder runs, then plays.
-    private func replay(_ key: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard var fixture = Self.row(key)?["fixture"] as? [String: Any] else { return }
-            fixture["replay"] = true
-            self?.show(fixture: fixture) { print("HexShot: replay \(key)") }
-        }
     }
 
     /// The same timeline as Android TV. Keep the first scene offline while

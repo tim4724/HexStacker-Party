@@ -5,7 +5,6 @@ import com.hexstacker.core.UiModel
 import com.hexstacker.tv.readShot
 import java.io.File
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import org.robolectric.RuntimeEnvironment
@@ -24,10 +23,8 @@ object GalleryFixtures {
             .associate { it.getValue("fixture").jsonObject to it.getValue("chrome").jsonObject }
     }
 
-    /** The scene recorded for a row of scripts/gallery/scenarios.json, [t] ms into it. */
-    fun chrome(key: String, t: Int? = null): UiModel {
-        val row = readShot(RuntimeEnvironment.getApplication(), key).fixture
-        val fixture = if (t == null) row else JsonObject(row + ("t" to JsonPrimitive(t)))
+    fun chrome(key: String): UiModel {
+        val fixture = readShot(RuntimeEnvironment.getApplication(), key).fixture
         return EngineJson.decodeFromJsonElement(documents[fixture] ?: error("no recorded scene $fixture"))
     }
 }

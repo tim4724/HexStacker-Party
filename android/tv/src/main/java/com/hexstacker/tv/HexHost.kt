@@ -35,7 +35,6 @@ import kotlin.math.ceil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -196,10 +195,9 @@ class HexHost(
         if (shot != null && !Hex.fixture(fixture.toString().encodeToByteArray())) warn("tour")
     }
 
-    private fun stage(replay: Boolean = false) {
+    private fun stage() {
         val fixture = shot?.fixture ?: return
-        val scene = if (replay) JsonObject(fixture + ("replay" to JsonPrimitive(true))) else fixture
-        if (!Hex.fixture(scene.toString().encodeToByteArray())) warn("fixture")
+        if (!Hex.fixture(fixture.toString().encodeToByteArray())) warn("fixture")
     }
 
     private fun announce(shot: Shot) {
@@ -207,11 +205,6 @@ class HexHost(
         if (!state.getValue("ready").jsonPrimitive.boolean) return
         awaited = null
         Log.i("HexShot", "ready ${shot.name}")
-        if (shot.clip) game.postDelayed({
-            if (live !== this) return@postDelayed
-            Log.i("HexShot", "replay ${shot.name}")
-            stage(replay = true)
-        }, CLIP_LEAD_MS)
     }
 
     // ---- The game thread ----
@@ -369,9 +362,6 @@ class HexHost(
         const val HIGHSCORES_KEY = "stacker_highscores"
         const val MUTED_KEY = "muted"
 
-        /** How long a clip stands still first: the recorder has to be running by then. */
-        const val CLIP_LEAD_MS = 5_000L
-
         // The engine is one per process, so its thread outlives every Activity.
         val game = Handler(HandlerThread("hex-game", Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper)
 
@@ -385,14 +375,14 @@ class HexHost(
  * key, or a fixture as JSON (native/session/hex/fixtures.h). Also in a release build, which
  * is the one to measure, and harmless there: such a session never goes online.
  */
-class Shot(val name: String, val fixture: JsonObject, val clip: Boolean)
+class Shot(val name: String, val fixture: JsonObject)
 
 fun readShot(context: Context, extra: String): Shot {
-    if (extra.startsWith("{")) return Shot(extra, EngineJson.parseToJsonElement(extra).jsonObject, clip = false)
+    if (extra.startsWith("{")) return Shot(extra, EngineJson.parseToJsonElement(extra).jsonObject)
     val gallery = context.assets.open("scenarios.json").use { it.readBytes() }.decodeToString()
     val row = EngineJson.parseToJsonElement(gallery).jsonObject.getValue("scenarios").jsonArray
         .map { it.jsonObject }.first { it.string("key") == extra }
-    return Shot(extra, row.getValue("fixture").jsonObject, "clip" in row)
+    return Shot(extra, row.getValue("fixture").jsonObject)
 }
 
 /** Both TV apps play the same timed gallery rows and live fixtures. */

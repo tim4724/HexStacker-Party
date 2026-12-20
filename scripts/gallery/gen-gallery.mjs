@@ -5,6 +5,7 @@
 // captured comes from its committed device shots (shots-device/), or renders an
 // explicit gap, not a silent skip.
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { sourceHash } from '../../native/scripts/source-hash.mjs';
@@ -19,7 +20,7 @@ const PLATFORMS = [
   ['android', 'Android TV'],
 ];
 
-const shotFile = (row) => `${row.key}.${row.clip ? 'mp4' : 'png'}`;
+const shotFile = (row) => `${row.key}.png`;
 const shotPath = (platform, row) => join(here, 'shots', platform, shotFile(row));
 
 // Where a native column's shots came from, written by the gallery workflow when
@@ -45,7 +46,7 @@ const nativeNow = sourceHash(join(here, '..', '..'));
 
 function deviceShot(platform, row) {
   const shot = deviceShots[platform][row.key];
-  const file = `${row.key}.${row.clip ? 'mp4' : 'webp'}`;
+  const file = `${row.key}.webp`;
   const kept = join(here, 'shots-device', platform, file);
   if (!shot || !existsSync(kept)) return null;
   mkdirSync(join(here, 'shots', 'device', platform), { recursive: true });
@@ -74,9 +75,7 @@ const cell = (row, platform, label) => {
   const shot = existsSync(shotPath(platform, row))
     ? { src: `shots/${platform}/${shotFile(row)}`, note: '' } : deviceShot(platform, row);
   if (shot) {
-    const media = row.clip
-      ? `<video src="${shot.src}" autoplay muted loop playsinline controls preload="auto"></video>`
-      : `<img loading="lazy" src="${shot.src}">`;
+    const media = `<img loading="lazy" src="${shot.src}">`;
     const play = row.key === 'game-garbage' && platform === 'web'
       ? '<a class="play" href="/?test=1&amp;scenario=garbage-attack" target="_blank" rel="noopener">▶ Play triple clear ↗</a>' : '';
     return `<figure><figcaption>${label}${shot.note}${play}</figcaption>${media}</figure>`;
@@ -103,15 +102,18 @@ const provenance = nativePlatforms.some(([p]) => shotSource(p))
       .join(' &nbsp;·&nbsp; ')
   : '';
 
-// The native tours are recorded with the boards enabled. Keep the two
-// columns independent of whichever screenshot jobs happened to run.
+// The three tours follow the same column order as the stills. Only include
+// chapters available in all recordings, using the timestamp of each cut.
 const tourDir = join(here, 'shots', 'tours');
 mkdirSync(tourDir, { recursive: true });
-copyFileSync(join(here, 'tour-player.js'), join(tourDir, 'player.js'));
-const films = ['tvos', 'android'].map(platform => {
+const player = readFileSync(join(here, 'tour-player.js'));
+const playerFile = 'player.' + createHash('sha256').update(player).digest('hex').slice(0, 10) + '.js';
+writeFileSync(join(tourDir, playerFile), player);
+const films = PLATFORMS.map(([platform]) => {
   const info = readTour(platform);
-  const name = platform === 'tvos' ? 'Apple TV' : 'Android TV';
-  const device = platform === 'tvos' ? 'Simulator' : 'Emulator';
+  const [name, device] = {
+    web: ['Web', 'Chromium'], tvos: ['Apple TV', 'Simulator'], android: ['Android TV', 'Emulator']
+  }[platform];
   const file = platform + '-' + info.sha;
   for (const ext of ['mp4', 'jpg']) {
     copyFileSync(join(here, 'shots-device', platform, 'tour.' + ext), join(tourDir, file + '.' + ext));
@@ -128,9 +130,9 @@ const films = ['tvos', 'android'].map(platform => {
 });
 const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const chapters = films[0].chapters.map(([at, label]) => {
-  const other = films[1].chapters.find(([, title]) => title === label);
-  if (!other) return '';
-  return `<button class="ctrl" data-times="${at},${other[0]}"><time>${time(at)}</time>${label}</button>`;
+  const times = films.map(f => f.chapters.find(([, title]) => title === label)?.[0]);
+  if (times.some(t => t === undefined)) return '';
+  return `<button class="ctrl" data-times="${times.join(',')}"><time>${time(at)}</time>${label}</button>`;
 }).join('');
 
 // Header, nav, and base styling come from the shared gallery chrome
@@ -162,7 +164,7 @@ const html = `<!doctype html>
   .tours { padding: 20px; border-bottom: 1px solid #25253e; }
   .tours h2 { font-size: 19px; letter-spacing: -.02em; }
   .tours h2 span { font-size: 13px; font-weight: 400; color: #aaaac7; margin-left: 8px; }
-  .films { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .films { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .films figcaption { padding: 10px 12px; color: #bfbfda; text-transform: none; letter-spacing: normal; }
   .films strong { font-size: 14px; color: #fff; }
   .films a { float: right; color: #b6c4ff; }
@@ -174,7 +176,7 @@ const html = `<!doctype html>
   .chapters time { color: #aaaac7; margin-right: 7px; font-variant-numeric: tabular-nums; }
   .chapters button:first-child { background: #ffcf55; color: #10101f; font-weight: 700; }
   .chapters button:hover, .chapters button:focus-visible { border-color: #ffcf55; }
-  @media (max-width: 860px) { .films { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) { .films { grid-template-columns: 1fr; } }
   @media (max-width: 1200px) { .trio { grid-template-columns: 1fr; } }
 </style></head>
 <body>
@@ -183,20 +185,20 @@ const html = `<!doctype html>
   <nav data-gallery-nav></nav>
 </header>
 <section class="tours" id="tours">
-  <h2>TV tours <span>${time(films[0].durationMs / 1000)} · 1080p · Silent</span></h2>
-  <div class="chapters" role="group" aria-label="Play both tours from a chapter">
-    <button class="ctrl" id="play-both">Play both</button>${chapters}
+  <h2>Web and TV tours <span>${time(films[0].durationMs / 1000)} · 1080p · Silent</span></h2>
+  <div class="chapters" role="group" aria-label="Play all tours from a chapter">
+    <button class="ctrl" id="play-all">Play all</button>${chapters}
   </div>
   <div class="films">${films.map(f => f.html).join('')}</div>
   <p role="status"></p>
 </section>
-<p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state, plus clips of the transitions (fixtures: <code>native/session/hex/fixtures.cc</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
+<p class="legend">Compare the same screen across all three displays. The web tour shows the welcome page during the TV-only About and Licenses chapter. See <code>scripts/gallery/README.md</code> to refresh recordings and stills.</p>
 ${provenance ? `<p class="legend">Native shot source: ${provenance}. Web reference is captured fresh each run.</p>` : ''}
 <main>
 ${sections}
 </main>
 <script src="/gallery-nav.js"></script>
-<script src="shots/tours/player.js"></script>
+<script src="shots/tours/${playerFile}"></script>
 </body></html>
 `;
 

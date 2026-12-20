@@ -1,18 +1,18 @@
 'use strict';
 
-// The native controls work independently. A chapter starts both recordings
+// The native controls work independently. A chapter starts all recordings
 // at the same scene, even if they were made from different timelines.
 (() => {
   const section = document.getElementById('tours');
   const films = Array.from(section.querySelectorAll('video'));
-  const toggle = section.querySelector('#play-both');
+  const toggle = section.querySelector('#play-all');
   const status = section.querySelector('[role=status]');
-  let paired = false;
-  let offset = 0;
+  let linked = false;
+  let offsets = films.map(() => 0);
   const seeks = new Set();
 
   function update() {
-    toggle.textContent = paired && films.every(video => !video.paused) ? 'Pause both' : 'Play both';
+    toggle.textContent = linked && films.every(video => !video.paused) ? 'Pause all' : 'Play all';
   }
 
   function seek(video, time) {
@@ -21,15 +21,15 @@
   }
 
   function start(times) {
-    offset = times[1] - times[0];
-    paired = true;
+    offsets = times.map(time => time - times[0]);
+    linked = true;
     status.textContent = '';
     films.forEach((video, i) => {
       seek(video, times[i]);
       video.play().catch(error => {
         if (error.name === 'AbortError') return; // a second click paused playback
-        paired = false;
-        status.textContent = 'Could not play both tours. Use the individual players or download the MP4s.';
+        linked = false;
+        status.textContent = 'Could not play all tours. Use the individual players or download the MP4s.';
         update();
       });
     });
@@ -40,31 +40,34 @@
     button.addEventListener('click', () => start(button.dataset.times.split(',').map(Number)));
   }
   toggle.addEventListener('click', () => {
-    if (paired && films.every(video => !video.paused)) {
+    if (linked && films.every(video => !video.paused)) {
       films.forEach(video => video.pause());
     } else {
       const time = films.some(video => video.ended) ? 0 : films[0].currentTime;
-      start([time, time + (time ? offset : 0)]);
+      start(offsets.map(offset => time ? Math.max(0, time + offset) : 0));
     }
   });
   for (const video of films) {
     video.addEventListener('play', update);
     video.addEventListener('seeking', () => {
-      if (!seeks.has(video)) paired = false;
+      if (!seeks.has(video)) linked = false;
       update();
     });
     video.addEventListener('seeked', () => seeks.delete(video));
     video.addEventListener('pause', () => {
-      if (video.paused) paired = false;
+      if (video.paused) linked = false;
       update();
     });
   }
-  // Correct startup skew from the two downloads. A user seeking with the
+  // Correct startup skew from separate downloads. A user seeking with the
   // native controls chooses a new position, so leave that player alone.
-  const [first, second] = films;
+  const [first, ...others] = films;
   first.addEventListener('timeupdate', () => {
-    if (!paired || films.some(video => video.seeking || video.paused || video.readyState < 3)) return;
-    const target = first.currentTime + offset;
-    if (Math.abs(second.currentTime - target) > .25) seek(second, target);
+    if (!linked || first.seeking || first.paused || first.readyState < 3) return;
+    others.forEach((video, i) => {
+      if (video.seeking || video.paused || video.readyState < 3) return;
+      const target = first.currentTime + offsets[i + 1];
+      if (Math.abs(video.currentTime - target) > .15) seek(video, target);
+    });
   });
 })();

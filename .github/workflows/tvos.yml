@@ -21,7 +21,6 @@ on:
       - 'public/shared/music/**'
       - 'tests/fixtures/fixtures-corpus.jsonl'
       - 'scripts/gallery/scenarios.json'
-      - 'scripts/gallery/capture-tvos-clip.sh'
       - '.github/workflows/tvos.yml'
       - '.github/actions/filament-tvos-sdk/**'
       - '.github/actions/select-xcode/**'
@@ -165,15 +164,6 @@ jobs:
             mv "$raw/$file" "screenshots/$name"
           done
           ls screenshots
-
-      # The gallery's transition clip, filmed from the app the tests just
-      # installed, into the same artifact. A failed recording only leaves the
-      # gallery's clip "not captured".
-      - name: Record the transition clip
-        continue-on-error: true
-        env:
-          SIMCTL_CHILD_HEXNOGPU: 1
-        run: bash scripts/gallery/capture-tvos-clip.sh "$TV_UDID" appletv/screenshots/results-transition.mp4
 
       # error, not warn: a run that exports nothing must not pass, as one did
       # when xcparse stopped reading the bundle.

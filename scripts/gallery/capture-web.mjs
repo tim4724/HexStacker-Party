@@ -1,7 +1,6 @@
 // Capture the web display reference screens (scenarios.json without the `tvOnly` rows),
 // each row's `fixture` handed to the display test harness, for side-by-side gap review
-// against the native TV ports. Writes shots/web/<key>.png at 1920x1080, and
-// shots/web/<key>.mp4 for the clips (needs ffmpeg; skipped without it).
+// against the native TV ports. Writes shots/web/<key>.png at 1920x1080.
 //
 // Usage:
 //   node capture-web.mjs <baseURL>      e.g. node capture-web.mjs http://localhost:8770
@@ -11,9 +10,7 @@
 // Playwright is unavailable the native-only gallery still works.
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync } from 'node:fs';
 
 const base = (process.argv[2] || 'http://localhost:8770').replace(/\/$/, '');
 const here = dirname(fileURLToPath(import.meta.url));
@@ -55,7 +52,7 @@ async function open(s) {
   await page.waitForFunction(() => document.fonts.status === 'loaded' && window.__TEST__?.state().ready);
 }
 
-for (const s of states.filter((s) => !s.clip)) {
+for (const s of states) {
   await open(s);
   // A player's card fills when the hex that drops into it has landed. 'disabled'
   // takes every other entrance to its end.
@@ -70,38 +67,6 @@ for (const s of states.filter((s) => !s.clip)) {
   console.log('  captured', s.key);
 }
 
-// Clips: CLIP_SECONDS from the moment the scenario starts (__TEST__.replay), shot
-// frame by frame on a stopped clock. In real time a machine without a GPU draws
-// too few frames, and the core then falls behind the clock.
-const FPS = 30, CLIP_SECONDS = 5;
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-for (const s of states.filter((s) => s.clip)) {
-  if (!hasFfmpeg) { console.warn('  skipped clip', s.key, '(no ffmpeg)'); continue; }
-  const dir = mkdtempSync(join(tmpdir(), 'clip-'));
-  await page.clock.install();
-  await open(s);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  // That clock has no hold on CSS. Its animations end here, and every one that starts
-  // from now on stands still until the loop moves it.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Animation.enable');
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
-  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
-  await page.evaluate(() => window.__TEST__.replay());
-  for (let k = 0; k < CLIP_SECONDS * FPS; k++) {
-    await page.screenshot({ path: join(dir, `${String(k).padStart(4, '0')}.jpg`), quality: 92 });
-    const ms = Math.round((k + 1) * 1000 / FPS) - Math.round(k * 1000 / FPS);
-    await page.clock.runFor(ms);
-    await page.evaluate((ms) => {
-      for (const a of document.getAnimations()) a.currentTime += ms;
-    }, ms);
-  }
-  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', join(dir, '%04d.jpg'),
-    '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '23', '-movflags', '+faststart', join(outDir, `${s.key}.mp4`)]);
-  if (r.status !== 0) problems.push(`clip ${s.key}: ffmpeg failed: ${r.stderr}`);
-  rmSync(dir, { recursive: true, force: true });
-  console.log('  recorded', s.key);
-}
 await browser.close();
 
 if (problems.length) {

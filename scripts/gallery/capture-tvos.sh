@@ -3,10 +3,9 @@
 #
 # Each state is the frozen fixture of its scenarios.json row (the cross-platform
 # gallery manifest), so a Simulator screenshot captures exactly that screen. Output
-# lands in scripts/gallery/shots/tvos/<key>.png, and the clips in <key>.mp4
-# (capture-tvos-clip.sh).
+# lands in scripts/gallery/shots/tvos/<key>.png.
 #
-#   capture-tvos.sh [key ...]     (default: every row, clips included)
+#   capture-tvos.sh [key ...]     (default: every row)
 #
 # Env:
 #   HEX_SIM        Simulator device UDID (xcrun simctl list devices)
@@ -30,7 +29,7 @@ mkdir -p "$OUT"
 SHOTS=("$@")
 [ $# -gt 0 ] || while IFS= read -r key; do SHOTS+=("$key"); done < <(node -e '
   const { scenarios } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  for (const s of scenarios) if (!s.clip) console.log(s.key);
+  for (const s of scenarios) console.log(s.key);
 ' "$HERE/scenarios.json")
 
 if [ "${HEX_SKIP_BUILD:-0}" != "1" ]; then
@@ -67,16 +66,6 @@ for key in "${SHOTS[@]}"; do
   xcrun simctl io "$DEV" screenshot "$OUT/$key.png" >/dev/null
   echo "  captured $key"
 done
-
-# The clips (English only: they are for motion review, not the store).
-if [ $# -eq 0 ] && [ "$APPLANG" = en ]; then
-  for key in $(node -e '
-    const { scenarios } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    for (const s of scenarios) if (s.clip) console.log(s.key);
-  ' "$HERE/scenarios.json"); do
-    "$HERE/capture-tvos-clip.sh" "$DEV" "$OUT/$key.mp4"
-  done
-fi
 
 xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
 echo "done -> $OUT"

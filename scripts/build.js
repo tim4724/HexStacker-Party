@@ -118,6 +118,8 @@ function buildEngine() {
 }
 
 async function main() {
+  const { ensureWasm } = await import('./ensure-wasm.mjs');
+  await ensureWasm();
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
 
   // The AirConsole variants share the web stylesheets.

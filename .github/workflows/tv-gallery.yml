@@ -89,7 +89,7 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
-      # Encodes the web clip (capture-web.mjs).
+      # Decode and check all three recorded tours.
       - name: Install ffmpeg
         run: command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
 
@@ -183,7 +183,7 @@ jobs:
 
       # Full native rendering needs a GPU. Publish the last captures even on
       # runners that can only draw the menus, and catch broken media here.
-      - name: Verify the native tour videos
+      - name: Verify the web and TV tour videos
         run: node scripts/gallery/tours.mjs --check
 
       - name: Assemble gallery

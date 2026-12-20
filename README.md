@@ -125,12 +125,21 @@ web pages everywhere, so nothing changes for players.
 
 ```bash
 npm run test:native            # the core against its recordings (cmake, a C++17 compiler)
-npm run build:wasm             # after a change in native/: the engine the browser gets
-npm run build:atlas            # after a change of a tile painter: the sprites, then build:wasm
+npm run build:wasm             # force a rebuild of the browser engine
+npm run build:atlas            # bake new sprites after changing a tile painter
+npm run check:artifact         # check freshness without rebuilding
 ```
 
-The browser's engine is committed under `public/display/engine/`, so nothing of this is
-needed to run, deploy or test the web version. The TV apps link
+The browser engine is committed under `public/display/engine/`. An up-to-date
+checkout needs only Node. Locally, `npm run dev` and `npm run test:watch` watch
+the native sources. Reload the page after the rebuild finishes. `npm test` and
+`npm run build` also check the source hash before starting, including when
+invoked by the quick checks, E2E tests or site build.
+
+A rebuild needs CMake and Ninja. The build script bootstraps the pinned
+Emscripten SDK under `~/emsdk` on first use (override with `EMSDK`). Commit
+the resulting engine files alongside the source change. CI checks the files
+as committed. The TV apps link
 the Filament commit named in `native/filament.pin`. The build scripts fetch it and build
 its libraries on first use where they can, which takes long, and say what to do where they cannot.
 

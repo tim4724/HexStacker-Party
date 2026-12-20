@@ -21,7 +21,7 @@ Traps. Everything else is in the code.
 - A gate nobody has watched fail is not yet a gate.
 - Corpora are re-recorded, never hand-edited: `npm run test:native -- --record <name>`, then read the diff. An
   unexplained replay failure is a defect in the change, never in the fixture.
-- A source hash over every byte guards the committed wasm, so a comment costs a `npm run build:wasm` too.
+- A source hash over every byte guards the committed wasm. Local tests and builds refresh it even for comments.
 - The bench tape is presses only. After a change of the rules it plays another match: if `fixtures_check` finds
   too little happening in it, it needs a new one. The recorder and its placement AI played the old JS engine
   (`git show 991236c6:scripts/gen-bench-tape.mjs`, `scripts/lib/corpus-ai.mjs`): port them to the C++ core.

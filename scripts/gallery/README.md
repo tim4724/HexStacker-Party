@@ -20,30 +20,32 @@ tests, the files.
 - `tvOnly` marks a screen the web does not have: a page or a focus that takes the
   remote. The tvOS app goes there by the key, `capture-android-device.mjs` presses
   the keys.
-- `clip` makes the row a 5 s video (`<key>.mp4`) instead of a PNG, for reviewing a
-  transition side by side. Every platform plays the same timeline: 1 s of the
-  boards, then the round ends into results.
 
 Everything else is an explicit "not captured" in the page until somebody captures
 it. A new state is a row here plus its scene in `native/session/hex/fixtures.cc`;
 only the Android JVM tests (`ComposeScreenshotTest`) need a line of their own, and
 the row's chrome document in `tests/fixtures/fixtures-corpus.jsonl`.
 
-## TV tours
+## Web and TV tours
 
-The two silent 1080p recordings at the top of the gallery use the same
+The three silent 1080p recordings at the top of the gallery use the same
 `tour.steps` in `scenarios.json`. Each `at` is in milliseconds. Use `shot` for a
 gallery row, `fixture` for a running scene, and `chapter` for a button that seeks
 both videos. The license text opens the first entry on the licenses page.
 At 0:13 the triple clear starts a two-player sequence that also shows the second
-attack, countdown and garbage rise.
+attack, countdown and garbage rise. At 1:01 the four-player round ends with
+the local high scores. During the TV-only About and Licenses chapter the
+web display shows its welcome screen.
 
-Record with the real GPU rendering path on a local Mac. The hosted tvOS simulator
+Record locally with Chromium and the two native renderers. The hosted tvOS simulator
 runs with `HEXNOGPU`, and the Android screenshot job uses Robolectric. The gallery
 workflow checks the committed videos with FFmpeg, tests the page in Chromium
 (including playback when it supports H.264), and publishes them with the stills.
 The captions flag changes to the timeline, shared engine or app sources since
 capture. Each film keeps its own chapter times until replaced.
+
+The web recorder uses Playwright to step the game and CSS clocks together
+at 30 fps. It starts its own local server. Run it from the repository root.
 
 Use a 1080p Apple TV Simulator and a 1080p Android TV emulator in English with
 animations enabled. Build the apps from the commit you want to record. The
@@ -51,6 +53,9 @@ Android tour needs a debug build. Both start offline and allow five seconds
 for the recorder before playing. Run one capture at a time for smoother motion.
 
 ```bash
+# Web display at 1920 × 1080
+npm run record:tour:web
+
 # Apple TV. Build and install as in appletv/README.md, or use the build
 # and recording wrapper with HEX_SIM set and take its file in recordings/.
 bash scripts/gallery/capture-tour.sh tvos "$HEX_SIM"
@@ -58,7 +63,8 @@ bash scripts/gallery/capture-tour.sh tvos "$HEX_SIM"
 # Android TV. Install tv-debug.apk on the selected emulator first.
 bash scripts/gallery/capture-tour.sh android "$ANDROID_SERIAL"
 
-# Review shots/{tvos,android}/tour.mp4 before updating the tracked copies.
+# Review scripts/gallery/shots/<platform>/tour.mp4 before updating each copy.
+node scripts/gallery/tours.mjs --keep web scripts/gallery/shots/web/tour.mp4
 node scripts/gallery/tours.mjs --keep tvos scripts/gallery/shots/tvos/tour.mp4
 node scripts/gallery/tours.mjs --keep android scripts/gallery/shots/android/tour.mp4
 node scripts/gallery/tours.mjs --check
@@ -77,7 +83,7 @@ Any subset works. Everything lands in `shots/<platform>/<key>.png`, git-ignored
 like the assembled page.
 
 ```bash
-# web, with the real renderer (Playwright; ffmpeg for the clip)
+# web, with the real renderer (Playwright)
 PORT=8770 node server/index.js &
 node scripts/gallery/capture-web.mjs http://localhost:8770
 
@@ -94,13 +100,12 @@ xcodebuild test -project appletv/HexStacker.xcodeproj -scheme HexStackerTV -dest
 xcrun xcresulttool export attachments --path /tmp/shots.xcresult --output-path /tmp/shots
 node scripts/gallery/collect-shots.mjs tvos /tmp/shots
 
-# a real Android TV box or an emulator (tv-release.apk installed; ffmpeg for the clip)
+# a real Android TV box or an emulator (tv-release.apk installed)
 node scripts/gallery/capture-android-device.mjs --serial <adb serial>
 
 # Android TV without a device: the Compose chrome on the JVM, no boards
 bash native/scripts/build-android.sh both                      # Gradle refuses a stale engine
 (cd android && ./gradlew :tv:recordRoborazziDebug)             # needs ANDROID_HOME
-bash scripts/gallery/encode-android-clip.sh                    # the clip's frames -> mp4
 node scripts/gallery/collect-shots.mjs android
 
 # assemble the page

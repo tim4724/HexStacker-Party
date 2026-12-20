@@ -11,7 +11,6 @@ on:
       - '!native/test/**'
       - 'tests/fixtures/fixtures-corpus.jsonl'
       - 'scripts/gallery/scenarios.json'
-      - 'scripts/gallery/encode-android-clip.sh'
       - '.github/workflows/android.yml'
       - '.github/actions/filament-android-sdk/**'
   workflow_dispatch:
@@ -70,24 +69,13 @@ jobs:
           ./gradlew :core:jvmTest :tv:recordRoborazziDebug :tv:assembleDebug
           :tv:assembleDebugAndroidTest :tv:assembleRelease --continue --console=plain --stacktrace
 
-      # The gallery clip ships as one mp4, not its 157 full-HD frames. Only after
-      # a green test run, so a failed clip test can't ship a truncated clip; a
-      # failed encode only leaves the gallery's clip "not captured".
-      - name: Encode the transition clip
-        continue-on-error: true
-        run: |
-          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
-          bash scripts/gallery/encode-android-clip.sh
-
       - name: Upload TV screenshots
         id: screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tv-screenshots
-          path: |
-            android/tv/build/outputs/roborazzi/*.png
-            android/tv/build/outputs/roborazzi/*.mp4
+          path: android/tv/build/outputs/roborazzi/*.png
           if-no-files-found: error
 
       # No sticky PR comment here: the TV Gallery workflow consumes this

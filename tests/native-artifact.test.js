@@ -1,8 +1,7 @@
 'use strict';
 
-// The browser engine is checked in (native/scripts/build-web.sh), and nothing
-// about editing native/ or a tile painter forces a rebuild: ctest replays the
-// C++ sources, so it can be green while the shipped files are older.
+// The browser engine is checked in. CI and check:artifact must catch a stale
+// commit even when local auto-rebuilds and ctest have passed.
 //
 // The source hash covers bytes, so a comment-only edit counts too. Finish the
 // native/ edits, rebuild once, and check with `npm run check:artifact`.
