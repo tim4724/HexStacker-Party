@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { sourceHash } from '../../native/scripts/source-hash.mjs';
+import { readTour } from './tours.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { scenarios } = JSON.parse(readFileSync(join(here, 'scenarios.json'), 'utf8'));
@@ -102,6 +103,36 @@ const provenance = nativePlatforms.some(([p]) => shotSource(p))
       .join(' &nbsp;·&nbsp; ')
   : '';
 
+// The native tours are recorded with the boards enabled. Keep the two
+// columns independent of whichever screenshot jobs happened to run.
+const tourDir = join(here, 'shots', 'tours');
+mkdirSync(tourDir, { recursive: true });
+copyFileSync(join(here, 'tour-player.js'), join(tourDir, 'player.js'));
+const films = ['tvos', 'android'].map(platform => {
+  const info = readTour(platform);
+  const name = platform === 'tvos' ? 'Apple TV' : 'Android TV';
+  const device = platform === 'tvos' ? 'Simulator' : 'Emulator';
+  const file = platform + '-' + info.sha;
+  for (const ext of ['mp4', 'jpg']) {
+    copyFileSync(join(here, 'shots-device', platform, 'tour.' + ext), join(tourDir, file + '.' + ext));
+  }
+  const stamp = info.stale ? 'Sources changed since ' : 'Recorded at ';
+  return { ...info, html: `<figure>
+    <figcaption><strong>${name}</strong> · ${device}
+      <a href="shots/tours/${file}.mp4" download>Download MP4</a>
+    </figcaption>
+    <video aria-label="${name} tour" controls muted playsinline preload="none"
+      poster="shots/tours/${file}.jpg" src="shots/tours/${file}.mp4"></video>
+    <small class="${info.stale ? 'older' : ''}">${stamp}${info.sha}</small>
+  </figure>` };
+});
+const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const chapters = films[0].chapters.map(([at, label]) => {
+  const other = films[1].chapters.find(([, title]) => title === label);
+  if (!other) return '';
+  return `<button class="ctrl" data-times="${at},${other[0]}"><time>${time(at)}</time>${label}</button>`;
+}).join('');
+
 // Header, nav, and base styling come from the shared gallery chrome
 // (/gallery.css + /gallery-nav.js), so this page is a visual sibling of the
 // live Display/Phone galleries; only the comparison grid below is
@@ -128,6 +159,22 @@ const html = `<!doctype html>
   figcaption .play { float: right; color: #ffcf55; text-transform: none; letter-spacing: 0; }
   figure img, figure video { display: block; width: 100%; height: auto; background: #000; }
   figure.missing .none { display: grid; place-items: center; aspect-ratio: 16/9; color: #5c5578; font-style: italic; }
+  .tours { padding: 20px; border-bottom: 1px solid #25253e; }
+  .tours h2 { font-size: 19px; letter-spacing: -.02em; }
+  .tours h2 span { font-size: 13px; font-weight: 400; color: #aaaac7; margin-left: 8px; }
+  .films { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .films figcaption { padding: 10px 12px; color: #bfbfda; text-transform: none; letter-spacing: normal; }
+  .films strong { font-size: 14px; color: #fff; }
+  .films a { float: right; color: #b6c4ff; }
+  .films small { display: block; padding: 7px 12px; font-size: 11px; color: #aaaac7; }
+  .films small.older { color: #ffcf55; }
+  .films video { aspect-ratio: 16/9; }
+  .chapters { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+  .chapters button.ctrl { padding: 8px 11px; cursor: pointer; }
+  .chapters time { color: #aaaac7; margin-right: 7px; font-variant-numeric: tabular-nums; }
+  .chapters button:first-child { background: #ffcf55; color: #10101f; font-weight: 700; }
+  .chapters button:hover, .chapters button:focus-visible { border-color: #ffcf55; }
+  @media (max-width: 860px) { .films { grid-template-columns: 1fr; } }
   @media (max-width: 1200px) { .trio { grid-template-columns: 1fr; } }
 </style></head>
 <body>
@@ -135,12 +182,21 @@ const html = `<!doctype html>
   <h1>HEX STACKER · TV</h1>
   <nav data-gallery-nav></nav>
 </header>
+<section class="tours" id="tours">
+  <h2>TV tours <span>${time(films[0].durationMs / 1000)} · 1080p · Silent</span></h2>
+  <div class="chapters" role="group" aria-label="Play both tours from a chapter">
+    <button class="ctrl" id="play-both">Play both</button>${chapters}
+  </div>
+  <div class="films">${films.map(f => f.html).join('')}</div>
+  <p role="status"></p>
+</section>
 <p class="legend">Web reference vs native tvOS vs native Android TV, one frozen row per display state, plus clips of the transitions (fixtures: <code>native/session/hex/fixtures.cc</code>, scenario map: <code>scripts/gallery/scenarios.json</code>). Regenerate per <code>scripts/gallery/README.md</code>.</p>
 ${provenance ? `<p class="legend">Native shot source: ${provenance}. Web reference is captured fresh each run.</p>` : ''}
 <main>
 ${sections}
 </main>
 <script src="/gallery-nav.js"></script>
+<script src="shots/tours/player.js"></script>
 </body></html>
 `;
 

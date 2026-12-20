@@ -29,6 +29,48 @@ it. A new state is a row here plus its scene in `native/session/hex/fixtures.cc`
 only the Android JVM tests (`ComposeScreenshotTest`) need a line of their own, and
 the row's chrome document in `tests/fixtures/fixtures-corpus.jsonl`.
 
+## TV tours
+
+The two silent 1080p recordings at the top of the gallery use the same
+`tour.steps` in `scenarios.json`. Each `at` is in milliseconds. Use `shot` for a
+gallery row, `fixture` for a running scene, and `chapter` for a button that seeks
+both videos. The license text opens the first entry on the licenses page.
+At 0:13 the triple clear starts a two-player sequence that also shows the second
+attack, countdown and garbage rise.
+
+Record with the real GPU rendering path on a local Mac. The hosted tvOS simulator
+runs with `HEXNOGPU`, and the Android screenshot job uses Robolectric. The gallery
+workflow checks the committed videos with FFmpeg, tests the page in Chromium
+(including playback when it supports H.264), and publishes them with the stills.
+The captions flag changes to the timeline, shared engine or app sources since
+capture. Each film keeps its own chapter times until replaced.
+
+Use a 1080p Apple TV Simulator and a 1080p Android TV emulator in English with
+animations enabled. Build the apps from the commit you want to record. The
+Android tour needs a debug build. Both start offline and allow five seconds
+for the recorder before playing. Run one capture at a time for smoother motion.
+
+```bash
+# Apple TV. Build and install as in appletv/README.md, or use the build
+# and recording wrapper with HEX_SIM set and take its file in recordings/.
+bash scripts/gallery/capture-tour.sh tvos "$HEX_SIM"
+
+# Android TV. Install tv-debug.apk on the selected emulator first.
+bash scripts/gallery/capture-tour.sh android "$ANDROID_SERIAL"
+
+# Review shots/{tvos,android}/tour.mp4 before updating the tracked copies.
+node scripts/gallery/tours.mjs --keep tvos scripts/gallery/shots/tvos/tour.mp4
+node scripts/gallery/tours.mjs --keep android scripts/gallery/shots/android/tour.mp4
+node scripts/gallery/tours.mjs --check
+node scripts/gallery/gen-gallery.mjs
+node scripts/gallery/check-tour-player.mjs
+```
+
+Commit the MP4, poster and JSON in each updated `shots-device/<platform>/`.
+The optional third argument to `capture-tour.sh` selects another output path.
+`HEX_KEEP_RAW=1` also keeps the untrimmed recording. The media checks require
+`ffmpeg` and `ffprobe`, and the player check requires the Playwright browser.
+
 ## Regenerate locally
 
 Any subset works. Everything lands in `shots/<platform>/<key>.png`, git-ignored

@@ -6,6 +6,7 @@ tests
 # Regenerable gallery output; the tv-gallery image is built separately from
 # scripts/gallery with its own context (workflow-staged), never via this image.
 scripts/gallery/shots
+scripts/gallery/shots-device
 scripts/gallery/gallery.html
 scripts/gallery/webshell
 site

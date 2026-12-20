@@ -41,7 +41,7 @@ if [ "$PLATFORM" = tvos ]; then
   T0=$(now)
   wait_for 'HexTour: start' "$LOG"
   T1=$(now)
-  sleep "$((SECONDS_TO_FILM + 1))"
+  sleep "$((SECONDS_TO_FILM + 4))"
   kill -INT "$REC"
   wait "$REC" || true
   REC=""
@@ -65,7 +65,9 @@ elif [ "$PLATFORM" = android ]; then
   tour_log > "$TMP/tour.log"
   device shell am force-stop "$PACKAGE"
   grep 'HexTour *: last' "$TMP/tour.log"
-  T0="$(head -1 "$TMP/start" | tr -d '\r')"
+  # date runs just before the encoder starts. Account for the first frame's
+  # startup time (about 90 ms on the 1080p emulator).
+  T0="$(awk 'NR == 1 {printf "%.3f", $1 + 0.09}' "$TMP/start")"
   T1="$(awk '/HexTour *: start/{print $1; exit}' "$TMP/tour.log")"
 else
   echo "Unknown platform: $PLATFORM" >&2
@@ -75,8 +77,11 @@ fi
 LEAD="$(node -e 'const t = +process.argv[2] - +process.argv[1]; if (!(t > 0 && t < 8)) throw Error("Recorder missed start"); console.log(t.toFixed(3))' "$T0" "$T1")"
 echo "Trimming ${LEAD}s from the $PLATFORM recording"
 mkdir -p "$(dirname "$OUT")"
+if [ "${HEX_KEEP_RAW:-0}" = 1 ]; then cp "$TMP/raw.mov" "${OUT%.mp4}.raw.mov"; fi
+# A recorder may omit the final still frames after the lobby entrance.
+# Only extend that hold, never fill in a missing scene.
 ffmpeg -v error -y -ss "$LEAD" -i "$TMP/raw.mov" -t "$SECONDS_TO_FILM" -an \
-  -vf 'fps=30,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p' \
+  -vf 'fps=30,tpad=stop_mode=clone:stop_duration=2,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p' \
   -c:v libx264 -preset medium -crf 20 -g 60 -movflags +faststart "$TMP/tour.mp4"
 # The simulator recorder can exit successfully with a truncated file.
 FRAMES="$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$TMP/tour.mp4")"

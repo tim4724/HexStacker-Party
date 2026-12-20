@@ -1,0 +1,39 @@
+{
+  "sha": "9dcdc759",
+  "source": "42d7aa008af954e2bfce32ee20dc99cf8ac58f854ae01701cc2a45e35dcd03d0",
+  "durationMs": 80000,
+  "chapters": [
+    [
+      0,
+      "Lobby"
+    ],
+    [
+      13,
+      "Triple clear + garbage"
+    ],
+    [
+      28.5,
+      "Four players"
+    ],
+    [
+      39,
+      "Pause"
+    ],
+    [
+      50.5,
+      "Eight players"
+    ],
+    [
+      55.5,
+      "Reconnect"
+    ],
+    [
+      61,
+      "Results"
+    ],
+    [
+      71.5,
+      "About + licenses"
+    ]
+  ]
+}
