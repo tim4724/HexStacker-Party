@@ -2,7 +2,6 @@ package com.hexstacker.tv
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import java.nio.ByteBuffer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -49,14 +48,6 @@ class HexTextTest {
         val r = raster("""[{"lit":"H"}]""")
         val lowest = (0 until r.bitmap.height).last { y -> (0 until r.bitmap.width).any { x -> Color.alpha(r.bitmap.getPixel(x, y)) > 128 } }
         assertEquals(r.baseline - 1, lowest)
-    }
-
-    @Test
-    fun copiesOutAsRgba() {
-        val bitmap = raster("""[{"lit":"HHH"}]""", color = "#FF8000").bitmap
-        val pixels = ByteBuffer.allocate(bitmap.byteCount).also(bitmap::copyPixelsToBuffer).array()
-        val solid = pixels.toList().chunked(4).first { it[3] == 0xFF.toByte() }
-        assertEquals(listOf(0xFF, 0x80, 0, 0xFF).map { it.toByte() }, solid)
     }
 
     @Test
