@@ -26,6 +26,57 @@ it. A new state is a row here plus its scene in `native/session/hex/fixtures.cc`
 only the Android JVM tests (`ComposeScreenshotTest`) need a line of their own, and
 the row's chrome document in `tests/fixtures/fixtures-corpus.jsonl`.
 
+## Web and TV tours
+
+The three silent 1080p recordings at the top of the gallery use the same
+`tour.steps` in `scenarios.json`. Each `at` is in milliseconds. Use `shot` for a
+gallery row, `fixture` for a running scene, and `chapter` for a button that seeks
+all three videos. The license text opens the first entry on the licenses page.
+At 0:13 the triple clear starts a two-player sequence that also shows the second
+attack, countdown and garbage rise. At 1:01 the four-player round ends with
+the local high scores. During the TV-only About and Licenses chapter the
+web display shows its welcome screen.
+
+Record locally with Chromium and the two native renderers. The hosted tvOS simulator
+runs with `HEXNOGPU`, and the Android screenshot job uses Robolectric. The gallery
+workflow checks the committed videos with FFmpeg, tests the page in Chromium
+(including playback when it supports H.264), and publishes them with the stills.
+The captions flag changes to the timeline, shared engine or app sources since
+capture. Each film keeps its own chapter times until replaced.
+
+The web recorder uses Playwright to step the game and CSS clocks together
+at 30 fps. It starts its own local server. Run it from the repository root.
+
+Use a 1080p Apple TV Simulator and a 1080p Android TV emulator in English with
+animations enabled. Build the apps from the commit you want to record. The
+Android tour needs a debug build. Both start offline and allow five seconds
+for the recorder before playing. Run one capture at a time for smoother motion.
+
+```bash
+# Web display at 1920 × 1080
+npm run record:tour:web
+
+# Apple TV. Build and install as in appletv/README.md, or use the build
+# and recording wrapper with HEX_SIM set and take its file in recordings/.
+bash scripts/gallery/capture-tour.sh tvos "$HEX_SIM"
+
+# Android TV. Install tv-debug.apk on the selected emulator first.
+bash scripts/gallery/capture-tour.sh android "$ANDROID_SERIAL"
+
+# Review scripts/gallery/shots/<platform>/tour.mp4 before updating each copy.
+node scripts/gallery/tours.mjs --keep web scripts/gallery/shots/web/tour.mp4
+node scripts/gallery/tours.mjs --keep tvos scripts/gallery/shots/tvos/tour.mp4
+node scripts/gallery/tours.mjs --keep android scripts/gallery/shots/android/tour.mp4
+node scripts/gallery/tours.mjs --check
+node scripts/gallery/gen-gallery.mjs
+node scripts/gallery/check-tour-player.mjs
+```
+
+Commit the MP4, poster and JSON in each updated `shots-device/<platform>/`.
+The optional third argument to `capture-tour.sh` selects another output path.
+`HEX_KEEP_RAW=1` also keeps the untrimmed recording. The media checks require
+`ffmpeg` and `ffprobe`, and the player check requires the Playwright browser.
+
 ## Regenerate locally
 
 Any subset works. Everything lands in `shots/<platform>/<key>.png`, git-ignored
@@ -78,7 +129,9 @@ device. When the sources under `native/` have changed since, they also carry a
 ## CI
 
 The `TV Gallery` workflow (`.github/workflows/tv-gallery.yml`) assembles the same
-page on every push that can change a column. It captures the web fresh, waits for
+page on every push that can change a column. The page shows its build revision,
+and each still has a content hash in its URL so revisiting the gallery loads
+changed images immediately. It captures the web fresh, waits for
 the screenshots of this commit's `Android TV` and `tvOS` runs, and takes the
 branch's or main's latest for a platform the push did not touch; a line at the top
 of the page then names the commit they come from.
