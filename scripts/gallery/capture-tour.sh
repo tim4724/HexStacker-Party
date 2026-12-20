@@ -78,10 +78,10 @@ LEAD="$(node -e 'const t = +process.argv[2] - +process.argv[1]; if (!(t > 0 && t
 echo "Trimming ${LEAD}s from the $PLATFORM recording"
 mkdir -p "$(dirname "$OUT")"
 if [ "${HEX_KEEP_RAW:-0}" = 1 ]; then cp "$TMP/raw.mov" "${OUT%.mp4}.raw.mov"; fi
-# A recorder may omit the final still frames after the lobby entrance.
-# Only extend that hold, never fill in a missing scene.
+# Variable-rate input may have its first frame just after the cut. Start
+# at zero and allow only a short final hold after the lobby entrance.
 ffmpeg -v error -y -ss "$LEAD" -i "$TMP/raw.mov" -t "$SECONDS_TO_FILM" -an \
-  -vf 'fps=30,tpad=stop_mode=clone:stop_duration=2,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p' \
+  -vf 'fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=2,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p' \
   -c:v libx264 -preset medium -crf 20 -g 60 -movflags +faststart "$TMP/tour.mp4"
 # The simulator recorder can exit successfully with a truncated file.
 FRAMES="$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$TMP/tour.mp4")"
