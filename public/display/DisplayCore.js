@@ -176,6 +176,7 @@ const DisplayCore = (function () {
   }
 
   const pages = new Map();   // atlas page -> its bytes, kept for a rebuilt surface
+  const loading = new Set();   // the core asks again at every resize: one attempt at a time
   let heldPage = null;       // the one asked for behind the welcome screen
 
   function welcomeLeft() {
@@ -188,6 +189,8 @@ const DisplayCore = (function () {
   }
 
   async function loadAsset(name) {
+    if (loading.has(name)) return;
+    loading.add(name);
     if (!pages.has(name)) {
       pages.set(name, fetch(assetUrl(name)).then((res) => {
         if (!res.ok) throw new Error(name + ': ' + res.status);
@@ -196,12 +199,17 @@ const DisplayCore = (function () {
     }
     try {
       const png = new Uint8Array(await pages.get(name));
+      loading.delete(name);
       if (!attached) return;
       withString(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length)));
     } catch (err) {
       pages.delete(name);
       console.error('[core] no atlas page:', err);
-      setTimeout(loadAsset, 2000, name);   // without it no board shows
+      // Without it no board shows.
+      setTimeout(() => {
+        loading.delete(name);
+        loadAsset(name);
+      }, 2000);
     }
   }
 

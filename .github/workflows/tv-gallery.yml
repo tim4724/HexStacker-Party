@@ -11,7 +11,8 @@ name: TV Gallery
 # artifacts: the Download step waits for this commit's TV runs if they're still
 # in flight, and falls back to the branch's latest for platforms this push didn't
 # touch. Neither TV workflow can draw the engine's boards on its runner, so the
-# rows that are nothing but boards stay "not captured" there.
+# rows that are nothing but boards show the committed device shots
+# (scripts/gallery/shots-device).
 #
 # The assembled page ships two ways: an artifact (download fallback) and a
 # browsable deployment on the app preview's own host at

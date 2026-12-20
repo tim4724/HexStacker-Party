@@ -501,10 +501,10 @@ function fitPlayerNames() {
 
 function fitResultNames() {
   fitNames(resultsScreen.querySelectorAll('.result-name'));
-  // The upper pieces reach 22% in from either edge. Leave a gap for
-  // the winner's name, including when a translation makes it longer.
+  // The upper pieces reach up to 25% in from either edge, at 4:3. Leave a gap
+  // for the winner's name, including when a translation makes it longer.
   const title = document.getElementById('round-winner');
-  resultsScreen.classList.toggle('wide-winner', title.offsetWidth > innerWidth * .55);
+  resultsScreen.classList.toggle('wide-winner', title.offsetWidth > innerWidth * .5);
 }
 
 function fitNames(names) {

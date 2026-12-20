@@ -20,7 +20,8 @@ function showDocument(doc) {
     // A fresh session behind the welcome screen.
     relayReportBtn.classList.add('hidden');
     popstateNavigating = false;
-    showScreen(SCREEN.WELCOME);
+    if (welcomeUp) refreshChrome();   // Back has switched already: a second switch would cut the fade
+    else showScreen(SCREEN.WELCOME);
   } else {
     if (doc.screen === SCREEN.GAME && prev.screen !== SCREEN.GAME) {
       history.pushState({ screen: 'game' }, '');
@@ -47,6 +48,7 @@ var bootFailed = false;
 
 function showBootFailure() {
   showDocument(Object.assign({}, coreDoc, { link: { state: 'gave_up', attempt: 0, max: 0 } }));
+  renderLinkOverlay(coreDoc.link);   // a lobby opened again: the document is the same
 }
 
 // =====================================================================

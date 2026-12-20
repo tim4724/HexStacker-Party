@@ -4,15 +4,17 @@ const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   fullyParallel: true,
   // One retry on CI only: the first test on each worker can time out while the
-  // shared webServer is still bundling and four workers cold-start Chromium on
-  // a 4-core runner (the same tests pass on a quiet re-run every time). Local
-  // runs stay strict at 0.
+  // shared webServer is still bundling. Local runs stay strict at 0.
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 4 : undefined,
+  // The runner has no GPU, so every page that shows boards draws them on its four
+  // cores. With four such pages at once, tests ran into their time limits.
+  workers: process.env.CI ? 2 : undefined,
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${process.env.PW_PORT || '4100'}`,
     actionTimeout: 5000,
+    // test.yml keeps them with the run: a failure there often has no twin here.
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
   },
   webServer: {
     // Build first and force bundle serving (SERVE_BUNDLES=1) so both projects

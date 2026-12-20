@@ -170,8 +170,7 @@ test('reduced motion shows incoming rows without their flight, at boot and when 
   const expected = await picture(still);
   expect((await picture(page)).equals(expected)).toBe(false);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await frames(page);
-  expect((await picture(page)).equals(expected)).toBe(true);
+  await expect.poll(async () => (await picture(page)).equals(expected)).toBe(true);
 });
 
 test('another language and late fonts reach the strings on the boards', async ({ page, context }) => {
@@ -289,9 +288,17 @@ test('a context lost twice in a row is rebuilt once when the page is shown meanw
 });
 
 test('an atlas page that failed to load is asked for again', async ({ page }) => {
-  let requests = 0;
-  await page.route(/\/atlas-[^/]+\.png/, (route) => (requests++ ? route.continue() : route.abort()));
+  let requests = 0, down = true;
+  await page.route(/\/atlas-[^/]+\.png/, (route) => { requests++; return down ? route.abort() : route.continue(); });
   await openScenario(page, 'scenario=playing&variant=4p');
+  // A resize makes the core ask as well, which must not start a second series of attempts.
+  await expect.poll(() => requests).toBe(1);
+  for (const width of [1200, 1240, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await frames(page);
+  }
+  expect(requests).toBe(1);
+  down = false;
   await ready(page);
   expect(requests).toBe(2);
 });

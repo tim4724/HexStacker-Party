@@ -192,6 +192,40 @@ test('Back leaves the lobby while the engine is still loading, and the next game
   await expect(page.locator('#join-url')).toContainText('WXYZ');
 });
 
+test('a lobby opened again after a failed engine load offers the reload again', async ({page}) => {
+  await page.route(/hexcore\.[^/]*wasm/, route => route.abort());
+  await page.goto('/?test=1&bg=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#reconnect-btn')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#welcome-screen')).toBeVisible();
+  await expect(page.locator('#reconnect-btn')).toBeHidden();
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#reconnect-btn')).toBeVisible();
+});
+
+test('Back fades the lobby out over the welcome screen', async ({page}) => {
+  await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.goto('/?test=1&bg=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url')).toContainText('WXYZ');
+  const steps = await page.evaluate(async () => {
+    const lobby = document.getElementById('lobby-screen'), seen = [];
+    const watch = new MutationObserver(() => seen.push({at: performance.now(), hidden: lobby.classList.contains('hidden')}));
+    watch.observe(lobby, {attributeFilter: ['class']});
+    const gone = new Promise(resolve => {
+      const check = new MutationObserver(() => { if (lobby.classList.contains('hidden')) resolve(); });
+      check.observe(lobby, {attributeFilter: ['class']});
+    });
+    history.back();
+    await gone;
+    return seen;
+  });
+  const start = steps.find(step => !step.hidden), end = steps.find(step => step.hidden);
+  expect(start).toBeTruthy();
+  expect(end.at - start.at).toBeGreaterThan(100);
+});
+
 test('a mid-game rejoin paints the new QR at full lobby resolution', async ({page}) => {
   await page.setViewportSize({width:1920, height:1080});
   const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu1'});
