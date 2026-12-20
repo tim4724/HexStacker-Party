@@ -1086,7 +1086,7 @@
 {"in":{"event":["socket_open",0]},"out":{"send":[{"clientId":"#1","room":"ABCD","type":"join"}]},"t":16995}
 {"in":{"frame":true},"out":{},"t":17008}
 {"in":{"frame":true},"out":{},"t":17024}
-{"in":{"frame":true},"out":{"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":17040}
+{"in":{"frame":true},"out":{},"t":17040}
 {"in":{"frame":true},"out":{},"t":17056}
 {"in":{"relay":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"},"out":{},"t":17067}
 {"in":{"frame":true},"out":{},"t":17072}
@@ -1150,7 +1150,7 @@
 {"in":{"frame":true},"out":{},"t":18000}
 {"in":{"frame":true},"out":{},"t":18016}
 {"in":{"frame":true},"out":{},"t":18032}
-{"in":{"frame":true},"out":{"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":18048}
+{"in":{"frame":true},"out":{},"t":18048}
 {"in":{"frame":true},"out":{},"t":18064}
 {"in":{"relay":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"},"out":{},"t":18067}
 {"in":{"frame":true},"out":{},"t":18080}

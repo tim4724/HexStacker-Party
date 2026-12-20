@@ -2,6 +2,7 @@
 // declines a frame, the surface is rebuilt, or an answer comes late. What a picture
 // looks like is scene_check's.
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -254,6 +255,25 @@ void pageLast() {
   host::detach();
 }
 
+// A name consisting only of zero-width characters measures just the margins.
+void zeroWidthName() {
+  const Game game = match(1);
+  SceneInput in = gameScreen(game);
+  in.seats[0].name = "\u200B";
+  host::attach(nullptr, HD);
+  frame(in, false);
+  CHECK(loadPage(0));
+  for (const TextRequest& r : strings) {
+    if (r.parts.size() == 1 && r.parts[0].literal == in.seats[0].name) {
+      static const uint8_t pixel[4] = {};
+      picture::placeText(r.id, 2 * textMargin(r), 12, 8, pixel);
+    } else answer(r);
+  }
+  settle(in);
+  for (const Vertex& v : recording.onSurface[STATIC_TEXT]) CHECK(std::isfinite(v.x) && std::isfinite(v.y));
+  host::detach();
+}
+
 void lateStrings() {
   const Game game = match(1);
   const SceneInput in = gameScreen(game);
@@ -455,6 +475,7 @@ int main() {
   rebuilt();
   latePage();
   pageLast();
+  zeroWidthName();
   lateStrings();
   popupComesAndGoes();
   walkedTo();

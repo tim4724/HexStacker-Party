@@ -251,7 +251,7 @@
 {"in":{"frame":true},"out":{},"t":3728}
 {"in":{"frame":true},"out":{},"t":3744}
 {"in":{"frame":true},"out":{},"t":3760}
-{"in":{"event":["socket_closed",4000]},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"host":1,"link":{"attempt":0,"max":5,"state":"replaced"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"},{"color":1,"id":2,"level":1,"name":"Ben"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"game"}},"t":3761}
+{"in":{"event":["socket_closed",4000]},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"host":1,"link":{"attempt":0,"max":5,"state":"replaced"},"muted":false,"pause":{"overlay":false,"reason":"connection"},"players":[{"color":0,"id":1,"level":1,"name":"Ann"},{"color":1,"id":2,"level":1,"name":"Ben"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"game"}},"t":3761}
 {"in":{"frame":true},"out":{},"t":3776}
 {"in":{"frame":true},"out":{},"t":3792}
 {"in":{"frame":true},"out":{},"t":3808}
@@ -644,7 +644,7 @@
 {"in":{"frame":true},"out":{},"t":10000}
 {"in":{"frame":true},"out":{},"t":10016}
 {"in":{"frame":true},"out":{},"t":10032}
-{"in":{"frame":true},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"host":1,"link":{"attempt":0,"max":5,"state":"replaced"},"muted":false,"pause":{"overlay":false,"reason":"connection"},"players":[{"color":0,"id":1,"level":1,"name":"Ann"},{"color":1,"id":2,"level":1,"name":"Ben"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"game"}},"t":10048}
+{"in":{"frame":true},"out":{},"t":10048}
 {"in":{"frame":true},"out":{},"t":10064}
 {"in":{"frame":true},"out":{},"t":10080}
 {"in":{"frame":true},"out":{},"t":10096}

@@ -24,7 +24,8 @@ function showDocument(doc) {
     else showScreen(SCREEN.WELCOME);
   } else {
     if (doc.screen === SCREEN.GAME && prev.screen !== SCREEN.GAME) {
-      history.pushState({ screen: 'game' }, '');
+      // Results and all rematches share the one Back step to the lobby.
+      if (prev.screen === SCREEN.LOBBY) history.pushState({ screen: SCREEN.GAME }, '');
       // Unless somebody is at the mouse: hiding the toolbar under them would
       // make its buttons unclickable.
       if (cursorTimer === null) {

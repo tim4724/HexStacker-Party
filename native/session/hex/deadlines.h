@@ -15,7 +15,7 @@ enum class Timer {
   SWEEP,       // the display's heartbeat and the controllers' liveness
   PUBLISH,     // a snapshot held back by the throttle
   COUNTDOWN,   // the digit on screen has had its time
-  CREATE,      // the relay never answered our create
+  ROOM_REPLY,  // the relay never answered our create or join
   RECONNECT,   // the backoff is over
   GAVE_UP,     // the last attempt has been on screen for a second
   LANE         // one per open lane: no packet for too long

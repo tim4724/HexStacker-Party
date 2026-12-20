@@ -718,7 +718,7 @@
 {"in":{"frame":true},"out":{},"t":10992}
 {"in":{"frame":true},"out":{},"t":11008}
 {"in":{"frame":true},"out":{},"t":11024}
-{"in":{"frame":true},"out":{"link":[{"op":"close"},{"op":"open","url":"wss://ws.hexstacker.com/ABCD?instance=eu1"}],"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":11040}
+{"in":{"frame":true},"out":{},"t":11040}
 {"in":{"frame":true},"out":{},"t":11056}
 {"in":{"frame":true},"out":{},"t":11072}
 {"in":{"frame":true},"out":{},"t":11088}
@@ -800,7 +800,7 @@
 {"in":{"frame":true},"out":{},"t":12304}
 {"in":{"frame":true},"out":{},"t":12320}
 {"in":{"frame":true},"out":{},"t":12336}
-{"in":{"event":["socket_open",0]},"out":{"send":[{"clientId":"#1","room":"ABCD","type":"join"}]},"t":12351}
+{"in":{"event":["socket_open",0]},"out":{},"t":12351}
 {"in":{"frame":true},"out":{},"t":12352}
 {"in":{"frame":true},"out":{},"t":12368}
 {"in":{"frame":true},"out":{},"t":12384}

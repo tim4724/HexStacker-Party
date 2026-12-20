@@ -168,6 +168,47 @@ void reconnectWithoutPlayers() {
   CHECK(sent(out, "\"create\"") == 1 && sent(out, "\"join\"") == 0);
 }
 
+// A dead socket's last echo says nothing about the next one. Give the join
+// time to answer, including when a sweep falls just after the socket opens.
+void slowJoinAfterDeadLink() {
+  bootRoom(0);
+  hex_event(HEX_EV_START, 0, 1);
+  hex_frame(1000);
+  hex_drain();
+  hex_frame(7000);
+  CHECK(links(drain()) == "close open ");
+  hex_event(HEX_EV_SOCKET_OPEN, 0, 7950);
+  CHECK(sent(drain(), "\"join\"") == 1);
+  for (int t = 8000; t <= 12000; t += 1000) {
+    hex_frame(t);
+    CHECK(links(drain()).empty());
+  }
+  CHECK(json::str_field(state(), "pauseReason") == "connection");
+  relay(R"({"type":"joined","room":"ABCD","peers":[1]})", 12001);
+  CHECK(sent(drain(), "set_state") == 1);
+  CHECK(!json::truthy(state(), "paused"));
+  hex_frame(14000);
+  CHECK(links(drain()).empty());
+}
+
+// A relay that accepts every socket but never answers a join must still
+// exhaust the retries and offer the Reconnect button.
+void unansweredJoins() {
+  bootRoom(0);
+  hex_event(HEX_EV_SOCKET_CLOSED, 1006, 1);
+  hex_drain();
+  int attempts = 0;
+  for (int t = 1001; t <= 70001; t += 1000) {
+    hex_frame(t);
+    if (links(drain()).find("open") == std::string::npos) continue;
+    attempts++;
+    hex_event(HEX_EV_SOCKET_OPEN, 0, t);
+    CHECK(sent(drain(), "\"join\"") == 1);
+  }
+  CHECK(attempts == 5);
+  CHECK(json::str_field(*state().find("link"), "state") == "gave_up");
+}
+
 void bootAgain() {
   bootRoom(0);
   CHECK(hex_boot("nonsense") == 0 && hasError());
@@ -568,6 +609,11 @@ void rejoinCode() {
       CHECK(canonical_stringify(*state().find("disconnected")) == "[2]");
     };
     drop();
+    if (platform == "web") {
+      relay(R"({"type":"joined","room":"NEW1","peers":[1]})", d.t);
+      d.frame();
+      CHECK(canonical_stringify(d.last).find("https://play.test/NEW1?claim=2#eu1") != std::string::npos);
+    }
     relay("{\"type\":\"created\",\"room\":\"EFGH\",\"index\":0}", d.t);
     d.join(1);
     drop();
@@ -798,6 +844,8 @@ int main() {
   pendingUntilDrained();
   staleSocket();
   reconnectWithoutPlayers();
+  slowJoinAfterDeadLink();
+  unansweredJoins();
   bootAgain();
   replies();
   endlessNumber();

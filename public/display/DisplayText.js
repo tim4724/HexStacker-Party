@@ -37,8 +37,10 @@ const DisplayText = (function () {
     style();
     const size = pen.measureText(text);
     const margin = 2 + Math.ceil(request.outline);
-    const ascent = Math.ceil(Math.max(size.fontBoundingBoxAscent, size.actualBoundingBoxAscent));
-    const descent = Math.ceil(Math.max(size.fontBoundingBoxDescent, size.actualBoundingBoxDescent));
+    // Older canvases report only the width. Fall back to Outfit's metrics
+    // (also used in text_slots.cc) so the bitmap still has a height.
+    const ascent = Math.ceil(Math.max(size.fontBoundingBoxAscent ?? request.px, size.actualBoundingBoxAscent ?? 0));
+    const descent = Math.ceil(Math.max(size.fontBoundingBoxDescent ?? request.px * .26, size.actualBoundingBoxDescent ?? 0));
     pen.canvas.width = Math.ceil(size.width) + 2 * margin;
     pen.canvas.height = ascent + descent + 2 * margin;
     style();   // the new size has reset it

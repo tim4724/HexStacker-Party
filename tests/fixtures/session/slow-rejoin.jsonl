@@ -334,7 +334,7 @@
 {"in":{"frame":true},"out":{},"t":4992}
 {"in":{"frame":true},"out":{},"t":5008}
 {"in":{"frame":true},"out":{},"t":5024}
-{"in":{"frame":true},"out":{"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":5040}
+{"in":{"frame":true},"out":{},"t":5040}
 {"in":{"frame":true},"out":{},"t":5056}
 {"in":{"relay":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"},"out":{},"t":5067}
 {"in":{"frame":true},"out":{},"t":5072}
@@ -398,7 +398,7 @@
 {"in":{"frame":true},"out":{},"t":6000}
 {"in":{"frame":true},"out":{},"t":6016}
 {"in":{"frame":true},"out":{},"t":6032}
-{"in":{"frame":true},"out":{"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":6048}
+{"in":{"frame":true},"out":{},"t":6048}
 {"in":{"frame":true},"out":{},"t":6064}
 {"in":{"relay":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"},"out":{},"t":6067}
 {"in":{"frame":true},"out":{},"t":6080}
@@ -461,7 +461,7 @@
 {"in":{"frame":true},"out":{},"t":6992}
 {"in":{"frame":true},"out":{},"t":7008}
 {"in":{"frame":true},"out":{},"t":7024}
-{"in":{"frame":true},"out":{"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":7040}
+{"in":{"frame":true},"out":{},"t":7040}
 {"in":{"frame":true},"out":{},"t":7056}
 {"in":{"relay":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"},"out":{},"t":7067}
 {"in":{"frame":true},"out":{},"t":7072}
@@ -525,7 +525,7 @@
 {"in":{"frame":true},"out":{},"t":8000}
 {"in":{"frame":true},"out":{},"t":8016}
 {"in":{"frame":true},"out":{},"t":8032}
-{"in":{"frame":true},"out":{"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":8048}
+{"in":{"frame":true},"out":{},"t":8048}
 {"in":{"frame":true},"out":{},"t":8064}
 {"in":{"relay":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"},"out":{},"t":8067}
 {"in":{"frame":true},"out":{},"t":8080}

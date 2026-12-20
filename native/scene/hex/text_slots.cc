@@ -142,7 +142,7 @@ void TextSlots::setQr(int seat, std::string_view url) {
   s.wanted.qr = std::string(url);
   s.pending = 0;
   drop(s);
-  if (!url.empty()) ask(s);
+  if (!url.empty() && s.wanted.px > 0) ask(s);
 }
 
 const Sprite* TextSlots::place(int id, uint32_t w, uint32_t h, int baseline) {
@@ -191,6 +191,7 @@ void TextSlots::draw(Quads& q, int slot, const Text& t, double k, Color c) const
   const Slot& s = slots[slot];
   if (!s.bitmap.w) return;
   const double px = t.px * k, natural = s.advance * px;
+  if (!(natural > 0)) return;   // a zero-width name has no ink to fit
   const double w = t.maxWidth > 0 ? std::min(natural, t.maxWidth * k) : natural;
   const double left = t.x * k - (t.align == Align::Left ? 0 : t.align == Align::Center ? w / 2 : w);
   const double up = t.baseline == Baseline::Middle ? EM_MIDDLE : t.baseline == Baseline::Top ? EM_TOP : 0;

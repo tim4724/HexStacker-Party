@@ -157,26 +157,28 @@ const DisplayCore = (function () {
     return assetUrls.find((url) => url.split('/').pop().startsWith(name + '.'));
   }
 
-  async function loadAsset(name) {
+  async function loadAsset(name, retry = false) {
     if (loading.has(name)) return;
     loading.add(name);
     if (!pages.has(name)) {
-      pages.set(name, fetch(assetUrl(name)).then((res) => {
+      // A broken 200 response may have been cached under the immutable URL.
+      pages.set(name, fetch(assetUrl(name), { cache: retry ? 'reload' : 'default' }).then((res) => {
         if (!res.ok) throw new Error(name + ': ' + res.status);
         return res.arrayBuffer();
       }));
     }
     try {
       const png = new Uint8Array(await pages.get(name));
+      const accepted = withString(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length)));
+      if (!accepted) throw new Error(string(core._hex_error()));
       loading.delete(name);
-      withString(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length)));
     } catch (err) {
       pages.delete(name);
       console.error('[core] no atlas page:', err);
       // Without it no board shows.
       setTimeout(() => {
         loading.delete(name);
-        loadAsset(name);
+        loadAsset(name, true);
       }, 2000);
     }
   }
@@ -227,6 +229,11 @@ const DisplayCore = (function () {
     window.addEventListener('pagehide', () => {
       pumping = false;
       event(HEX_EV.QUIT);
+    });
+    // Back/forward cache restores the old DOM and heap without booting again.
+    // QUIT closed that room, so its QR and players are no longer usable.
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && !window.airconsole && !fixture) event(HEX_EV.RESET);
     });
 
     requestAnimationFrame(frame);

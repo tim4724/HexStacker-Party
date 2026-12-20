@@ -74,7 +74,7 @@ void Session::fire(const Deadlines::Fired& fired) {
     case Timer::SWEEP: return sweep();
     case Timer::PUBLISH: return publishNow();
     case Timer::COUNTDOWN: return digit_ == 0 ? startPlaying() : showDigit(digit_ - 1);
-    case Timer::CREATE: return giveUpSocket();
+    case Timer::ROOM_REPLY: return giveUpSocket();
     case Timer::RECONNECT: return link_.open();
     case Timer::GAVE_UP:
       chromeStale_ = true;
@@ -192,6 +192,7 @@ void Session::created(const std::string& room, const std::string& instance, cons
 // Back in the room after a drop. One change however many are missing, and a publish
 // even when nobody is: it takes down the controllers' own reconnect overlays.
 void Session::joined(const std::string& room, const std::vector<double>& peers) {
+  if (link_.room != room) claimUrls_.clear();
   link_.room = room;
   std::vector<int> missing;
   for (const Player& p : room_.players()) {
@@ -239,7 +240,7 @@ void Session::linkLost(int code) {
   inRoom_ = false;
   const auto outcome = link_.failed(code, now_);
   if (outcome == relay::Closed::ROOM_CLOSED) return reset();
-  if (outcome != relay::Closed::REPLACED && inRound()) freeze(PauseReason::CONNECTION);
+  if (inRound()) freeze(PauseReason::CONNECTION);
 }
 
 // The socket is open and good for nothing: the same as a drop.
@@ -253,6 +254,7 @@ void Session::reconnect() {
   if (airconsole_ || suspended_ || link_.state() == LinkState::REPLACED) return;
   chromeStale_ = true;
   inRoom_ = false;
+  if (inRound()) freeze(PauseReason::CONNECTION);
   // An empty room died with its socket.
   if (room_.state() == RoomState::LOBBY && room_.players().empty()) link_.room = link_.instance = "";
   link_.restart();
@@ -278,7 +280,6 @@ void Session::background() {
 void Session::foreground() {
   if (!suspended_) return;
   suspended_ = false;
-  if (!link_.room.empty()) armSweep();   // first: the old echo would end the new socket
   reconnect();
 }
 
@@ -290,6 +291,7 @@ void Session::quit() {
 }
 
 void Session::reset() {
+  inRoom_ = false;
   link_.close();
   link_.room = link_.instance = "";
   closeLanes();
@@ -325,20 +327,22 @@ void Session::clearRoom() {
 // ---- liveness -------------------------------------------------------------------------------------
 
 void Session::armSweep() {
+  heartbeatMs_.reset();
   echoMs_ = now_;
   beating_ = false;
   due_.arm(Timer::SWEEP, now_ + SWEEP_MS, SWEEP_MS);
 }
 
 void Session::heartbeatEchoed() {
+  if (!inRoom_) return;
   echoMs_ = now_;
   if (web_ && heartbeatMs_) rtt_ = now_ - *heartbeatMs_;   // nobody else shows it
 }
 
 // Our own link first: through a dead one everybody looks silent.
 void Session::sweep() {
-  if (!airconsole_ && linkDead()) return;
   if (!inRoom_) return;
+  if (!airconsole_ && linkDead()) return;
   const std::vector<int> expired = room_.expiredPeers(now_);
   for (const int peer : expired) room_.markDisconnected(peer);
   if (!expired.empty()) {
@@ -358,7 +362,6 @@ bool Session::linkDead() {
   if (!dead) return false;
 
   if (inRound()) freeze(PauseReason::CONNECTION);
-  if (link_.exhausted()) return true;   // the last attempt's socket is left alone
   if (link_.state() == LinkState::OK) {
     chromeStale_ = true;
     link_.show(LinkState::RECONNECTING);

@@ -168,6 +168,66 @@ test('the welcome screen loads no atlas, the lobby behind it does', async ({page
   await page.waitForFunction(() => window.__TEST__.state().ready);
 });
 
+test('a rejected atlas download is fetched again before drawing the boards', async ({page}) => {
+  let requests = 0;
+  await page.route(/\/atlas-.*\.png$/, route => {
+    if (++requests === 1) return route.fulfill({ status: 200, body: 'truncated image' });
+    return route.continue();
+  });
+  await openScenario(page, 'scenario=playing&players=2');
+  await expect.poll(() => requests, { timeout: 8000 }).toBe(2);
+  await page.waitForFunction(() => window.__TEST__.state().ready);
+});
+
+test('board labels still load when canvas only reports text width', async ({page}) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    const measure = CanvasRenderingContext2D.prototype.measureText;
+    // @ts-expect-error Emulate a browser with partial TextMetrics support.
+    CanvasRenderingContext2D.prototype.measureText = function(text) {
+      return { width: measure.call(this, text).width };
+    };
+  });
+  await openScenario(page, 'scenario=playing&players=2');
+  await expect.poll(() => page.evaluate(() => window.__TEST__.state().ready)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a cached display restored after pagehide opens a fresh room', async ({page}) => {
+  const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.goto('/?test=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url')).toContainText('WXYZ');
+  await expect(page.locator('#welcome-screen')).toBeHidden();
+  // Playwright disables the back/forward cache in Chromium.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  relay.room = 'ABCD';
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page.locator('#welcome-screen')).toBeVisible();
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url')).toContainText('ABCD');
+});
+
+test('Play Again keeps a single history entry for the match', async ({page}) => {
+  const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.goto('/?test=1&nosurface=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url')).toContainText('WXYZ');
+  relay.join(1, {name: 'Emma'});
+  await page.locator('#start-btn:enabled').click();
+  await expect(page.locator('#game-screen')).toBeVisible();
+  await page.evaluate(() => window.__TEST__.fixture({scenario: 'results', players: 1}));
+  await expect(page.locator('#results-screen')).toBeVisible();
+  await page.locator('#play-again-btn').click();
+  await expect(page.locator('#results-screen')).toBeHidden();
+  await page.goBack();
+  await expect(page.locator('#lobby-screen')).toBeVisible();
+  expect(await page.evaluate(() => history.state.screen)).toBe('lobby');
+  await page.goBack();
+  await expect(page.locator('#welcome-screen')).toBeVisible();
+});
+
 test('the relay chip shows the round trip in whole milliseconds', async ({page}) => {
   await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
   await page.goto('/?test=1&bg=1&nosurface=1');

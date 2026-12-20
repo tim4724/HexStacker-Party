@@ -39,7 +39,6 @@ class Link {
   LinkState state() const { return state_; }
   int attempt() const { return attempt_; }        // shown beside RECONNECTING, 0 for none
   void show(LinkState state, int attempt = 0) { state_ = state; attempt_ = attempt; }
-  bool exhausted() const { return failures_ >= relay::MAX_RECONNECT_ATTEMPTS; }
 
   bool connected() const { return airconsole() || socket_ == OPEN; }
   // False for a socket the host has not been told to open yet: what still comes in

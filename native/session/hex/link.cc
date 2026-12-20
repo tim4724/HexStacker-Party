@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "hex/constants.h"
+
 namespace hex {
 
 namespace {
@@ -48,7 +50,7 @@ void Link::open() {
 }
 
 void Link::close() {
-  due_.disarm(Timer::CREATE);
+  due_.disarm(Timer::ROOM_REPLY);
   due_.disarm(Timer::RECONNECT);
   if (socket_ != NONE) out_.link.push_back("");
   socket_ = NONE;
@@ -57,18 +59,19 @@ void Link::close() {
 void Link::opened(double nowMs) {
   if (socket_ != CONNECTING) return;
   socket_ = OPEN;
+  // Until the reply, the relay cannot echo a heartbeat. Give each new
+  // socket its own deadline, including the final reconnect attempt.
+  due_.arm(Timer::ROOM_REPLY, nowMs + (room.empty() ? CREATE_TIMEOUT_MS : SELF_HEARTBEAT_DEAD_MS));
   if (!room.empty()) return send(relay::join(clientId_, room));
   clientId_ = newClientId();
   // The relay hands this URL to whoever types the code. It takes https only.
   const bool https = config_.baseUrl.compare(0, 8, "https://") == 0;
   send(relay::create(clientId_, MAX_CLIENTS,
                      https ? config_.baseUrl + "/{room}?pbp=" + config_.platform + "#{instance}" : ""));
-  // An unanswered join needs no watchdog: the heartbeat runs, and goes unanswered too.
-  due_.arm(Timer::CREATE, nowMs + CREATE_TIMEOUT_MS);
 }
 
 void Link::settled() {
-  due_.disarm(Timer::CREATE);
+  due_.disarm(Timer::ROOM_REPLY);
   restart();
   show(LinkState::OK);
 }
@@ -79,7 +82,7 @@ void Link::restart() {
 }
 
 relay::Closed::Outcome Link::failed(int code, double nowMs) {
-  due_.disarm(Timer::CREATE);
+  due_.disarm(Timer::ROOM_REPLY);
   socket_ = NONE;
   const relay::Closed closed = relay::closed(code, failures_);
   if (closed.outcome == relay::Closed::REPLACED) show(LinkState::REPLACED);
