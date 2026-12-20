@@ -16,12 +16,13 @@ final class RelaySocket: NSObject, URLSessionWebSocketDelegate {
     private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
     private var task: URLSessionWebSocketTask?
     private var unsent = DispatchGroup()
-    private static let flushTimeout: DispatchTimeInterval = .milliseconds(500)
+    private var finished = DispatchSemaphore(value: 0)
 
     func open(_ url: URL) {
         close()
         let task = session.webSocketTask(with: url)
         unsent = DispatchGroup()
+        finished = DispatchSemaphore(value: 0)
         self.task = task
         task.resume()
         receive(on: task)
@@ -34,28 +35,27 @@ final class RelaySocket: NSObject, URLSessionWebSocketDelegate {
         task.send(.string(text)) { [unsent] _ in unsent.leave() }
     }
 
-    /// Detach immediately. Cancelling before send completes can discard the
-    /// last frame (including close_room). Wait off main, bounded in case the
-    /// link is dead, and only for writes belonging to this socket.
-    func close() {
+    /// Only a terminating process waits. A send completion alone can still
+    /// leave bytes queued locally. Follow the writes with a WebSocket ping:
+    /// the peer answers it or closes first after receiving close_room.
+    /// Both waits share one deadline, even when the network is down.
+    func close(flushing: Bool = false) {
         guard let task else { return }
         self.task = nil
-        if unsent.wait(timeout: .now()) == .success {
-            task.cancel(with: .goingAway, reason: nil)
-            return
-        }
-        DispatchQueue.global(qos: .userInitiated).async { [unsent] in
-            _ = unsent.wait(timeout: .now() + Self.flushTimeout)
-            task.cancel(with: .goingAway, reason: nil)
-        }
+        defer { task.cancel(with: .goingAway, reason: nil) }
+        guard flushing else { return }
+        let deadline = DispatchTime.now() + .milliseconds(500)
+        guard unsent.wait(timeout: deadline) == .success else { return }
+        task.sendPing { [finished] _ in finished.signal() }
+        _ = finished.wait(timeout: deadline)
     }
-
-    /// For a process about to end: waits until every frame was written.
-    func flush() { _ = unsent.wait(timeout: .now() + Self.flushTimeout) }
 
     /// One message per call is the API's rule, so every message arms the next.
     private func receive(on task: URLSessionWebSocketTask) {
-        task.receive { [weak self] result in
+        task.receive { [weak self, finished] result in
+            // A peer that closed first may never answer the ping. Signal
+            // directly here because main can be waiting in close(flushing:).
+            if case .failure = result { finished.signal() }
             DispatchQueue.main.async {
                 guard let self, self.task === task else { return }
                 switch result {

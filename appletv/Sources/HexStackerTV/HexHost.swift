@@ -27,6 +27,7 @@ final class HexHost: NSObject {
 
     private var frames: CADisplayLink?
     private var pending = false
+    private var quitting = false
     private var linkState = "connecting"
     private var perfAt: CFTimeInterval = 0
     private var loggedRoom = ""
@@ -153,8 +154,8 @@ final class HexHost: NSObject {
 
     @objc private func quit() {
         frames?.isPaused = true
+        quitting = true
         event(HEX_EV_QUIT)
-        socket.flush()
     }
 
     @objc private func foreground() {
@@ -196,7 +197,7 @@ final class HexHost: NSObject {
         for link in out["link"] as? [[String: Any]] ?? [] {
             switch link["op"] as? String {
             case "open": if let url = (link["url"] as? String).flatMap(URL.init) { socket.open(url) }
-            case "close": socket.close()
+            case "close": socket.close(flushing: quitting)
             default: break
             }
         }
