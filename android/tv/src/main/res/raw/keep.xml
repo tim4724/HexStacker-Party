@@ -10,4 +10,4 @@
   produced by the AboutLibraries Gradle plugin at build time.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/aboutlibraries,@raw/license_bsd_3_clause,@raw/license_mit_quickjs,@raw/license_ofl_1_1" />
+    tools:keep="@raw/aboutlibraries,@raw/license_bsd_3_clause,@raw/license_double_conversion,@raw/license_mit_stb,@raw/license_ofl_1_1" />

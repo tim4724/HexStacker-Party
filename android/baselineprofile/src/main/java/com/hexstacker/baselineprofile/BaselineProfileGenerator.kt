@@ -11,15 +11,14 @@ import org.junit.runner.RunWith
 /**
  * Generates the app-specific baseline profile for the :tv app by exercising the
  * cold-start hot path: process start → first frame → lobby entrance animation
- * (wordmark / QR+grid / CTA bands) → falling-piece background loop → engine +
- * audio warm-up kicking in (~1s post-entrance).
+ * (wordmark / QR+grid / CTA bands).
  *
- * The in-game path (QuickJS frame loop, BoardSurfaceView render thread) is NOT
+ * The in-game path is NOT
  * covered — starting a match needs a controller joined over the relay, which an
  * emulator run can't provide. Startup + lobby is where AOT matters most anyway;
  * gameplay code is hot for minutes and JIT-compiles itself quickly.
  *
- * Run with `./gradlew :tv:generateBaselineProfile` (downloads the managed AVD's
+ * Run with `./gradlew :tv:generateReleaseBaselineProfile` (downloads the managed AVD's
  * system image on first run). The profile is written to
  * `tv/src/release/generated/baselineProfiles/` and should be committed.
  */
@@ -45,9 +44,8 @@ class BaselineProfileGenerator {
                 component = ComponentName(TV_PACKAGE, TV_ACTIVITY)
             },
         )
-        // Let the full startup story play: entrance bands (~950ms), the falling-piece
-        // background loop, the relay create/fail settling, and the post-entrance
-        // engine + audio warm-up (fires at ~1s, QuickJS compile takes a moment).
+        // Let the full startup story play: entrance bands (~950ms) and the relay
+        // create/fail settling.
         Thread.sleep(5_000)
     }
 

@@ -80,7 +80,7 @@ async function profile() {
         await report('rejoined');
       }
       if (continuous) {
-        // A 450 ms lock burst keeps SpriteKit presenting between input events.
+        // A lock burst keeps frames coming between input events.
         // Spread 32 locks across all boards, then stress simultaneous drops below.
         await report('continuous ' + round);
         for (let i = 0; i < 32; i++) {

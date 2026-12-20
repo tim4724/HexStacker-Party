@@ -52,18 +52,6 @@ function neonColor(color) {
   return NEON_COLORS[color] || color;
 }
 
-// Ghost piece colors — computed from TILE_COLORS via ghostColor() (CanvasUtils.js).
-// Silently skipped when CanvasUtils.js isn't loaded: the controller doesn't
-// render ghost pieces so it intentionally omits CanvasUtils. If a display
-// renderer that needs GHOST_COLORS runs without CanvasUtils loaded, it will
-// crash on its own — much more obvious than a startup warning.
-var GHOST_COLORS = {};
-if (typeof ghostColor === 'function') {
-  for (var _i = 1; _i <= 9; _i++) {
-    if (TILE_COLORS[_i]) GHOST_COLORS[_i] = ghostColor(TILE_COLORS[_i]);
-  }
-}
-
 // Player accent colors — reordered from PARTY_PALETTE to follow the visible
 // spectrum across player slots: red, tangerine, honey, mint, teal, indigo, violet, magenta.
 const PLAYER_COLORS = Object.freeze([
@@ -102,9 +90,7 @@ const THEME = Object.freeze({
       board:     '#090F20',    // deep navy for board canvas
       neonBoard: '#000000',
       neonGrid:  '#1E2739',
-      secondary: '#0B1326',
       card:      '#233050',    // slate blue
-      cardSoft:  '#344667',
     }),
     text: Object.freeze({
       primary:   '#FFF5DF',    // warm cream
@@ -112,22 +98,11 @@ const THEME = Object.freeze({
       white:     '#ffffff',
     }),
     accent: Object.freeze({
-      primary:      '#FF6B6B', // palette slot 1 Red — UI primary
-      primaryDark:  '#E55A5A',
-      secondary:    '#FF8C42', // palette slot 8 Tangerine — UI secondary
-      secondaryDark:'#E67A33',
+      secondary: '#FF8C42',    // palette slot 8 Tangerine — UI secondary
     }),
-    danger:  '#ff4444',
-    // Warm-paper hairline for socket rims and ring strokes — mirrors the
-    // rgba(255,248,236,X) --border family in theme.css.
-    hairline: '#FFF8EC',
     nearClear: '#FFF5DF',     // Cream outline pulse — extends the "cream = clear-related" vocabulary shared with the clear preview (cream fill) and clear glow. Outline-only + animated keeps it distinct from the static preview.
     ko: Object.freeze({
       text: '#ff4444',
-      glow: 'rgba(255, 50, 50, 0.6)',
-    }),
-    btn: Object.freeze({
-      primaryText: '#080E1B',  // mirrors --btn-primary-text in theme.css
     }),
     // Animation-specific named colors (palette-aligned). Triple is the top
     // celebration tier with the casual bag (quad is unreachable, see Piece.js).
@@ -140,25 +115,6 @@ const THEME = Object.freeze({
   stroke: Object.freeze({
     grid:   0.03,
     neonGrid: 0.08, // fraction of tile height
-  }),
-
-  // ---- Animation Timing (ms) ----
-  timing: Object.freeze({
-    textPopup:    650,
-  }),
-
-  // The TV ports still share these base metrics (font-scale-parity.test.js).
-  // Web player headers fit the available tray width in UIRenderer.
-  font: Object.freeze({
-    cellScale: Object.freeze({
-      name:  0.9,
-      label: 0.48,
-      mini:  0.6,
-    }),
-    minPx: Object.freeze({
-      name:  24,
-      label: 14,
-    }),
   }),
 
   // ---- Sizing Constants ----
@@ -178,29 +134,10 @@ function rgbaFromHex(hex, alpha) {
 
 // Export for both Node.js and browser
 if (typeof module !== 'undefined' && module.exports) {
-  // IMPORTANT: _gc must mirror ghostColor() in CanvasUtils.js — keep in sync!
-  var _gc = function(hex) {
-    var m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    if (!m) return { outline: 'rgba(255,255,255,0.3)', fill: 'rgba(255,255,255,0.15)' };
-    var rv = parseInt(m[1],16), gv = parseInt(m[2],16), bv = parseInt(m[3],16);
-    var r = Math.min(255, Math.max(80, Math.round(rv + (255-rv)*0.3)));
-    var g = Math.min(255, Math.max(80, Math.round(gv + (255-gv)*0.3)));
-    var b = Math.min(255, Math.max(80, Math.round(bv + (255-bv)*0.3)));
-    var lum = (rv*0.299 + gv*0.587 + bv*0.114) / 255;
-    var a = +(0.3 + (1-lum)*0.15).toFixed(2);
-    var fillA = +(a * 0.5).toFixed(2);
-    return {
-      outline: 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')',
-      fill: 'rgba(' + r + ',' + g + ',' + b + ',' + fillA + ')'
-    };
-  };
-  for (var _k = 1; _k <= 9; _k++) {
-    if (TILE_COLORS[_k] && !GHOST_COLORS[_k]) GHOST_COLORS[_k] = _gc(TILE_COLORS[_k]);
-  }
   module.exports = {
     THEME,
     PARTY_PALETTE,
-    PIECE_COLORS, TILE_COLORS, GHOST_COLORS,
+    PIECE_COLORS, TILE_COLORS,
     STYLE_TIERS, getStyleTier, PLAYER_COLORS, PLAYER_NAMES,
     rgbaFromHex
   };

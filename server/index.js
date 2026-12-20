@@ -27,24 +27,26 @@ const {
   CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS,
   CONTROLLER_HARNESS_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, CONTROLLER_STYLES, DISPLAY_STYLES,
 } = require('../scripts/asset-manifest.js');
-const { renderShell, bundleSubs, scriptTag } = require('../scripts/render-shell.js');
+const { renderShell, bundleSubs, scriptTag, ENGINE_ASSETS } = require('../scripts/render-shell.js');
 
-function scriptTags(scripts, harnessSources) {
+function scriptTags(scripts, harnessSources, engine) {
   return scripts.map(function (src, index) {
-    return scriptTag(src, index === scripts.length - 1 ? harnessSources : undefined);
+    return index === scripts.length - 1 ? scriptTag(src, harnessSources, engine) : scriptTag(src);
   }).join('\n  ');
 }
 function styleTags(styles) {
   return styles.map(function (s) { return '<link rel="stylesheet" href="' + s + '">'; }).join('\n  ');
 }
 
+const ENGINE_URLS = ENGINE_ASSETS.map(function (file) { return '/display/engine/' + file; });
+
 const TAGS = process.env.SERVE_BUNDLES === '1'
-  ? bundleSubs(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dist', 'web-manifest.json'), 'utf8')))
+  ? bundleSubs(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dist', 'web-manifest.json'), 'utf8')), '/')
   : {
     controllerScripts: scriptTags(CONTROLLER_SCRIPTS, CONTROLLER_HARNESS_SCRIPTS),
-    displayScripts: scriptTags(DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS),
+    displayScripts: scriptTags(DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS, ENGINE_URLS),
     acControllerScripts: scriptTags(AC_CONTROLLER_SCRIPTS),
-    acDisplayScripts: scriptTags(AC_DISPLAY_SCRIPTS),
+    acDisplayScripts: scriptTags(AC_DISPLAY_SCRIPTS, [], ENGINE_URLS),
     controllerStyles: styleTags(CONTROLLER_STYLES),
     displayStyles: styleTags(DISPLAY_STYLES),
   };
@@ -53,10 +55,9 @@ function renderPage(html) {
   return renderShell(html, Object.assign({ versionLabel: APP_VERSION, appVersion: APP_VERSION }, TAGS));
 }
 
-// Allowlist of engine modules serveable via the /engine/ route, derived from the
-// canonical script lists so it can't drift from them. A hand-kept copy did: when
-// RoomCore.js joined DISPLAY_SCRIPTS it was missing here, and dev mode (individual
-// tags) 404'd it while the bundle (which inlines the file) stayed fine.
+// What the /engine/ route may serve out of server/, derived from the canonical script
+// lists: a hand-kept copy once missed a file, which dev mode (individual tags) then
+// 404'd while the bundle (which inlines it) stayed fine.
 const ENGINE_FILES = new Set(
   [].concat(CONTROLLER_SCRIPTS, DISPLAY_SCRIPTS, AC_CONTROLLER_SCRIPTS, AC_DISPLAY_SCRIPTS, DISPLAY_HARNESS_SCRIPTS)
     .filter((p) => p.startsWith('/engine/'))
@@ -78,7 +79,8 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
   '.mp4': 'video/mp4',
-  '.map': 'application/json'
+  '.map': 'application/json',
+  '.wasm': 'application/wasm'
 };
 
 function sendJson(res, statusCode, payload) {
@@ -173,7 +175,7 @@ const server = http.createServer((req, res) => {
         res.end('Not Found — regenerate via scripts/gallery/README.md');
         return;
       }
-      const type = rest.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8';
+      const type = MIME_TYPES[path.extname(rest)] || 'text/html; charset=utf-8';
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
       res.end(data);
     });
@@ -243,7 +245,7 @@ const server = http.createServer((req, res) => {
   // Map directory paths to index.html
   if (urlPath === '/') {
     urlPath = '/display/index.html';
-  } else if (urlPath === '/gallery' || urlPath === '/gallery-controller' || urlPath === '/gallery-rotations' || urlPath === '/gallery-artwork') {
+  } else if (urlPath === '/gallery' || urlPath === '/gallery-controller' || urlPath === '/gallery-artwork') {
     // Extensionless gallery URLs, carved out ahead of the room-code catch below
     // (on previews the gallery pod's nginx resolves them the same way).
     urlPath = urlPath + '.html';

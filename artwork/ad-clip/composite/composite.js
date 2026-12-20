@@ -6,17 +6,15 @@
 const params = new URLSearchParams(window.location.search);
 const CLIP = params.get('clip') || 'normal4p';
 const ASPECT = params.get('aspect') === '9x16' ? '9x16' : '16x9';
-const SEED = parseInt(params.get('seed'), 10) || 42;
 // Forwarded from capture.js so the card-style logo clip can size its
 // hold-time to the slot the variant allocated. 0 means unset.
 const DURATION_MS = parseInt(params.get('duration'), 10) || 0;
-// Game-speed multiplier applied via patched performance.now / Date.now.
+// Game-speed multiplier applied via patched performance.now.
 // 1 = real time. 0.5 = half speed (browser has 2× wall-time per game-frame),
 // improves capture quality at high SCALE. Patching happens just before GO.
 const TIME_SCALE = parseFloat(params.get('timeScale')) || 1;
-const PLAYER_COUNT = 4;
 // Keep controllers indexed by player color, including hidden slots.
-// The duel uses slots 0 and 4, and chaos8p drives all eight offscreen.
+// The duel uses slots 0 and 4, and the phones of chaos8p are offscreen.
 const TOTAL_PHONES = 8;
 // Phone labels match the controller's FAKE_NAMES[colorIdx] anyway — the
 // URL `name=` param is here so the labels stay in sync if those defaults
@@ -31,16 +29,14 @@ const displayIframe = document.getElementById('display-iframe');
 const phonesEl = document.getElementById('phones');
 const titleCard = document.getElementById('title-card');
 
-// Every clip bypasses the lobby entirely and boots the local game inside
-// its own stage().
-displayIframe.src = `/?adclip=1&seed=${SEED}`;
+// Every clip puts its match on the display inside its own stage().
+displayIframe.src = '/?adclip=1&lang=en';
 
 // --- Build phone iframes ---
 const controllerFrames = [];
 for (let i = 0; i < TOTAL_PHONES; i++) {
   const phone = document.createElement('div');
   phone.className = 'phone';
-  if (i >= PLAYER_COUNT) phone.classList.add('phone--extra');
   phone.dataset.slot = String(i);
 
   const notch = document.createElement('div');
@@ -52,7 +48,7 @@ for (let i = 0; i < TOTAL_PHONES; i++) {
   const iframe = document.createElement('iframe');
   iframe.title = `Controller ${i + 1}`;
   iframe.referrerPolicy = 'no-referrer';
-  iframe.src = `/controller/index.html?scenario=adclip&color=${i}&name=${encodeURIComponent(PHONE_NAMES[i])}&players=${TOTAL_PHONES}&seed=${SEED + i}`;
+  iframe.src = `/controller/index.html?scenario=adclip&color=${i}&name=${encodeURIComponent(PHONE_NAMES[i])}&players=${TOTAL_PHONES}`;
   screen.appendChild(iframe);
 
   phone.appendChild(notch);
@@ -107,20 +103,16 @@ async function run() {
     controllers: controllerFrames.map((iframe) => iframe.contentWindow),
     titleCard,
     clip: CLIP,
-    aspect: ASPECT,
-    seed: SEED,
-    playerCount: PLAYER_COUNT,
     durationMs: DURATION_MS,
+    // The display's clock at `speed` of the clip's, from now on.
+    slowDisplay: (speed) => applyTimeScale(displayIframe.contentWindow, TIME_SCALE * speed),
     // Sleep in game-time. Clip modules must use this rather than setTimeout
     // whenever their pacing should track the time-scaled clock.
     waitScaled,
   };
 
-  // Stage the scene BEFORE recording starts — bootLocalGame, prefilled
-  // boards, results screen, etc. all happen here so the iframe never
-  // shows its welcome/lobby intermediate state when the screencast goes
-  // live. Without this, every clip cut briefly flashes the HEX STACKER
-  // title that the display defaults to before bootLocalGame transitions.
+  // Stage the scene BEFORE recording starts, so the iframe never shows its
+  // welcome screen when the screencast goes live.
   await clipModule.stage(ctx);
   // Staging may have just swapped screens, and showScreen's fade-through
   // exit keeps the outgoing screen (welcome/lobby) visible ABOVE the staged
@@ -140,17 +132,13 @@ async function run() {
     await new Promise((r) => requestAnimationFrame(() => r()));
   }
 
-  // Apply time-scale right before clip start so staging is unaffected.
-  // Patching both this window AND the display iframe's window — same-origin
-  // so we can reach into it. Canvas-based animations (the game's renderer)
-  // and JS that reads perf.now (gameplay-clip's AI loop, displayGame's
-  // update tick) all follow the slowdown; scaleCssAnimations covers the
+  // Apply time-scale right before clip start so staging is unaffected. The
+  // display gets its own in slowDisplay(); scaleCssAnimations covers the
   // compositor-driven CSS transitions that the clock patch can't reach.
   let cssPoller = null;
   if (TIME_SCALE !== 1) {
-    applyTimeScale(window);
-    if (displayIframe.contentWindow) applyTimeScale(displayIframe.contentWindow);
-    cssPoller = scaleCssAnimations(document);
+    applyTimeScale(window, TIME_SCALE);
+    cssPoller = scaleCssAnimations([document, ...controllerFrames.map((iframe) => iframe.contentDocument)]);
   }
 
   if (params.get('trailer') === '1') window.__AD_GESTURES__ = [];
@@ -180,37 +168,20 @@ async function displayTransitionsSettled(timeoutMs = 2000) {
   }
 }
 
-// Patch performance.now / Date.now / requestAnimationFrame on the given
-// window so the in-page clock advances at TIME_SCALE × wall-clock.
-// Patching RAF as well as the time sources is critical: the display's
-// renderLoop computes engine deltaMs from RAF's timestamp argument, so
-// without this patch the engine would keep ticking at full wall-clock
-// rate while AI dispatch (which uses perf.now) ran at scaled rate — the
-// resulting pace mismatch caused pieces to auto-lock before plans
-// completed, leading to back-half hangs on slower-paced clips.
-//
-// setTimeout is deliberately NOT patched: gameplay-clip staggers its AI
-// moves with a wall-clock setTimeout, and stretching that would change how
-// every gameplay clip plays. Clip modules that need to sleep in game-time
-// use waitScaled() below instead.
-// Idempotent: marked after first patch so calling twice is a no-op.
-function applyTimeScale(win) {
-  if (win.__AD_TIME_PATCHED__) return;
-  win.__AD_TIME_PATCHED__ = true;
+// Patch performance.now and requestAnimationFrame on the given window so the
+// in-page clock advances at `scale` × wall-clock. The core's time is the
+// timestamp of its frames, so it needs the latter.
+function applyTimeScale(win, scale) {
   const origPerf = win.performance.now.bind(win.performance);
-  const origDate = win.Date.now.bind(win.Date);
   const origRAF = win.requestAnimationFrame.bind(win);
   const startPerf = origPerf();
-  const startDate = origDate();
-  const scalePerf = (t) => startPerf + (t - startPerf) * TIME_SCALE;
+  const scalePerf = (t) => startPerf + (t - startPerf) * scale;
   win.performance.now = () => scalePerf(origPerf());
-  win.Date.now = () => startDate + (origDate() - startDate) * TIME_SCALE;
   win.requestAnimationFrame = (cb) => origRAF((timestamp) => cb(scalePerf(timestamp)));
 }
 
 // Sleep for `ms` of GAME time. performance.now is patched by applyTimeScale,
-// so polling it via RAF yields a wall-clock sleep of ms / TIME_SCALE without
-// touching the global setTimeout that gameplay-clip's AI stagger depends on.
+// so polling it via RAF yields a wall-clock sleep of ms / TIME_SCALE.
 function waitScaled(ms) {
   return new Promise((resolve) => {
     const t0 = performance.now();
@@ -234,12 +205,12 @@ function waitScaled(ms) {
 // resampler maps it back to a smooth 60fps fade in game-time.
 //
 // Polled rather than applied once: a transition only becomes an Animation
-// when the class that triggers it lands, which happens after GO. The parent
-// document's only animation is the title card's fade.
-function scaleCssAnimations(doc) {
+// when the class that triggers it lands, which happens after GO. That is the
+// title card's fade, and on the phones the glow of every gesture.
+function scaleCssAnimations(docs) {
   const seen = new WeakSet();
   const apply = () => {
-    for (const anim of doc.getAnimations()) {
+    for (const anim of docs.flatMap((doc) => doc.getAnimations())) {
       if (seen.has(anim)) continue;
       seen.add(anim);
       anim.playbackRate = TIME_SCALE;

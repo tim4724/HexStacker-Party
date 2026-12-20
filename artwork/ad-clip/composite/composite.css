@@ -11,7 +11,6 @@ html, body {
   background: #0a0716;
   color: #fff;
   overflow: hidden;
-  font-family: 'Orbitron', sans-serif;
 }
 
 .stage {
@@ -96,15 +95,15 @@ body.aspect-16x9 .stage {
   background: var(--bg-primary);
 }
 
-/* 4-player gameplay clips (normal4p / pillow4p / neon4p): top-aligned
-   full-width display, ~1920×720 with an 80px gap above. Phones overlap
-   each board's bottom-right corner from below. */
+/* 4-player gameplay clips (normal4p / pillow4p / neon4p): shifted left for
+   a phone at the lower right of each board. */
 body.aspect-16x9.clip-normal4p .display-frame,
 body.aspect-16x9.clip-pillow4p .display-frame,
 body.aspect-16x9.clip-neon4p .display-frame {
   width: 1920px;
-  height: 720px;
-  top: 80px;
+  height: 870px;
+  top: 26px;
+  left: -36px;
   margin: 0;
   align-self: start;
   justify-self: start;
@@ -129,11 +128,12 @@ body.aspect-16x9 .display-frame {
   justify-self: center;
 }
 
-/* logo: drop the display-frame entirely. Its dark #0a0716 backdrop
+/* logo: hide the display-frame, which keeps its size because the core does
+   not boot without one. Its dark #0a0716 backdrop
    (≠ stage --bg-primary) was visible as a darker rectangle through the
    title-card during its 600ms fade-in and the surrounding 400ms xfade —
    read as a band of "different purple" behind the title. */
-body.clip-logo .display-frame { display: none; }
+body.clip-logo .display-frame { visibility: hidden; }
 
 body.aspect-16x9 .phones {
   position: absolute;
@@ -143,32 +143,27 @@ body.aspect-16x9 .phones {
   height: 100%;
 }
 
-/* Phones — 85% of the standard iPhone-ish bezel (240×445 → 204×378).
-   Anchored bottom + right so each phone overlaps its board's bottom-right
-   corner from below. Right anchors offset 30px from each column right edge
-   so phone 3 has breathing room from the viewport boundary. */
+/* Each phone overlaps its board's bottom-right corner from below. */
 body.aspect-16x9 .phone {
   position: absolute;
-  width: 204px;
-  height: 378px;
-  bottom: 30px;
-  transform: none;
+  width: 162px;
+  height: 315px;
+  bottom: 24px;
 }
-body.aspect-16x9 .phone[data-slot="0"] { right: 1410px; }
-body.aspect-16x9 .phone[data-slot="1"] { right: 930px; }
-body.aspect-16x9 .phone[data-slot="2"] { right: 450px; }
-body.aspect-16x9 .phone[data-slot="3"] { right: 30px; }
+body.aspect-16x9 .phone[data-slot="0"] { left: 307px; }
+body.aspect-16x9 .phone[data-slot="1"] { left: 787px; }
+body.aspect-16x9 .phone[data-slot="2"] { left: 1267px; }
+body.aspect-16x9 .phone[data-slot="3"] { left: 1747px; }
 
 /* Only the first four phones appear in the store capture. */
-body .phone--extra { display: none; }
+.phone:nth-child(n+5) { display: none; }
 
 /* Phones step out for clips that don't use them: chaos8p (full-bleed
    8-board layout) and logo (clean title card on a dark backdrop). */
 body.clip-chaos8p .phone,
 body.clip-logo .phone { display: none; }
 
-/* Title card overlay — the logo finale. Centered above the stage, mirroring
-   the lobby brand styling (triad mark + cream wordmark). */
+/* Title card overlay: the logo finale, with the web's own lockup. */
 .title-card {
   position: absolute;
   inset: 0;
@@ -182,7 +177,7 @@ body.clip-logo .phone { display: none; }
      layer at opacity:0, so backdrop-filter would sample its centered
      welcomeBg radial tint and pull a faint glow back through the supposedly
      hidden iframe. Going opaque kills that path. */
-  background: rgb(30, 26, 43);
+  background: var(--bg-primary);
   opacity: 0;
   /* Scaled to game-time during capture by composite.js's
      scaleCssAnimations — the compositor clock ignores the perf.now patch. */
@@ -193,57 +188,13 @@ body.clip-logo .phone { display: none; }
 .title-card.in { opacity: 1; }
 .title-card.hidden { display: none; }
 
-/* Optical lift: with the lone lockup and no copy below it, the wordmark
-   balances at ~3% above geometric centre (plain centring reads low). */
-body.clip-logo .title-card__copy { align-items: center; transform: translateY(-32px); }
-body.clip-logo .title-card__brand { font-size: 120px; text-align: center; }
-
-.title-card__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-/* Mirrors .brand-lockup in shared/theme.css (triad mark + cream wordmark).
-   Inlined because the composite is loaded outside the display iframe and we
-   want the title card to render even if shared CSS load order changes. */
-.title-card__brand {
-  font-family: 'Baloo 2', system-ui, sans-serif;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  font-size: 76px;
-  margin: 0;
-  line-height: 1.1;
-  color: #F7F1E8;
-}
-.title-card__brand-mark {
-  display: block;
-  width: 1.35em;
-  height: auto;
-  margin: 0 0 0.32em;
-}
-body.clip-logo .title-card__brand-mark {
-  margin: 0 auto 0.32em;
-}
-.title-card__brand-sub {
-  display: block;
-  font-size: 0.42em;
-  font-weight: 600;
-  letter-spacing: 0.35em;
-  text-indent: 0.35em;
-  margin-top: 0.1em;
-  text-transform: uppercase;
-  color: #fff3c2;
-}
+/* Optical lift: with no copy below it, the wordmark balances at ~3% above
+   geometric centre (plain centring reads low). */
+.title-card .brand-lockup { margin: 0; font-size: 160px; transform: translateY(-32px); }
 
 /* The trailer composites full-resolution phone screens separately, with
-   touches timed to the recorded moves. Leave clear space for each phone
-   at the lower right of its board. The store preview keeps its own layout. */
+   touches timed to the recorded moves. */
 body.trailer .phones { display: none; }
-body.trailer.aspect-16x9:is(.clip-normal4p, .clip-pillow4p, .clip-neon4p) .display-frame {
-  height: 870px;
-  top: 26px;
-  left: -36px;
-}
 
 body.aspect-16x9.clip-duel .display-frame {
   position: absolute;

@@ -7,6 +7,7 @@ const {
   waitForDisplayGame,
   waitForDisplayPlayers,
   waitForFont,
+  phonePath
 } = require('./helpers');
 
 /**
@@ -40,7 +41,7 @@ async function joinPaperBalloonController(context, roomCode, name) {
   const page = await context.newPage();
   await page.addInitScript((rc) => localStorage.removeItem('clientId_' + rc), roomCode);
   await page.addInitScript(hostStub, name);
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.waitForSelector('#player-identity:not(.hidden)', { timeout: 10000 });
   return page;
@@ -225,7 +226,7 @@ test.describe('Paper Balloon shell contract', () => {
       window.__pb = { left: 0 };
       window.PaperBalloonHost = { leave: () => { window.__pb.left++; } };
     });
-    await controller.goto(`/${roomCode}?test=1`);
+    await controller.goto(phonePath(roomCode));
     await waitForFont(controller);
 
     // No launcher name: the display auto-names the player, and the card is a

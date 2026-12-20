@@ -40,6 +40,8 @@ cp -r "$PROJECT_DIR/public/controller" "$BUILD_DIR/controller"
 find "$BUILD_DIR" -type f \( -name '*.js' -o -name '*.js.map' \) -delete
 # The bundles include all stylesheets, including the font faces.
 find "$BUILD_DIR" -type f -name '*.css' -delete
+# The engine ships as the hashed copies build.js wrote beside the bundles.
+rm -rf "$BUILD_DIR/display/engine"
 # generate-airconsole-html.js strips the browser-only offer and chooser images.
 rm -f "$BUILD_DIR/shared/paperballoon-controller.webp" "$BUILD_DIR/shared/device-setup.svg"
 

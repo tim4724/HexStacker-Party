@@ -2,10 +2,9 @@
 
 // Dev mode (no SERVE_BUNDLES) serves every script/stylesheet in the canonical
 // asset manifest as its own file. The prod bundle concatenates the same list, so
-// a path the server refuses to serve is invisible there. That is exactly how
-// /engine/RoomCore.js shipped 404ing in dev while prod stayed green, silently
-// turning every gallery web capture (which drives the plain dev server) into a
-// welcome-screen shot.
+// a path the server refuses to serve is invisible there: a script once 404'd in dev
+// while prod stayed green, which silently turned every gallery web capture (it drives
+// the plain dev server) into a welcome-screen shot.
 //
 // Boots the real server on an ephemeral port and fetches each asset.
 
@@ -53,4 +52,21 @@ test('every manifest asset is served in dev mode', async () => {
     if (res.status !== 200) broken.push(`${asset} -> ${res.status}`);
   }
   assert.deepEqual(broken, [], 'assets in the manifest that the server will not serve');
+});
+
+test('the display page names the engine files, served with the types the browser needs', async () => {
+  const html = await (await fetch(base + '/')).text();
+  const [, engine] = html.match(/ data-engine="([^"]+)"/) || [];
+  assert.ok(engine, 'no data-engine on the display page');
+  const types = {};
+  for (const url of engine.split(' ')) {
+    const res = await fetch(base + url);
+    await res.arrayBuffer();
+    types[url] = res.status + ' ' + res.headers.get('content-type');
+  }
+  assert.deepEqual(types, {
+    '/display/engine/hexcore.wasm': '200 application/wasm',
+    '/display/engine/atlas-1x.png': '200 image/png',
+    '/display/engine/atlas-full.png': '200 image/png',
+  });
 });

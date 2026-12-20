@@ -1,22 +1,21 @@
 <resources>
     <!--
       Default (English) UI strings for the :tv app. Values mirror
-      `public/shared/i18n.js` `en` (the source of truth) EXACTLY — no TV-invented
-      copy. Strings stored in their RAW i18n form: CSS-style uppercasing is applied
-      at the render site (ChromeButton, #qr-label, .card-level__heading) as the code
-      already does, NOT baked into the data.
+      `public/shared/i18n.js` `en` (the source of truth) EXACTLY: no TV-invented copy.
+      The web recases a few labels for display (i18n.js webLabels); the chrome does
+      the same at the render site (ui/WebLabels.kt), never in this data.
     -->
     <string name="app_name" translatable="false">HexStacker Party</string>
 
     <!-- Brand wordmark (not in i18n.js; identical across all locales). -->
-    <string name="wordmark_main" translatable="false">HEX STACKER</string>
+    <string name="wordmark_main" translatable="false">HexStacker</string>
     <string name="wordmark_sub" translatable="false">PARTY</string>
 
-    <!-- Canvas HUD labels (already-uppercase in the i18n data; drawn verbatim). -->
-    <string name="hold">HOLD</string>
-    <string name="next">NEXT</string>
-    <string name="level">LEVEL</string>
-    <string name="lines">LINES</string>
+    <!-- The labels of the boards, drawn by the engine (HexHost.kt), and GO. -->
+    <string name="hud_hold">Hold</string>
+    <string name="hud_next">Next</string>
+    <string name="hud_empty">Empty</string>
+    <string name="hud_level">Lv %1$d</string>
     <string name="ko">KO</string>
     <string name="go">GO</string>
     <string name="scan_to_rejoin">SCAN</string>
@@ -26,15 +25,17 @@
     <string name="triple_clear">TRIPLE!</string>
 
     <!-- Lobby. -->
-    <string name="scan_hint">Scan code with your phone</string>
+    <string name="lobby_scan">Scan to join</string>
+    <string name="lobby_start">Start game</string>
     <string name="waiting_for_players">Waiting for players</string>
     <string name="level_heading">Level</string>
 
     <!-- Results. -->
     <string name="level_n">Level %1$d</string>
     <string name="new_player">New player</string>
+    <string name="round_winner">%1$s wins!</string>
     <string name="leaderboard_round">This match</string>
-    <string name="leaderboard_heading">Highscores</string>
+    <string name="local_scores">Local highscores</string>
     <string name="leaderboard_record">Highscore</string>
     <string name="leaderboard_new_best">New best</string>
     <string name="play_again">Play Again</string>
@@ -70,11 +71,7 @@
          Doubles as the lobby entry-link label and the screen title. -->
     <string name="licenses_title">Licenses</string>
 
-    <!-- Plurals (i18n start_n_players / n_lines). -->
-    <plurals name="start_n_players">
-        <item quantity="one">START (%1$d player)</item>
-        <item quantity="other">START (%1$d players)</item>
-    </plurals>
+    <!-- Plurals (i18n n_lines). -->
     <plurals name="n_lines">
         <item quantity="one">%1$d line</item>
         <item quantity="other">%1$d lines</item>

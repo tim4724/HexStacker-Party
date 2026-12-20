@@ -35,9 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.hexstacker.core.render.Theme
 import com.hexstacker.tv.R
 
 // The web legal pages the About screen points phones at. The game is played on
@@ -79,15 +77,13 @@ fun AboutScreen(
         }.getOrDefault("")
     }
 
-    // Transparent: the host chrome keeps the lobby backdrop (brand fill +
-    // falling-piece ambient + accent vignette) beneath every lobby page, so the
-    // About push fades only this content over a continuous background.
+    // Transparent: the engine's picture is beneath every lobby page, so the About
+    // push fades only this content over a continuous background.
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val vp = Vp(maxWidth.value, maxHeight.value)
-            val overscan = Theme.Size.tvOverscan.toFloat() // TV title-safe, each edge
-            val overscanH = (vp.wDp * overscan).dp
-            val overscanV = (vp.hDp * overscan).dp
+            val overscanH = (vp.wDp * TV_OVERSCAN).dp
+            val overscanV = (vp.hDp * TV_OVERSCAN).dp
             // Card width / gaps mirror the tvOS AboutView metrics (cardW 360px,
             // row gap 96px, cluster gap ~58px at 1080p) so the two TV ports align.
             val cardW = vp.vminDp(303.75f, 33.3f, 360f)
@@ -180,10 +176,9 @@ private fun LegalQrCard(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = label.uppercase(), // chrome label style, like #qr-label
-            style = AppType.qrScanLabel.copy(
+            text = label,
+            style = AppType.aboutLabel.copy(
                 fontSize = vp.vminSp(19.5f, 2.5f, 27f),
-                letterSpacing = 0.12.em,
                 color = Tokens.textPrimary,
             ),
             maxLines = 1,

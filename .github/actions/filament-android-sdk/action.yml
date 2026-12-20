@@ -1,0 +1,84 @@
+name: Filament Android SDK
+description: >-
+  The Filament fork of native/filament.pin at $FILAMENT_SRC, the NDK it pins, and
+  its Android SDK for both ABIs plus the host matc, restored from the cache or
+  built and saved there. native/scripts/build-android.sh builds on top of it.
+
+# One definition for android.yml, release.yml and filament-cache.yml, which keeps
+# the cache warm on main: only main's caches reach other branches and tags.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Filament pin
+      id: pin
+      shell: bash
+      run: |
+        set -eu
+        . native/filament.pin
+        echo "commit=$FILAMENT_COMMIT" >> "$GITHUB_OUTPUT"
+        echo "remote=$FILAMENT_REMOTE" >> "$GITHUB_OUTPUT"
+
+    # The commit itself, which filament-checkout.sh demands of a FILAMENT_SRC. The
+    # sources on a cache hit too: the installed SDK lacks two headers the engine
+    # compiles against (native/cmake/FilamentSdk.cmake).
+    - name: Fetch the pinned Filament fork
+      shell: bash
+      run: |
+        set -eu
+        SRC="$RUNNER_TEMP/filament"
+        git init -q "$SRC"
+        git -C "$SRC" fetch -q --depth 1 "${{ steps.pin.outputs.remote }}" "${{ steps.pin.outputs.commit }}"
+        git -C "$SRC" checkout -q --detach FETCH_HEAD
+        echo "FILAMENT_SRC=$SRC" >> "$GITHUB_ENV"
+
+    - name: Install the NDK the fork pins
+      shell: bash
+      run: |
+        set -eu
+        NDK_VERSION="$(grep GITHUB_NDK_VERSION "$FILAMENT_SRC/build/common/versions" | cut -d= -f2)"
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+
+    # No restore-keys: a near miss is another Filament. Saved by a step of its own
+    # right after the build, because actions/cache saves only when the whole job
+    # succeeds.
+    - name: Restore the Filament Android SDK
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ runner.temp }}/filament/out/android-release
+          ${{ runner.temp }}/filament/out/prebuilt-tools-release/tools/matc/matc
+        key: filament-android-${{ steps.pin.outputs.commit }}
+
+    # clang, because Filament rejects GCC. `|| true` covers the AAR build.sh makes
+    # after it has installed the slices, which wants another JDK and which nothing
+    # here uses: the test lines are the gate.
+    - name: Build the Filament Android SDK (about an hour)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}/filament
+      env:
+        CC: clang
+        CXX: clang++
+      run: |
+        set -eu
+        sudo apt-get update
+        sudo apt-get install -y ninja-build clang libc++-dev libc++abi-dev \
+          libglu1-mesa-dev libxi-dev libxcomposite-dev libxxf86vm-dev \
+          mesa-common-dev
+        ./build.sh -i -q armeabi-v7a -p android release || true
+        ./build.sh -i -q arm64-v8a   -p android release || true
+        for abi in armeabi-v7a arm64-v8a; do
+          test -f "out/android-release/filament/lib/$abi/libfilament.a"
+        done
+        test -x out/prebuilt-tools-release/tools/matc/matc
+
+    - name: Save the Filament Android SDK
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ runner.temp }}/filament/out/android-release
+          ${{ runner.temp }}/filament/out/prebuilt-tools-release/tools/matc/matc
+        key: filament-android-${{ steps.pin.outputs.commit }}

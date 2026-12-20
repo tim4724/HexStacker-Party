@@ -32,9 +32,9 @@
   var scenario = params.get('scenario');
   var colorIdx = Math.max(0, Math.min(parseInt(params.get('color'), 10) || 0, 7));
   var levelParam = parseInt(params.get('level'), 10);
-  // Mirrors GalleryFixtures.NAMES / LONG_NAMES — keep the two in sync. The
-  // fixture module itself is display-only (it pulls the whole engine in to
-  // build boards), so the controller carries its own copy of the rosters.
+  // Mirrors NAMES and LONG_NAMES in native/session/hex/fixtures.cc — keep the two in sync. The
+  // fixtures are part of the display's engine, so the controller carries its own
+  // copy of the rosters.
   // ?names=long swaps in the 16-char set, the same toggle the display honours.
   var SHORT_NAMES = ['Emma','Jake','Sofia','Liam','Mia','Noah','Ava','Leo'];
   var LONG_NAMES = ['Fabulous Chicken', 'Grumpy Flamingo', 'Majestic Warthog', 'Sneaky Capybara',
@@ -314,6 +314,8 @@
             size = Math.min(w, h) * 0.6; cx = w * 0.35; cy = h * 0.5; dx =  w * 0.5; dy = 0; break;
           case 'hardDrop':
             size = Math.min(w, h) * 0.7; cx = w * 0.5;  cy = h * 0.25; dx = 0; dy =  h * 0.55; break;
+          case 'softDrop':
+            size = Math.min(w, h) * 0.55; cx = w * 0.5; cy = h * 0.3; dx = 0; dy =  h * 0.35; break;
           case 'hold':
             size = Math.min(w, h) * 0.7; cx = w * 0.5;  cy = h * 0.75; dx = 0; dy = -h * 0.55; break;
           case 'rotateCW':

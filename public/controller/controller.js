@@ -57,7 +57,7 @@ function handleMessage(data) {
         reconnectOverlay.classList.add('hidden');
         break;
       case MSG.ERROR:
-        // Display-originated errors (see DisplayInput.js sendTo({type: ERROR}))
+        // Display-originated errors (a full room)
         // may carry a specific reason — surface it as a toast on the bail.
         if (data.message === 'Room not found') bailToWelcome('room_not_found');
         else if (data.message === 'Room is full') bailToWelcome('game_full');

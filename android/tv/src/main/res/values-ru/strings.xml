@@ -1,10 +1,10 @@
 <resources>
     <!-- Russian — values from public/shared/i18n.js `ru`. Only keys the :tv app uses.
          ru uses one/few/many/other plural categories (CLDR). -->
-    <string name="hold">ЗАПАС</string>
-    <string name="next">ОЧЕРЕДЬ</string>
-    <string name="level">УРОВЕНЬ</string>
-    <string name="lines">ЛИНИИ</string>
+    <string name="hud_hold">Запас</string>
+    <string name="hud_next">Очередь</string>
+    <string name="hud_empty">Пусто</string>
+    <string name="hud_level">Ур. %1$d</string>
     <string name="ko">K.O.</string>
     <string name="go">СТАРТ</string>
     <string name="scan_to_rejoin">СКАНИРУЙ</string>
@@ -12,14 +12,16 @@
     <string name="double_clear">DOUBLE</string>
     <string name="triple_clear">TRIPLE!</string>
 
-    <string name="scan_hint">Сканируй код телефоном</string>
+    <string name="lobby_scan">Сканируйте для входа</string>
+    <string name="lobby_start">Начать игру</string>
     <string name="waiting_for_players">Ждём игроков</string>
     <string name="level_heading">Уровень</string>
 
     <string name="level_n">Уровень %1$d</string>
     <string name="new_player">Новый игрок</string>
+    <string name="round_winner">Победа — %1$s!</string>
     <string name="leaderboard_round">Этот матч</string>
-    <string name="leaderboard_heading">Рекорды</string>
+    <string name="local_scores">Местные рекорды</string>
     <string name="leaderboard_record">Рекорд</string>
     <string name="leaderboard_new_best">Новый рекорд</string>
     <string name="play_again">Играть снова</string>
@@ -40,12 +42,6 @@
     <string name="imprint">Выходные данные</string>
     <string name="licenses_title">Лицензии</string>
 
-    <plurals name="start_n_players">
-        <item quantity="one">СТАРТ (%1$d игрок)</item>
-        <item quantity="few">СТАРТ (%1$d игрока)</item>
-        <item quantity="many">СТАРТ (%1$d игроков)</item>
-        <item quantity="other">СТАРТ (%1$d игроков)</item>
-    </plurals>
     <plurals name="n_lines">
         <item quantity="one">%1$d линия</item>
         <item quantity="few">%1$d линии</item>

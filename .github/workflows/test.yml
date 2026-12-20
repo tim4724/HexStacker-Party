@@ -75,3 +75,12 @@ jobs:
       # Both projects in one invocation so they share a single webServer build.
       - name: Run E2E tests
         run: npm run test:e2e:all
+      # Also of a test that passed on its retry. Open one with `npx playwright show-trace`.
+      - name: Keep the traces of failed attempts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-traces
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

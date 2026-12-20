@@ -1,220 +1,208 @@
 {
-  "$comment": "Single source of truth for the cross-platform TV screen gallery. Each scenario maps one canonical key to how every platform renders that state: `web` drives capture-web.mjs (display test harness URL params), `tvos` drives capture-tvos.sh (HEXSHOT/HEXPLAYERS env, mirrored by appletv/UITests/ScreenshotTests.swift), `android` names the Roborazzi PNG emitted by the :tv screenshot tests (collect-shots.mjs renames it to the canonical key). The DATA behind every row comes from server/GalleryFixtures.js (shipped in dist/partycore.js), so all three columns render identical rosters/boards/results; `variant` names a GalleryFixtures board variant. A platform without an entry has no equivalent for that state (e.g. focus states on non-TV web); gen-gallery.mjs renders that as an explicit gap. A `clip` entry is a 5s video (<key>.mp4) instead of a PNG, on one timeline everywhere: 1s of the boards, then the round ends into results. web: capture-web.mjs films the harness scenario; tvos: capture-tvos-clip.sh films the app's HEXCLIP mode; android: the Roborazzi clip test writes frames that encode-android-clip.sh turns into the mp4.",
+  "$comment": "The screens of the cross-platform gallery, one row each. `fixture` is what every platform hands to the core's hex_fixture() (native/session/hex/fixtures.h). `tvOnly`: the web has no such screen.",
+  "tour": {
+    "durationMs": 80000,
+    "steps": [
+      { "at": 0, "shot": "lobby-empty", "chapter": "Lobby" },
+      { "at": 1200, "shot": "lobby-1p" },
+      { "at": 2400, "shot": "lobby-2p" },
+      { "at": 3600, "shot": "lobby" },
+      { "at": 4800, "shot": "lobby-5p" },
+      { "at": 6000, "shot": "lobby-8p" },
+      { "at": 8000, "shot": "lobby-2p" },
+      { "at": 9500, "fixture": { "scenario": "countdown", "players": 2, "replay": true } },
+      { "at": 13000, "fixture": { "scenario": "garbage-attack", "players": 2, "stacked": true, "t": 0 }, "chapter": "Triple clear + garbage" },
+      { "at": 14000, "fixture": { "scenario": "garbage-attack", "players": 2, "stacked": true, "replay": true } },
+      { "at": 21000, "fixture": { "scenario": "results-transition", "players": 2, "replay": true } },
+      { "at": 25000, "shot": "lobby-long-names" },
+      { "at": 27000, "shot": "lobby" },
+      { "at": 28500, "fixture": { "scenario": "countdown", "players": 4, "replay": true }, "chapter": "Four players" },
+      { "at": 32000, "fixture": { "scenario": "bench", "players": 4 } },
+      { "at": 39000, "shot": "pause", "chapter": "Pause" },
+      { "at": 41500, "shot": "game" },
+      { "at": 43000, "fixture": { "scenario": "effects-combo", "players": 4, "replay": true } },
+      { "at": 46000, "shot": "game-3p" },
+      { "at": 47500, "shot": "game-lv8" },
+      { "at": 49000, "shot": "game-lv12" },
+      { "at": 50500, "shot": "game-8p", "chapter": "Eight players" },
+      { "at": 51500, "fixture": { "scenario": "results-transition", "players": 8, "variant": "8p", "host": 0, "replay": true } },
+      { "at": 55500, "shot": "disconnected-controller", "chapter": "Reconnect" },
+      { "at": 57500, "shot": "reconnecting" },
+      { "at": 59000, "shot": "disconnected-display" },
+      { "at": 61000, "fixture": { "scenario": "results-transition", "players": 4, "host": 0, "replay": true }, "chapter": "Results" },
+      { "at": 65000, "shot": "results-highscores-solo" },
+      { "at": 67000, "shot": "create-error-retry" },
+      { "at": 68500, "shot": "create-error" },
+      { "at": 70000, "shot": "lobby-empty" },
+      { "at": 71500, "shot": "about", "chapter": "About + licenses" },
+      { "at": 73500, "shot": "licenses" },
+      { "at": 75500, "shot": "license-text" },
+      { "at": 77500, "shot": "lobby-highscores" }
+    ]
+  },
   "scenarios": [
     {
       "key": "lobby",
       "title": "Lobby (4 players)",
-      "web": { "scenario": "lobby", "players": 4, "params": { "host": 0 } },
-      "tvos": { "shot": "lobby", "players": 4 },
-      "android": { "file": "lobby" }
+      "fixture": { "scenario": "lobby", "players": 4, "host": 0 }
+    },
+    {
+      "key": "lobby-1p",
+      "title": "Lobby (1 player)",
+      "fixture": { "scenario": "lobby", "players": 1, "host": 0 }
     },
     {
       "key": "lobby-2p",
       "title": "Lobby (2 players + empty slots)",
-      "web": { "scenario": "lobby", "players": 2, "params": { "host": 0 } },
-      "tvos": { "shot": "lobby", "players": 2 },
-      "android": { "file": "lobby_2p" }
+      "fixture": { "scenario": "lobby", "players": 2, "host": 0 }
+    },
+    {
+      "key": "lobby-5p",
+      "title": "Lobby (5 players)",
+      "fixture": { "scenario": "lobby", "players": 5, "host": 0 }
     },
     {
       "key": "lobby-8p",
       "title": "Lobby (8 players)",
-      "web": { "scenario": "lobby", "players": 8, "params": { "host": 0 } },
-      "tvos": { "shot": "lobby", "players": 8 },
-      "android": { "file": "lobby_8p" }
+      "fixture": { "scenario": "lobby", "players": 8, "host": 0 }
     },
     {
       "key": "lobby-long-names",
       "title": "Lobby (16-char names)",
-      "web": { "scenario": "lobby", "players": 4, "params": { "host": 0, "names": "long" } },
-      "tvos": { "shot": "lobby-long", "players": 4 },
-      "android": { "file": "lobby_long_names" }
+      "fixture": { "scenario": "lobby", "players": 4, "host": 0, "names": "long" }
     },
     {
       "key": "lobby-empty",
       "title": "Lobby (waiting)",
-      "web": { "scenario": "lobby", "players": 0 },
-      "tvos": { "shot": "lobby-empty", "players": 0 },
-      "android": { "file": "lobby_waiting" }
+      "fixture": { "scenario": "lobby", "players": 0 }
     },
     {
       "key": "lobby-highscores",
       "title": "Lobby (highscore #1)",
-      "web": { "scenario": "lobby", "players": 4, "params": { "host": 0, "highscores": 1 } },
-      "tvos": { "shot": "lobby-highscores", "players": 4 },
-      "android": { "file": "lobby_highscores" }
+      "fixture": { "scenario": "lobby", "players": 4, "host": 0, "highscores": true }
     },
     {
       "key": "countdown",
       "title": "Countdown",
-      "web": { "scenario": "countdown", "players": 4 },
-      "tvos": { "shot": "countdown", "players": 4 },
-      "android": { "file": "countdown" }
+      "fixture": { "scenario": "countdown", "players": 4 }
     },
     {
       "key": "game",
       "title": "Game, Normal tier (Lv 1)",
-      "web": { "scenario": "playing", "players": 4, "params": { "variant": "lv1" } },
-      "tvos": { "shot": "game", "players": 4 },
-      "android": { "file": "game_lv1" }
+      "fixture": { "scenario": "playing", "players": 4, "variant": "lv1" }
     },
     {
       "key": "game-lv8",
       "title": "Game, Pillow tier (Lv 8)",
-      "web": { "scenario": "playing", "players": 4, "params": { "variant": "lv8" } },
-      "tvos": { "shot": "game-lv8", "players": 4 },
-      "android": { "file": "game_lv8" }
+      "fixture": { "scenario": "playing", "players": 4, "variant": "lv8" }
     },
     {
       "key": "game-lv12",
       "title": "Game, Neon tier (Lv 12)",
-      "web": { "scenario": "playing", "players": 4, "params": { "variant": "lv12" } },
-      "tvos": { "shot": "game-lv12", "players": 4 },
-      "android": { "file": "game_lv12" }
+      "fixture": { "scenario": "playing", "players": 4, "variant": "lv12" }
     },
     {
       "key": "game-2p",
       "title": "Game, 2 boards (Normal tier + garbage meter)",
-      "web": { "scenario": "playing", "players": 2, "params": { "variant": "2p" } },
-      "tvos": { "shot": "game-2p", "players": 2 },
-      "android": { "file": "game_2p" }
+      "fixture": { "scenario": "playing", "players": 2, "variant": "2p" }
     },
     {
       "key": "game-garbage",
       "title": "Garbage (raised and incoming)",
-      "web": { "scenario": "playing", "players": 2, "params": { "variant": "garbage" } },
-      "tvos": { "shot": "game-garbage", "players": 2 },
-      "android": { "file": "game_garbage" }
+      "fixture": { "scenario": "playing", "players": 2, "variant": "garbage" }
     },
     {
       "key": "game-3p",
       "title": "Game, 3 boards (Normal/Pillow mix)",
-      "web": { "scenario": "playing", "players": 3, "params": { "variant": "3p" } },
-      "tvos": { "shot": "game-3p", "players": 3 },
-      "android": { "file": "game_3p" }
+      "fixture": { "scenario": "playing", "players": 3, "variant": "3p" }
     },
     {
       "key": "game-4p",
       "title": "Game, 4 boards (Normal/Pillow mix)",
-      "web": { "scenario": "playing", "players": 4, "params": { "variant": "4p" } },
-      "tvos": { "shot": "game-4p", "players": 4 },
-      "android": { "file": "game_4p" }
+      "fixture": { "scenario": "playing", "players": 4, "variant": "4p" }
     },
     {
       "key": "game-8p",
       "title": "Game, 8 boards (mixed tiers + KO)",
-      "web": { "scenario": "playing", "players": 8, "params": { "variant": "8p" } },
-      "tvos": { "shot": "game-8p", "players": 8 },
-      "android": { "file": "game_8p" }
+      "fixture": { "scenario": "playing", "players": 8, "variant": "8p" }
     },
     {
       "key": "pause",
       "title": "Paused",
-      "web": { "scenario": "pause", "players": 4, "params": { "host": 0 } },
-      "tvos": { "shot": "pause", "players": 4 },
-      "android": { "file": "pause" }
+      "fixture": { "scenario": "pause", "players": 4, "host": 0 }
     },
     {
       "key": "pause-music",
       "title": "Paused (music switch focused)",
-      "tvos": { "shot": "pause-music", "players": 4, "note": "focus state; no web equivalent" },
-      "android": { "file": "pause_music", "note": "focused visual seeded (headless host has no real focus)" }
+      "fixture": { "scenario": "pause", "players": 4, "host": 0 },
+      "tvOnly": true
     },
     {
       "key": "disconnected-controller",
       "title": "Disconnected, one controller (per-board QR)",
-      "web": { "scenario": "disconnected-controller", "players": 4 },
-      "tvos": { "shot": "disconnected-controller", "players": 4 },
-      "android": { "file": "disconnected_controller" }
+      "fixture": { "scenario": "disconnected-controller", "players": 4 }
     },
     {
       "key": "create-error-retry",
       "title": "Create room failed (auto-retrying)",
-      "web": { "scenario": "create-error-retry", "players": 0 },
-      "tvos": { "shot": "create-error-retry", "players": 0 },
-      "android": { "file": "create_error_retry" }
+      "fixture": { "scenario": "create-error-retry", "players": 0 }
     },
     {
       "key": "create-error",
       "title": "Create room failed (disconnected)",
-      "web": { "scenario": "create-error", "players": 0 },
-      "tvos": { "shot": "create-error", "players": 0 },
-      "android": { "file": "create_error" }
+      "fixture": { "scenario": "create-error", "players": 0 }
     },
     {
       "key": "reconnecting",
       "title": "Display reconnecting (full screen)",
-      "web": { "scenario": "reconnecting", "players": 4 },
-      "tvos": { "shot": "reconnecting", "players": 4 },
-      "android": { "file": "connection_reconnecting" }
+      "fixture": { "scenario": "reconnecting", "players": 4 }
     },
     {
       "key": "disconnected-display",
       "title": "Display disconnected (full screen)",
-      "web": { "scenario": "disconnected", "players": 4, "params": { "host": 0 } },
-      "tvos": { "shot": "disconnected-display", "players": 4 },
-      "android": { "file": "connection_disconnected" }
+      "fixture": { "scenario": "disconnected", "players": 4, "host": 0 }
     },
     {
       "key": "results",
       "title": "Results",
-      "web": { "scenario": "results", "players": 4, "params": { "host": 0 } },
-      "tvos": { "shot": "results", "players": 4 },
-      "android": { "file": "results" }
+      "fixture": { "scenario": "results", "players": 4, "host": 0 }
     },
     {
       "key": "results-solo",
       "title": "Results (solo)",
-      "web": { "scenario": "results", "players": 1, "params": { "host": 0 } },
-      "tvos": { "shot": "results-solo", "players": 1 },
-      "android": { "file": "results_solo" }
+      "fixture": { "scenario": "results", "players": 1, "host": 0 }
     },
     {
       "key": "results-8p",
       "title": "Results (8 players)",
-      "web": { "scenario": "results", "players": 8, "params": { "host": 0 } },
-      "tvos": { "shot": "results", "players": 8 },
-      "android": { "file": "results_8p" }
+      "fixture": { "scenario": "results", "players": 8, "host": 0 }
     },
     {
       "key": "results-highscores",
       "title": "Results + highscores",
-      "web": { "scenario": "results", "players": 4, "params": { "host": 0, "highscores": 1 } },
-      "tvos": { "shot": "results-highscores", "players": 4 },
-      "android": { "file": "results_highscores" }
+      "fixture": { "scenario": "results", "players": 4, "host": 0, "highscores": true }
     },
     {
       "key": "results-highscores-solo",
       "title": "Results + highscores (solo)",
-      "web": { "scenario": "results", "players": 1, "params": { "host": 0, "highscores": 1 } },
-      "tvos": { "shot": "results-highscores", "players": 1 },
-      "android": { "file": "results_highscores_solo" }
+      "fixture": { "scenario": "results", "players": 1, "host": 0, "highscores": true }
     },
     {
       "key": "results-highscores-8p",
       "title": "Results + highscores (8 players)",
-      "web": { "scenario": "results", "players": 8, "params": { "host": 0, "highscores": 1 } },
-      "tvos": { "shot": "results-highscores", "players": 8 },
-      "android": { "file": "results_highscores_8p" }
-    },
-    {
-      "key": "results-transition",
-      "title": "Clip: round end into results + highscores (4 players)",
-      "clip": true,
-      "web": { "scenario": "results-transition", "players": 4, "params": { "host": 0, "variant": "lv1" } },
-      "tvos": {},
-      "android": {}
+      "fixture": { "scenario": "results", "players": 8, "host": 0, "highscores": true }
     },
     {
       "key": "about",
       "title": "About (Privacy / Imprint)",
-      "tvos": { "shot": "about", "players": 0 },
-      "android": { "file": "about" }
+      "fixture": { "scenario": "lobby", "players": 0 },
+      "tvOnly": true
     },
     {
       "key": "licenses",
       "title": "Licenses",
-      "tvos": { "shot": "licenses", "players": 0 },
-      "android": { "file": "licenses" }
+      "fixture": { "scenario": "lobby", "players": 0 },
+      "tvOnly": true
     }
   ]
 }

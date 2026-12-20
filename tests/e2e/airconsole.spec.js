@@ -71,10 +71,10 @@ async function setupMockPage(page, opts = {}) {
   await page.addInitScript({ path: MOCK_SCRIPT });
 }
 
-async function createMockSession(context, screenPage) {
+async function createMockSession(context, screenPage, query = '?nosurface=1') {
   await setupMockPage(screenPage);
   await screenPage.setViewportSize({ width: 1280, height: 720 });
-  await screenPage.goto('/screen.html');
+  await screenPage.goto('/screen.html' + query);
   await waitForFont(screenPage);
   await screenPage.waitForSelector('#lobby-screen:not(.hidden)', { timeout: 10000 });
 
@@ -93,6 +93,26 @@ async function createMockSession(context, screenPage) {
     screenPage,
     ctrlPage,
   };
+}
+
+// ---- What the display says of itself (both modes) ----
+
+const displayPlayers = (frame) => frame.evaluate(() => DisplayCore.state().snapshot.players);
+
+async function waitForPlayers(frame, count) {
+  await frame.waitForFunction((n) => {
+    const { snapshot } = DisplayCore.state();
+    return snapshot && Object.keys(snapshot.players).length === n;
+  }, count, { timeout: 15000 });
+}
+
+// A digit lasts a second. One that outlives it is not counting.
+async function expectCountdownHeld(frame) {
+  await frame.waitForFunction(() => coreDoc.pause, null, { timeout: 5000 });
+  const digit = await frame.evaluate(() => coreDoc.countdown);
+  expect(digit).not.toBeNull();
+  await frame.waitForTimeout(1300);
+  expect(await frame.evaluate(() => coreDoc.countdown)).toBe(digit);
 }
 
 // ---- Live mode helpers ----
@@ -267,10 +287,10 @@ test.describe('AirConsole Integration', () => {
   // so it keeps the host role and its Play Again / New Game buttons. The
   // leaver is device 102. Returns the session plus the leaver's page so the
   // caller can drive a restart and assert the leaver was dropped.
-  // In AirConsole the players Map is keyed by deviceId (peerIndex === deviceId).
+  // In AirConsole the roster is keyed by deviceId (peerIndex === deviceId).
   async function reachResultsWithDisconnectedLeaver(context, page) {
     const s = await createSession(context, page);
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     // Second controller (the player who will disconnect mid-game)
@@ -283,7 +303,7 @@ test.describe('AirConsole Integration', () => {
     // latency assertions, and this one is the second full controller booting while
     // the other mock AC tests run their own games on neighbouring workers.
     await leaverPage.waitForSelector('#lobby-screen:not(.hidden)', { timeout: 15000 });
-    await s.screenFrame.waitForFunction(() => players.size === 2, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 2);
 
     // High start level on both boards so the game tops out quickly.
     for (const fr of [s.ctrlFrame, leaverPage.mainFrame()]) {
@@ -296,16 +316,16 @@ test.describe('AirConsole Integration', () => {
 
     // Host starts the game; leaver disconnects during the countdown.
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'countdown', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown', null, { timeout: 15000 });
     await leaverPage.evaluate(() => window.airconsole.triggerDisconnect());
-    await s.screenFrame.waitForFunction(() => disconnectedQRs.has(102), null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().disconnected.includes(102), null, { timeout: 15000 });
 
     // Game plays out with the host and reaches RESULTS.
     await s.screenFrame.waitForSelector('#results-screen:not(.hidden)', { timeout: 60000 });
     await s.ctrlFrame.waitForSelector('#gameover-screen:not(.hidden)', { timeout: 60000 });
 
     // Precondition for the bug: the disconnected player is still in the room.
-    expect(await s.screenFrame.evaluate(() => players.has(102))).toBe(true);
+    expect(await displayPlayers(s.screenFrame)).toHaveProperty('102');
 
     return { s, leaverPage };
   }
@@ -314,11 +334,108 @@ test.describe('AirConsole Integration', () => {
     const s = await createSession(context, page);
 
     await s.screenFrame.waitForFunction(() => {
-      return typeof party !== 'undefined' && party && party._ready
-        && typeof currentScreen !== 'undefined' && currentScreen === 'lobby';
+      return typeof adapter !== 'undefined' && adapter.connected
+        && DisplayCore.state().room && currentScreen === 'lobby';
     }, null, { timeout: 15000 });
 
-    expect(await s.screenFrame.evaluate(() => party.constructor.name)).toBe('AirConsoleAdapter');
+    expect(await s.screenFrame.evaluate(() => adapter.constructor.name)).toBe('AirConsoleAdapter');
+  });
+
+  // The SDK says everything once and does not wait for the engine to load.
+  test('nothing AirConsole says while the engine boots is lost', { tag: '@smoke' }, async ({ page, context }) => {
+    test.skip(!USE_MOCK, 'Requires mock SDK events');
+    let arrive;
+    const arrived = new Promise((resolve) => { arrive = resolve; });
+    await page.route('**/hexcore.*.wasm', async (route) => {
+      await arrived;
+      await route.continue();
+    });
+    await setupMockPage(page);
+    // What the web display left in this browser is not AirConsole's.
+    await page.addInitScript(() => localStorage.setItem('stacker_muted', '1'));
+    await page.goto('/screen.html?nosurface=1');
+    expect(await page.evaluate(() => coreDoc.muted)).toBe(false);
+
+    const open = async (deviceId, nickname) => {
+      const ctrl = await context.newPage();
+      await setupMockPage(ctrl, { deviceId, nickname });
+      await ctrl.goto('/controller.html');
+      await ctrl.waitForFunction(() => party && party.connected);
+      return ctrl;
+    };
+    const [host, leaver] = await Promise.all([open(101, 'Early'), open(102, 'Leaver')]);
+    await host.evaluate(() => airconsole.triggerProfileChange('Renamed'));
+    await leaver.evaluate(() => airconsole.triggerDisconnect());
+    await page.evaluate(() => airconsole.triggerAdShow());
+    // All of it has come in, and the core is not there yet.
+    await page.waitForFunction(() => airconsole.getControllerDeviceIds().join() === '101'
+      && unheard.some((frame) => frame.data && frame.data.name === 'Renamed'));
+    expect(await page.evaluate(() => DisplayCore.state())).toEqual({});
+
+    arrive();
+    await waitForPlayers(page.mainFrame(), 1);
+    expect(await displayPlayers(page.mainFrame())).toMatchObject({ 101: { name: 'Renamed' } });
+    expect(await page.evaluate(() => coreDoc.muted)).toBe(false);
+    // The snapshot reached the phone, and the ad still holds the round.
+    await host.locator('#start-btn').click();
+    await page.waitForFunction(() => DisplayCore.state().roomState === 'countdown');
+    expect(await page.evaluate(() => DisplayCore.state().pauseReason)).toBe('auto');
+    await page.evaluate(() => airconsole.triggerAdComplete());
+    await page.waitForFunction(() => DisplayCore.state().roomState === 'playing');
+  });
+
+  test('the display speaks the language of the AirConsole profile', async ({ page }) => {
+    test.skip(!USE_MOCK, 'Requires a mock profile');
+    await setupMockPage(page);
+    await page.addInitScript(() => { window.__AC_LANGUAGE = 'fr-FR'; });
+    await page.goto('/screen.html?nosurface=1');
+    await expect(page.locator('#start-btn')).toHaveText('En attente de joueurs');
+    await expect(page.locator('.card-level__heading').first()).toHaveText('Niveau');
+    await expect(page.locator('#play-again-btn')).toHaveText('Rejouer');
+  });
+
+  // 101 joins first, so it hosts whenever AirConsole names no one.
+  test('the room follows the AirConsole master as players join, upgrade and leave', async ({ page, context }) => {
+    test.skip(!USE_MOCK, 'Requires mock SDK events');
+    const s = await createSession(context, page);
+    const hostIs = (id) => s.screenFrame.waitForFunction(
+      (peer) => DisplayCore.state().snapshot.hostPeerIndex === peer, id, { timeout: 5000 });
+    const join = async (deviceId, nickname) => {
+      const ctrl = await context.newPage();
+      await setupMockPage(ctrl, { deviceId, nickname });
+      await ctrl.goto('/controller.html');
+      return ctrl;
+    };
+    await hostIs(101);
+
+    await s.screenPage.evaluate(() => { window.__AC_MASTER = 102; });
+    const c2 = await join(102, 'Bob');
+    await waitForPlayers(s.screenFrame, 2);
+    await hostIs(102);
+
+    const c3 = await join(103, 'Cem');
+    await waitForPlayers(s.screenFrame, 3);
+    await s.screenPage.evaluate(() => airconsole.triggerPremium(103));
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().snapshot.hostPeerIndex)).toBe(103);
+
+    await s.screenPage.evaluate(() => { window.__AC_MASTER = 102; });
+    await c3.evaluate(() => airconsole.triggerDisconnect());
+    await waitForPlayers(s.screenFrame, 2);
+    await hostIs(102);
+
+    await c2.locator('#start-btn').click();
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown');
+  });
+
+  // The other tests run without a surface: no board is drawn.
+  test('the match is drawn', async ({ page, context }) => {
+    test.skip(!USE_MOCK, 'Requires a mock session');
+    _session = await createMockSession(context, page, '');
+    await _session.ctrlFrame.locator('#start-btn').click();
+    await page.waitForFunction(() => {
+      const { roomState, ready, layout } = DisplayCore.state();
+      return roomState === 'playing' && ready && layout.length === 1;
+    }, null, { timeout: 60000 });
   });
 
   // Regression: the AirConsole simulator tears down the master controller's
@@ -329,7 +446,7 @@ test.describe('AirConsole Integration', () => {
   test('screen neutralizes history APIs in AirConsole mode', async ({ page, context }) => {
     const s = await createSession(context, page);
     await s.screenFrame.waitForFunction(
-      () => typeof party !== 'undefined' && party && party._ready,
+      () => typeof adapter !== 'undefined' && adapter.connected,
       null, { timeout: 15000 }
     );
 
@@ -352,7 +469,7 @@ test.describe('AirConsole Integration', () => {
   test('controller connects and reaches lobby', async ({ page, context }) => {
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
 
     await s.ctrlFrame.waitForFunction(() => {
       return typeof currentScreen !== 'undefined' && currentScreen === 'lobby'
@@ -360,6 +477,11 @@ test.describe('AirConsole Integration', () => {
     }, null, { timeout: 15000 });
 
     expect(await s.ctrlFrame.evaluate(() => party.constructor.name)).toBe('AirConsoleAdapter');
+
+    // What the display says to one phone alone gets there. Controllers do not
+    // ping by themselves here.
+    await s.ctrlFrame.evaluate(() => sendToDisplay(MSG.PING, { t: Date.now() }));
+    await s.ctrlFrame.waitForFunction(() => lastPongTime > 0, null, { timeout: 5000 });
 
     // AirConsole owns leaving and the name: no leave buttons, and the name on
     // the lobby card opens AirConsole's profile editor.
@@ -376,6 +498,8 @@ test.describe('AirConsole Integration', () => {
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', 'https://paperballoon.games/' + key);
     }
+
+    await expect(s.screenFrame.locator('#lobby-version-label')).toHaveText(/\S/);
 
     // The SDK calls are only observable on the mock; live they'd open the
     // real profile editor and a browser tab.
@@ -405,12 +529,12 @@ test.describe('AirConsole Integration', () => {
     await c2.goto('/controller.html');
     await c2.waitForSelector('#lobby-screen:not(.hidden)', { timeout: 10000 });
 
-    await s.screenFrame.waitForFunction(() => players.size >= 2, null, { timeout: 10000 });
+    await waitForPlayers(s.screenFrame, 2);
 
     // A delayed tap from a controller that no longer owns Start is harmless.
     expect(await s.screenFrame.evaluate(() => {
-      handleControllerMessage(102, { type: MSG.START_GAME });
-      return roomState;
+      DisplayCore.relay(JSON.stringify({ type: 'message', from: 102, data: { type: MSG.START_GAME } }));
+      return DisplayCore.state().roomState;
     })).toBe('lobby');
 
     // Wait for the host controller to reflect the 2nd join before clicking —
@@ -428,8 +552,8 @@ test.describe('AirConsole Integration', () => {
       return document.getElementById('countdown-overlay').classList.contains('hidden');
     }, null, { timeout: 10000 });
     expect(await s.screenFrame.evaluate(() => {
-      handleControllerMessage(102, { type: MSG.RETURN_TO_LOBBY });
-      return roomState;
+      DisplayCore.relay(JSON.stringify({ type: 'message', from: 102, data: { type: MSG.RETURN_TO_LOBBY } }));
+      return DisplayCore.state().roomState;
     })).toBe('playing');
     await c2.close();
   });
@@ -437,7 +561,7 @@ test.describe('AirConsole Integration', () => {
   test('single player: lobby → game → results', async ({ page, context }) => {
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => {
       return currentScreen === 'lobby' && playerColor !== null;
     }, null, { timeout: 15000 });
@@ -451,7 +575,7 @@ test.describe('AirConsole Integration', () => {
 
     await s.ctrlFrame.locator('#start-btn').click();
 
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
     await s.ctrlFrame.waitForSelector('#game-screen:not(.hidden):not(.countdown)', { timeout: 15000 });
 
     // Live mode: game physics run on rAF in the screen window; if it gets
@@ -461,7 +585,7 @@ test.describe('AirConsole Integration', () => {
     const resultsTimeout = USE_MOCK ? 60000 : 120000;
     await s.screenFrame.waitForSelector('#results-screen:not(.hidden)', { timeout: resultsTimeout });
     await s.ctrlFrame.waitForSelector('#gameover-screen:not(.hidden)', { timeout: resultsTimeout });
-    expect(await s.screenFrame.evaluate(() => roomState)).toBe('results');
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().roomState)).toBe('results');
   });
 
   test('play again works after results', async ({ page, context }) => {
@@ -471,7 +595,7 @@ test.describe('AirConsole Integration', () => {
     }
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     await s.ctrlFrame.evaluate(() => {
@@ -482,16 +606,16 @@ test.describe('AirConsole Integration', () => {
 
     // First game
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
     await s.ctrlFrame.waitForSelector('#game-screen:not(.hidden):not(.countdown)', { timeout: 15000 });
     await s.screenFrame.waitForSelector('#results-screen:not(.hidden)', { timeout: 60000 });
     await s.ctrlFrame.waitForSelector('#gameover-screen:not(.hidden)', { timeout: 60000 });
 
     await s.ctrlFrame.locator('#play-again-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
     await s.ctrlFrame.waitForSelector('#game-screen:not(.hidden):not(.countdown)', { timeout: 15000 });
 
-    expect(await s.screenFrame.evaluate(() => roomState)).toBe('playing');
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().roomState)).toBe('playing');
   });
 
   test('Play Again drops a player who disconnected mid-game', async ({ page, context }) => {
@@ -505,10 +629,9 @@ test.describe('AirConsole Integration', () => {
       // Host clicks Play Again — the disconnected player must NOT carry over.
       await s.ctrlFrame.locator('#play-again-btn').click();
       await s.screenFrame.waitForFunction(
-        () => roomState === 'countdown' || roomState === 'playing', null, { timeout: 15000 });
+        () => DisplayCore.state().roomState === 'countdown' || DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
 
-      expect(await s.screenFrame.evaluate(() => players.has(102))).toBe(false);
-      expect(await s.screenFrame.evaluate(() => players.size)).toBe(1);
+      expect(Object.keys(await displayPlayers(s.screenFrame))).toEqual(['101']);
     } finally {
       await leaverPage.close();
     }
@@ -524,10 +647,9 @@ test.describe('AirConsole Integration', () => {
     try {
       // Host clicks New Game — the disconnected player must NOT land in the lobby.
       await s.ctrlFrame.locator('#new-game-btn').click();
-      await s.screenFrame.waitForFunction(() => roomState === 'lobby', null, { timeout: 15000 });
+      await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'lobby', null, { timeout: 15000 });
 
-      expect(await s.screenFrame.evaluate(() => players.has(102))).toBe(false);
-      expect(await s.screenFrame.evaluate(() => players.size)).toBe(1);
+      expect(Object.keys(await displayPlayers(s.screenFrame))).toEqual(['101']);
     } finally {
       await leaverPage.close();
     }
@@ -540,7 +662,7 @@ test.describe('AirConsole Integration', () => {
     }
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 10000 });
+    await waitForPlayers(s.screenFrame, 1);
 
     await s.ctrlPage.evaluate(() => window.airconsole.triggerDisconnect());
 
@@ -554,18 +676,19 @@ test.describe('AirConsole Integration', () => {
     const s = await createSession(context, page);
     await s.screenPage.evaluate(() => {
       window.__beats = [];
-      window.playCountdownBeep = () => window.__beats.push(countdownNumber.textContent);
+      // A cue comes out just ahead of the digit it belongs to, in the same task.
+      window.playCountdownBeep = () => queueMicrotask(() => window.__beats.push(countdownNumber.textContent));
       airconsole.triggerAdShow();
       airconsole.triggerPause();
     });
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'countdown');
-    expect(await s.screenFrame.evaluate(() => {
-      airconsole.triggerAdComplete();
-      return [paused, countdown.timer, countdown.remaining, window.__beats];
-    })).toEqual([true, null, 3, []]);
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown');
+    await s.screenPage.evaluate(() => airconsole.triggerAdComplete());
+    await expectCountdownHeld(s.screenFrame);
+    expect(await s.screenFrame.evaluate(() => [DisplayCore.state().paused, coreDoc.countdown, window.__beats]))
+      .toEqual([true, 3, []]);
     await s.screenPage.evaluate(() => airconsole.triggerResume());
-    await s.screenFrame.waitForFunction(() => roomState === 'playing' && !paused);
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing' && !DisplayCore.state().paused);
     expect(await s.screenFrame.evaluate(() => window.__beats)).toEqual(['3', '2', '1', 'GO']);
     await expect(s.ctrlFrame.locator('#game-screen')).not.toHaveClass(/countdown/);
   });
@@ -577,7 +700,7 @@ test.describe('AirConsole Integration', () => {
     }
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     // Max level for fast game
@@ -589,25 +712,25 @@ test.describe('AirConsole Integration', () => {
 
     // Start game — enters COUNTDOWN before PLAYING
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'countdown', null, { timeout: 10000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown', null, { timeout: 10000 });
 
-    // Pause/resume during COUNTDOWN — verifies clearCountdownTimers() path
+    // Pause/resume during COUNTDOWN
     await s.screenPage.evaluate(() => window.airconsole.triggerPause());
-    await s.screenFrame.waitForFunction(() => paused === true, null, { timeout: 5000 });
-    expect(await s.screenFrame.evaluate(() => countdown.timer == null)).toBe(true);
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === true, null, { timeout: 5000 });
+    await expectCountdownHeld(s.screenFrame);
     await s.screenPage.evaluate(() => window.airconsole.triggerResume());
-    await s.screenFrame.waitForFunction(() => paused === false, null, { timeout: 5000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === false, null, { timeout: 5000 });
 
     // Countdown resumes and game starts
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
 
     // Pause/resume during PLAYING
     await s.screenPage.evaluate(() => window.airconsole.triggerPause());
-    await s.screenFrame.waitForFunction(() => paused === true, null, { timeout: 5000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === true, null, { timeout: 5000 });
     await s.screenPage.evaluate(() => window.airconsole.triggerResume());
-    await s.screenFrame.waitForFunction(() => paused === false, null, { timeout: 5000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === false, null, { timeout: 5000 });
 
-    expect(await s.screenFrame.evaluate(() => roomState)).toBe('playing');
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().roomState)).toBe('playing');
   });
 
   // Regression: an AirConsole platform pause rides the display-internal AUTO
@@ -623,24 +746,24 @@ test.describe('AirConsole Integration', () => {
     }
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     // Start level 1: the round has to outlive the whole sequence below.
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 20000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 20000 });
 
-    await s.screenFrame.evaluate(() => pauseGame());
-    await s.screenFrame.waitForFunction(() => pauseReason === 'manual', null, { timeout: 5000 });
+    await s.screenFrame.evaluate(() => DisplayCore.event(HEX_EV.PAUSE));
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().pauseReason === 'manual', null, { timeout: 5000 });
 
     for (const [freeze, thaw] of [['triggerPause', 'triggerResume'], ['triggerAdShow', 'triggerAdComplete']]) {
       await s.screenPage.evaluate((m) => window.airconsole[m](), freeze);
-      await s.screenFrame.evaluate(() => resumeGame());
+      await s.screenFrame.evaluate(() => DisplayCore.event(HEX_EV.PAUSE));
       await s.screenPage.evaluate((m) => window.airconsole[m](), thaw);
       // Still the host's freeze, still frozen, and the controller still sees a
       // pause it can act on.
-      expect(await s.screenFrame.evaluate(() => pauseReason)).toBe('manual');
-      expect(await s.screenFrame.evaluate(() => paused)).toBe(true);
+      expect(await s.screenFrame.evaluate(() => DisplayCore.state().pauseReason)).toBe('manual');
+      expect(await s.screenFrame.evaluate(() => DisplayCore.state().paused)).toBe(true);
     }
     await s.ctrlFrame.waitForFunction(
       () => !document.getElementById('pause-overlay').classList.contains('hidden'),
@@ -648,9 +771,9 @@ test.describe('AirConsole Integration', () => {
 
     // Continue still works: the pause was never handed to a reason that would
     // refuse it.
-    await s.screenFrame.evaluate(() => resumeGame());
-    await s.screenFrame.waitForFunction(() => paused === false, null, { timeout: 5000 });
-    expect(await s.screenFrame.evaluate(() => roomState)).toBe('playing');
+    await s.screenFrame.evaluate(() => DisplayCore.event(HEX_EV.PAUSE));
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === false, null, { timeout: 5000 });
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().roomState)).toBe('playing');
   });
 
   test('ad pause/resume during gameplay', async ({ page, context }) => {
@@ -660,7 +783,7 @@ test.describe('AirConsole Integration', () => {
     }
     const s = await createSession(context, page);
 
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     await s.ctrlFrame.evaluate(() => {
@@ -671,25 +794,25 @@ test.describe('AirConsole Integration', () => {
 
     // Start game — enters COUNTDOWN before PLAYING
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'countdown', null, { timeout: 10000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'countdown', null, { timeout: 10000 });
 
-    // Ad during COUNTDOWN — verifies clearCountdownTimers() path
+    // Ad during COUNTDOWN
     await s.screenPage.evaluate(() => window.airconsole.triggerAdShow());
-    await s.screenFrame.waitForFunction(() => paused === true, null, { timeout: 5000 });
-    expect(await s.screenFrame.evaluate(() => countdown.timer == null)).toBe(true);
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === true, null, { timeout: 5000 });
+    await expectCountdownHeld(s.screenFrame);
     await s.screenPage.evaluate(() => window.airconsole.triggerAdComplete());
-    await s.screenFrame.waitForFunction(() => paused === false, null, { timeout: 5000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === false, null, { timeout: 5000 });
 
     // Countdown resumes and game starts
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
 
     // Ad during PLAYING
     await s.screenPage.evaluate(() => window.airconsole.triggerAdShow());
-    await s.screenFrame.waitForFunction(() => paused === true, null, { timeout: 5000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === true, null, { timeout: 5000 });
     await s.screenPage.evaluate(() => window.airconsole.triggerAdComplete());
-    await s.screenFrame.waitForFunction(() => paused === false, null, { timeout: 5000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().paused === false, null, { timeout: 5000 });
 
-    expect(await s.screenFrame.evaluate(() => roomState)).toBe('playing');
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().roomState)).toBe('playing');
   });
 
   // Regression: a host who changed their AirConsole nickname after joining (the
@@ -703,7 +826,7 @@ test.describe('AirConsole Integration', () => {
       return;
     }
     const s = await createSession(context, page); // host = device 101, nickname 'TestPlayer'
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
 
     // Second controller (non-host) — its lobby shows "Waiting for <host>".
     const c2 = await context.newPage();
@@ -711,7 +834,7 @@ test.describe('AirConsole Integration', () => {
     await c2.setViewportSize({ width: 390, height: 844 });
     await c2.goto('/controller.html');
     await c2.waitForSelector('#lobby-screen:not(.hidden)', { timeout: 10000 });
-    await s.screenFrame.waitForFunction(() => players.size === 2, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 2);
 
     const c2Frame = c2.mainFrame();
     // Banner starts on the host's initial nickname.
@@ -724,7 +847,7 @@ test.describe('AirConsole Integration', () => {
 
     // Display roster reflects the new host name (peerIndex === deviceId in AC)...
     await s.screenFrame.waitForFunction(
-      () => players.get(101) && players.get(101).playerName === 'Captain', null, { timeout: 15000 });
+      () => DisplayCore.state().snapshot.players[101].name === 'Captain', null, { timeout: 15000 });
     // ...and the non-host's waiting banner updates to match (the bug).
     await c2Frame.waitForFunction(
       () => document.getElementById('waiting-action-text').textContent.indexOf('Captain') !== -1,
@@ -743,12 +866,12 @@ test.describe('AirConsole Integration', () => {
       return;
     }
     const s = await createSession(context, page); // host = device 101
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     // Default (slow) level so the game stays in play while we rename.
     await s.ctrlFrame.locator('#start-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState === 'playing', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState === 'playing', null, { timeout: 15000 });
     await s.ctrlFrame.waitForSelector('#game-screen:not(.hidden):not(.countdown)', { timeout: 15000 });
 
     // Snapshot the live touch handler — a restore WELCOME would replace it.
@@ -759,10 +882,10 @@ test.describe('AirConsole Integration', () => {
 
     // Name propagates to the display roster...
     await s.screenFrame.waitForFunction(
-      () => players.get(101) && players.get(101).playerName === 'MidGame', null, { timeout: 15000 });
+      () => DisplayCore.state().snapshot.players[101].name === 'MidGame', null, { timeout: 15000 });
 
     // ...the game keeps running and the touch handler was never rebuilt.
-    expect(await s.screenFrame.evaluate(() => roomState)).toBe('playing');
+    expect(await s.screenFrame.evaluate(() => DisplayCore.state().roomState)).toBe('playing');
     expect(await s.ctrlFrame.evaluate(() => currentScreen)).toBe('game');
     expect(await s.ctrlFrame.evaluate(() => touchInput === window.__tiBefore)).toBe(true);
   });
@@ -773,13 +896,13 @@ test.describe('AirConsole Integration', () => {
       return;
     }
     const s = await createSession(context, page);
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
 
     // A scorer, a player who cleared nothing, and a late joiner who sat out.
     await s.screenFrame.evaluate(() => storeHighScores([
-      { playerId: 101, rank: 1, lines: 12 },
-      { playerId: 102, rank: 2, lines: 0 },
-      { playerId: 103, newPlayer: true },
+      { id: 101, lines: 12 },
+      { id: 102, lines: 0 },
+      { id: 103, lines: null, joining: true },
     ]));
     const idle = () => _hsOp === null && _hsQueue.length === 0 && _hsBoards.all !== undefined;
     await s.screenFrame.waitForFunction(idle, null, { timeout: 5000 });
@@ -789,6 +912,7 @@ test.describe('AirConsole Integration', () => {
       ['uid_101', 12, '12 lines'],
       ['uid_101', 12, '12 lines'],
     ]);
+    expect(await s.screenFrame.evaluate(() => _hsPlayers)).toEqual({ uid_101: 101, uid_102: 102 });
     // The month first: its answer decides whether the all-time store runs.
     expect(stored[0].level_version).toMatch(/^v1-\d{4}-\d{2}$/);
     expect(stored[1].level_version).toBe('v1-all');
@@ -810,7 +934,7 @@ test.describe('AirConsole Integration', () => {
 
     // A lower score next round isn't a monthly best, so the all-time store is
     // skipped: one more store, the month's, and no new-best flag.
-    await s.screenFrame.evaluate(() => storeHighScores([{ playerId: 101, rank: 1, lines: 5 }]));
+    await s.screenFrame.evaluate(() => storeHighScores([{ id: 101, lines: 5 }]));
     await s.screenFrame.waitForFunction(idle, null, { timeout: 5000 });
     const after = await s.screenFrame.evaluate(() => window.__AC_STORED.slice(2));
     expect(after.map((e) => [e.level_version, e.score])).toEqual([[expect.stringMatching(/^v1-\d{4}-\d{2}$/), 5]]);
@@ -823,7 +947,7 @@ test.describe('AirConsole Integration', () => {
       return;
     }
     const s = await createSession(context, page);
-    await s.screenFrame.waitForFunction(() => players.size >= 1, null, { timeout: 15000 });
+    await waitForPlayers(s.screenFrame, 1);
     await s.ctrlFrame.waitForFunction(() => currentScreen === 'lobby' && playerColor !== null, null, { timeout: 15000 });
 
     // All-time: 12 strangers, the player never scored. This month: the
@@ -852,10 +976,24 @@ test.describe('AirConsole Integration', () => {
       new MutationObserver(() => { window.__rankingTop = resultsList.getBoundingClientRect().top; })
         .observe(resultsList, { childList: true });
     });
+    // And whether the display's results open with the boards laid out, which
+    // answer only later, so nothing moves when they land.
+    await s.screenFrame.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        if (resultsScreen.classList.contains('hidden')) return;
+        window.__openedWithBoard = resultsScreen.classList.contains('has-global');
+        observer.disconnect();
+      }).observe(resultsScreen, { attributeFilter: ['class'] });
+    });
     await s.ctrlFrame.locator('#start-btn').click();
     await s.screenFrame.waitForSelector('#results-screen:not(.hidden)', { timeout: 60000 });
-    // Laid out for the boards from the first paint, so nothing moves when they land.
+    expect(await s.screenFrame.evaluate(() => window.__openedWithBoard)).toBe(true);
     await expect(s.screenFrame.locator('#results-screen')).toHaveClass(/has-global/);
+    // One ad break, however much the document moves while the results are up.
+    expect(await s.screenFrame.evaluate(() => window.__AC_ADS)).toBe(1);
+    await s.screenFrame.evaluate(() => DisplayCore.event(HEX_EV.MUTE, 1));
+    await s.screenFrame.waitForFunction(() => coreDoc.muted, null, { timeout: 5000 });
+    expect(await s.screenFrame.evaluate(() => window.__AC_ADS)).toBe(1);
 
     const board = s.screenFrame.locator('#global-board');
     const rows = s.screenFrame.locator('#global-board-list .result-row');
@@ -896,7 +1034,7 @@ test.describe('AirConsole Integration', () => {
     expect(shift).toBe(0);
 
     await s.ctrlFrame.locator('#play-again-btn').click();
-    await s.screenFrame.waitForFunction(() => roomState !== 'results', null, { timeout: 15000 });
+    await s.screenFrame.waitForFunction(() => DisplayCore.state().roomState !== 'results', null, { timeout: 15000 });
     await expect(board).toBeHidden();
     expect(await s.screenFrame.evaluate(() => globalBoardTimer)).toBeNull();
     // The layout stays as it was while the results fade out, so nothing jumps.

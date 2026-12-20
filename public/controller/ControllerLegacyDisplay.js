@@ -162,7 +162,7 @@
         this.paused = false;
         this.waiting = false;
         // The round is over, so a KO from it stops being true. This is where the
-        // real display clears it too (DisplayGame.js#returnToLobby calls
+        // real display clears it too (its returnToLobby calls
         // roomCore.clearAlive), and where the pre-snapshot controller dropped
         // its 'dead' class.
         this.alive = true;
@@ -219,7 +219,7 @@
   };
 
   // The snapshot RoomCore would have published for this player, in the shape
-  // ControllerGame.js#onState expects (server/RoomCore.js#snapshot).
+  // ControllerGame.js#onState expects (RoomCore::snapshot in native/room/hex/room_core.cc).
   //
   // The roster is synthesized, because the legacy display never sends one. The
   // controller reads exactly four things out of it (applyRoster and
@@ -229,7 +229,7 @@
   // colour and nothing else.
   LegacyDisplayRoom.prototype.snapshot = function (peerIndex) {
     var own = { name: this.name, color: this.color };
-    // Absent means default, mirroring RoomCore.snapshot so both kinds of
+    // Absent means default, mirroring RoomCore::snapshot so both kinds of
     // display exercise the same decode path in applyOwnIdentity.
     if (this.startLevel !== 1) own.startLevel = this.startLevel;
     if (!this.alive) own.alive = false;

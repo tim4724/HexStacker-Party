@@ -1,10 +1,10 @@
 <resources>
     <!-- Chinese — values from public/shared/i18n.js `zh`. Only keys the :tv app uses.
          zh has only the `other` plural category (CLDR). -->
-    <string name="hold">暂存</string>
-    <string name="next">预览</string>
-    <string name="level">等级</string>
-    <string name="lines">行数</string>
+    <string name="hud_hold">暂存</string>
+    <string name="hud_next">预览</string>
+    <string name="hud_empty">空</string>
+    <string name="hud_level">等级 %1$d</string>
     <string name="ko">K.O.</string>
     <string name="go">开始</string>
     <string name="scan_to_rejoin">扫码</string>
@@ -12,14 +12,16 @@
     <string name="double_clear">二连消</string>
     <string name="triple_clear">三连消!</string>
 
-    <string name="scan_hint">用手机扫描二维码</string>
+    <string name="lobby_scan">扫码加入</string>
+    <string name="lobby_start">开始游戏</string>
     <string name="waiting_for_players">等待玩家加入</string>
     <string name="level_heading">等级</string>
 
     <string name="level_n">等级 %1$d</string>
     <string name="new_player">新玩家</string>
+    <string name="round_winner">%1$s 获胜！</string>
     <string name="leaderboard_round">本局</string>
-    <string name="leaderboard_heading">高分榜</string>
+    <string name="local_scores">本地高分</string>
     <string name="leaderboard_record">最高分</string>
     <string name="leaderboard_new_best">新纪录</string>
     <string name="play_again">再来一局</string>
@@ -40,9 +42,6 @@
     <string name="imprint">法律声明</string>
     <string name="licenses_title">许可证</string>
 
-    <plurals name="start_n_players">
-        <item quantity="other">开始 (%1$d 位玩家)</item>
-    </plurals>
     <plurals name="n_lines">
         <item quantity="other">%1$d 行</item>
     </plurals>

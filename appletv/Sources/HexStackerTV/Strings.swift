@@ -9,9 +9,9 @@ import Foundation
 /// CLDR plural selection (the catalog compiles to .strings/.stringsdict).
 
 /// The language the bundle actually resolved (e.g. "de" when the UI is German,
-/// "en" after a fallback) — primary subtag, lowercased, mirroring i18n.js
-/// setLocale. Drives locale-sensitive behavior outside string lookup: trUpper
-/// casing and the About overlay's legal-page routing.
+/// "en" after a fallback): primary subtag, lowercased, mirroring i18n.js
+/// setLocale. Drives locale-sensitive behavior outside string lookup: the
+/// About page's legal-page routing and the lobby's Cyrillic heading size.
 var resolvedLocale: String {
     let preferred = Bundle.main.preferredLocalizations.first ?? "en"
     let primary = preferred.split(whereSeparator: { $0 == "-" || $0 == "_" }).first
@@ -22,18 +22,6 @@ var resolvedLocale: String {
 /// as the key itself, exactly like the web t(). Args are positional (%1$d…);
 /// a plural key picks its CLDR form from the count argument.
 func tr(_ key: String, _ args: CVarArg...) -> String {
-    resolve(key, args)
-}
-
-/// Uppercased with the RESOLVED locale's case rules (Turkish i→İ), matching
-/// the web's `text-transform: uppercase` under `lang=<locale>`. Deliberately
-/// not Locale.current: after an EN fallback the strings are English and must
-/// case as English, whatever the device locale is.
-func trUpper(_ key: String, _ args: CVarArg...) -> String {
-    resolve(key, args).uppercased(with: Locale(identifier: resolvedLocale))
-}
-
-private func resolve(_ key: String, _ args: [CVarArg]) -> String {
     let format = Bundle.main.localizedString(forKey: key, value: nil, table: nil)
     return args.isEmpty ? format : String(format: format, locale: Locale.current, arguments: args)
 }

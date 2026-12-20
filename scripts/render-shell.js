@@ -23,28 +23,35 @@ function renderShell(html, subs) {
     .replaceAll('<!--DISPLAY_STYLES-->', subs.displayStyles);
 }
 
-function scriptTag(src, harnessSources = []) {
-  const harness = harnessSources.length ? ' data-test-harness="' + harnessSources.join(' ') + '"' : '';
-  return '<script src="' + src + '"' + harness + '></script>';
+// The files of public/display/engine/ the browser fetches by URL.
+const ENGINE_ASSETS = ['hexcore.wasm', 'atlas-1x.png', 'atlas-full.png'];
+
+function scriptTag(src, harness = [], engine = []) {
+  function data(name, urls) { return urls.length ? ' data-' + name + '="' + urls.join(' ') + '"' : ''; }
+  return '<script src="' + src + '"' + data('test-harness', harness) + data('engine', engine) + '></script>';
 }
 
-// Each web entry carries its optional harness URL on the main script tag.
-// AirConsole shares the web stylesheets and has its own script bundles.
-function bundleSubs(manifest) {
-  function script(app, dir) {
-    const prefix = '/' + dir + '/';
+// Each web entry carries its optional harness URL on the main script tag, and
+// the display's also the engine's hashed URLs: the page is never cached, so they
+// always belong to the bundle beside them. AirConsole shares the web stylesheets
+// and has its own script bundles. `base` is '/' on a web host and '' in the
+// AirConsole ZIP, whose pages sit at its root.
+function bundleSubs(manifest, base) {
+  function script(app, dir, engine) {
+    const prefix = base + dir + '/';
     const { js, harness } = manifest[app];
-    return scriptTag(prefix + js, harness ? [prefix + harness] : []);
+    return scriptTag(prefix + js, harness ? [prefix + harness] : [], engine);
   }
-  function style(app) { return '<link rel="stylesheet" href="/' + app + '/' + manifest[app].css + '">'; }
+  function style(app) { return '<link rel="stylesheet" href="' + base + app + '/' + manifest[app].css + '">'; }
+  const engine = manifest.engine.map(function (file) { return base + 'display/' + file; });
   return {
     controllerScripts: script('controller', 'controller'),
-    displayScripts: script('display', 'display'),
+    displayScripts: script('display', 'display', engine),
     acControllerScripts: script('controller-ac', 'controller'),
-    acDisplayScripts: script('display-ac', 'display'),
+    acDisplayScripts: script('display-ac', 'display', engine),
     controllerStyles: style('controller'),
     displayStyles: style('display'),
   };
 }
 
-module.exports = { renderShell: renderShell, bundleSubs: bundleSubs, scriptTag: scriptTag };
+module.exports = { renderShell: renderShell, bundleSubs: bundleSubs, scriptTag: scriptTag, ENGINE_ASSETS: ENGINE_ASSETS };

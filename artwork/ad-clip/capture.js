@@ -60,9 +60,9 @@ const PROD = process.env.AD_PROD === '1' || MAX;
 // Game-speed scale during recording. < 1 slows the in-page clock so each
 // wall-clock second covers less game-time, giving the browser more time to
 // paint per game-frame at the target 60fps output. Patches performance.now
-// and Date.now in the composite + iframe contexts; canvas-based animations
-// (the game's renderer) follow correctly, and composite.js scales CSS
-// transitions separately via the Web Animations API. Every clip is scaled.
+// and the frames' timestamps in the composite + iframe contexts, and
+// composite.js scales CSS transitions separately via the Web Animations API.
+// Every clip is scaled.
 // Capture wall-clock time becomes durationMs / TIME_SCALE per clip.
 const TIME_SCALE_ENV = parseFloat(process.env.AD_TIME_SCALE);
 const TIME_SCALE = Number.isFinite(TIME_SCALE_ENV) ? TIME_SCALE_ENV : (MAX ? 0.25 : PROD ? 0.5 : 1);
@@ -79,9 +79,9 @@ const TIME_SCALE = Number.isFinite(TIME_SCALE_ENV) ? TIME_SCALE_ENV : (MAX ? 0.2
 //     back a downsampled 1080p JPEG. The launch flag moves the whole
 //     device-pixel grid instead, so frames come out at 3840×2160.
 //   deviceScaleFactor (context-level, below) is what sets window.devicePixel-
-//     Ratio in the page. BoardRenderer sizes its canvas backing store by DPR,
-//     so without it the board would render at 1920×1080 and merely be scaled
-//     up into the 4K frame — sharp DOM text, mushy hexes.
+//     Ratio in the page. The display sizes its canvas by DPR, so without it
+//     the board would render at 1920×1080 and merely be scaled up into the
+//     4K frame — sharp DOM text, mushy hexes.
 // Set one without the other and you get resolution with no detail, or detail
 // with no resolution.
 const SCALE_ENV = parseFloat(process.env.AD_SCALE);
@@ -122,8 +122,8 @@ const HEARTBEAT_CLIPS = new Set(['logo']);
 // Output frame rate. Native screencast emits at ~95 fps at 1080p, so 60 fps
 // output gets near-1:1 nearest-neighbour copies (rare duplicates).
 const FPS = 60;
-// Bump when the trailer board framing changes so earlier frames are recaptured.
-const TRAILER_LAYOUT = 2;
+// Bump when the game, its moments or the framing change so earlier frames are recaptured.
+const TAKE = 4;
 // Tail buffer captured past the clip's `durationMs` so the closing animation
 // frame lands fully inside the captured timeline. Mirrors the trailing
 // wait(120) at the end of composite.js's run().
@@ -186,8 +186,7 @@ async function main() {
       if (!force && fs.existsSync(metaPath)) {
         try {
           const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-          const hasInputs = !TRAILER || (meta.gestures?.length && meta.trailerLayout === TRAILER_LAYOUT);
-          if (hasInputs && isReusableCapture(meta, aspect, clip)) {
+          if ((!TRAILER || meta.gestures?.length) && isReusableCapture(meta, aspect, clip)) {
             reused.push(`${clip.name}-${aspect.name}`);
             continue;
           }
@@ -264,21 +263,29 @@ async function captureLobby(browser) {
     const beat = 60 / 132;
     const dropFrame = n => Math.round((n * beat - 0.2) * FPS);
     const players = [
-      { frame: dropFrame(3), name: 'Emma', slot: 0 },
-      { frame: dropFrame(4), name: 'Mia', slot: 4 },
+      { frame: dropFrame(3), name: 'Emma', colorIndex: 0 },
+      { frame: dropFrame(4), name: 'Mia', colorIndex: 4 },
     ];
+    await page.evaluate(() => window.__TEST__.reconnect());
     const dir = path.join(OUTPUT_RAW, 'joins');
     fs.mkdirSync(dir, { recursive: true });
     const frameCount = Math.round(6 * beat * FPS);
     for (let frame = 0; frame < frameCount; frame++) {
       const ms = Math.round(frame * 1000 / FPS);
-      if (frame) await page.clock.runFor(ms - Math.round((frame - 1) * 1000 / FPS));
       const player = players.find(p => p.frame === frame);
-      await page.evaluate(({ player, ms }) => {
-        if (player) {
-          window.__TEST__.addPlayers([{ ...player, id: 'preview' + player.slot, level: 2 }]);
-          if (!document.querySelector('.join-drop')) throw new Error('Missing lobby join animation');
-        }
+      if (player) {
+        // What the relay says of a phone that joins. The page shows it with its next frame.
+        await page.evaluate(({ name, colorIndex }) => {
+          const from = colorIndex + 1;
+          const { relay } = window.__TEST__;
+          relay({ type: 'peer_joined', index: from });
+          relay({ type: 'message', from, data: { type: 'hello', name, colorIndex } });
+          relay({ type: 'message', from, data: { type: 'set_level', level: 2 } });
+        }, player);
+      }
+      if (frame) await page.clock.runFor(ms - Math.round((frame - 1) * 1000 / FPS));
+      await page.evaluate(({ joins, ms }) => {
+        if (joins && !document.querySelector('.join-drop')) throw new Error('Missing lobby join animation');
         // CSS and Element.animate run on the compositor clock, independently
         // of setTimeout. Freeze each new effect at its captured start time.
         for (const effect of document.getAnimations()) {
@@ -289,7 +296,7 @@ async function captureLobby(browser) {
           }
           effect.currentTime = ms - effect.previewStart;
         }
-      }, { player, ms });
+      }, { joins: !!player, ms });
       await page.screenshot({ path: path.join(dir, `frame-${frame}.png`) });
     }
   } finally {
@@ -431,10 +438,7 @@ async function captureOne(browser, aspect, clip, opts) {
   //
   // Output length follows actualClipMs (= run() return time, in game-time
   // since the page's perf.now is patched by TIME_SCALE) rather than the
-  // configured durationMs. A clip that resolves early — gameplay-clip
-  // detecting all-players-KO — produces a correspondingly shorter output
-  // instead of being padded with frozen post-game frames. Capped at the
-  // configured durationMs so a runaway clip still stops.
+  // configured durationMs, and is capped at it so a runaway clip still stops.
   //
   // Source frames carry wall-clock timestamps from CDP, so when
   // clipTimeScale < 1 they're spread across more wall-clock time than the
@@ -481,7 +485,7 @@ async function captureOne(browser, aspect, clip, opts) {
 
   fs.writeFileSync(path.join(targetDir, 'meta.json'), JSON.stringify({
     frameCount: writeIdx,
-    trailerLayout: TRAILER ? TRAILER_LAYOUT : undefined,
+    take: TAKE,
     gestures,
     fps: FPS,
     durationMs: clip.durationMs,
@@ -502,7 +506,8 @@ async function captureOne(browser, aspect, clip, opts) {
 }
 
 function isReusableCapture(meta, aspect, clip) {
-  return meta.durationMs === clip.durationMs &&
+  return meta.take === TAKE &&
+    meta.durationMs === clip.durationMs &&
     meta.fps === FPS &&
     meta.captureWidth === Math.round(aspect.width * SCALE) &&
     meta.captureHeight === Math.round(aspect.height * SCALE) &&

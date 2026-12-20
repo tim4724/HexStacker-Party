@@ -5,52 +5,68 @@ async function waitForFont(page) {
   await page.waitForTimeout(100);
 }
 
-// Wait for the game screen to be visible and the render loop to draw a frame.
-async function waitForGameRender(page) {
-  await page.waitForSelector('#game-screen:not(.hidden)');
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+// The display as window.__TEST__ reports it, the only way a relay spec looks
+// into it (public/display/DisplayTestHarness.js).
+function displayState(page) {
+  return page.evaluate(() => window.__TEST__.state());
 }
 
-async function stopDisplayBackground(page) {
-  await page.evaluate(() => {
-    if (typeof welcomeBg !== 'undefined' && welcomeBg) {
-      welcomeBg.stop();
+// A page in a scenario of the harness, as soon as the scenario stands.
+async function openScenario(page, query) {
+  await page.goto('/?test=1&' + query);
+  await page.waitForFunction(() => window.__TEST__?.state().roomState);
+}
+
+// Frames off the relay, into a scenario too: one that never had a socket gets one
+// that nothing answers.
+async function relayFrames(page, ...frames) {
+  await page.evaluate((list) => {
+    if (!window.__TEST__.state().room) window.__TEST__.reconnect();
+    list.forEach(window.__TEST__.relay);
+  }, frames);
+}
+const from = (peer, data) => ({ type: 'message', from: peer, data });
+
+// The relay of a live session, for the cases the real one would leave to chance. Its
+// controllers are only their frames, and ping like real ones.
+async function fakeRelay(page, { room, instance }) {
+  const peers = new Set();
+  const relay = {
+    room,
+    send(frame) { relay.socket.send(JSON.stringify(frame)); },
+    join(peer, hello) {
+      peers.add(peer);
+      relay.send({ type: 'peer_joined', index: peer });
+      relay.send(from(peer, { type: 'hello', ...hello }));
+    },
+    leave(peer) {
+      peers.delete(peer);
+      relay.send({ type: 'peer_left', index: peer });
     }
-    const canvas = document.getElementById('bg-canvas');
-    if (canvas) {
-      canvas.style.display = 'none';
-    }
+  };
+  await page.routeWebSocket(/^wss:\/\/ws\.hexstacker\.com/, (socket) => {
+    relay.socket = socket;
+    const pings = setInterval(() => peers.forEach((peer) => relay.send(from(peer, { type: 'ping', t: 1 }))), 500);
+    socket.onClose(() => clearInterval(pings));
+    socket.onMessage((text) => {
+      const frame = JSON.parse(String(text));
+      if (frame.type === 'create') relay.send({ type: 'created', room: relay.room, instance, region: 'fra' });
+      if (frame.type === 'join') relay.send({ type: 'joined', room: relay.room, peers: [...peers] });
+      if (frame.type === 'send' && frame.to === 0) relay.send(from(0, frame.data));
+    });
   });
+  return relay;
 }
 
-// --- Display test injection helpers ---
-// These use window.__TEST__ API to inject state directly into the display,
-// avoiding any dependency on Party-Server for e2e tests.
-
-async function injectPause(page) {
-  await page.evaluate(() => {
-    window.__TEST__.injectPause();
-  });
-}
-
-async function injectGarbageSent(page, fromIndex, toIndex, lines) {
-  await page.evaluate(({ senderId, toId, lineCount }) => {
-    window.__TEST__.injectGarbageSent({ senderId, toId, lines: lineCount });
-  }, { senderId: 'player' + (fromIndex + 1), toId: 'player' + (toIndex + 1), lineCount: lines });
-}
-
-// Navigate to display page in test mode
-async function gotoDisplayTest(page) {
-  await page.goto('/?test=1');
-  await waitForFont(page);
-}
-
-// --- Integration test helpers (real Party-Server flows) ---
+// What the QR code of a room opens on a phone. It names the relay machine the room is on.
+// By the code alone the relay has to look for it, and now and then finds no such room.
+const instances = new Map();   // room code -> '#<instance>'
+const phonePath = (roomCode, query = '') => `/${roomCode}?test=1${query}${instances.get(roomCode) ?? ''}`;
 
 async function createRoom(page) {
   // Display page needs a desktop viewport even when running in the controller project
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/?test=1', { waitUntil: 'networkidle' });
+  await page.goto('/?test=1&nosurface=1', { waitUntil: 'networkidle' });
   await waitForFont(page);
   const continueBtn = page.locator('#device-choice-continue');
   if (await continueBtn.isVisible()) {
@@ -67,6 +83,7 @@ async function createRoom(page) {
 
   const joinUrl = (await page.textContent('#join-url')).trim();
   const roomCode = (await page.textContent('#join-url .join-url__code')).trim();
+  instances.set(roomCode, new URL(await page.getAttribute('#join-url', 'data-join-url')).hash);
   return { joinUrl, roomCode };
 }
 
@@ -76,7 +93,7 @@ async function joinController(context, roomCode, name) {
   // controller starts as a fresh player. Reconnect tests that need identity
   // persistence should open their own controller page without this helper.
   await page.addInitScript((rc) => localStorage.removeItem('clientId_' + rc), roomCode);
-  await page.goto(`/${roomCode}?test=1`);
+  await page.goto(phonePath(roomCode));
   await waitForFont(page);
   await page.fill('#name-input', name);
   await page.click('#name-join-btn');
@@ -94,13 +111,8 @@ async function waitForDisplayGame(page) {
   await page.waitForSelector('#game-screen:not(.hidden)');
   await page.waitForFunction(() => {
     return document.getElementById('countdown-overlay').classList.contains('hidden');
-  });
+  }, null, { timeout: 10000 });   // the countdown alone takes four seconds
   await page.waitForTimeout(150);
-}
-
-async function waitForDisplayResults(page) {
-  await page.waitForSelector('#results-screen:not(.hidden)');
-  await page.waitForTimeout(1100);
 }
 
 async function stabilizeControllerUI(page) {
@@ -123,29 +135,6 @@ async function stabilizeControllerUI(page) {
 
 const STABLE_URL = 'https://hexstacker.com/ABCD';
 
-async function stabilizeDisplayLobby(page) {
-  // Wait for layout to settle before rendering QR at a fixed CSS size
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await page.evaluate((url) => {
-    // Write to the host/code child spans — setting textContent on the
-    // parent would destroy them.
-    try {
-      var parsed = new URL(url);
-      var hostEl = document.querySelector('#join-url .join-url__host');
-      var codeEl = document.querySelector('#join-url .join-url__code');
-      if (hostEl) hostEl.textContent = parsed.host + '/';
-      if (codeEl) codeEl.textContent = parsed.pathname.replace(/^\//, '');
-    } catch (_) { /* keep existing content on parse failure */ }
-    // Strip join-pop animations so scale transform doesn't cause anti-aliasing jitter
-    document.querySelectorAll('.player-card.join-pop').forEach(function(el) {
-      el.classList.remove('join-pop');
-    });
-    // buildQRMatrix() (DisplayConnection.js) generates the QR in-browser.
-    renderQR(document.getElementById('qr-code'), buildQRMatrix(url));
-  }, STABLE_URL);
-  await page.waitForTimeout(50);
-}
-
 async function waitForControllerGame(page) {
   await page.waitForSelector('#game-screen:not(.hidden):not(.countdown)');
   await stabilizeControllerUI(page);
@@ -166,18 +155,17 @@ async function waitForControllerResults(page) {
 
 module.exports = {
   createRoom,
-  gotoDisplayTest,
-  injectGarbageSent,
-  injectPause,
+  displayState,
+  fakeRelay,
+  from,
   joinController,
+  phonePath,
+  openScenario,
+  relayFrames,
   stabilizeControllerUI,
-  stabilizeDisplayLobby,
-  stopDisplayBackground,
   waitForControllerGame,
   waitForControllerResults,
   waitForDisplayGame,
-  waitForGameRender,
   waitForDisplayPlayers,
-  waitForDisplayResults,
   waitForFont,
 };

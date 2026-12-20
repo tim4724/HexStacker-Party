@@ -413,7 +413,7 @@ function renderHostBanner(element, key, name, color) {
 // apart. Everything this controller shows is derived from it — identity,
 // roster, host, pause, liveness, results, and which screen is up.
 //
-// Shape (see DisplayConnection.js#buildRoomSnapshot):
+// Shape (RoomCore::snapshot in native/room/hex/room_core.cc):
 //   { roomState, hostPeerIndex, paused, displayMuted, participants: [peerIndex],
 //     players: { <peerIndex>: { name, color, startLevel, alive, helloSeen } },
 //     results?: [...] }
@@ -517,7 +517,7 @@ function applyOwnIdentity(mine) {
     if (userPickedColor) persistColorIndex(mine.color);
   }
   // Absent means 1: the snapshot omits the three per-player fields at their
-  // defaults (see RoomCore.snapshot). Coalescing rather than skipping matters —
+  // defaults (see RoomCore::snapshot). Coalescing rather than skipping matters —
   // a stepper wound up to 9 and then reset by a new room must fall back to 1,
   // not keep the value the last snapshot happened to carry. Coalescing is also
   // what lets a step back DOWN to 1 ack, since that field is omitted entirely.

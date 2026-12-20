@@ -36,9 +36,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.hexstacker.core.render.Theme
 import com.hexstacker.tv.R
 import kotlin.math.max
 
@@ -46,8 +44,7 @@ import kotlin.math.max
  * Licenses list (drilled into from the About screen). One focusable row per
  * shipped component; Select opens that license's text as its own page
  * ([LicenseTextScreen]) and Back returns here via the app-level BackHandler
- * (see MainActivity). Renders transparent, over the lobby backdrop the host
- * chrome keeps beneath every lobby page.
+ * (see MainActivity). Renders transparent, over the engine's picture.
  *
  * A page rather than the old fold-open-in-place (tvOS parity): an expanded
  * body grew the list by thousands of dp and needed hand-rolled key handling
@@ -71,9 +68,8 @@ fun LicensesScreen(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val vp = Vp(maxWidth.value, maxHeight.value)
-        val overscan = Theme.Size.tvOverscan.toFloat() // TV title-safe, each edge
-        val overscanH = (vp.wDp * overscan).dp
-        val overscanV = (vp.hDp * overscan).dp
+        val overscanH = (vp.wDp * TV_OVERSCAN).dp
+        val overscanV = (vp.hDp * TV_OVERSCAN).dp
 
         Column(Modifier.fillMaxSize().padding(horizontal = overscanH, vertical = overscanV)) {
             LicensePageTitle(text = stringResource(R.string.licenses_title), vp = vp)
@@ -123,9 +119,8 @@ fun LicenseTextScreen(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val vp = Vp(maxWidth.value, maxHeight.value)
-        val overscan = Theme.Size.tvOverscan.toFloat() // TV title-safe, each edge
-        val overscanH = (vp.wDp * overscan).dp
-        val overscanV = (vp.hDp * overscan).dp
+        val overscanH = (vp.wDp * TV_OVERSCAN).dp
+        val overscanV = (vp.hDp * TV_OVERSCAN).dp
 
         // Monospace: display faces are unreadable at license-text length, and the
         // canonical texts are hard-wrapped for a fixed pitch. The explicit
@@ -172,9 +167,8 @@ fun LicenseTextScreen(
 private fun LicensePageTitle(text: String, vp: Vp) {
     Text(
         text = text,
-        style = AppType.wordmarkMain.copy(
+        style = AppType.pageTitle.copy(
             fontSize = vp.vhSp(33f, 5f, 52.05f),
-            letterSpacing = 0.08.em,
             color = Tokens.textPrimary,
         ),
         maxLines = 1,
@@ -184,10 +178,9 @@ private fun LicensePageTitle(text: String, vp: Vp) {
 }
 
 /**
- * A focusable license row: borderless raised card in the app card language
- * (web .result-row: bg-card + --shadow-sm, the lobby player-card surface),
- * name over author, the license pinned right as a quiet recessed capsule chip
- * (the lobby LEVEL pill). Focus adds the shared white ring + 6% wash, minus
+ * A focusable license row: a flat card in the app card language (web
+ * .result-row: bg-card), name over author, the license pinned right as a quiet
+ * recessed capsule chip. Focus adds the shared white ring + 6% wash, minus
  * the scale pop, which reads wrong on a full-width row. Select opens the
  * license text page.
  */
@@ -206,12 +199,10 @@ private fun LicenseRow(
     Row(
         modifier
             .fillMaxWidth()
-            // Press sinks the full-width row flat instead of the pill scale
-            // dip (which reads wrong at this width): wash and shadow drop
-            // together (web .btn:active box-shadow: none; tvOS LicenseRowStyle).
-            .then(if (pressed) Modifier else Modifier.shadowSm(Tokens.radiusCard))
             .clip(shape)
             .background(Tokens.bgCard, shape)
+            // Press drops the focus wash instead of the pill scale dip, which
+            // reads wrong at this width.
             .then(if (focused && !pressed) Modifier.background(Tokens.white.copy(alpha = 0.06f), shape) else Modifier)
             .then(if (focused) Modifier.border(2.dp, Tokens.white, shape) else Modifier)
             .onFocusChanged { focused = it.isFocused }
@@ -233,7 +224,7 @@ private fun LicenseRow(
             entry.author?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     text = it,
-                    style = AppType.musicCredit.copy(fontSize = 9.sp, color = Tokens.textSecondary),
+                    style = AppType.licenseDetail.copy(fontSize = 9.sp, color = Tokens.textSecondary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -242,11 +233,7 @@ private fun LicenseRow(
         entry.license?.let {
             Text(
                 text = it,
-                style = AppType.musicCredit.copy(
-                    fontSize = 9.75.sp,
-                    letterSpacing = 0.06.em,
-                    color = Tokens.textSecondary,
-                ),
+                style = AppType.licenseDetail.copy(fontSize = 9.75.sp, color = Tokens.textSecondary),
                 maxLines = 1,
                 modifier = Modifier
                     .clip(RoundedCornerShape(percent = 50))
@@ -264,7 +251,7 @@ private fun LicensesPreview() {
         entries = listOf(
             LicenseEntry("Compose UI", "The Android Open Source Project", "Apache License 2.0", null, "Apache text..."),
             LicenseEntry("WebRTC SDK", "The WebRTC project authors", "The 3-Clause BSD License", null, "BSD text..."),
-            LicenseEntry("Orbitron", "The Orbitron Project Authors", "SIL Open Font License 1.1", null, "OFL text..."),
+            LicenseEntry("Outfit", "The Outfit Project Authors", "SIL Open Font License 1.1", null, "OFL text..."),
             LicenseEntry("Lunar Joyride", "FoxSynergy", "CC BY 3.0", null, "Music credit..."),
         ),
         onOpenLicense = {},

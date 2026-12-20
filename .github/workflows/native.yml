@@ -1,0 +1,113 @@
+name: Native conformance
+
+# The C++ core: build with the strict FP flags and replay the shared corpora on
+# every leg a runner can execute (desktop clang on Linux x64 and macOS arm64,
+# emscripten under Node), plus an NDK compile of both shipped ABIs. No Filament
+# anywhere: the committed web artifact has its own gate in npm test.
+#
+# Every leg compiles through ccache, its cache saved from main
+# (.github/actions/ccache and ccache-save say how).
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'native/**'
+      - 'tests/fixtures/**'
+      - 'scripts/test-native.mjs'
+      - '.github/workflows/native.yml'
+      - '.github/actions/ccache*/**'
+  workflow_dispatch:
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/ccache
+        id: ccache
+        with:
+          leg: conformance-${{ matrix.os }}
+      - name: Build and replay
+        run: npm run test:native
+        env:
+          CXX: clang++   # clang flag semantics on every leg
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() }}
+        with:
+          key: ${{ steps.ccache.outputs.key }}
+          hit: ${{ steps.ccache.outputs.hit }}
+
+  wasm:
+    # The same checks compiled with emscripten and run under Node, and the link
+    # of the browser module.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - uses: ./.github/actions/ccache
+        id: ccache
+        with:
+          leg: wasm
+      # At a FIXED path, not with setup-emsdk: that unpacks into a new directory
+      # every run, the path is in every compile, and ccache then shares nothing.
+      - name: Install emsdk
+        env:
+          VERSION: 6.0.9   # native/scripts/build-web.sh
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/emsdk"
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git "$dir"
+          "$dir/emsdk" install "$VERSION"
+          "$dir/emsdk" activate "$VERSION"
+          echo "EMSDK=$dir" >> "$GITHUB_ENV"
+      - name: Build and replay (Node)
+        run: npm run test:native:wasm
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() }}
+        with:
+          key: ${{ steps.ccache.outputs.key }}
+          hit: ${{ steps.ccache.outputs.hit }}
+
+  android-ndk:
+    # Compile only: a runner has no TV. Both ABIs, because Android TV boxes ship
+    # 32-bit userspace. `npm run test:native:device` runs the checks on a box.
+    strategy:
+      matrix:
+        abi: [armeabi-v7a, arm64-v8a]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/ccache
+        id: ccache
+        with:
+          leg: android-ndk-${{ matrix.abi }}
+      - name: Configure (NDK, ${{ matrix.abi }})
+        run: >-
+          cmake -S native -B native/build/android -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake"
+          -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-25 -DANDROID_STL=c++_static
+      - name: Build
+        run: cmake --build native/build/android --parallel
+      - uses: ./.github/actions/ccache-save
+        if: ${{ !cancelled() }}
+        with:
+          key: ${{ steps.ccache.outputs.key }}
+          hit: ${{ steps.ccache.outputs.hit }}

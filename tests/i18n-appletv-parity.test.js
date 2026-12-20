@@ -23,7 +23,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const { LOCALES } = require('../public/shared/i18n.js');
+const { LOCALES, setLocale, t } = require('../public/shared/i18n.js');
 
 const ROOT = path.join(__dirname, '..');
 const CATALOG = path.join(ROOT, 'appletv', 'Sources', 'HexStackerTV', 'Localizable.xcstrings');
@@ -31,19 +31,24 @@ const SWIFT_DIR = path.join(ROOT, 'appletv', 'Sources');
 
 // Web {placeholder} templates -> the positional printf specifier used in the
 // catalog (same convention as the Android strings.xml mirror): single-arg
-// strings use %1$d; attempt_n_of_m is the one two-arg string ({attempt} first,
-// {max} second).
+// strings use %1$d (%1$@ for a name); attempt_n_of_m is the one two-arg string
+// ({attempt} first, {max} second).
 function normalizeWebValue(v) {
   return v
     .replace(/\{(count|level|attempt)\}/g, '%1$d')
-    .replace(/\{max\}/g, '%2$d');
+    .replace(/\{max\}/g, '%2$d')
+    .replace(/\{name\}/g, '%1$@');
 }
 
 // The web's t() falls back to en for keys a locale omits; the catalog does the
 // same through Foundation's bundle fallback, so a locale entry must exist iff
-// the web locale carries the key.
+// the web locale carries the key. Plain strings are compared as the web shows
+// them: t() recases some labels (webLabels in i18n.js).
 function webValue(locale, key) {
-  return (LOCALES[locale] || {})[key];
+  const raw = (LOCALES[locale] || {})[key];
+  if (typeof raw !== 'string') return raw;
+  setLocale(locale);
+  return t(key);
 }
 
 function swiftKeys() {
@@ -54,7 +59,7 @@ function swiftKeys() {
       if (e.isDirectory()) walk(p);
       else if (e.name.endsWith('.swift')) {
         const src = fs.readFileSync(p, 'utf8');
-        for (const m of src.matchAll(/\btr(?:Upper)?\(\s*"([^"]+)"/g)) keys.add(m[1]);
+        for (const m of src.matchAll(/\btr\(\s*"([^"]+)"/g)) keys.add(m[1]);
       }
     }
   };
@@ -123,5 +128,5 @@ test('catalog covers exactly the keys the Swift display renders', () => {
   const usedKeys = [...swiftKeys()].sort();
   assert.ok(usedKeys.length >= 25, `suspiciously few tr() call sites found (${usedKeys.length}) — extraction regex broken?`);
   assert.deepStrictEqual(catalogKeys, usedKeys,
-    'Localizable.xcstrings keys != tr()/trUpper() keys in appletv/Sources');
+    'Localizable.xcstrings keys != tr() keys in appletv/Sources');
 });

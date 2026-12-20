@@ -1,8 +1,8 @@
 'use strict';
 
 // ============================================================
-// Shared Canvas Utilities — used by BoardRenderer, UIRenderer,
-// and display.js for common drawing operations
+// Shared Canvas Utilities: the hex paths and the tile painters, which the welcome
+// background and scripts/bake-atlas.mjs draw with
 // ============================================================
 
 var _hexToRgbCache = new Map();
@@ -16,49 +16,6 @@ function hexToRgb(hex) {
     b: parseInt(result[3], 16)
   } : null;
   _hexToRgbCache.set(hex, cached);
-  return cached;
-}
-
-// Feature-detect native ctx.roundRect (Chrome 99+, Safari 15.4+, Firefox 112+).
-var _hasNativeRoundRect = false;
-if (typeof document !== 'undefined') {
-  try { _hasNativeRoundRect = typeof document.createElement('canvas').getContext('2d').roundRect === 'function'; } catch(e) {}
-} else if (typeof OffscreenCanvas !== 'undefined') {
-  try { _hasNativeRoundRect = typeof new OffscreenCanvas(1,1).getContext('2d').roundRect === 'function'; } catch(e) {}
-}
-
-// Add a rounded-rect sub-path (no beginPath — for compound paths / batching).
-var _addRoundRectSubPath = _hasNativeRoundRect
-  ? function(ctx, x, y, w, h, r) {
-      ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
-    }
-  : function(ctx, x, y, w, h, r) {
-      r = Math.min(r, w / 2, h / 2);
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
-    };
-
-var _lightenCache = new Map();
-function lightenColor(hex, percent) {
-  const key = hex + '_' + percent;
-  let cached = _lightenCache.get(key);
-  if (cached !== undefined) return cached;
-  const rgb = hexToRgb(hex);
-  if (!rgb) { _lightenCache.set(key, hex); return hex; }
-  const factor = 1 + percent / 100;
-  const r = Math.min(255, Math.round(rgb.r * factor));
-  const g = Math.min(255, Math.round(rgb.g * factor));
-  const b = Math.min(255, Math.round(rgb.b * factor));
-  cached = `rgb(${r}, ${g}, ${b})`;
-  _lightenCache.set(key, cached);
   return cached;
 }
 
@@ -112,43 +69,6 @@ function hexPathRounded(ctx, cx, cy, size, radius) {
               cx + size * V[b], cy + size * V[b + 1], radius);
   }
   ctx.closePath();
-}
-
-// Trace the hex board outline as a closed canvas path (for stroking/clipping).
-// Wraps the pure GameConstants.computeHexOutlineVerts math with canvas calls so
-// the engine constants module stays portable (ctx-free). cols/visRows: counts.
-function traceHexOutline(ctx, bx, by, hs, hexH, colW, cols, visRows) {
-  var verts = GameConstants.computeHexOutlineVerts(bx, by, hs, hexH, colW, cols, visRows);
-  ctx.beginPath();
-  ctx.moveTo(verts[0][0], verts[0][1]);
-  for (var i = 1; i < verts.length; i++) {
-    ctx.lineTo(verts[i][0], verts[i][1]);
-  }
-  ctx.closePath();
-}
-
-// Compute ghost-piece colors from any hex piece color.
-// Lightens dark channels for visibility on dark backgrounds, with alpha
-// scaled by luminance (darker pieces get higher alpha).
-// Returns { outline: 'rgba(...)', fill: 'rgba(...)' } for direct use in rendering.
-var _ghostColorCache = new Map();
-function ghostColor(hex) {
-  var cached = _ghostColorCache.get(hex);
-  if (cached) return cached;
-  const rgb = hexToRgb(hex);
-  if (!rgb) return { outline: 'rgba(255,255,255,0.3)', fill: 'rgba(255,255,255,0.15)' };
-  var r = Math.min(255, Math.max(80, Math.round(rgb.r + (255 - rgb.r) * 0.3)));
-  var g = Math.min(255, Math.max(80, Math.round(rgb.g + (255 - rgb.g) * 0.3)));
-  var b = Math.min(255, Math.max(80, Math.round(rgb.b + (255 - rgb.b) * 0.3)));
-  var lum = (rgb.r * 0.299 + rgb.g * 0.587 + rgb.b * 0.114) / 255;
-  var a = +(0.3 + (1 - lum) * 0.15).toFixed(2);
-  var fillA = +(a * 0.5).toFixed(2);
-  var result = {
-    outline: 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')',
-    fill: 'rgba(' + r + ',' + g + ',' + b + ',' + fillA + ')'
-  };
-  _ghostColorCache.set(hex, result);
-  return result;
 }
 
 // ============================================================
@@ -294,39 +214,7 @@ function _stampHexNeonFlat(c, cx, cy, cr, size, color) {
   c.stroke();
 }
 
-// Flat-fill hex stamp for effect hexes (sparkles, clear flash, clearing
-// glow): a plain AA hex pre-rendered once per (color, circumradius px) and
-// blitted per particle, instead of tessellating a fresh path per particle
-// per frame. The radius is bucketed to whole css px (particles shrink over
-// their life, unbounded keys would thrash the cache); callers scale their
-// blit by r / stamp.radius to hit the exact size.
-function getFlatHexStamp(color, r) {
-  var px = Math.max(1, Math.ceil(r));
-  var key = 'fx_' + color + '_' + px + '_' + _stampDpr;
-  var stamp = _stampCache.get(key);
-  if (stamp) return stamp;
-  var pad = 2;  // anti-alias bleed
-  var w = 2 * px + pad * 2;
-  var h = Math.ceil(_SQRT3 * px) + pad * 2;
-  var pw = Math.ceil(w * _stampDpr);
-  var ph = Math.ceil(h * _stampDpr);
-  var oc;
-  if (typeof OffscreenCanvas !== 'undefined') oc = new OffscreenCanvas(pw, ph);
-  else { oc = document.createElement('canvas'); oc.width = pw; oc.height = ph; }
-  oc.cssW = w;
-  oc.cssH = h;
-  oc.radius = px;
-  var c = oc.getContext('2d');
-  c.setTransform(_stampDpr, 0, 0, _stampDpr, 0, 0);
-  hexPath(c, w / 2, h / 2, px);
-  c.fillStyle = color;
-  c.fill();
-  _stampCache.set(key, oc);
-  return oc;
-}
-
-// Switching the family string invalidates retained board tiles when the
-// font arrives. Only Latin needs to finish loading for the common path.
+// Only Latin needs to finish loading for the common path.
 var _brandFontLoaded = false;
 function getBrandFont() {
   if (!_brandFontLoaded) _brandFontLoaded = document.fonts?.check?.('700 12px Outfit') ?? false;

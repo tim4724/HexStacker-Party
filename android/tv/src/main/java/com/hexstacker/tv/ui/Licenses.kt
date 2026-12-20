@@ -24,9 +24,8 @@ data class LicenseEntry(
 /**
  * Builds the licenses list once. It is the AboutLibraries-collected dependencies
  * (parsed from res/raw/aboutlibraries.json, generated at build time by the Gradle
- * plugin) plus the non-dependency attributions this app ships that a dependency
- * scan can't see: the MIT QuickJS engine bundled inside Zipline's native library,
- * the Orbitron font (OFL), and the lobby music (CC BY).
+ * plugin) plus the attributions a dependency scan can't see: what the native engine
+ * (native/) is built from, the font (OFL), and the lobby music (CC BY).
  *
  * The Apache-2.0 body — which nearly every dependency uses — is embedded in the
  * report by the plugin. Licenses it couldn't resolve to embedded text (the WebRTC
@@ -64,50 +63,49 @@ private fun buildLicenseEntries(context: Context): List<LicenseEntry> {
         url = "https://creativecommons.org/licenses/by/3.0/",
         body = CC_BY_MUSIC,
     )
-    // The raw OFL text is font-neutral; each font contributes its own copyright
-    // header (tvOS parameterises the same way in LicensesOverlay.ofl11).
-    val ofl = rawText(context, R.raw.license_ofl_1_1)
-    val fonts = listOf(
+    // The raw OFL text is font-neutral; the font contributes its own copyright header.
+    val font = LicenseEntry(
+        name = "Outfit",
+        author = "The Outfit Project Authors",
+        license = "SIL Open Font License 1.1",
+        url = "https://github.com/Outfitio/Outfit-Fonts",
+        body = "$OFL_OUTFIT\n\n${rawText(context, R.raw.license_ofl_1_1)}",
+    )
+    val engine = listOf(
         LicenseEntry(
-            name = "Baloo 2",
-            author = "Ek Type",
-            license = "SIL Open Font License 1.1",
-            url = "https://github.com/EkType/Baloo2",
-            body = "$OFL_BALOO\n\n$ofl",
+            name = "Filament",
+            author = "The Android Open Source Project",
+            license = "Apache License 2.0",
+            url = "https://github.com/google/filament",
+            body = libs.licenses.first { it.spdxId == "Apache-2.0" }.licenseContent,
         ),
         LicenseEntry(
-            name = "Orbitron",
-            author = "The Orbitron Project Authors",
-            license = "SIL Open Font License 1.1",
-            url = "https://github.com/theleagueof/orbitron",
-            body = "$OFL_ORBITRON\n\n$ofl",
+            name = "double-conversion",
+            author = "The V8 project authors",
+            license = "BSD 3-Clause License",
+            url = "https://github.com/google/double-conversion",
+            body = rawText(context, R.raw.license_double_conversion),
+        ),
+        LicenseEntry(
+            name = "stb_image",
+            author = "Sean Barrett",
+            license = "MIT License",
+            url = "https://github.com/nothings/stb",
+            body = rawText(context, R.raw.license_mit_stb),
         ),
     )
-    val quickJs = LicenseEntry(
-        name = "QuickJS",
-        author = "Fabrice Bellard, Charlie Gordon et al.",
-        license = "MIT License",
-        url = "https://github.com/bellard/quickjs",
-        body = rawText(context, R.raw.license_mit_quickjs),
-    )
-    return assembleLicenseList(deps, music, fonts, quickJs)
+    return assembleLicenseList(deps + engine, music, font)
 }
 
 /**
- * Final display order for the Licenses screen: the app's most
- * audible/visible credits lead — [music] then the bundled [fonts] — followed
- * by the Gradle [deps] sorted alphabetically, with the bundled MIT QuickJS
- * engine ([quickJs]) trailing. Pure (no Android context) so the ordering is
- * unit-testable and the screenshot fixture renders through the same code the
- * app runs, rather than a hand-copied order that can silently drift.
+ * Final display order for the Licenses screen: the app's most audible/visible credits
+ * lead ([music], then the [font]), followed by the code alphabetically. Pure (no
+ * Android context) so the ordering is unit-testable and the screenshot fixture renders
+ * through the same code the app runs, rather than a hand-copied order that can
+ * silently drift.
  */
-internal fun assembleLicenseList(
-    deps: List<LicenseEntry>,
-    music: LicenseEntry,
-    fonts: List<LicenseEntry>,
-    quickJs: LicenseEntry,
-): List<LicenseEntry> =
-    listOf(music) + fonts + deps.sortedBy { it.name.lowercase() } + quickJs
+internal fun assembleLicenseList(code: List<LicenseEntry>, music: LicenseEntry, font: LicenseEntry): List<LicenseEntry> =
+    listOf(music, font) + code.sortedBy { it.name.lowercase() }
 
 /** Bundled full text for licenses the AboutLibraries report couldn't embed itself. */
 private fun fallbackBody(context: Context, licenseName: String?): String? {
@@ -121,12 +119,9 @@ private fun fallbackBody(context: Context, licenseName: String?): String? {
 private fun rawText(context: Context, @RawRes id: Int): String =
     context.resources.openRawResource(id).bufferedReader().use { it.readText() }
 
-// Per-font OFL copyright headers, mirroring each font's upstream OFL.txt.
-private const val OFL_BALOO =
-    "Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)"
-private const val OFL_ORBITRON =
-    "Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), " +
-        "with Reserved Font Name: \"Orbitron\""
+// Mirrors the header of the font's upstream OFL.txt.
+private const val OFL_OUTFIT =
+    "Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)"
 
 // CC licenses are canonically referenced by their deed URL rather than a bundled
 // legal text; this is the standard CC-BY attribution for the lobby track.

@@ -1,312 +1,117 @@
-import SwiftUI
-import SpriteKit
 import AVFoundation
-import HexStackerKit
+import SwiftUI
 
-/// The display "shell": owns the relay client, the DisplayCoordinator, the
-/// music player and the SpriteKit board scene; implements DisplayOutput by
-/// folding chrome callbacks into the published `state` (rendered by
-/// DisplayChromeView) and forwarding board/audio callbacks directly. Mirrors
-/// the Android TvDisplayOutput + MainActivity wiring.
+/// The display "shell": folds the core's chrome documents into the published `ui`
+/// that DisplayChromeView renders, and sends it what the remote asks for.
 final class DisplayModel: ObservableObject {
 
-    @Published private(set) var state = UiModel()
+    @Published private(set) var ui = UiModel()
     // Gallery carousel marker (HEXGALLERY): the currently-rendered state's
     // name, read by the UI test through the accessibility bridge. "pending"
     // is a sentinel the test waits past for the first real state.
     @Published private(set) var galleryMarker = "pending"
-    // Idle frame pacing engaged: DisplayRootView drops the board surface to
-    // idleFramesPerSecond while this is set (see updateFramePacing).
-    @Published private(set) var idleThrottled = false
 
-    // BoardSurface supplies the final viewport and safe area after layout.
-    let boardScene = BoardScene(size: UIScreen.main.bounds.size)
-    private var relay: RelayClient?
-    private var coordinator: DisplayCoordinator?
-    // Silent test launches leave the audio session and saved game settings alone.
-    private let music = ProcessInfo.processInfo.environment["HEXSILENT"] == "1" ? nil : MusicPlayer()
+    let host = HexHost()
     private let advertiser = RoomAdvertiser()
+    private var goDismissal: DispatchWorkItem?
 
-    private(set) var galleryMode = ProcessInfo.processInfo.environment["HEXGALLERY"] != nil
-    private var galleryIndex = 0
+    let galleryMode = launchEnvironment["HEXGALLERY"] != nil
     // Frozen-capture harness modes (HEXGALLERY carousel, HEXSHOT single state):
-    // render one settled state, no live tick — and no animations at all:
-    // DisplayRootView zeroes every transaction's animation in this mode, so
-    // captures always show end frames and no future animation can reintroduce
-    // mid-flight gallery shots.
-    private(set) var shotMode = ProcessInfo.processInfo.environment["HEXGALLERY"] != nil
-        || ProcessInfo.processInfo.environment["HEXSHOT"] != nil
-    private var relayStarted = false   // false in the offline harness modes
-    private var demoRoundsRemaining = 0
-
-    // Lobby identity (fed by roomReady, joined with the roster by updateLobby).
-    private var room: String?
-    private var joinURL: String?
-    private var qrText: String?
-
-    // Last relay link state, so appDidBecomeActive can tell a healthy socket
-    // from an in-flight reconnect.
-    private var linkState: RelayClient.ConnectionState = .idle
-    // Whether the resign-active actually backgrounded the app (Home press) rather
-    // than a transient overlay (app switcher peek, Siri) that returns to active.
-    private var backgroundedSinceResign = false
+    // render one settled state, with no animations at all: DisplayRootView zeroes
+    // every transaction's animation in this mode, so captures always show end
+    // frames and no future animation can reintroduce mid-flight gallery shots.
+    let shotMode = launchEnvironment["HEXGALLERY"] != nil || launchEnvironment["HEXSHOT"] != nil
+    private var galleryIndex = 0
 
     // The one transition token: every screen/overlay change cross-fades with
     // this. Views declare plain .transition(.opacity); the model wraps its
-    // state mutations in withAnimation(Self.fade). BoardScene's SKAction
-    // layer fades share the duration so scene and chrome move as one.
-    static let fadeDuration: TimeInterval = 0.3
-    static let fade = Animation.easeInOut(duration: fadeDuration)
+    // state changes in withAnimation(Self.fade).
+    static let fade = Animation.easeInOut(duration: 0.3)
 
     // MARK: - Boot
 
     func start() {
-        PerfProbe.shared?.logEnvironment(sceneSize: boardScene.size)
-        if music != nil {
+        setvbuf(stdout, nil, _IOLBF, 0)   // whoever reads the HexShot and HexPerf lines waits for them
+        if launchEnvironment["HEXSILENT"] == nil {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try? AVAudioSession.sharedInstance().setActive(true)
         }
-        // Hold the screensaver off for the whole session, lobby included, not just
-        // during a match. A lobby that screensavers over hides the QR and the room
-        // code, and it is not merely cosmetic: the screensaver stops the app
-        // rendering, our engine tick is pumped by the scene's update, and the
-        // countdown is a frame accumulator, so a match started from a phone behind
-        // it never advances (input stays gated, no sound) until someone presses the
-        // remote. Prevention is the only lever: tvOS has no API to dismiss a
-        // screensaver that is already up (measured on device), so there is no state
-        // in which letting one start is recoverable from the phone side. The cost is
-        // an idle TV staying awake while the app is open. Mirrors Android's
-        // FLAG_KEEP_SCREEN_ON and the web wake lock, which hold for the same span.
+        // Hold the screensaver off for the whole session, lobby included. It stops
+        // the app's display link, and with it the core: a match started from a phone
+        // behind it never advances until someone presses the remote, and tvOS has no
+        // API to dismiss one that is already up. The cost is an idle TV staying awake
+        // while the app is open. Mirrors Android's FLAG_KEEP_SCREEN_ON and the web
+        // wake lock, which hold for the same span.
         UIApplication.shared.isIdleTimerDisabled = true
 
-        // Debug-only QR retarget, for testing a branch preview of the controller:
-        // set HEXHOST=preview-<branch>.hexstacker.com in the Run scheme. Applied
-        // before the relay connects (the origin also rides `create` as the
-        // controller-URL template). Unset => production; env vars can't be set on
-        // a TestFlight/App Store launch, so a shipped build always is.
-        Protocol.setControllerBase(ProcessInfo.processInfo.environment["HEXHOST"])
-        // Capture hook (mirrors HEXSHOT / HEXSNAP): open the licenses page straight
-        // away so it can be screenshotted deterministically — the tvOS simulator has
-        // no Siri-Remote CLI to navigate to it. Inert without the env var.
-        if ProcessInfo.processInfo.environment["HEXLICENSES"] != nil {
-            state.aboutPath = [.about, .licenses]
-        }
-
-        // Visual-parity capture: render the fixed fixture board and stop.
-        if ProcessInfo.processInfo.environment["HEXSNAP"] != nil {
-            state.screen = .game
-            boardScene.renderStaticFixture()
-            return
-        }
+        host.onChrome = { [weak self] in self?.take($0) }
+        host.start()
 
         if galleryMode {
             presentGalleryState()
-            return
-        }
-        if let shot = ProcessInfo.processInfo.environment["HEXSHOT"] {
-            let pc = ProcessInfo.processInfo.environment["HEXPLAYERS"].flatMap { Int($0) } ?? 4
-            makeCoordinator(relayBacked: false)
-            applyShot(shot, playerCount: pc)
-            return
-        }
-
-        // Gallery clip (scenarios.json `results-transition`, recorded by
-        // scripts/gallery/capture-tvos-clip.sh): the four boards, then the
-        // round ends into results with this display's highscore board. Unlike
-        // HEXSHOT, animations run. The recorder starts filming during the 5s
-        // hold and uses the markers to cut the clip to the web and Android
-        // timeline (1s of boards before the switch).
-        if ProcessInfo.processInfo.environment["HEXCLIP"] != nil {
-            makeCoordinator(relayBacked: false)
-            applyShot("game", playerCount: 4)
-            print("[HEXCLIP] game")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                print("[HEXCLIP] results")
-                self?.applyShot("results-highscores", playerCount: 4)
-            }
-            return
-        }
-
-        // Lobby UI verification: populate fake players (no relay) so filled
-        // player cards / host tint can be exercised without controllers.
-        if ProcessInfo.processInfo.environment["HEXLOBBY"] != nil {
-            makeCoordinator(relayBacked: false)
-            startTickPump()
-            coordinator?.startLobbyDemo(playerCount: 3)
-            return
-        }
-
-        // Self-playing local game (no relay), for rendering verification. Must
-        // NOT call start() — the relay's async onCreated would flip the screen
-        // back to the lobby mid-demo.
-        if ProcessInfo.processInfo.environment["HEXDEMO"] != nil {
-            let rounds = ProcessInfo.processInfo.environment["HEXROUNDS"].flatMap(Int.init) ?? 1
-            demoRoundsRemaining = max(1, rounds) - 1
-            makeCoordinator(relayBacked: false)
-            startTickPump()
-            showScreen(.lobby)
-            // HEXPLAYERS as everywhere else (HEXSHOT, the gallery): render
-            // profiling needs the 8-board worst case, which is where the
-            // per-frame snapshot sync and the draw-call count actually bite.
-            let pc = ProcessInfo.processInfo.environment["HEXPLAYERS"].flatMap { Int($0) } ?? 2
-            coordinator?.startLocalDemo(playerCount: max(1, min(pc, 8)))
-            return
-        }
-
-        // Scripted transition tour for motion review (no relay): every screen
-        // edge driven through the production triggers on a wall-clock timer.
-        // Recorded by scripts/record-transitions-tvos.sh — the tvOS mirror of
-        // the web gallery's "Transitions (full journey)" card.
-        if ProcessInfo.processInfo.environment["HEXTOUR"] != nil {
-            makeCoordinator(relayBacked: false)
-            startTickPump()
-            runTransitionTour()
-            return
-        }
-
-        makeCoordinator(relayBacked: true)
-        startTickPump()
-        coordinator?.start()
-        relayStarted = true
-        showScreen(.lobby)
-        // The waiting-lobby scaffold renders immediately so the create-failure
-        // overlay sits on top of the lobby (not a bare background) and there's
-        // no empty-screen flash before the room arrives.
-        state.lobby = LobbyData()
-    }
-
-    private func makeCoordinator(relayBacked: Bool) {
-        let relay = RelayClient()
-        self.relay = relay
-        // Optional WebRTC input fastlane: controller input rides peer-to-peer
-        // DataChannels when open, with the relay as signaling + fallback. Built
-        // only when the WebRTC framework is linked (canImport); otherwise nil and
-        // all input flows over the relay (the v1 behavior).
-        let fastlane: InputFastlane?
-        #if canImport(LiveKitWebRTC)
-        let rtc = WebRTCFastlane.make(stunURL: HexStackerKit.Protocol.stunURL,
-                                      sendSignal: { [weak self] idx, data in self?.relay?.sendTo(idx, data) })
-        PerfProbe.shared?.fastlaneSummary = { [weak rtc] in rtc?.perfSummary() ?? "none" }
-        fastlane = rtc
-        #else
-        fastlane = nil
-        #endif
-        // Only the live display keeps a highscore board; the gallery and tour
-        // would otherwise write fixture rounds into it.
-        // BoardScene ticks on the main thread immediately before drawing. An
-        // earlier input snapshot cannot reach a separate presentation here.
-        let coordinator = DisplayCoordinator(transport: relay,
-                                             engineDirectory: AssetLocator.engineDirectory,
-                                             output: self,
-                                             fastlane: fastlane,
-                                             highscoreStore: relayBacked ? .standard : nil)
-        self.coordinator = coordinator
-        // Boards read the roster off the published lobby state, not the room: the
-        // seats are already snapshot-derived (updateLobby), and a lookup on the
-        // render path has no business crossing into the JS runtime.
-        boardScene.rosterLookup = { [weak self] id in
-            self?.state.lobby?.players.first { $0.peerIndex == id }.map { ($0.colorSlot, $0.name) }
-        }
-        guard relayBacked else { return }
-
-        // The display's own relay link dropping shows a full-screen overlay
-        // (distinct from a single controller dropping = per-board QR), AND freezes
-        // the simulation so it can't run blind (KO'ing players who can't send
-        // input) behind the overlay; reconnecting resumes it.
-        relay.onConnectionState = { [weak self] connState in
-            guard let self else { return }
-            PerfProbe.shared?.logLink(String(describing: connState))
-            self.linkState = connState
-            self.coordinator?.setRelayConnected(connState == .open)
-            withAnimation(Self.fade) {
-                self.state.connection = connState
-                if connState == .open { self.state.replaced = false }
-            }
-            // Any state but .open means the link is (still) down, so the shown lobby
-            // QR may be stale (a rejoin can bounce off "Room not found" into a fresh
-            // room). Notably .connecting shows no overlay (a foreground rejoin after
-            // suspend() must not flash the full DISCONNECTED cover), so the dim is
-            // what marks the QR untrusted. .open does NOT clear it — the socket
-            // opens before the relay answers the join; only roomReady re-confirms.
-            if connState != .open {
-                withAnimation(Self.fade) { self.state.qrPending = true }
-            }
-        }
-        // Evicted because another socket joined with our clientId: reconnecting
-        // would start a takeover war, so show a terminal disconnect with no button.
-        relay.onReplaced = { [weak self] in
-            guard let self else { return }
-            self.coordinator?.setRelayConnected(false)
-            // Terminal: another display owns the room now, so ours must stop
-            // advertising it (the new display advertises its own).
-            self.advertiser.withdraw()
-            withAnimation(Self.fade) {
-                self.state.replaced = true
-                self.state.connection = .closed
-            }
-        }
-        // Live "Attempt N of M" on the reconnect overlay (web parity;
-        // 0 = the heartbeat path's unnumbered immediate retry, status hidden).
-        relay.onReconnecting = { [weak self] attempt, max in
-            self?.state.reconnectAttempt = attempt
-            self?.state.reconnectMax = max
+        } else if let key = launchEnvironment["HEXSHOT"] {
+            show(shot: key) { print("HexShot: ready \(key)") }
+        } else if launchEnvironment["HEXTOUR"] != nil {
+            tour()
+        } else if launchEnvironment["HEXDEMO"] != nil {
+            show(fixture: ["scenario": "bench",
+                           "players": launchEnvironment["HEXPLAYERS"].flatMap(Int.init) ?? 8,
+                           "level": launchEnvironment["HEXLEVEL"].flatMap(Int.init) ?? 1])
         }
     }
 
-    private func startTickPump() {
-        boardScene.onTick = { [weak self] deltaMs in
-            self?.coordinator?.tick(deltaMs: deltaMs)
+    // MARK: - The chrome document
+
+    private func take(_ chrome: ChromeDocument) {
+        var next = ui
+        next.take(chrome)
+        if next.fades(from: ui) {
+            withAnimation(Self.fade) { ui = next }
+        } else if next != ui {
+            // Every write to @Published state invalidates the SwiftUI tree.
+            ui = next
         }
+        holdGo()
+        if let room = ui.joinableRoom { advertiser.advertise(room: room) } else { advertiser.withdraw() }
     }
 
-    // MARK: - Idle frame pacing
-
-    /// The throttled rate while paused (web parity: DisplayRender drops to
-    /// ~4fps under the pause overlay; SpriteKit otherwise re-composites every
-    /// vsync). 10fps keeps the paused sim's tick cadence comfortable. Results
-    /// stay at full rate: the falling-piece backdrop drifts there (the web runs
-    /// it on its own full-rate loop).
-    static let idleFramesPerSecond = 10
-
-    private var idlePacingWork: DispatchWorkItem?
-
-    /// Recompute the pacing flag on every paused/screen edge. The scene's
-    /// update() is also the engine tick pump, so the low rate slows the
-    /// simulation too, acceptable while paused (the sim is frozen). Engaging
-    /// waits out the 0.3s cross-fade so the scene's SKAction layer fades stay
-    /// smooth; restoring is immediate so the first interaction (resume) isn't
-    /// laggy. Harness modes stay at full rate (relayStarted is false
-    /// there, and HEXTOUR records transition video that must not drop frames).
-    private func updateFramePacing() {
-        idlePacingWork?.cancel()
-        idlePacingWork = nil
-        if relayStarted && state.paused {
-            let work = DispatchWorkItem { [weak self] in self?.idleThrottled = true }
-            idlePacingWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeDuration, execute: work)
-        } else if idleThrottled {
-            idleThrottled = false
+    /// GO holds 0.4s, then the scrim fades off while the core still holds the
+    /// countdown (web renderCountdown). A pause stops the hold, and the whole of it
+    /// starts again after.
+    private func holdGo() {
+        guard ui.holdsGo else {
+            goDismissal?.cancel()
+            goDismissal = nil
+            return
         }
+        guard goDismissal == nil, !shotMode else { return }
+        let dismissal = DispatchWorkItem { [weak self] in withAnimation(Self.fade) { self?.ui.goDismissed = true } }
+        goDismissal = dismissal
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: dismissal)
     }
 
     // MARK: - Intents (remote / focus-engine driven)
 
-    func startMatch() { coordinator?.remoteStartMatch() }
-    func newGame() { coordinator?.remoteReturnToLobby() }
-    func togglePause() { coordinator?.remoteTogglePause() }
-    func toggleMusic() { _ = coordinator?.remoteToggleMute() }
+    // The button beneath the link overlay keeps the focus, so it takes Select there.
+
+    /// Start in the lobby, Play again on the results.
+    func startMatch() { if !ui.linkOverlay { host.event(HEX_EV_START) } }
+    func newGame() { if !ui.linkOverlay { host.event(HEX_EV_LOBBY) } }
+    func togglePause() { host.event(HEX_EV_PAUSE) }
+    func toggleMusic() { host.event(HEX_EV_MUTE, ui.chrome.muted ? 0 : 1) }
+    func reconnect() { host.event(HEX_EV_RECONNECT) }
 
     /// Play/Pause context action (Start / Pause / Continue / Play Again).
     /// Inert while About/Licenses cover the lobby (the button can't start a
     /// match under a legal page) or while the connection overlay is up (it
     /// can't start a match under a frozen, relay-less simulation).
     func playPause() {
-        guard state.aboutPath.isEmpty, !state.connectionOverlayUp else { return }
-        coordinator?.remotePlayPause()
+        guard ui.aboutPath.isEmpty, !ui.linkOverlay else { return }
+        host.event(HEX_EV_PLAY_PAUSE)
     }
-    func reconnectNow() { relay?.reconnectNow() }
+
     /// The About stack path, bound into the lobby's NavigationStack.
-    func setAboutPath(_ path: [AboutRoute]) { state.aboutPath = path }
+    func setAboutPath(_ path: [AboutRoute]) { ui.aboutPath = path }
 
     /// Menu button: only the lobby root lets it through (return false), so tvOS
     /// exits the app from there and nowhere else. During a match it toggles pause;
@@ -323,439 +128,107 @@ final class DisplayModel: ObservableObject {
     /// it (a UINavigationController declines a pop while one is in flight).
     /// The consume keeps a bubbled press off super's default app-exit.
     func handleMenu() -> Bool {
-        if !state.aboutPath.isEmpty { return true }
-        switch state.screen {
+        if !ui.aboutPath.isEmpty { return true }
+        switch ui.chrome.screen {
         case .lobby: return false
-        case .game: if !state.connectionOverlayUp { coordinator?.remoteTogglePause() }
-        case .results: if !state.connectionOverlayUp { newGame() }
+        case .game: if !ui.linkOverlay { togglePause() }
+        case .results: newGame()
         }
         return true
     }
 
-    // MARK: - App lifecycle
+    // MARK: - App lifecycle (the rest of it is HexHost's)
 
-    /// App is backgrounding. Don't end the party (backgrounding is recoverable,
-    /// unlike the web's pagehide): close the P2P channels and suspend the relay
-    /// socket, giving the relay an immediate peer_left(0) so controllers show
-    /// their reconnect overlay right away.
-    func appDidEnterBackground() {
-        backgroundedSinceResign = true
-        coordinator?.displayDidEnterBackground()
-        // Stop offering one-tap join while the socket is suspended: the room may
-        // survive the background, but nothing is watching it until the rejoin, so
-        // a discovered join would land a player in front of a dead display. The
-        // foreground's roomReady (from `joined`, or from the fresh room an empty
-        // lobby opens) re-advertises.
-        advertiser.withdraw()
-        guard relayStarted else { return }   // HEXSHOT/HEXLOBBY/HEXDEMO never connect
-        relay?.suspend()
-        // Graceful resume exists for rooms with PLAYERS. An empty lobby's
-        // room dies with our socket at the relay (rooms live on members),
-        // so reopening would rejoin a dead room, bounce off "Room not
-        // found", and visibly swap the QR mid-lobby. Forget the room and
-        // reset to the waiting scaffold instead: the next foreground
-        // presents like a fresh open — blank card, then the new room's QR.
-        if state.lobby?.players.isEmpty ?? true {
-            relay?.unpinRoom()
-            roomClosed()
-        }
-    }
+    /// Frames rendered up to resign-active feed the system snapshot, the image the
+    /// return transition shows. Dim the QR now so a possibly-stale room code never
+    /// presents as live on resume.
+    func appWillResignActive() { ui.resigned = true }
 
-    /// App returned to the foreground: rejoin explicitly. If the room survived,
-    /// `joined` replays the roster; if the relay retired it, the join answers
-    /// "Room not found" and onRelayError opens a fresh room.
-    func appWillEnterForeground() {
-        guard relayStarted else { return }
-        // suspend() parks the link on .closed, and reconnectNow's .connecting
-        // lands asynchronously — without this, the first foreground frames
-        // paint the full DISCONNECTED overlay over the resuming lobby (a
-        // ~100ms flash during the system app-switch). Present the resume as
-        // a quiet rejoin instead: no overlay, the QR pending dim marks the
-        // unconfirmed room, and a genuinely failed rejoin re-raises the
-        // overlay through the normal state flow. `replaced` stays terminal.
-        if state.connection == .closed && !state.replaced {
-            state.connection = .connecting
-        }
-        relay?.reconnectNow()
-    }
-
-    /// Frames rendered up to resign-active feed the system snapshot — the image
-    /// the return transition shows. Dim the QR now so a possibly-stale room code
-    /// never presents as live on resume; the happy-path rejoin clears the dim
-    /// (roomReady) before the first live frame, making it invisible.
-    func appWillResignActive() {
-        guard relayStarted else { return }   // gallery/demo harnesses have no room
-        state.qrPending = true
-    }
-
-    /// Transient resign (no backgrounding): the socket never suspended and the
-    /// room is unchanged, so lift the precautionary dim — unless the link is
-    /// genuinely down, where roomReady clears it after the reconnect instead.
     func appDidBecomeActive() {
-        if !backgroundedSinceResign, linkState == .open {
-            withAnimation(Self.fade) { state.qrPending = false }
-        }
-        backgroundedSinceResign = false
+        if ui.resigned { withAnimation(Self.fade) { ui.resigned = false } }
     }
 
-    // MARK: - Transition tour (HEXTOUR)
+    // MARK: - Gallery (HEXSHOT / HEXGALLERY / HEXTOUR)
 
-    /// Walk every screen edge through the real production triggers, with
-    /// fixture players and self-playing matches: lobby entrance, three join
-    /// pops, match start (lobby exit), a real game end into results, PLAY
-    /// AGAIN (results → countdown), a second results, NEW GAME (results →
-    /// lobby), then a third match for the pause overlay and NEW GAME from
-    /// pause (game → lobby). Dwells are wall-clock, sized so the countdown
-    /// (~3.5s) and each fade have settle time on film.
-    private func runTransitionTour() {
-        guard let c = coordinator else { return }
-        let steps: [(at: Double, run: () -> Void)] = [
-            // Room ready BEFORE the lobby's first frame (the web tour's own
-            // sequence), so the QR pattern rides the entrance slide from
-            // frame 0. Don't try to schedule a mid-entrance confirm here:
-            // launch jitter shifts the timer against the entrance window, and
-            // a late-landing pattern pops onto the settled card — which reads
-            // exactly like the detached-QR bug this tour exists to disprove.
-            // The mid-entrance arrival is a production-timing case; verify it
-            // against the live relay app.
-            (0.0,  { c.renderShot("lobby-empty") }),
-            (2.5,  { c.startLobbyDemo(playerCount: 1) }),
-            (3.4,  { c.startLobbyDemo(playerCount: 2) }),
-            (4.3,  { c.startLobbyDemo(playerCount: 3) }),
-            (7.0,  { c.tourEnableSelfPlay(); c.remoteStartMatch() }),
-            (15.0, { c.tourForceMatchEnd() }),
-            (19.0, { c.tourEnableSelfPlay(); c.remoteStartMatch() }),
-            (27.0, { c.tourForceMatchEnd() }),
-            (31.0, { c.remoteReturnToLobby() }),
-            (34.0, { c.tourEnableSelfPlay(); c.remoteStartMatch() }),
-            (40.0, { c.remoteTogglePause() }),
-            (43.0, { c.remoteReturnToLobby() }),
-        ]
-        for step in steps {
-            DispatchQueue.main.asyncAfter(deadline: .now() + step.at, execute: step.run)
-        }
+    /// The rows of scripts/gallery/scenarios.json.
+    private static let manifest: [String: Any] = {
+        guard let url = Bundle.main.url(forResource: "scenarios", withExtension: "json"),
+              let json = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any]
+        else { return [:] }
+        return json
+    }()
+    private static let rows = manifest["scenarios"] as? [[String: Any]] ?? []
+
+    private static func row(_ key: String) -> [String: Any]? { rows.first { $0["key"] as? String == key } }
+
+    /// The stills, in the order of the file. The UI test reads each key back through
+    /// the accessibility marker. Without a GPU the rows that are all boards are left out.
+    private static let gallery = rows.filter { row in
+        let scenario = (row["fixture"] as? [String: Any])?["scenario"] as? String
+        let boardsOnly = scenario == "playing" || scenario == "disconnected-controller"
+        return !(boardsOnly && launchEnvironment["HEXNOGPU"] != nil)
     }
-
-    // MARK: - Gallery (HEXSHOT / HEXGALLERY)
-
-    // Single source of truth for the gallery order (mirrors the `tvos` entries
-    // in scripts/gallery/scenarios.json, minus the clips, which HEXCLIP
-    // films); the UI test reads each state's name
-    // back through the accessibility marker.
-    static let galleryStates: [(name: String, shot: String, players: Int)] = [
-        ("lobby", "lobby", 4),
-        ("lobby-2p", "lobby", 2),
-        ("lobby-8p", "lobby", 8),
-        ("lobby-long-names", "lobby-long", 4),
-        ("lobby-empty", "lobby-empty", 0),
-        ("lobby-highscores", "lobby-highscores", 4),
-        ("countdown", "countdown", 4),
-        ("game", "game", 4),
-        ("game-lv8", "game-lv8", 4),
-        ("game-lv12", "game-lv12", 4),
-        ("game-2p", "game-2p", 2),
-        ("game-garbage", "game-garbage", 2),
-        ("game-3p", "game-3p", 3),
-        ("game-4p", "game-4p", 4),
-        ("game-8p", "game-8p", 8),
-        ("pause", "pause", 4),
-        ("pause-music", "pause-music", 4),
-        ("disconnected-controller", "disconnected-controller", 4),
-        ("create-error-retry", "create-error-retry", 0),
-        ("create-error", "create-error", 0),
-        ("reconnecting", "reconnecting", 4),
-        ("disconnected-display", "disconnected-display", 4),
-        ("results", "results", 4),
-        ("results-solo", "results-solo", 1),
-        ("results-8p", "results", 8),
-        ("results-highscores", "results-highscores", 4),
-        ("results-highscores-solo", "results-highscores", 1),
-        ("results-highscores-8p", "results-highscores", 8),
-        ("about", "about", 0),
-        ("licenses", "licenses", 0),
-    ]
+    static var galleryCount: Int { gallery.count }
 
     /// Advance to the next gallery state (Play/Pause in gallery mode). The marker
     /// keeps reporting the PREVIOUS name until the new state signals ready, so
     /// the UI test reliably waits for a changed value before capturing.
     func advanceGallery() {
-        guard galleryMode, galleryIndex + 1 < Self.galleryStates.count else { return }
+        guard galleryIndex + 1 < Self.gallery.count else { return }
         galleryIndex += 1
         presentGalleryState()
     }
 
-    /// Render the current carousel state from a clean slate. State + coordinator
-    /// are rebuilt per state (the equivalent of the old fresh-scene-per-state) so no
-    /// overlay/roster state can leak between captures — including the room identity,
-    /// or an earlier lobby state's QR would leak into the room-less create-error
-    /// shots through applyShot's buildLobby fold-in.
     private func presentGalleryState() {
-        let entry = Self.galleryStates[galleryIndex]
-        state = UiModel()
-        room = nil
-        joinURL = nil
-        qrText = nil
-        boardScene.resetBoards()
-        // Sync the scene to the fresh model's .lobby: showScreen's same-screen
-        // guard would otherwise skip the scene flip for lobby-family states
-        // captured right after a game/results state, leaving the previous
-        // scene layer up instead of the lobby's ambient falling pieces.
-        boardScene.showScreen(state.screen)
-        makeCoordinator(relayBacked: false)
-        applyShot(entry.shot, playerCount: entry.players)
-        // Report ready once labels / QR / board textures have rasterized. No
-        // animation tail to sit out: shotMode zeroes every animation at the
-        // root, so this only covers the SwiftUI commit + texture upload of the
-        // settled frame. Runs on the main queue, so a slow CI runner still
-        // busy rasterizing pushes the marker flip out with it. The process is
-        // warm, so this still beats per-state cold launches.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.galleryMarker = entry.name
+        guard let key = Self.gallery[galleryIndex]["key"] as? String else { return }
+        show(shot: key) { [weak self] in
+            // The boards are on the screen. SwiftUI gives no such sign, so its own
+            // commit gets a moment; on the main queue, so a busy runner pushes the
+            // marker out with it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self?.galleryMarker = key }
         }
     }
 
-    /// Render a single frozen gallery state. Base states delegate to the
-    /// coordinator's fixture renderer; special cases layer overlay/focus state
-    /// on top of a base shot.
-    private func applyShot(_ shot: String, playerCount pc: Int) {
-        switch shot {
-        case "pause-music":   // pause overlay with the MUSIC switch focused
-            coordinator?.renderShot("pause", playerCount: pc)
-            state.focusMusicForShot = true
-        case "reconnecting":  // full-screen display-disconnect overlay over a game
-            coordinator?.renderShot("game", playerCount: pc)
-            // Gallery parity with web (DisplayTestHarness shows "Attempt 2 of 5"):
-            // the live retry tick that would set this never fires in a static shot.
-            state.connection = .reconnecting
-            state.reconnectAttempt = 2
-            state.reconnectMax = 5
-        case "disconnected-display":
-            coordinator?.renderShot("game", playerCount: pc)
-            state.connection = .closed
-        case "create-error-retry":  // first-launch create failed, auto-retrying
-            // Reconnect overlay over the empty, room-less waiting lobby (matching
-            // web): a failed create now reads exactly like a lost room.
-            state.screen = .lobby
-            state.lobby = LobbyData()
-            state.connection = .reconnecting
-            state.reconnectAttempt = 1
-            state.reconnectMax = 5
-        case "create-error":        // create attempts exhausted → DISCONNECTED + RECONNECT
-            state.screen = .lobby
-            state.lobby = LobbyData()
-            state.connection = .closed
-        case "about":         // full-screen About page (Privacy / Imprint QR + Licenses drill-in)
-            coordinator?.renderShot("lobby-empty", playerCount: pc)
-            seedAboutPath([.about])
-        case "licenses":      // full-screen Licenses page (scrolled to top)
-            coordinator?.renderShot("lobby-empty", playerCount: pc)
-            seedAboutPath([.about, .licenses])
-        default:
-            coordinator?.renderShot(shot, playerCount: pc)
-        }
-        // The fixtures seed the room roster directly (no publish), so fold the
-        // seeded roster into the published lobby here or host-tinted chrome
-        // (pause CONTINUE, music switch, results PLAY AGAIN) would render its
-        // accent fallback in every shot.
-        if state.lobby == nil || state.lobby?.players.isEmpty == true {
-            state.lobby = buildLobby()
-        }
+    private func show(shot key: String, ready: (() -> Void)? = nil) {
+        guard let fixture = Self.row(key)?["fixture"] as? [String: Any]
+        else { return print("HexShot: no fixture for \(key)") }
+        show(fixture: fixture, ready: ready)
+        ui.focusMusicForShot = key == "pause-music"
+        // One runloop late: a NavigationStack that is INSERTED with a non-empty path
+        // (after a results state) resets it to [] as it attaches.
+        let path: [AboutRoute] = key == "about" ? [.about] : key == "licenses" ? [.about, .licenses] : []
+        DispatchQueue.main.async { [weak self] in self?.ui.aboutPath = path }
     }
 
-    /// Seed the About/Licenses path one runloop late: a NavigationStack that is
-    /// INSERTED with a non-empty path (carousel "about" right after the results
-    /// state swaps the screen back to .lobby) resets the path to [] as it
-    /// attaches, and the gallery captured the bare lobby. Pushing on the next
-    /// tick targets the now-live stack, which is the same (working) order the
-    /// HEXSHOT/HEXLICENSES single-state paths get from onAppear. Well inside
-    /// the 0.35s marker delay, so the capture still sees the settled page.
-    private func seedAboutPath(_ path: [AboutRoute]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.state.aboutPath = path
-        }
-    }
-}
-
-// MARK: - DisplayOutput
-
-extension DisplayModel: DisplayOutput {
-
-    func showScreen(_ screen: DisplayScreen) {
-        guard screen != state.screen else { return }
-        // The scene cross-fades its own layers (boards/ambient) in step with
-        // the chrome fade. On match start the coordinator sends the first
-        // countdown value in the same call stack, so the scrim and the boards
-        // arrive in one transaction (no bare-board frames).
-        boardScene.showScreen(screen)
-        // Publish the whole transition once. Every write to a member of
-        // @Published state invalidates the SwiftUI tree, even inside a fade.
-        var next = state
-        next.screen = screen
-        next.countdown = nil
-        // A controller can start a match while About or Licenses is open.
-        if screen != .lobby { next.aboutPath = [] }
-        withAnimation(Self.fade) { state = next }
-        if (relayStarted || demoRoundsRemaining > 0), screen != .game {
-            boardScene.prepareBoards(for: next.lobby?.players ?? [])
-        }
-        // Repeat through the same Play Again path as the remote. Leave a
-        // settled results window for memory and node-count observations.
-        if screen == .results, demoRoundsRemaining > 0 {
-            demoRoundsRemaining -= 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                guard let self, self.state.screen == .results else { return }
-                self.coordinator?.tourEnableSelfPlay()
-                self.startMatch()
+    /// The same timeline as Android TV. Keep the first scene offline while
+    /// the recorder starts, then schedule all steps from one clock.
+    private func tour() {
+        show(shot: "lobby-empty") { [weak self] in
+            print("HexShot: ready tour")
+            guard let tour = Self.manifest["tour"] as? [String: Any],
+                  let steps = tour["steps"] as? [[String: Any]] else { return }
+            let start = DispatchTime.now() + .seconds(5)
+            for (index, step) in steps.enumerated() {
+                guard let ms = step["at"] as? Int else { continue }
+                DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(ms)) { [weak self] in
+                    if index == 0 { print("HexTour: start") }
+                    if let fixture = step["fixture"] as? [String: Any] {
+                        self?.show(fixture: fixture)
+                    } else if let key = step["shot"] as? String {
+                        if key == "license-text" {
+                            self?.setAboutPath([.about, .licenses, .license(0)])
+                        } else {
+                            self?.show(shot: key)
+                        }
+                    }
+                    if index == steps.count - 1 { print("HexTour: last") }
+                }
             }
         }
-        updateFramePacing()
     }
 
-    func roomReady(room: String, joinURL: String, qrText: String) {
-        // The relay confirmed the room (`created`, or `joined` after a rejoin), so
-        // the QR is trustworthy again — the ONLY place the pending dim clears.
-        // The QR pattern and join line derive from this state inside the
-        // still-animating lobby view, so a mid-entrance confirm can't pop a
-        // second card over the fading one (the old rebuild double-fade).
-        self.room = room
-        self.joinURL = joinURL
-        self.qrText = qrText
-        PerfProbe.shared?.logRoom(joinURL)
-        let lobby = buildLobby()
-        syncAdvertisement(playerCount: lobby.players.count)
-        if relayStarted { boardScene.prepareBoards(for: lobby.players) }
-        // One transaction for the room-confirm reveal: the QR pattern and
-        // join line fade in (their opacities key on the new lobby data) and
-        // the pending dim lifts. Scoped .animation(value:) modifiers in the
-        // lobby are banned for this: one firing mid-entrance snapped the
-        // band's in-flight slide (~10px single-frame jump, measured).
-        withAnimation(Self.fade) {
-            state.qrPending = false
-            state.lobby = lobby
-        }
+    private func show(fixture: [String: Any], ready: (() -> Void)? = nil) {
+        ui.offline = true
+        host.show(fixture: fixture, ready: ready)
     }
-
-    /// The room is gone (see DisplayOutput.roomClosed). Same reset the empty-lobby
-    /// background path takes, and for the same reason: a code nobody can join has no
-    /// business on screen, dimmed or otherwise. Withdraw the Paper Balloon record too.
-    func roomClosed() {
-        room = nil
-        joinURL = nil
-        qrText = nil
-        withAnimation(Self.fade) {
-            state.lobby = LobbyData()
-            state.qrPending = false   // blank card, not a dimmed stale one
-        }
-        boardScene.prepareBoards(for: [])
-        advertiser.withdraw()
-    }
-
-    func updateLobby(players: [PlayerRecord], hostPeerIndex: Int?) {
-        // A KO or mute publishes to phones without changing any lobby pixels.
-        // A mid-game host handoff still retints the pause and results buttons.
-        let lobby = buildLobby(players: players, hostPeerIndex: hostPeerIndex)
-        guard lobby != state.lobby else { return }
-        state.lobby = lobby
-        syncAdvertisement(playerCount: players.count)
-        if relayStarted { boardScene.prepareBoards(for: lobby.players) }
-    }
-
-    /// Offer the room to Paper Balloon launchers on the LAN, for exactly as long as it
-    /// is joinable (contract §8). Gated on relayStarted so the harness modes, whose
-    /// rooms are fixtures, never publish one; a recreated room replaces the record.
-    ///
-    /// A full room is withdrawn and republished when a slot frees. The launcher
-    /// does hide a full room when it resolves the code, but it only re-resolves
-    /// when a record appears, so going quiet is what takes the stale card down.
-    ///
-    /// `playerCount` lets updateLobby reuse the roster it was just handed instead
-    /// of a second trip through the room bridge (same reason buildLobby takes one).
-    /// Android's mirror needs no such parameter: it keeps the roster in a field.
-    private func syncAdvertisement(playerCount: Int) {
-        guard relayStarted, let room, playerCount < EngineConstants.maxPlayers else {
-            advertiser.withdraw()
-            return
-        }
-        advertiser.advertise(room: room)
-    }
-
-    private func buildLobby(players: [PlayerRecord]? = nil, hostPeerIndex: Int? = nil) -> LobbyData {
-        // The fold-in paths (roomReady, the gallery shots) have no roster in hand and
-        // read it back through the room API, which is the one place `connected` and
-        // `joinedAt` are available at all — the wire snapshot carries neither.
-        let roster = players ?? coordinator?.roster() ?? []
-        let host = players == nil ? coordinator?.hostPeerIndex : hostPeerIndex
-        return LobbyData(
-            room: room ?? "",
-            joinURL: joinURL ?? "",
-            qrText: qrText ?? "",
-            players: roster.map {
-                LobbySeat(peerIndex: $0.peerIndex, name: $0.playerName,
-                          colorSlot: $0.colorSlot, level: $0.startLevel, joinedAt: $0.joinedAt)
-            },
-            hostColorSlot: host.flatMap { h in roster.first { $0.peerIndex == h }?.colorSlot }
-        )
-    }
-
-    func showCountdown(_ value: CountdownValue) {
-        withAnimation(Self.fade) { state.countdown = value }
-        if case .number(3) = value, !shotMode { boardScene.prepareCountdown() }
-        if case .go = value {
-            boardScene.finishCountdown()
-            armGoDismissal()
-        }
-    }
-
-    /// GO holds 0.4s, then the scrim fades off (web overlayTimer). Declines
-    /// while paused (the web clears its countdown timers on pause for the
-    /// same reason), and setPaused(false) re-arms the full hold, so a pause
-    /// landing inside the GO window can't strand the resumed game behind (or
-    /// without) the scrim.
-    private func armGoDismissal() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self, self.state.countdown == .go, !self.state.paused else { return }
-            withAnimation(Self.fade) { self.state.countdown = nil }
-        }
-    }
-
-    func renderSnapshot(_ snapshot: GameSnapshot) {
-        boardScene.renderSnapshot(snapshot)
-    }
-
-    func handleGameEvent(_ event: GameEvent) {
-        boardScene.handleGameEvent(event)
-    }
-
-    func showResults(_ results: [MatchResult]) {
-        state.results = results
-    }
-
-    func showHighscores(_ entries: [HighscoreEntry]) {
-        state.highscores = entries
-    }
-
-    func setDisconnected(playerId: Int, joinURL: String?) {
-        boardScene.setDisconnected(playerId: playerId, joinURL: joinURL)
-    }
-
-    func setLobbyAmbient(_ pieces: [AmbientPiece]) {
-        boardScene.setLobbyAmbient(pieces)
-    }
-
-    func setPaused(_ paused: Bool) {
-        guard state.paused != paused else { return }
-        withAnimation(Self.fade) { state.paused = paused }
-        if !paused, state.countdown == .go { armGoDismissal() }
-        updateFramePacing()
-    }
-
-    func setDisplayMuted(_ muted: Bool) {
-        state.muted = muted
-    }
-
-    func playCountdownBeep(go: Bool) { music?.playBeep(go: go) }
-    func startMusic() { music?.start() }
-    func stopMusic() { music?.stop() }
-    func pauseMusic() { music?.pause() }
-    func resumeMusic() { music?.resume() }
 }

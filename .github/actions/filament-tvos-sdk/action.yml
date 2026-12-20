@@ -1,0 +1,85 @@
+name: Filament tvOS SDK
+description: >-
+  The Filament fork of native/filament.pin at $FILAMENT_SRC with its tvOS SDK for
+  device and simulator plus the host matc, restored from the cache or built and
+  saved there. appletv/scripts/prepare-native.sh builds on top of it. Select the
+  Xcode first.
+
+# One definition for tvos.yml, release.yml and filament-cache.yml, which keeps the
+# cache warm on main: only main's caches reach other branches and tags.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Filament pin and the Xcode major
+      id: pin
+      shell: bash
+      run: |
+        set -eu
+        . native/filament.pin
+        {
+          echo "commit=$FILAMENT_COMMIT"
+          echo "remote=$FILAMENT_REMOTE"
+          echo "xcode=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Install Ninja
+      shell: bash
+      run: command -v ninja || brew install --quiet ninja
+
+    # No restore-keys: a near miss is another Filament. The install trees only,
+    # never out/cmake-tvos-*, which are gigabytes. Saved by a step of its own right
+    # after the build, because actions/cache saves only when the whole job succeeds.
+    - name: Restore the Filament tvOS SDK
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ runner.temp }}/filament/out/tvos-release/filament-appletvos
+          ${{ runner.temp }}/filament/out/tvos-release/filament-appletvsimulator
+          ${{ runner.temp }}/filament/out/cmake-release/tools/matc/matc
+        key: filament-tvos-xcode${{ steps.pin.outputs.xcode }}-${{ steps.pin.outputs.commit }}
+
+    # A hit needs only the commit, which filament-checkout.sh demands of a
+    # FILAMENT_SRC, and no sources: seconds instead of a minute.
+    - name: Fetch the pinned Filament fork
+      shell: bash
+      run: |
+        set -eu
+        SRC="$RUNNER_TEMP/filament"
+        git init -q "$SRC"
+        git -C "$SRC" remote add origin "${{ steps.pin.outputs.remote }}"
+        if [ "${{ steps.cache.outputs.cache-hit }}" = true ]; then
+          git -C "$SRC" fetch -q --depth 1 --filter=blob:none origin "${{ steps.pin.outputs.commit }}"
+          git -C "$SRC" update-ref --no-deref HEAD FETCH_HEAD
+        else
+          git -C "$SRC" fetch -q --depth 1 origin "${{ steps.pin.outputs.commit }}"
+          git -C "$SRC" checkout -q --detach FETCH_HEAD
+        fi
+        echo "FILAMENT_SRC=$SRC" >> "$GITHUB_ENV"
+
+    # build.sh installs only the xcframeworks; the tree per SDK that the app links
+    # takes the explicit installs.
+    - name: Build the Filament tvOS SDK (about 45 min)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}/filament
+      run: |
+        set -eu
+        ./build.sh -s -i -p tvos release
+        for sdk in appletvos appletvsimulator; do
+          cmake --install "out/cmake-tvos-release-arm64-$sdk" \
+            --prefix "out/tvos-release/filament-$sdk"
+          test -f "out/tvos-release/filament-$sdk/include/filament/Engine.h"
+        done
+        test -x out/cmake-release/tools/matc/matc
+
+    - name: Save the Filament tvOS SDK
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ runner.temp }}/filament/out/tvos-release/filament-appletvos
+          ${{ runner.temp }}/filament/out/tvos-release/filament-appletvsimulator
+          ${{ runner.temp }}/filament/out/cmake-release/tools/matc/matc
+        key: filament-tvos-xcode${{ steps.pin.outputs.xcode }}-${{ steps.pin.outputs.commit }}

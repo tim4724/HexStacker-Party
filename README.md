@@ -6,13 +6,13 @@ Multiplayer hex stacker where phones become controllers and a shared screen show
 
 **Play now at [hexstacker.com](https://hexstacker.com)**
 
-**Gallery**: [main.hexstacker.com/gallery](https://main.hexstacker.com/gallery) — reference pages for the display, the phone, and piece rotations · cross-platform comparison (web vs tvOS vs Android TV): [main.hexstacker.com/gallery-tv/](https://main.hexstacker.com/gallery-tv/)
+**Gallery**: [main.hexstacker.com/gallery](https://main.hexstacker.com/gallery) — reference pages for the display and the phone · cross-platform comparison (web vs tvOS vs Android TV): [main.hexstacker.com/gallery-tv/](https://main.hexstacker.com/gallery-tv/)
 
 ## Overview
 
-HexStacker Party supports 1 to 8 players on a single shared display. One browser window acts as the game screen (TV, monitor, or laptop), while each player joins by scanning a QR code with their phone. The display runs the authoritative game engine; the Node.js server only serves static files.
+HexStacker Party supports 1 to 8 players on a single shared display. One browser window acts as the game screen (TV, monitor, or laptop), while each player joins by scanning a QR code with their phone. The display runs the authoritative game; the server only serves static files.
 
-The display also ships as native apps for Apple TV and Android TV, which run the same engine bundle. See [Native TV ports](#native-tv-ports).
+The display also ships as native apps for Apple TV and Android TV. Browser, AirConsole and TV apps all run the same C++ core. See [The shared core](#the-shared-core).
 
 ## Architecture
 
@@ -53,7 +53,7 @@ graph LR
 ## Quick Start
 
 ```bash
-npm install                   # required once — the test suite needs esbuild too
+npm install                   # required once
 npm run dev                   # serves individual scripts + restarts on change
 ```
 
@@ -87,19 +87,19 @@ All gestures provide haptic feedback on supported devices. The controller uses a
 ## Project Structure
 
 ```
-server/      # Game engine modules (isomorphic UMD, used by display + tests)
-             #   + core-entry.js (native HexCore bundle entry)
+native/      # The shared C++ core: simulation, room, session, board renderer
+server/      # Local dev server, and the piece tables the pages draw with
 public/
-  display/   # Display client: game authority, Canvas renderer
+  display/   # Display client: the host around the core, DOM chrome
   controller/# Phone touch controller
   shared/    # Protocol, relay connection, colors, theme, shared UI
 partyplug/   # Reusable party-game transport/room kit (own README + tests)
-appletv/     # Native tvOS display port (Swift, see appletv/README.md)
-android/     # Native Android TV display port (Kotlin/Compose, Gradle)
+appletv/     # Apple TV app around the core (SwiftUI, see appletv/README.md)
+android/     # Android TV app around the core (Kotlin/Compose, Gradle)
 scripts/     # build.js (esbuild bundles), asset-manifest.js (canonical script
              #   load order), AirConsole HTML generator, gallery/
-tests/       # Unit tests (node:test) and Playwright E2E
-dist/        # Build output (gitignored): partycore.js + web-manifest.json
+tests/       # Unit tests (node:test), Playwright E2E, and the recordings the core is held to
+dist/        # Build output (gitignored): web-manifest.json
 site/        # Deployed web root (gitignored), from npm run build:site
 artwork/     # Banner, favicon, icon and cover art generators (Playwright)
 ```
@@ -113,54 +113,95 @@ with `public/.htaccess` (routes, CSP, cache headers). Locally, `server/index.js`
 expands the placeholders per request to individual files (dev) or to bundles
 (`SERVE_BUNDLES=1`, e2e).
 
-## Native TV ports
+## The shared core
 
-Apple TV and Android TV have no usable browser for the display, so both rebuild the
-**display** natively while reusing the engine verbatim: `server/*.js` +
-`partyplug/RoomFlow.js` are bundled by `npm run build:core` into `dist/partycore.js`
-and executed in JavaScriptCore (tvOS) / QuickJS (Android). Controllers stay web pages,
-so nothing changes for players.
+Every display runs the C++ core in `native/`: the rules, the room, the relay protocol
+and the picture of the boards, which [Filament](https://github.com/google/filament) draws on
+the TVs and a 2D canvas in the browser.
+The browser gets it as WebAssembly, Apple TV and Android TV, which have no usable
+browser for a display, link it. What is around it is native to the platform: DOM,
+SwiftUI or Compose for the menus, and the sockets, audio and storage. Controllers are
+web pages everywhere, so nothing changes for players.
 
 ```bash
-npm run build:native                                      # Builds the engine and Android JVM conformance driver
-(cd android && ./gradlew :core:jvmTest :tv:assembleDebug)
-(cd appletv && swift test)                                # rebuilds the bundle itself; see appletv/README.md
+npm run test:native            # the core against its recordings (cmake, a C++17 compiler)
+npm run build:wasm             # force a rebuild of the browser engine
+npm run build:atlas            # bake new sprites after changing a tile painter
+npm run check:artifact         # check freshness without rebuilding
 ```
 
-Renderer differences between the three platforms are caught by the cross-platform
-screen gallery (`scripts/gallery/`), not by the engine, which is byte-exact across
-all three per the frame-golden conformance tests.
+The browser engine is committed under `public/display/engine/`. An up-to-date
+checkout needs only Node. Locally, `npm run dev` and `npm run test:watch` watch
+the native sources. Reload the page after the rebuild finishes. `npm test` and
+`npm run build` also check the source hash before starting, including when
+invoked by the quick checks, E2E tests or site build.
+
+A rebuild needs CMake and Ninja. The build script bootstraps the pinned
+Emscripten SDK under `~/emsdk` on first use (override with `EMSDK`). Commit
+the resulting engine files alongside the source change. CI checks the files
+as committed. The TV apps link
+the Filament commit named in `native/filament.pin`. The build scripts fetch it and build
+its libraries on first use where they can, which takes long, and say what to do where they cannot.
+
+### Building the TV apps
+
+```bash
+# Android TV: the engine for both ABIs, then the app
+bash native/scripts/build-android.sh both
+(cd android && ./gradlew :tv:assembleDebug :core:jvmTest :tv:testDebugUnitTest)
+
+# Apple TV (Xcode, xcodegen): the engine and the project, see appletv/README.md
+bash appletv/scripts/prepare-native.sh
+(cd appletv && swift test)
+```
+
+Run the first step again after a change in `native/`. Differences between the platforms
+are caught by the cross-platform screen gallery (`scripts/gallery/`).
+
+Both TV apps have a test that drops the relay during a manual pause, ignores the
+first rejoin and resumes with the remote after the next one succeeds. Both use a
+WebSocket server on the local device. The tvOS workflow runs `LinkTests` in the
+simulator. Android CI builds the test APK. To run it with one TV emulator attached,
+build the Android engine as above, then run
+
+```bash
+(cd android && ./gradlew :tv:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.hexstacker.tv.LinkTest)
+```
 
 ### Profiling a full game
 
-Run `npm run build && SERVE_BUNDLES=1 node scripts/profile-web.js` to profile
-eight boards in Chromium at 1080p with 4× CPU throttling. The script runs
-one moving piece, simultaneous movement, near-clear pulses and staggered
-hard drops. Compare the render loop's p50 and p95 in milliseconds alongside
-the number of animation frame intervals over 25 ms. Browser scheduling and
-deferred drawing can cause missed frames even when JavaScript finishes early.
+The core measures itself on every platform: frame intervals and the time for simulating,
+building and submitting a frame, as `HexPerf` lines, one a second. It also brings a
+match to measure, the bench: recorded, offline, the same everywhere, up to eight boards.
 
-On a dedicated Android TV test installation, run the two benchmarks below
-from `android/` and read the `HexPerf` logcat tag. Compare alternating builds
-on the same device after warmup.
+- **Web**: `npm run build && SERVE_BUNDLES=1 node scripts/profile-web.js` plays it in
+  Chromium at 1080p with 4x CPU throttling. In a browser, `?scenario=bench&players=8&perf=1`
+  on a local server logs the same lines.
+- **Apple TV**: `HEXDEMO=1` plays it, `HEXPERF=1` prints the lines
+  ([how to launch](appletv/README.md#profiling-on-real-hardware)).
+- **Android TV**: `hexShot` takes the key of a gallery row or a fixture as JSON, also in a
+  release build, which is the one to measure:
+
+  ```bash
+  adb shell setprop debug.hex.perf 1      # read at launch
+  adb shell "am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
+    --es hexShot '{\"scenario\":\"bench\",\"players\":8}'"
+  adb logcat -s HexPerf
+  ```
+
+`InputToDisplayLatencyTest` measures from a controller's packet to the frame that shows
+it, as the system presented it. It needs an awake TV, and no other device connected,
+because Gradle runs it on all of them:
 
 ```bash
-./gradlew :tv:connectedDebugAndroidTest \
-  '-Pandroid.testInstrumentationRunnerArguments.class=com.hexstacker.tv.perf.BrainPerfTest#frameDelivery,com.hexstacker.tv.perf.InputToDisplayLatencyTest#busyAt60Hz'
+(cd android && ./gradlew :tv:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.hexstacker.tv.InputToDisplayLatencyTest)
+adb logcat -d -s HexPerf
 ```
 
-`frameDelivery` measures the engine, packing and native reconstruction in
-microseconds. It separates gravity alone, one moving seat and all seats moving.
-`busyAt60Hz` measures milliseconds from a simulated controller input to posting
-the frame that contains the move on an offscreen surface. On an awake TV,
-substitute `visibleAt60Hz` to include the actual SurfaceView render thread
-and display buffer queue. Use `visibleStaggeredAt60Hz` to spread seven
-peers' movements across refreshes and check for backpressure. All three
-exclude network transit, composition and scanout. Compare them separately from the tests that sleep after each tick.
-
-On [Apple TV](appletv/README.md#profiling-on-real-hardware), compare
-`HEXPERF` presentation intervals during gameplay and the results transition
-separately. Use the same player count, resolution and refresh rate.
+Compare builds in turns on the same device, discard the first run, and look at p95 and
+late frames. Simulators and emulators say nothing about a TV.
 
 ### Pointing a TV app at a branch preview
 
@@ -174,7 +215,7 @@ untouched, so the preview phone and the TV still meet in the same room:
 HEXHOST=preview-<branch>.hexstacker.com
 
 # Android TV (debuggable builds only; a launcher start is always production)
-adb shell am start -n com.hexstacker.tv/.MainActivity \
+adb shell am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity \
   --es hexHost preview-<branch>.hexstacker.com
 ```
 
@@ -204,9 +245,13 @@ The local server (`npm run dev`, e2e):
 ## Testing
 
 ```bash
-# Unit tests (~2s, no build needed)
+# Unit tests (no build needed)
 npm test
 npm run test:watch              # same suite, re-run on save
+
+# Fast local feedback without a live relay or TV SDKs
+npm run test:quick              # native replay + Node + bundled Chromium smoke tests
+npm run test:e2e:all -- --grep @smoke   # just the browser subset, including mock AirConsole
 
 # Both E2E projects — prefer this over running the two separately, which
 # rebuilds and re-boots the test server twice
@@ -220,7 +265,7 @@ npm run test:e2e:airconsole     # AirConsole (mock SDK)
 k6 run scripts/relay-loadtest.k6.js
 ```
 
-Unit tests use Node.js's built-in `node:test` runner with `node:assert/strict` — no test framework dependency, and no build step: the couple of tests that need a bundle build it in-memory. They do need `npm install`, since that bundling goes through esbuild.
+Unit tests use Node.js's built-in `node:test` runner with `node:assert/strict`. Locally, `npm test` rebuilds the browser engine if its sources changed. CI and `npm run check:artifact` verify the committed engine without rebuilding it. Run `npm run test:native` to check the core itself.
 
 E2E tests use Playwright against a live server on port 4100, which the Playwright config builds and boots itself (`PW_PORT` moves it if the port is taken). Both projects share that one server, which is why `test:e2e:all` is meaningfully faster than two separate runs. UI regressions are caught via the live gallery at `/gallery`. The relay load test models 5-client rooms (1 display + 4 controllers) against the configured relay URL; see the script header for environment knobs.
 
@@ -229,9 +274,10 @@ E2E tests use Playwright against a live server on port 4100, which the Playwrigh
 - **Runtime**: Node.js
 - **Relay**: [Party-Sockets](https://github.com/tim4724/Party-Sockets) WebSocket relay (signaling + game events)
 - **P2P**: WebRTC DataChannels for low-latency controller input
-- **Frontend**: Vanilla JavaScript, Canvas API
+- **Core**: C++17, drawn with [Filament](https://github.com/google/filament) on the TVs (Metal, OpenGL ES) and a 2D canvas on the web
+- **Frontend**: Vanilla JavaScript
 - **QR codes**: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT), vendored at `public/shared/qrcode-generator.js` and run client-side. The native ports use their platform's own encoder (CoreImage on tvOS, [ZXing](https://github.com/zxing/zxing) on Android TV)
-- **Native TV**: Swift + SpriteKit (tvOS), Kotlin + Compose/Canvas (Android TV), both running the shared engine bundle
-- **Bundling**: esbuild (build-time devDep) for production web bundles and the native `dist/partycore.js` core
+- **TV apps**: Swift + SwiftUI (tvOS), Kotlin + Compose (Android TV)
+- **Bundling**: esbuild (build-time devDep) for the production web bundles
 - **Testing**: Node.js built-in test runner + Playwright
 - **Runtime deps**: none — the server ships zero npm dependencies

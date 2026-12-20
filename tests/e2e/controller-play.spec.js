@@ -20,7 +20,7 @@ test('all four gesture hints fit beside the touchpad on small phones', async ({p
   }
 });
 
-test('an interrupted soft drop stops until a fresh gesture', async ({ page }) => {
+test('an interrupted soft drop stops until a fresh gesture', { tag: '@smoke' }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto('/ABCD?scenario=playing');
   await page.waitForFunction(() => window.touchInput != null);

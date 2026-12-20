@@ -42,6 +42,19 @@ RewriteRule ^([^/.]+)$ $1.html [END]
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^[^/.]+$ controller/index.html [END]
 
+# The brotli copies scripts/build-site.js writes, sent to a browser that takes
+# br. The inner extension still gives the content type.
+RewriteCond %{HTTP:Accept-Encoding} \bbr\b
+RewriteCond %{REQUEST_FILENAME}.br -f
+RewriteRule ^(.+)$ $1.br [END]
+AddEncoding br .br
+<FilesMatch "\.br$">
+  Header append Vary Accept-Encoding
+</FilesMatch>
+
+# A browser only compiles wasm while it streams in under this type.
+AddType application/wasm .wasm
+
 # App links (.well-known/): Apple's CDN only accepts the AASA as
 # application/json, and the file has no extension. assetlinks.json must list the
 # Play App Signing keys (Play Console > App integrity) besides the upload and
@@ -55,28 +68,28 @@ Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains
 Header always set X-Content-Type-Options "nosniff"
 Header always set Referrer-Policy "strict-origin-when-cross-origin"
 
-# CSP. connect-src: the relay on Fly.io (STUN is UDP, which CSP doesn't
-# govern). frame-ancestors 'self': the review gallery on preview hosts frames
-# the display and controller.
-Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' wss://ws.hexstacker.com https://ws.hexstacker.com; img-src 'self' data:; media-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'"
+# CSP. 'wasm-unsafe-eval' lets the engine compile. connect-src: the relay on
+# Fly.io (STUN is UDP, which CSP doesn't govern). frame-ancestors 'self': the
+# review gallery on preview hosts frames the display and controller.
+Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' wss://ws.hexstacker.com https://ws.hexstacker.com; img-src 'self' data:; media-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'self'"
 
 # The AirConsole entries run inside AirConsole's frame: the published game, and
 # the plain-HTTP simulator used to try a preview.
 <FilesMatch "^(screen|controller)\.html$">
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://www.airconsole.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://www.airconsole.com; img-src 'self' data: https://www.airconsole.com; object-src 'none'; frame-ancestors https://www.airconsole.com http://http.airconsole.com"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.airconsole.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://www.airconsole.com; img-src 'self' data: https://www.airconsole.com; object-src 'none'; frame-ancestors https://www.airconsole.com http://http.airconsole.com"
 </FilesMatch>
 
 # Only hexstacker.com is for search engines; main and the previews mirror it.
 Header always set X-Robots-Tag "noindex, nofollow" "expr=%{HTTP_HOST} != 'hexstacker.com'"
 
 # Caching. Pages are never stored, so a deploy shows at once and a page never
-# pairs with older bundles. Everything else is kept a day, hashed bundles for
+# pairs with older bundles. Everything else is kept a day, hashed files for
 # good. No "always", so errors aren't cached.
 Header set Cache-Control "public, max-age=86400"
 <FilesMatch "\.html$">
   Header set Cache-Control "no-store"
 </FilesMatch>
-<FilesMatch "\.[0-9a-f]{10}\.(js|css)(\.map)?$">
+<FilesMatch "\.[0-9a-f]{10}\.(js|css|wasm|png)(\.map|\.br)?$">
   Header set Cache-Control "public, max-age=31536000, immutable"
 </FilesMatch>
 <Files "health.txt">

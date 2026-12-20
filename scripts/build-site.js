@@ -14,12 +14,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { ROOT, CONTROLLER_STYLES, DISPLAY_STYLES } = require('./asset-manifest.js');
 const { renderShell, bundleSubs } = require('./render-shell.js');
 
 const PUBLIC = path.join(ROOT, 'public');
 const OUT = path.join(ROOT, 'site');
-const HASHED = /\.[0-9a-f]{10}\.(js|css)(\.map)?$/;
+const HASHED = /\.[0-9a-f]{10}\.(js|css|wasm|png)(\.map|\.br)?$/;
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'web-manifest.json'), 'utf8'));
 const version = require('../package.json').version;
@@ -38,17 +39,20 @@ for (const [app, files] of Object.entries(manifest)) {
   }
   if (files.css) bundles.add(dir + '/' + files.css);
 }
+for (const file of manifest.engine) bundles.add('display/' + file);
 
 function shipped(rel) {
   const name = path.basename(rel);
   if (name === '.DS_Store') return false;
   if (rel.startsWith('gallery')) return !production;
+  // The engine ships as the bundle's glue and the hashed copies beside it.
+  if (rel.startsWith('display/engine/') || rel === 'engine-smoke.html') return false;
   if (HASHED.test(name)) return bundles.has(rel);
   if (name.endsWith('.js')) return false;
   return !bundledStyles.has(rel);
 }
 
-const subs = Object.assign({ versionLabel: versionLabel, appVersion: version }, bundleSubs(manifest));
+const subs = Object.assign({ versionLabel: versionLabel, appVersion: version }, bundleSubs(manifest, '/'));
 
 fs.rmSync(OUT, { recursive: true, force: true });
 
@@ -65,5 +69,12 @@ fs.rmSync(OUT, { recursive: true, force: true });
     }
   }
 })('');
+
+// Brotli 11 beside the wasm, which .htaccess sends in its place: a tenth smaller
+// than what the hosts compress on the fly.
+for (const file of manifest.engine.filter((f) => f.endsWith('.wasm'))) {
+  const wasm = path.join(OUT, 'display', file);
+  fs.writeFileSync(wasm + '.br', zlib.brotliCompressSync(fs.readFileSync(wasm)));
+}
 
 console.log('build-site: site/ (' + versionLabel + ')');

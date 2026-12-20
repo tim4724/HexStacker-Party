@@ -44,6 +44,9 @@ class Vp(val wDp: Float, val hDp: Float) {
         return pref.coerceIn(min(lo * s, hi * s), max(lo * s, hi * s))
     }
 
+    /** CSS `min(<vh>vh, <vw>vw)` as a dp value, the web lobby's only unit: no bounds to convert. */
+    fun vhvw(vh: Float, vw: Float): Float = min(vh / 100f * hDp, vw / 100f * wDp)
+
     fun vminDp(lo: Float, pct: Float, hi: Float): Dp = clamp(lo, pct / 100f * vmin, hi).dp
     fun vminSp(lo: Float, pct: Float, hi: Float): TextUnit = clamp(lo, pct / 100f * vmin, hi).sp
     fun vhDp(lo: Float, pct: Float, hi: Float): Dp = clamp(lo, pct / 100f * hDp, hi).dp

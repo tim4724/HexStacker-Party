@@ -13,247 +13,90 @@ var debugCount = parseInt(urlParams.get('debug'), 10) || 0;
 
 // --- State ---
 var currentScreen = SCREEN.WELCOME;
-var party = null;
-// Optional P2P DataChannel layer keyed by controller peerIndex. Controllers
-// initiate; the display auto-accepts via fastlane.handleSignal. Inbound
-// fastlane messages funnel into the same handleControllerMessage as WS.
-// Stays null in AirConsole mode (no WebRTC) and ?test=1 harness mode.
-var fastlane = null;
-var roomCode = null;
-var joinUrl = null;
-var lastRoomCode = null;
-var lastInstance = null;       // relay instance id from `created` — pins reconnect / controller WS to the same shard
-var displayClientId = null;    // slot-0 secret the room was created with (genDisplayClientId); every rejoin presents it
-var gameState = null;
-// RoomCore (server/RoomCore.js, shipped in dist/partycore.js) is the single
-// source of truth for everything a controller renders: roster identity and join
-// order, auto-naming, colour slots, host election, the pause/mute/results facts,
-// and the retained room snapshot itself. tvOS and Android TV load the same
-// module out of the same bundle, so the three displays cannot drift.
-//
-// It composes the generic PartyPlug RoomFlow (reachable as roomCore.flow, though
-// nothing here should need it) and keeps liveness as pure nowMs-injected
-// predicates; this file keeps the EFFECTS (QR fetch, pause/resume, returnToLobby).
-var roomCore = new window.GameEngine.RoomCore({
-  maxPlayers: GameConstants.MAX_PLAYERS,
-  masterProvider: function () {
-    return (party && typeof party.getMasterPeerIndex === 'function')
-      ? party.getMasterPeerIndex() : null;
-  },
-  liveness: {
-    timeoutMs: GameConstants.LIVENESS_TIMEOUT_MS,
-    graceMs: GameConstants.LATE_JOINER_GRACE_MS,
-    // MUST be a late-bound closure: display-airconsole.js sets window.airconsole
-    // AFTER this file loads, so a construction-time `!window.airconsole` would
-    // always be true and the AirConsole liveness no-op would be lost.
-    enabledProvider: function () { return !window.airconsole; }
-  }
-});
-// ROOM_STATE (protocol.js, shared with controllers) and the kit's STATES are
-// separate copies of the same string set: protocol.js can't depend on the kit.
-// Fail loudly if a future rename in one silently diverges from the other.
-var _coreStates = window.GameEngine.RoomCore.STATES;
-if (ROOM_STATE.LOBBY !== _coreStates.LOBBY ||
-    ROOM_STATE.COUNTDOWN !== _coreStates.COUNTDOWN ||
-    ROOM_STATE.PLAYING !== _coreStates.PLAYING ||
-    ROOM_STATE.RESULTS !== _coreStates.RESULTS) {
-  throw new Error('ROOM_STATE and RoomCore.STATES have drifted — keep the string values in sync');
-}
-// Pause reasons, from the room core so the strings are never retyped here.
-var PAUSE = window.GameEngine.RoomCore.PAUSE;
-// Roster backing store, aliased onto the room core's map so existing reads
-// (players.get/has/size/for..of) keep working; writes go through the room core
-// (peerJoined/hello/peerLeft/setColor/...). roomCore.reset() clears this same Map.
-// peerIndex (1..N for controllers; the display owns slot 0, not in this map)
-// -> { playerName, playerIndex (color slot), startLevel, helloSeen, joinedAt, connected }
-var players = roomCore.players;
-
-// The rest of the room's truth lives in the room core too. These properties keep the
-// old global names so every read site stays untouched; the setters forward, so a
-// stray write can't create a second source of truth. No `var` on any of them:
-// a var declaration would make the window property non-configurable and this
-// would throw.
-//
-// playerOrder: compact list of active controller peerIndices for game layout.
-// Lobby cards and in-game boards both sort by joinedAt; playerIndex is the
-// chosen color slot only. Deliberately NOT the same as the kit's internal
-// participant order (empty in the lobby, where host eligibility is open).
-Object.defineProperty(window, 'playerOrder', {
-  configurable: true,
-  get: function () { return roomCore.participants; },
-  set: function (v) { roomCore.setParticipants(v); }
-});
-
-// The RAW sticky host slot. Use getHostPeerIndex() for the effective
-// (fallback-resolved) host: the two differ during a mid-game blip when the
-// sticky holder is disconnected but their slot stays pinned for their return.
-Object.defineProperty(window, 'hostPeerIndex', {
-  configurable: true,
-  get: function () { return roomCore.stickyHost; },
-  set: function () { throw new Error('hostPeerIndex is read-only; the host moves via the room core (hello/peerLeft/claim)'); }
-});
-
-// setRoomState() drives the machine; the transition table and sticky-host
-// reconcile live in the kit. The setter throws so a stray `roomState = X` is
-// caught loudly instead of silently lost.
-Object.defineProperty(window, 'roomState', {
-  configurable: true,
-  get: function () { return roomCore.state; },
-  set: function () { throw new Error('roomState is read-only; use setRoomState()'); }
-});
-
-function setRoomState(newState) {
-  var result = roomCore.transitionTo(newState);
-  // Controllers route their screens purely off snapshot.roomState, so every
-  // transition publishes here, immediately, ahead of the level/colour throttle.
-  // Routing them from one guaranteed publish per transition is what let the
-  // GAME_START / COUNTDOWN / GAME_END / RETURN_TO_LOBBY broadcasts go.
-  //
-  // Through the hint rather than publishing directly, so a transition inside a
-  // batch (the engine frame that ends a match) folds into that batch's single
-  // publish instead of firing its own mid-drain. Outside a batch the hint is
-  // always 'now', so this is unchanged.
-  publishAs(result.publish);
-  return result.changed;
-}
-
-// WHY we are paused, not just that we are: a link-drop pause and a host pressing
-// Pause mean opposite things to a controller, and only the manual one is
-// actionable (Continue). One field in the room core holds the reason;
-// `paused` is derived from it and is what the render loop and input gate read.
-// Never written here: the six pause/resume operations in DisplayGame.js are the
-// only writers, and they run the room core's state machine.
-Object.defineProperty(window, 'paused', {
-  configurable: true,
-  get: function () { return roomCore.paused; },
-  set: function () { throw new Error('paused is read-only; use pauseGame()/resumeGame()'); }
-});
-Object.defineProperty(window, 'pauseReason', {
-  configurable: true,
-  get: function () { return roomCore.pauseReason; },
-  set: function () { throw new Error('pauseReason is read-only; use pauseGame()/resumeGame()'); }
-});
-var boardRenderers = [];
-var uiRenderers = [];
-var animations = null;
 var music = null;
-var canvas = null;
-var ctx = null;
-var disconnectedQRs = new Map();
 var welcomeBg = null;
-var displayGame = null;
-var joinBaseUrl = null;    // resolved LAN or hosted URL for phones
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-// Countdown state (display manages countdown since server no longer does)
-var countdown = { timer: null, remaining: 0, callback: null, goTimeout: null, overlayTimer: null, beepPending: false };
+// Seeds the core: the first 8 digits its random stream (auto-names and the match
+// seed), the rest the ids it shows the relay. The test harness sets the first for ?seed=.
+var displayEntropy = Array.from(crypto.getRandomValues(new Uint8Array(32)), function(b) {
+  return (b < 16 ? '0' : '') + b.toString(16);
+}).join('');
 
-// Controller liveness
-var livenessInterval = null;
-
-// True while we are IN the room, not merely holding an open socket. Gates the
-// controller-liveness sweep: until the relay answers our create/join it routes
-// nothing to us, so every lastSeen is stale through no fault of the controllers.
-// Cleared on the socket dropping, restored by 'created'/'joined'. Starts true so
-// the AirConsole adapter (which synthesizes 'created' but never drops) and the
-// gallery/test harnesses behave as before.
-var joinedRoom = true;
-
-// Display heartbeat — send echo to self via relay to verify connection
-var lastHeartbeatEcho = 0;
-var lastHeartbeatSent = 0;
-var heartbeatSent = false;
-var disconnectedTimer = null;
-
-// Relay region (from 'created' protocol msg) and RTT (measured via heartbeat
-// self-echo in DisplayConnection.js). consecutiveBadRtt drives the lobby
-// "report bad latency" CTA — revealed once the user has seen sustained pain
-// rather than a single spike.
-var relayRegion = null;
-var lastRelayRtt = -1;
-var consecutiveBadRtt = 0;
+// Relay round trips the chip colours, and how long a bad one has to last until
+// "report bad latency" is offered.
 var RELAY_RTT_GOOD_MS = 100;
 var RELAY_RTT_OK_MS = 200;
-var RELAY_REPORT_THRESHOLD = 5;
+var RELAY_REPORT_AFTER_MS = 4000;
 
-// The final ranking, replayed in the RESULTS snapshot so a controller that
-// rejoins on the results screen still sees it. Owned by the room core (which also
-// re-keys it when a player rejoins from another device); this property keeps the
-// old global name for the write sites.
-Object.defineProperty(window, 'lastResults', {
-  configurable: true,
-  get: function () { return roomCore.results; },
-  set: function (v) { roomCore.setResults(v); }
-});
+// --- Settings kept on this device ---
+// What the core hands out to store, and gets back at the next boot.
+var HIGHSCORES_KEY = 'stacker_highscores';
+var MUTED_KEY = 'stacker_muted';
 
-// Clear all room-local state — used when entering a fresh room or returning to welcome.
-// Note: does not touch the publish throttle state (module-private to
-// DisplayConnection) or roomCode.
-// Calls clearCountdownTimers() (defined in DisplayGame.js) — only safe after all
-// scripts load. roomCore.reset() clears the roster, presence set, and the
-// late-joiner grace deadline.
-function resetRoomData() {
-  if (music) music.stop();
-  clearCountdownTimers();
-  countdown.callback = null;
-  countdown.remaining = 0;
-  // Resets the roster (the same Map `players` aliases), host slot, joinedAt
-  // sequence, participant order, presence set, alive flags, results, the pause
-  // reason, and the room state back to lobby. Mute survives (a device
-  // preference, not room state).
-  roomCore.reset();
-  document.body.style.removeProperty('--action-color');
-  // Idempotent after reset(); called for the toolbar chrome it also drives.
-  clearPause();
-  gameState = null;
-  boardRenderers = [];
-  uiRenderers = [];
-  disconnectedQRs.clear();
+function storedSettings() {
+  try {
+    return { highscores: localStorage.getItem(HIGHSCORES_KEY) || '', muted: localStorage.getItem(MUTED_KEY) === '1' };
+  } catch (e) { return {}; /* iframe sandbox */ }
+}
+
+function storeSettings(settings) {
+  try {
+    if (settings.highscores !== undefined) localStorage.setItem(HIGHSCORES_KEY, settings.highscores);
+    if (settings.muted !== undefined) localStorage.setItem(MUTED_KEY, settings.muted ? '1' : '0');
+  } catch (e) { /* iframe sandbox */ }
+}
+
+// =====================================================================
+// Chrome
+// Everything the 2D chrome shows is one document, put out by the core whenever
+// it moves and applied to the DOM by renderChrome() (DisplayUI.js), which also
+// explains it. The welcome screen is the web's own and lies over the lobby.
+// =====================================================================
+
+// What shows before the core has spoken.
+var coreDoc = {
+  epoch: 0, screen: SCREEN.LOBBY, room: null, relay: { region: null, rtt: null },
+  link: { state: 'connecting', attempt: 0, max: 0 }, players: [], host: null, canStart: false, record: null,
+  countdown: null, pause: null, muted: !!storedSettings().muted, results: null
+};
+var chromeDoc = null;      // the document on screen
+var welcomeUp = true;
+var screenStale = false;   // showScreen() was called: re-apply the switch even if nothing moved
+
+function refreshChrome() {
+  // The room is made behind the welcome screen, but opens with the lobby.
+  var doc = welcomeUp ? Object.assign({}, coreDoc, { room: null }) : coreDoc;
+  var prev = chromeDoc;
+  chromeDoc = doc;
+  renderChrome(doc, prev);
+  if (doc.room && !(prev && prev.room)) acquireWakeLock();
+  else if (!doc.room) releaseWakeLock();
 }
 
 // Browser history navigation state
 var popstateNavigating = false;
 var suppressPopstate = false;
 
-// Pre-created room state (ready before user clicks "New Game")
-var preCreatedRoom = null;  // room code, independent of LAN address discovery
-
-// Mute. The room core holds it (the snapshot carries displayMuted); localStorage is
-// this shell's business, so the persisted value is read here and pushed in.
-//
-// The setter deliberately drops the publish hint: its only writers are the two
-// load-time seeds below (and display-airconsole.js), which run before there is a room
-// to publish to. Every user-driven change goes through setDisplayMuted, which honours
-// the hint like every other mutator on this display.
-Object.defineProperty(window, 'muted', {
-  configurable: true,
-  get: function () { return roomCore.muted; },
-  set: function (v) { roomCore.setMuted(v); }
-});
-try { muted = localStorage.getItem('stacker_muted') === '1'; } catch (e) { /* iframe sandbox */ }
-
-// Render loop RAF handle (for stop/start)
-var rafId = null;
-
-// Cached window dimensions (updated on resize, avoids forced layout in render loop)
-var cachedW = window.innerWidth;
-var cachedH = window.innerHeight;
-var cachedDpr = null;
-
-// Wake Lock — prevents screen sleep during active games
+// Wake Lock: held for as long as a room is open, lobby included. A screensaver
+// over the lobby hides the QR and the room code, and on a display that gets no
+// input of its own that is a state the phones cannot recover from. The TV apps
+// hold theirs for the same span.
 var wakeLock = null;
 
-// RAF-driven game loop timing
-var prevFrameTime = 0;
+function acquireWakeLock() {
+  if (!navigator.wakeLock) return;
+  navigator.wakeLock.request('screen').then(function(lock) {
+    wakeLock = lock;
+    lock.addEventListener('release', function() { wakeLock = null; });
+  }).catch(function() {});
+}
 
-// Effective host (the master controller). The full election logic (sticky slot,
-// AirConsole master priority, restricted-to-participants eligibility mid-game,
-// disconnected fallback, and the LOBBY/RESULTS reconcile) lives in the kit's
-// RoomFlow, reached through the room core. The AC master rule is injected via
-// masterProvider; disconnection comes from the presence set (kept in sync with
-// disconnectedQRs through markDisconnected/markReconnected/clearDisconnected).
-// NOTE: tests/room-flow.test.js covers this algorithm.
-function getHostPeerIndex() {
-  return roomCore.host;
+function releaseWakeLock() {
+  if (wakeLock) {
+    wakeLock.release().catch(function() {});
+    wakeLock = null;
+  }
 }
 
 // --- DOM References ---
@@ -291,15 +134,6 @@ var relayChip = document.getElementById('relay-chip');
 var relayChipRegion = document.getElementById('relay-chip-region');
 var relayChipDot = document.getElementById('relay-chip-dot');
 var relayReportBtn = document.getElementById('relay-report-btn');
-
-// Reflect stored mute state on the toolbar's mute button immediately —
-// the HTML default (aria-checked="true", sound-waves visible) matches
-// the unmuted case; for a user with stacker_muted=1 persisted, this
-// syncs the DOM before AT reads it and before the toolbar is revealed.
-if (muteBtn) {
-  if (muted) muteBtn.querySelector('.sound-waves').style.display = 'none';
-  muteBtn.setAttribute('aria-checked', muted ? 'false' : 'true');
-}
 
 // --- Overlay dismissal fade ---
 // `.hidden` is display:none, so a pure-CSS exit fade is impossible: add
@@ -340,6 +174,15 @@ function cancelFadeHide(el) {
 var SCREEN_EXIT_MS = 180; // mirrors the .closing fadeOut in display.css
 
 function showScreen(name) {
+  welcomeUp = name === SCREEN.WELCOME;
+  screenStale = true;
+  refreshChrome();
+  if (!welcomeUp) DisplayCore.welcomeLeft();
+}
+
+// The switch itself, run by renderChrome. The lobby's content is rendered
+// there too, right after this returns.
+function switchScreen(name) {
   var prev = currentScreen;
   currentScreen = name;
   relayStatusBar.classList.toggle('in-game', name === SCREEN.GAME);
@@ -409,6 +252,7 @@ function showScreen(name) {
   }
   // The rows render while the screen is still hidden, with nothing to measure.
   if (name === SCREEN.RESULTS) fitResultNames();
+  if (name === SCREEN.GAME) fitRelayChip();
   gameToolbar.classList.toggle('hidden', name === SCREEN.WELCOME);
   // Hide mute on lobby in AirConsole mode only — it would overlap with the
   // version label shown in that mode.
@@ -434,16 +278,6 @@ function showScreen(name) {
     dismissOverlay(reconnectOverlay);
     gameToolbar.classList.remove('toolbar-autohide');
   }
-  if (name === SCREEN.GAME || name === SCREEN.RESULTS) {
-    if (!ctx) initCanvas();
-    calculateLayout();
-    startRenderLoop();
-  } else {
-    stopRenderLoop();
-  }
-  if (name === SCREEN.LOBBY) {
-    updatePlayerList();
-  }
   syncDisplayBackground();
 }
 
@@ -458,38 +292,4 @@ function syncDisplayBackground() {
   } else {
     welcomeBg.stop();
   }
-}
-
-// --- Canvas Setup ---
-function initCanvas() {
-  canvas = document.getElementById('game-canvas');
-  // alpha:false lets the browser skip the alpha blend on composite to screen.
-  // Full repaints clear to bg.primary and partial repaints replace opaque tiles.
-  ctx = canvas.getContext('2d', { alpha: false });
-  resizeCanvas();
-}
-
-// Return true only when the backing store changed and needs repainting.
-function resizeCanvas() {
-  if (!canvas) return false;
-  var w = window.innerWidth, h = window.innerHeight;
-  var dpr = window.devicePixelRatio || 1;
-  if (cachedW === w && cachedH === h && cachedDpr === dpr) return false;
-  cachedW = w;
-  cachedH = h;
-  cachedDpr = dpr;
-  canvas.width = cachedW * dpr;
-  canvas.height = cachedH * dpr;
-  canvas.style.width = cachedW + 'px';
-  canvas.style.height = cachedH + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // The cleared alpha:false canvas is opaque black until the next render, and
-  // a window drag shows frames in between: fill it with the page plum now.
-  ctx.fillStyle = THEME.color.bg.primary;
-  ctx.fillRect(0, 0, cachedW, cachedH);
-  // Assigning canvas.width above cleared the canvas: force a repaint even if
-  // the scene signature is unchanged (e.g. a resize during RESULTS, where
-  // the resize handler skips calculateLayout).
-  invalidateRenderSig();
-  return true;
 }

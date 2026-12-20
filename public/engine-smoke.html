@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Engine smoke</title>
+<link rel="stylesheet" href="/shared/fonts/outfit.css">
+<style>body { margin: 0; background: #000; overflow: hidden; } canvas { display: block; width: 100vw; height: 100vh; }</style>
+<canvas id="board"></canvas>
+<script src="/shared/theme.js"></script>
+<script src="/shared/i18n.js"></script>
+<script src="/shared/qrcode-generator.js"></script>
+<script src="/display/engine/hexcore.js"></script>
+<script>
+// The engine without the display around it: the bench of hex_fixture. Driven by
+// tests/e2e/engine-smoke.spec.js.
+//   ?players=1..8 &level=1..15   the boards
+//   ?t=<ms>                      the match stands still there
+//   ?safe=<l>,<t>,<r>,<b>        the insets, in pixels of the surface
+//   ?perf=1                      a HexPerf line every second
+const params = new URLSearchParams(location.search);
+const bench = { scenario: 'bench', players: +(params.get('players') ?? 8), level: +(params.get('level') ?? 1) };
+if (params.has('t')) bench.t = +params.get('t');
+const safe = (params.get('safe') ?? '0,0,0,0').split(',').map(Number);
+const HEX_OUT = 1 << 16, HEX_PRESENTED = 1 << 17;   // native/abi/hex.h
+const smoke = window.smoke = { pages: [] };
+
+// ---- text: the contract is in native/scene/hex/text_slots.h
+
+const pen = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+
+function rasteriseText({ parts, px, weight, color, spacing, outline }) {
+  const text = parts.map(({ key, lit, n }) => (key ? t(key, { level: n, count: n }) : lit)).join('');
+  const style = () => {
+    pen.font = `${weight} ${px}px Outfit, sans-serif`;
+    pen.letterSpacing = `${spacing * px}px`;
+  };
+  style();
+  const size = pen.measureText(text), margin = 2 + Math.ceil(outline);
+  const ascent = Math.ceil(Math.max(size.fontBoundingBoxAscent, size.actualBoundingBoxAscent));
+  const descent = Math.ceil(Math.max(size.fontBoundingBoxDescent, size.actualBoundingBoxDescent));
+  pen.canvas.width = Math.ceil(size.width) + 2 * margin;
+  pen.canvas.height = ascent + descent + 2 * margin;
+  style();   // the new size reset it
+  if (outline) {
+    pen.strokeStyle = THEME.color.bg.board;
+    pen.lineWidth = 2 * outline;
+    pen.lineJoin = 'round';
+    pen.strokeText(text, margin, margin + ascent);
+  }
+  pen.fillStyle = color;
+  pen.fillText(text, margin, margin + ascent);
+  return margin + ascent;
+}
+
+function rasteriseQr({ qr, px }) {
+  const code = qrcode(0, 'L');
+  code.addData(qr);
+  code.make();
+  const count = code.getModuleCount(), cell = Math.floor(px / (count + 2)), left = (px - count * cell) >> 1;
+  pen.canvas.width = pen.canvas.height = px;
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, px, px);
+  pen.fillStyle = '#000';
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (code.isDark(row, col)) pen.fillRect(left + col * cell, left + row * cell, cell, cell);
+    }
+  }
+  return 0;
+}
+
+(async () => {
+  setLocale('en');
+  const [core] = await Promise.all([createHexCore(), document.fonts.load('800 40px Outfit')]);
+  const withBytes = (bytes, call) => {
+    const at = core._malloc(bytes.length);
+    core.HEAPU8.set(bytes, at);
+    try { return call(at, bytes.length); } finally { core._free(at); }
+  };
+  const withText = (text, call) => withBytes(new TextEncoder().encode(text + '\0'), call);
+  const read = (call) => JSON.parse(core.UTF8ToString(call()));
+  const must = (ok) => { if (!ok) throw new Error(core.UTF8ToString(core._hex_error())); };
+
+  // ---- the surface
+
+  const board = document.getElementById('board');
+  function attach() {
+    const width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio);
+    if (board.width !== width) board.width = width;
+    if (board.height !== height) board.height = height;
+    must(withText('#board', (at) => core._hex_surface(at, width, height, devicePixelRatio, ...safe)));
+  }
+  addEventListener('resize', attach);
+
+  // ---- a frame, and what the engine asks for in it
+
+  const pages = new Map();
+  async function load(name) {
+    if (!pages.has(name)) pages.set(name, fetch(`/display/engine/${name}.png`).then((r) => r.arrayBuffer()));
+    const png = new Uint8Array(await pages.get(name));
+    must(withText(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length))));
+    smoke.pages.push(name);
+  }
+  function frame(now) {
+    const result = core._hex_frame(now);
+    if (result & HEX_OUT) perform(read(core._hex_drain));
+    return !!(result & HEX_PRESENTED);
+  }
+  function perform({ asset = [], text = [] }) {
+    asset.forEach(load);
+    for (const request of text) {
+      const baseline = request.qr ? rasteriseQr(request) : rasteriseText(request);
+      const { width, height } = pen.canvas, pixels = pen.getImageData(0, 0, width, height).data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        for (let c = i; c < i + 3; c++) pixels[c] = pixels[c] * pixels[i + 3] / 255;   // clamped arrays round
+      }
+      withBytes(pixels, (at) => core._hex_text(request.id, width, height, baseline, at));
+    }
+  }
+
+  // ---- for the spec
+
+  // One frame, read back.
+  smoke.shot = () => {
+    attach();
+    const presented = frame(performance.now());
+    const { width, height } = board, copy = new OffscreenCanvas(width, height).getContext('2d');
+    copy.drawImage(board, 0, 0);
+    return { presented, width, height, pixels: copy.getImageData(0, 0, width, height).data };
+  };
+  smoke.restart = () => {
+    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
+    attach();
+  };
+  smoke.show = (fixture) => must(withText(JSON.stringify(fixture), core._hex_fixture));
+  smoke.perf = () => read(core._hex_perf);
+  smoke.heap = () => core.HEAPU8.length;
+
+  must(withText(JSON.stringify({
+    platform: 'web', relayUrl: 'wss://offline.invalid', baseUrl: 'https://hexstacker.com', entropy: '0'.repeat(64)
+  }), core._hex_boot));
+  attach();
+  smoke.show(bench);
+  Object.defineProperty(smoke, 'ready', { get: () => read(core._hex_state).ready });
+  requestAnimationFrame(function pump(now) {
+    requestAnimationFrame(pump);
+    frame(now);
+  });
+  if (params.get('perf')) setInterval(() => console.log('HexPerf ' + JSON.stringify(smoke.perf())), 1000);
+})();
+</script>
+</html>

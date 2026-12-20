@@ -11,7 +11,7 @@
 // URLs to the script that starts the app.
 //
 // Paths are browser URL paths. resolveAsset() maps them to disk:
-//   /engine/*    -> server/*      (UMD engine, also used by node --test)
+//   /engine/*    -> server/*      (the game's tables the pages read)
 //   /partyplug/* -> partyplug/*
 //   /shared/*, /controller/*, /display/*  -> public/*
 
@@ -26,12 +26,6 @@ const CONTROLLER_SCRIPTS = [
   '/shared/protocol.js',
   '/shared/i18n.js',
   '/shared/i18n-fallback.js',
-  // CanvasUtils before theme: theme.js eagerly calls ghostColor() (defined here)
-  // under a `typeof ghostColor === 'function'` guard. As separate <script>s that
-  // guard is false in the controller (CanvasUtils loaded later) and GHOST_COLORS
-  // is filled lazily; concatenated, the function declaration hoists so the guard
-  // passes and runs before CanvasUtils' _ghostColorCache Map is initialized. This
-  // dependency-correct order (the one the display already uses) avoids that.
   '/shared/CanvasUtils.js',
   '/shared/theme.js',
   '/shared/HexArt.js',
@@ -61,18 +55,8 @@ const CONTROLLER_SCRIPTS = [
 
 const DISPLAY_SCRIPTS = [
   '/engine/constants.js',
-  '/engine/Randomizer.js',
-  '/engine/GarbageManager.js',
   '/engine/Piece.js',
-  '/engine/PlayerBoard.js',
-  '/engine/Game.js',
-  '/engine/PartyCore.js',
-  '/partyplug/PartyConnection.js',
   '/partyplug/PartyFastlane.js',
-  '/partyplug/RoomFlow.js',
-  // Out of the /engine/ block on purpose: RoomCore composes RoomFlow and reads
-  // window.RoomFlow at module-eval time, so the kit's IIFE has to have run first.
-  '/engine/RoomCore.js',
   '/shared/protocol.js',
   '/shared/i18n.js',
   '/shared/i18n-fallback.js',
@@ -81,28 +65,25 @@ const DISPLAY_SCRIPTS = [
   '/shared/HexArt.js',
   '/shared/WelcomeBackground.js',
   '/shared/share-helper.js',
-  // Client-side QR encoder (display only — the controller renders no QR). Must
-  // precede DisplayConnection.js, which calls its global `qrcode` in buildQRMatrix.
+  // Client-side QR encoder (display only — the controller renders no QR).
   '/shared/qrcode-generator.js',
-  '/display/BoardRenderer.js',
-  '/display/GarbageStack.js',
-  '/display/UIRenderer.js',
-  '/display/Animations.js',
   '/display/Music.js',
   '/display/DisplayState.js',
   '/display/DisplayUI.js',
-  '/display/DisplayConnection.js',
   '/display/DisplayAudio.js',
-  '/display/DisplayGame.js',
-  '/display/DisplayLiveness.js',
-  '/display/DisplayInput.js',
-  '/display/DisplayRender.js',
+  '/display/DisplayText.js',
+  '/display/DisplaySocket.js',
+  '/display/DisplayFastlane.js',
+  // The C++ core's emscripten glue. Never first: a bundle is strict only because
+  // its first file opens with 'use strict', and the glue does not.
+  '/display/engine/hexcore.js',
+  '/display/DisplayCore.js',
   '/shared/load-test-harness.js',
   '/display/display.js',
 ];
 
 const CONTROLLER_HARNESS_SCRIPTS = ['/controller/ControllerTestHarness.js'];
-const DISPLAY_HARNESS_SCRIPTS = ['/engine/GalleryFixtures.js', '/display/DisplayTestHarness.js'];
+const DISPLAY_HARNESS_SCRIPTS = ['/display/DisplayTestHarness.js'];
 
 // AirConsole variants drop unused modules from the web list and insert the
 // AC-only modules and bootstrap just before the app entry
@@ -118,11 +99,13 @@ const AC_ONLY = [
 ];
 
 const AC_DEAD = [
-  // The AC bootstrap replaces the global PartyConnection with an
-  // AirConsoleAdapter factory before any caller constructs one, and
-  // PartyFastlane is gated on !window.airconsole at both call sites.
+  // The SDK is the connection: the AC bootstraps replace the global
+  // PartyConnection (controller) and DisplaySocket (display), and there is no
+  // WebRTC on either side.
   '/partyplug/PartyConnection.js',
   '/partyplug/PartyFastlane.js',
+  '/display/DisplaySocket.js',
+  '/display/DisplayFastlane.js',
   // Only caller is the device-choice share banner, CSS-hidden in AC mode.
   '/shared/share-helper.js',
   // AC players join from the AirConsole app, never by scanning: the AC display

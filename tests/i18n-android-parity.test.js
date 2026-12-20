@@ -14,8 +14,7 @@
 // mirror impossible to break unnoticed.
 //
 // Also gates the byte-identity of the music asset (res/raw <- public/shared).
-// The Orbitron font is NOT gated: the web ships .woff2, Android needs .ttf —
-// same typeface, different container, no byte comparison possible.
+// The Outfit instances in res/font are gated by scripts/gen-outfit-statics.sh --check.
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -23,7 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const { LOCALES } = require('../public/shared/i18n.js');
+const { LOCALES, setLocale, t } = require('../public/shared/i18n.js');
 
 const ROOT = path.join(__dirname, '..');
 const RES = path.join(ROOT, 'android', 'tv', 'src', 'main', 'res');
@@ -142,6 +141,77 @@ test('every Android TV locale file mirrors public/shared/i18n.js', () => {
   }
 
   assert.deepStrictEqual(problems, [], `Android strings drifted from i18n.js:\n${problems.join('\n')}`);
+});
+
+const TV_SRC = path.join(ROOT, 'android', 'tv', 'src', 'main', 'java', 'com', 'hexstacker', 'tv');
+
+function kotlinSources(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return kotlinSources(p);
+    return e.name.endsWith('.kt') ? [{ file: e.name, text: fs.readFileSync(p, 'utf8') }] : [];
+  });
+}
+
+// Names the sources under `dir` read as R.string.<name> / R.plurals.<name>.
+function renderedNames(dir) {
+  const names = new Set();
+  for (const { text } of kotlinSources(dir)) {
+    for (const m of text.matchAll(/\bR\.(?:string|plurals)\.(\w+)/g)) names.add(m[1]);
+  }
+  return names;
+}
+
+// A string the app stopped rendering must leave the catalogue, and a new one must
+// arrive in every language: Android falls back to English silently otherwise.
+test('every Android TV locale carries exactly the strings the app renders', () => {
+  const rendered = renderedNames(TV_SRC);
+  const names = (dir) => {
+    const { strings, plurals } = parseStringsXml(path.join(RES, dir, 'strings.xml'));
+    return [...strings.keys(), ...plurals.keys()].sort();
+  };
+  const base = names('values');
+  assert.deepStrictEqual(base.filter((n) => !rendered.has(n)), [], 'values/strings.xml carries strings no Kotlin source renders');
+  for (const { dir } of localeDirs()) {
+    assert.deepStrictEqual(names(dir), base, `${dir}/strings.xml does not carry the same strings as values/`);
+  }
+});
+
+// The web recases some labels for display (webLabels in i18n.js) and the chrome
+// mirrors that with two tables in ui/WebLabels.kt, applied by webLabel(). They must
+// turn every catalogue string the chrome renders into the text the web display shows.
+test('the chrome shows every label the way the web display does', () => {
+  const ui = path.join(TV_SRC, 'ui');
+  const tables = kotlinSources(ui).find((f) => f.file === 'WebLabels.kt').text;
+  const sentenceCased = new Set(
+    [...tables.match(/SENTENCE_CASED = setOf\(([^)]*)\)/)[1].matchAll(/R\.string\.(\w+)/g)].map((m) => m[1]));
+  const enLabels = new Map(
+    [...tables.match(/EN_LABELS = mapOf\(([^)]*)\)/)[1].matchAll(/"([^"]*)" to "([^"]*)"/g)].map((m) => [m[1], m[2]]));
+
+  const chromeNames = renderedNames(ui);
+  const problems = [];
+  const recased = new Set();
+  for (const { dir, locale } of localeDirs()) {
+    setLocale(locale);
+    const { strings } = parseStringsXml(path.join(RES, dir, 'strings.xml'));
+    for (const [name, value] of strings) {
+      if (!chromeNames.has(name)) continue;
+      const web = normalizeWebValue(t(KEY_MAP[name] || name));
+      if (web !== value) recased.add(name);
+      const shown = sentenceCased.has(name)
+        ? value[0] + value.slice(1).toLocaleLowerCase(locale)
+        : enLabels.get(value) ?? value;
+      if (shown !== web) problems.push(`${dir}/${name}: the chrome shows '${shown}', the web '${web}'`);
+    }
+  }
+  setLocale('en');
+  for (const { file, text } of kotlinSources(ui)) {
+    if (file === 'WebLabels.kt') continue;
+    for (const m of text.matchAll(/(webLabel\()?R\.string\.(\w+)/g)) {
+      if (recased.has(m[2]) && !m[1]) problems.push(`${file}: ${m[2]} is recased on the web, read it with webLabel()`);
+    }
+  }
+  assert.deepStrictEqual(problems, []);
 });
 
 test('Android music asset is byte-identical to the web track', () => {

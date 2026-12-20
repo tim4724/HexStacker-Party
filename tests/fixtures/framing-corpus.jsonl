@@ -1,0 +1,56 @@
+{"clientId":"display-1","expect":{"clientId":"display-1","maxClients":9,"type":"create"},"kind":"create","maxClients":9,"op":"encode"}
+{"clientId":"display-1","expect":{"clientId":"display-1","maxClients":9,"type":"create","url":"https://x.example.com/{room}#{instance}"},"kind":"create","maxClients":9,"op":"encode","url":"https://x.example.com/{room}#{instance}"}
+{"clientId":"display-1","expect":{"clientId":"display-1","room":"ROOM7","type":"join"},"kind":"join","op":"encode","room":"ROOM7"}
+{"data":{"lines":12,"type":"player_state"},"expect":{"data":{"lines":12,"type":"player_state"},"to":2,"type":"send"},"kind":"sendTo","op":"encode","to":2}
+{"data":{"message":"Room is full \"Zoë\"\n","type":"error"},"expect":{"data":{"message":"Room is full \"Zoë\"\n","type":"error"},"to":4711,"type":"send"},"kind":"sendTo","op":"encode","to":4711}
+{"data":{"type":"_heartbeat"},"expect":{"data":{"type":"_heartbeat"},"to":0,"type":"send"},"kind":"sendTo","op":"encode","to":0}
+{"data":{"hostPeerIndex":null,"players":{"10":{"color":0,"name":"Zoë 🏎️"},"2":{"color":1,"name":"b"}},"roomState":"lobby"},"expect":{"data":{"hostPeerIndex":null,"players":{"10":{"color":0,"name":"Zoë 🏎️"},"2":{"color":1,"name":"b"}},"roomState":"lobby"},"type":"set_state"},"kind":"setState","op":"encode"}
+{"expect":{"type":"close_room"},"kind":"closeRoom","op":"encode"}
+{"expect":{"data":{"action":"left","n":2,"type":"input"},"from":3,"route":"message"},"op":"classify","text":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"input\",\"action\":\"left\",\"n\":2}}"}
+{"expect":{"data":{"type":"_heartbeat"},"from":0,"route":"message"},"op":"classify","text":"{\"type\":\"message\",\"from\":0,\"data\":{\"type\":\"_heartbeat\"}}"}
+{"expect":{"data":"text","from":2,"route":"message"},"op":"classify","text":"{\"type\":\"message\",\"from\":2,\"data\":\"text\"}"}
+{"expect":{"data":null,"from":2,"route":"message"},"op":"classify","text":"{\"type\":\"message\",\"from\":2}"}
+{"expect":{"data":null,"from":null,"route":"message"},"op":"classify","text":"{\"type\":\"message\",\"data\":null}"}
+{"expect":{"data":{"hostPeerIndex":0,"roomState":"playing"},"route":"state"},"op":"classify","text":"{\"type\":\"state\",\"data\":{\"roomState\":\"playing\",\"hostPeerIndex\":0}}"}
+{"expect":{"data":null,"route":"state"},"op":"classify","text":"{\"type\":\"state\"}"}
+{"expect":{"msg":{"index":0,"instance":"shard-3","room":"AB12","type":"created"},"route":"protocol","type":"created"},"op":"classify","text":"{\"type\":\"created\",\"room\":\"AB12\",\"index\":0,\"instance\":\"shard-3\"}"}
+{"expect":{"msg":{"index":0,"peers":[1,4],"room":"AB12","type":"joined"},"route":"protocol","type":"joined"},"op":"classify","text":"{\"type\":\"joined\",\"room\":\"AB12\",\"index\":0,\"peers\":[1,4]}"}
+{"expect":{"msg":{"index":3,"type":"peer_joined"},"route":"protocol","type":"peer_joined"},"op":"classify","text":"{\"type\":\"peer_joined\",\"index\":3}"}
+{"expect":{"msg":{"index":1,"type":"peer_left"},"route":"protocol","type":"peer_left"},"op":"classify","text":"{\"type\":\"peer_left\",\"index\":1}"}
+{"expect":{"msg":{"message":"Room not found","type":"error"},"route":"protocol","type":"error"},"op":"classify","text":"{\"type\":\"error\",\"message\":\"Room not found\"}"}
+{"expect":{"msg":{"foo":1,"type":"something_new"},"route":"protocol","type":"something_new"},"op":"classify","text":"{\"type\":\"something_new\",\"foo\":1}"}
+{"expect":{"msg":{"from":1,"type":"Message"},"route":"protocol","type":"Message"},"op":"classify","text":"{\"type\":\"Message\",\"from\":1}"}
+{"expect":{"msg":{"type":7},"route":"protocol","type":7},"op":"classify","text":"{\"type\":7}"}
+{"expect":{"msg":{"type":null},"route":"protocol","type":null},"op":"classify","text":"{\"type\":null}"}
+{"expect":{"msg":{"noType":true},"route":"protocol","type":null},"op":"classify","text":"{\"noType\":true}"}
+{"expect":{"msg":{},"route":"protocol","type":null},"op":"classify","text":"{}"}
+{"expect":{"route":"none"},"op":"classify","text":""}
+{"expect":{"route":"none"},"op":"classify","text":"not json"}
+{"expect":{"route":"none"},"op":"classify","text":"{\"type\":\"message\""}
+{"expect":{"route":"none"},"op":"classify","text":"[1,2]"}
+{"expect":{"route":"none"},"op":"classify","text":"[{\"type\":\"message\"}]"}
+{"expect":{"route":"none"},"op":"classify","text":"\"message\""}
+{"expect":{"route":"none"},"op":"classify","text":"null"}
+{"expect":{"route":"none"},"op":"classify","text":"true"}
+{"expect":{"route":"none"},"op":"classify","text":"7"}
+{"attemptBefore":0,"code":4000,"expect":{"attempt":0,"maxAttempts":0,"reconnectInMs":null,"replaced":true,"roomClosed":false},"op":"close"}
+{"attemptBefore":3,"code":4000,"expect":{"attempt":0,"maxAttempts":0,"reconnectInMs":null,"replaced":true,"roomClosed":false},"op":"close"}
+{"attemptBefore":0,"code":4001,"expect":{"attempt":0,"maxAttempts":0,"reconnectInMs":null,"replaced":false,"roomClosed":true},"op":"close"}
+{"attemptBefore":5,"code":4001,"expect":{"attempt":0,"maxAttempts":0,"reconnectInMs":null,"replaced":false,"roomClosed":true},"op":"close"}
+{"attemptBefore":0,"code":1006,"expect":{"attempt":1,"maxAttempts":5,"reconnectInMs":1000,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":1,"code":1006,"expect":{"attempt":2,"maxAttempts":5,"reconnectInMs":1500,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":2,"code":1006,"expect":{"attempt":3,"maxAttempts":5,"reconnectInMs":2250,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":3,"code":1006,"expect":{"attempt":4,"maxAttempts":5,"reconnectInMs":3375,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":4,"code":1006,"expect":{"attempt":5,"maxAttempts":5,"reconnectInMs":5000,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":5,"code":1006,"expect":{"attempt":6,"maxAttempts":5,"reconnectInMs":null,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":6,"code":1006,"expect":{"attempt":7,"maxAttempts":5,"reconnectInMs":null,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":2,"code":1000,"expect":{"attempt":3,"maxAttempts":5,"reconnectInMs":2250,"replaced":false,"roomClosed":false},"op":"close"}
+{"attemptBefore":1,"code":null,"expect":{"attempt":2,"maxAttempts":5,"reconnectInMs":1500,"replaced":false,"roomClosed":false},"op":"close"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/MY-ROOM?instance=inst-1","instance":"inst-1","op":"pin","room":"MY-ROOM"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/a%20b%2Fc?instance=i%3Fd%3D1","instance":"i?d=1","op":"pin","room":"a b/c"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/r%23m%26x%3D1?instance=s%2F2%3Fa%3Db%26c%3Dd","instance":"s/2?a=b&c=d","op":"pin","room":"r#m&x=1"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/-_.!~*'()?instance=-_.!~*'()","instance":"-_.!~*'()","op":"pin","room":"-_.!~*'()"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/Zo%C3%AB?instance=%E6%97%A5%E6%9C%AC%F0%9F%8F%8E","instance":"日本🏎","op":"pin","room":"Zoë"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/A%2BB%25C?instance=x%20y%2Bz","instance":"x y+z","op":"pin","room":"A+B%C"}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com/?instance=only-instance","instance":"only-instance","op":"pin","room":""}
+{"base":"wss://relay.example.com","expect":"wss://relay.example.com","instance":"","op":"pin","room":"X"}

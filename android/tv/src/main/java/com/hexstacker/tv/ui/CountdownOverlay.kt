@@ -25,17 +25,13 @@ import com.hexstacker.tv.R
 import kotlin.math.min
 
 /**
- * Countdown overlay (web `#countdown-overlay`, tvOS `showCountdown`): a flat plum
- * scrim (same backdrop as every other game overlay — A2 dropped the radial glow)
- * with the big accent-colored "3 / 2 / 1 / GO". Numbers pulse (countdownBeat
+ * Countdown overlay (web `#countdown-overlay`): the flat scrim every game overlay
+ * shares with the big accent-colored "3 / 2 / 1 / GO". Numbers pulse (countdownBeat
  * 1→1.06→1, 1s loop); each value pops in. Non-focusable — it never steals focus
- * from the screen beneath.
- *
- * Stateless: the host drives the value sequence and clears the overlay after the
- * GO exit (this composable renders appearance only).
+ * from the screen beneath. [value] 0 is GO.
  */
 @Composable
-fun CountdownOverlay(value: CountdownValue, modifier: Modifier = Modifier) {
+fun CountdownOverlay(value: Int, modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier
             .fillMaxSize()
@@ -45,11 +41,8 @@ fun CountdownOverlay(value: CountdownValue, modifier: Modifier = Modifier) {
         // #countdown-overlay clamp(6rem,15vh,14rem). Hand-rolling this was a third
         // unit convention in the file (vh term in dp, cap in raw web px, floor dropped).
         val fontSize = Vp(maxWidth.value, maxHeight.value).vhSp(96f, 15f, 224f)
-        val isNumber = value is CountdownValue.Number
-        val text = when (value) {
-            is CountdownValue.Number -> value.n.toString() // literal display value (untranslated)
-            CountdownValue.Go -> stringResource(R.string.go)
-        }
+        // The digits are literal display values (untranslated).
+        val text = if (value > 0) value.toString() else stringResource(R.string.go)
 
         // Entry pop 0.7 -> 1.0, re-run per value; Reduce Motion renders the
         // digit at full scale with no pop or beat (tvOS PopNumber parity).
@@ -58,7 +51,7 @@ fun CountdownOverlay(value: CountdownValue, modifier: Modifier = Modifier) {
         if (!reduce) LaunchedEffect(value) { entry.animateTo(1f, tween(180, easing = FastOutSlowInEasing)) }
 
         // Beat pulse on numbers only.
-        val beat = if (isNumber && !reduce) {
+        val beat = if (value > 0 && !reduce) {
             val transition = rememberInfiniteTransition(label = "countdownBeat")
             transition.animateFloat(
                 initialValue = 1f,
@@ -87,12 +80,6 @@ fun CountdownOverlay(value: CountdownValue, modifier: Modifier = Modifier) {
             },
         )
     }
-}
-
-/** Convenience overload: `n <= 0` renders GO, otherwise the number. */
-@Composable
-fun CountdownOverlay(n: Int, modifier: Modifier = Modifier) {
-    CountdownOverlay(if (n <= 0) CountdownValue.Go else CountdownValue.Number(n), modifier)
 }
 
 @Preview(widthDp = 960, heightDp = 540)

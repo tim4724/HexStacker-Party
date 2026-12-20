@@ -2,16 +2,18 @@
 const { test, expect } = require('@playwright/test');
 const {
   createRoom,
+  displayState,
   joinController,
   waitForControllerGame,
   waitForControllerResults,
   waitForDisplayGame,
   waitForDisplayPlayers,
+  phonePath
 } = require('./helpers');
 
 /**
  * The retained room snapshot is the controller's single source of truth: the
- * display publishes one object via party.setState() and the controller derives
+ * display publishes one object (the relay's set_state) and the controller derives
  * its whole UI from it, screen routing included. These tests pin the three
  * properties that make that claim real — nothing else carries room state over
  * the wire, the +/- level and colour controls are throttled so a mashed
@@ -36,47 +38,20 @@ const RETIRED_TYPES = [
   'display_muted',
 ];
 
-/** Record every message type the display puts on the wire, plus every publish. */
-async function instrumentDisplay(page) {
-  await page.evaluate(() => {
-    window.__sentTypes = [];
-    window.__publishes = [];
-    const broadcast = party.broadcast.bind(party);
-    const sendTo = party.sendTo.bind(party);
-    const setState = party.setState.bind(party);
-    party.broadcast = function (msg) {
-      window.__sentTypes.push(msg && msg.type);
-      return broadcast(msg);
-    };
-    party.sendTo = function (to, msg) {
-      window.__sentTypes.push(msg && msg.type);
-      return sendTo(to, msg);
-    };
-    party.setState = function (snap) {
-      window.__publishes.push(snap);
-      return setState(snap);
-    };
-  });
-}
+/** The frames the display has sent the relay since the last call. */
+const sentFrames = (page) => page.evaluate(() => window.__TEST__.sent());
 
 /**
- * A lobby snapshot for this controller carrying `level`, shaped like
- * RoomCore.snapshot(), including the omit-at-default encoding, which is what
- * makes level 1 indistinguishable from an absent field on the wire.
+ * The display's own lobby snapshot with its only player at `level`, in the
+ * omit-at-default encoding, which is what makes level 1 indistinguishable from
+ * an absent field on the wire.
  */
-async function lobbySnapshot(controller, level) {
-  return controller.evaluate((lvl) => {
-    const row = { name: playerName, color: playerColorIndex || 0 };
-    if (lvl !== 1) row.startLevel = lvl;
-    return {
-      roomState: 'lobby',
-      hostPeerIndex: peerIndex,
-      paused: false,
-      displayMuted: false,
-      participants: [],
-      players: { [peerIndex]: row },
-    };
-  }, level);
+async function lobbySnapshot(page, level) {
+  const { snapshot } = await displayState(page);
+  const [row] = Object.values(snapshot.players);
+  if (level === 1) delete row.startLevel;
+  else row.startLevel = level;
+  return snapshot;
 }
 
 /** Crank the host's start level so a solo game tops out within seconds. */
@@ -97,11 +72,11 @@ test.describe('Room snapshot as the single source of truth', () => {
     await waitForDisplayPlayers(page, 1);
     await setMaxStartLevel(controller);
 
-    await instrumentDisplay(page);
+    await sentFrames(page);   // everything from here on is this round's
 
     // Lobby -> countdown -> playing. The controller reaches the game screen
     // and gets its touch pad armed with no GAME_START and no COUNTDOWN ticks:
-    // both come from snapshot.roomState now.
+    // both come from the snapshot now.
     await controller.click('#start-btn');
     await waitForDisplayGame(page);
     await waitForControllerGame(controller);
@@ -114,7 +89,8 @@ test.describe('Room snapshot as the single source of truth', () => {
 
     // Display-side mute: the host's Game Music toggle mirrors it out of the
     // snapshot instead of a DISPLAY_MUTED broadcast.
-    await page.evaluate(() => setDisplayMuted(true));
+    await page.mouse.move(10, 10);   // brings the toolbar back
+    await page.click('#mute-btn');
     await controller.waitForFunction(() => displayMuteIntent === true);
 
     // Level 15 tops the solo player out; results reach the controller with no
@@ -124,24 +100,26 @@ test.describe('Room snapshot as the single source of truth', () => {
     await controller.click('#new-game-btn');
     await expect(controller.locator('#lobby-screen')).toBeVisible();
 
-    const sent = await page.evaluate(() => window.__sentTypes);
+    const sent = (await sentFrames(page)).filter((f) => f.type === 'send').map((f) => f.data.type);
     const retired = sent.filter((t) => RETIRED_TYPES.includes(t));
     expect(retired, `display still sends retired room-state messages: ${retired.join(', ')}`).toEqual([]);
-    // Sanity: the instrumentation was live — per-player telemetry and the
-    // self-heartbeat still flow, so an empty log would mean a broken test.
-    expect(sent.length).toBeGreaterThan(0);
+    // Sanity: the log was live, it holds the display's self-heartbeat.
+    expect(sent).toContain('_heartbeat');
   });
 
   test('rapid +/- level taps collapse into a throttled publish carrying the final level', async ({ page, context }) => {
     const { roomCode } = await createRoom(page);
     const controller = await joinController(context, roomCode, 'Alice');
     await waitForDisplayPlayers(page, 1);
-    await instrumentDisplay(page);
     // Let the join's own publish age out of the throttle window, so the burst
     // below starts on a leading edge rather than inheriting a pending trailing
     // timer — otherwise "2 publishes" and "1 publish" are both correct and the
     // assertion below would be flaky rather than meaningful.
     await page.waitForTimeout(600);
+    await sentFrames(page);
+    // What sent() has returned it does not return again: the join's frames are gone.
+    const again = (await sentFrames(page)).map((f) => f.type);
+    expect(again.filter((type) => type === 'create' || type === 'set_state')).toEqual([]);
 
     // Eight taps as fast as the page will dispatch them.
     await controller.evaluate(() => {
@@ -154,10 +132,10 @@ test.describe('Room snapshot as the single source of truth', () => {
     // Let the trailing publish fire (500ms window) plus slack.
     await page.waitForTimeout(900);
 
-    const levels = await page.evaluate(() => window.__publishes.map((s) => {
-      const ids = Object.keys(s.players);
-      return ids.length ? s.players[ids[0]].startLevel : null;
-    }));
+    const levels = (await sentFrames(page)).filter((f) => f.type === 'set_state').map(({ data }) => {
+      const [row] = Object.values(data.players);
+      return row ? row.startLevel : null;
+    });
     // Leading edge + one trailing publish. Anything near 8 means the throttle
     // is gone; 1 would mean the trailing publish never fired.
     expect(levels.length, `publishes: ${levels.join(',')}`).toBeGreaterThanOrEqual(2);
@@ -180,7 +158,7 @@ test.describe('Room snapshot as the single source of truth', () => {
     // level 2, already stale, and the throttle holds the truth back for up to
     // 500ms more. Adopting it reverts the readout under the finger AND makes
     // the next tap count from 2, silently losing a step.
-    const stale = await lobbySnapshot(controller, 2);
+    const stale = await lobbySnapshot(page, 2);
 
     // Tap, tap, and deliver the stale echo in ONE synchronous block. A real
     // network stages this whenever RTT outruns the tap interval, but localhost
@@ -210,7 +188,7 @@ test.describe('Room snapshot as the single source of truth', () => {
     const afterReset = await controller.evaluate((snap) => {
       onState(snap);
       return document.getElementById('level-display').textContent;
-    }, await lobbySnapshot(controller, 1));
+    }, await lobbySnapshot(page, 1));
     expect(afterReset).toBe('1');
   });
 
@@ -272,7 +250,7 @@ test.describe('Room snapshot as the single source of truth', () => {
         afterEcho: pendingColorPick,
         stillOpen: !colorPickerOverlay.classList.contains('hidden'),
       };
-    }, await lobbySnapshot(controller, 1));
+    }, await lobbySnapshot(page, 1));
 
     expect(state.afterTap, 'the tap should arm pendingColorPick').toBe(state.idx);
     expect(state.afterEcho, 'a rejected pick must not stay pending').toBeNull();
@@ -291,7 +269,7 @@ test.describe('Room snapshot as the single source of truth', () => {
 
     const bob = await context.newPage();
     await bob.addInitScript((rc) => localStorage.removeItem('clientId_' + rc), roomCode);
-    await bob.goto(`/${roomCode}?test=1`);
+    await bob.goto(phonePath(roomCode));
     await bob.fill('#name-input', 'Bob');
     await bob.click('#name-join-btn');
 
@@ -301,7 +279,7 @@ test.describe('Room snapshot as the single source of truth', () => {
     await expect(bob.locator('#start-btn')).toBeHidden();
     expect(await bob.evaluate(() => waitingForNextGame)).toBe(true);
 
-    // Round ends: roomState flips to results and Bob follows, even though a
+    // Round ends: the snapshot flips to results and Bob follows, even though a
     // late joiner is never sent any per-player game traffic.
     await expect(bob.locator('#gameover-screen')).toBeVisible({ timeout: 60000 });
     expect(await bob.evaluate(() => waitingForNextGame)).toBe(false);

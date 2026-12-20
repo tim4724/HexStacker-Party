@@ -1,5 +1,8 @@
 package com.hexstacker.tv.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -11,78 +14,61 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hexstacker.core.UiModel
 import com.hexstacker.tv.R
-import com.hexstacker.tv.render.addRoundedHex
-import kotlin.math.max
 
 /**
- * One lobby seat — a tonal filled player card or a recessed empty socket
- * (web `.player-card` / `.player-card.empty` A2, tvOS `buildPlayerCard`).
- * 2.5:1 aspect (web display .player-card override; the controller card
- * stays 2:1); [cardW] sets the width, aspect ratio derives the height.
+ * One lobby seat (web `.player-card`): a card in the player's exact colour with ink
+ * lettering, or a recessed empty socket.
  *
- * Filled: borderless 20dp card, the player color mixed into the surface
- * (color-mix 20% into `--bg-card`) and carried by the name; a quiet recessed
- * "LEVEL n" pill under the name.
- * Empty: recessed socket — flat dark inset (`rgba(21,18,31,0.55)`) with a
- * hairline ring and a faint hex opening, breathing slowly. No text.
+ * Filled: name and "Level n" left-aligned and centred as a block, with the
+ * player's piece as a faint ink silhouette on the right. Everything scales off
+ * [cardW] (the card's em is 6.7% of it).
+ * Empty: flat dark inset with a hairline ring and a faint hex opening, breathing
+ * slowly. No text.
+ *
+ * [landName] plays the join's `nameLand` squash on the name.
  */
 @Composable
 fun PlayerCard(
-    player: LobbyPlayer?,
+    player: UiModel.Player?,
     vp: Vp,
     cardW: Dp,
+    cardH: Dp,
     modifier: Modifier = Modifier,
+    landName: Boolean = false,
 ) {
-    // web display card radius calc(--card-w * 0.057): scales with the card
-    // (10dp at the 175dp cap) so shrunken grids keep the same corner
-    // character instead of looking rounder.
-    val radius = cardW * 0.057f
-    val shape = RoundedCornerShape(radius)
-    // Web display override: .player-card .identity-name clamp(1.5rem,4.5vmin,2.4rem)
-    // (display.css 10-foot sizes; the theme.css clamp is the phone's).
-    val nameSize = vp.vminSp(24f, 4.5f, 38.4f)
-    val levelSize = vp.vminSp(12f, 2f, 18.4f) // .card-level__* clamp(0.75rem,2vmin,1.15rem)
-    val padH = vp.vminDp(8f, 1.4f, 14f) // half padding clamp(8px,1.4vmin,14px)
+    val shape = RoundedCornerShape(cardW * 0.07f)
 
     if (player == null) {
-        // Empty slot — recessed socket with a faint hex opening, breathing
-        // slowly (@keyframes breathe: opacity 0.5 → 0.27 → 0.5 over 3.2s
-        // ease-in-out). Only the hex breathes; pulsing the whole card read
-        // as background flicker once the lobby cards grew (web parity).
-        // Reduce Motion holds the hex at its bright value (web: the breathe
-        // keyframes are the one animation theme.css gates behind
-        // prefers-reduced-motion).
+        // Only the hex breathes (@keyframes breathe: opacity 0.5 -> 0.27 -> 0.5
+        // over 3.2s ease-in-out); Reduce Motion holds it at its bright value.
         val hexAlpha = if (LocalReduceMotion.current) null else {
             val breathe = rememberInfiniteTransition(label = "socketBreathe")
             breathe.animateFloat(
@@ -97,106 +83,127 @@ fun PlayerCard(
         }
         Box(
             modifier
-                .width(cardW)
-                .aspectRatio(2.5f)
+                .size(cardW, cardH)
                 .clip(shape)
                 .background(Tokens.socketEmpty, shape)
                 .border(0.5.dp, Tokens.hairlineFaint, shape),
             contentAlignment = Alignment.Center,
         ) {
-            // Faint rounded-hex opening (web .player-card__opening, sized
-            // clamp(28px,5.5vmin,56px) wide for 10-foot viewing).
             // Read the animation on the layer so the card stays composed as the hex pulses.
             SocketOpening(
-                Modifier.size(vp.vminDp(28f, 5.5f, 56f))
+                Modifier.size(socketOpeningWidth(vp))
                     .graphicsLayer { alpha = hexAlpha?.value ?: 0.5f },
             )
         }
         return
     }
 
-    val color = playerColor(player.colorIndex)
-    // Shrink-to-fit, the Compose twin of the web name fitter: measure the name
-    // at its stylesheet size and scale it down only when it would overflow the
-    // padded card, to the same 0.6 floor; past that the ellipsis takes over.
-    val density = LocalDensity.current
-    val baseNameStyle = AppType.cardName.copy(
-        fontSize = nameSize,
-        color = color,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-    )
-    val measurer = rememberTextMeasurer()
-    val fittedNameSize = remember(player.name, nameSize, cardW, padH, density) {
-        val availPx = with(density) { (cardW - padH * 2).toPx() }
-        val fullPx = measurer.measure(
-            AnnotatedString(player.name),
-            style = baseNameStyle,
-            softWrap = false,
-            maxLines = 1,
-        ).size.width.toFloat()
-        if (fullPx <= availPx) nameSize
-        else nameSize * max(0.6f, availPx / fullPx * 0.98f)
+    val em = cardW.value * 0.067f // .player-card font-size calc(var(--card-w) * .067)
+    val nameStyle = AppType.cardName.lineBox(1.15f).copy(color = Tokens.ink)
+    val levelStyle = AppType.cardLevel.copy(fontSize = em.sp, color = Tokens.ink)
+    // The name at its stylesheet size (2em), shrunk only when it overflows the
+    // card's 8% insets.
+    val cardPx = with(LocalDensity.current) { cardW.toPx() }
+    val (nameSize, namePx) = rememberFittedSize(player.name, nameStyle, em * 2f, cardPx * 0.84f)
+
+    // nameLand (display.css): the name drops in with a squash, .34s after .12s.
+    val land = remember { Animatable(if (landName) 0f else 1f) }
+    if (landName) LaunchedEffect(Unit) {
+        land.animateTo(1f, tween(340, delayMillis = 120, easing = LinearEasing))
     }
-    // Web stacks the name's 1.15em line box (.identity-name line-height) and
-    // the pill box — capping the name's box (the Wordmark pattern: Baloo's
-    // natural box is ~1.6em and would push the pill down) matches the browser.
-    val nameLineH = with(density) { nameSize.toDp() } * 1.15f
-    Column(
-        modifier
-            .width(cardW)
-            .aspectRatio(2.5f)
-            .shadowSm(radius) // web .player-card box-shadow: var(--shadow-sm)
-            .clip(shape)
-            .background(Tokens.tonalCard(color), shape),
-        // Web justify-content: space-evenly: the whitespace above the name,
-        // between name and pill, and below the pill stays equal.
-        verticalArrangement = Arrangement.SpaceEvenly,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.height(nameLineH).fillMaxWidth().padding(horizontal = padH), contentAlignment = Alignment.Center) {
+
+    Box(modifier.size(cardW, cardH).clip(shape).background(playerColor(player.color))) {
+        // The larger silhouette starts 57% across the card: a short name gets it
+        // beside the text, a long one the small mark in the corner.
+        CardPiece(player.color, roomy = namePx < cardPx * 0.45f, cardW = cardW, cardH = cardH)
+        Column(Modifier.align(Alignment.CenterStart).padding(horizontal = cardW * 0.08f)) {
             Text(
                 text = player.name,
-                style = baseNameStyle.copy(fontSize = fittedNameSize),
-                modifier = Modifier.wrapContentHeight(unbounded = true),
+                style = nameStyle.copy(fontSize = nameSize.sp),
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    val (dy, sx, sy) = nameLand(land.value)
+                    translationY = dy * size.height
+                    scaleX = sx
+                    scaleY = sy
+                    transformOrigin = TransformOrigin.Center
+                },
             )
-        }
-        // Quiet "LEVEL n" pill — recessed dark chip so the level reads as
-        // metadata under the colored name (web .card-level__pill).
-        Row(
-            Modifier
-                .clip(CircleShape)
-                .background(Tokens.socketPill, CircleShape)
-                .padding(horizontal = vp.vminDp(10.35f, 1.6f, 15.15f), vertical = vp.vminDp(3f, 0.45f, 4.5f)),
-            horizontalArrangement = Arrangement.spacedBy(vp.vminDp(5.25f, 0.8f, 7.5f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.level_heading).uppercase(), // .card-level__heading text-transform uppercase
-                style = AppType.cardLevelHeading.copy(fontSize = levelSize, color = Tokens.textSecondary),
-            )
-            Text(
-                text = player.level.toString(),
-                style = AppType.cardLevelValue.copy(fontSize = levelSize, color = Tokens.textPrimary),
-            )
+            Row(
+                Modifier.padding(top = (em * 0.48f).dp),
+                horizontalArrangement = Arrangement.spacedBy((em * 0.3f).dp),
+            ) {
+                Text(stringResource(R.string.level_heading), style = levelStyle, maxLines = 1)
+                Text(player.level.toString(), style = levelStyle, maxLines = 1)
+            }
         }
     }
 }
 
+private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+
 /**
- * The faint hex opening inside an empty socket (web `buildSocketOpening`'s SVG:
- * a rounded flat-top hex, cream stroke at 0.45 over a whisper fill).
+ * `@keyframes nameLand` at progress [t]: translateY (as a fraction of the name's
+ * height), scaleX, scaleY. Each keyframe segment eases on its own, as in CSS.
+ */
+private fun nameLand(t: Float): Triple<Float, Float, Float> {
+    // 0%: translateY(-18%)  45%: translateY(3%) scale(1.05, .91)
+    // 73%: translateY(-5%) scale(.98, 1.04)  100%: none
+    val stops = floatArrayOf(0f, 0.45f, 0.73f, 1f)
+    val dy = floatArrayOf(-0.18f, 0.03f, -0.05f, 0f)
+    val sx = floatArrayOf(1f, 1.05f, 0.98f, 1f)
+    val sy = floatArrayOf(1f, 0.91f, 1.04f, 1f)
+    val i = (1..3).first { t <= stops[it] } - 1
+    val k = CssEase.transform((t - stops[i]) / (stops[i + 1] - stops[i]))
+    fun at(v: FloatArray) = v[i] + (v[i + 1] - v[i]) * k
+    return Triple(at(dy), at(sx), at(sy))
+}
+
+/**
+ * The player's piece on their card (web `.card-piece`, `centeredPieceArt(cells, 252,
+ * 180)`): ink tiles with a lit top edge, the whole mark at 18%. [roomy] is the web's
+ * `.roomy`: 38% of the card wide and centred, else 25% in the bottom corner.
+ */
+@Composable
+private fun BoxScope.CardPiece(slot: Int, roomy: Boolean, cardW: Dp, cardH: Dp) {
+    val cells = PieceShapes.playerPieceCells(slot) ?: return
+    val w = cardW * if (roomy) 0.38f else 0.25f
+    Box(
+        Modifier
+            .align(if (roomy) Alignment.CenterEnd else Alignment.BottomEnd)
+            .padding(end = cardW * 0.05f, bottom = if (roomy) 0.dp else cardH * 0.05f)
+            .size(w, w * (180f / 252f))
+            // One layer, so the lit edges blend with the tiles before the mark fades.
+            .graphicsLayer { alpha = 0.18f }
+            .drawWithCache {
+                val tiles = pieceTiles(cells, 252f, size)
+                val edges = pieceEdges(cells, 252f, size)
+                // The art's shade and inset face are ink on ink here: left out.
+                onDrawBehind {
+                    drawPath(tiles, Tokens.ink)
+                    drawPath(edges, Color.White, alpha = 0.4f)
+                }
+            },
+    )
+}
+
+/** .player-card__opening svg: clamp(28px, 5.5vmin, 56px) wide. */
+fun socketOpeningWidth(vp: Vp): Dp = vp.vminDp(28f, 5.5f, 56f)
+
+/**
+ * The faint hex opening inside an empty socket (web `buildSocketOpening`'s SVG: a
+ * rounded flat-top hex in a 40 x 34.64 box, cream stroke at 0.45 over a whisper fill).
  */
 @Composable
 private fun SocketOpening(modifier: Modifier = Modifier) {
-    Canvas(modifier.aspectRatio(2f / 1.732f)) {
-        val r = size.width / 2f
-        val path = android.graphics.Path().apply {
-            addRoundedHex(size.width / 2f, size.height / 2f, r * 0.9f, r * 0.12f)
-        }.asComposePath()
+    Canvas(modifier.aspectRatio(SOCKET_ASPECT)) {
+        val path = Path().apply { addRoundedHex(center.x, center.y, size.width * 0.45f) }
         drawPath(path, Color(0x08FFF8EC)) // fill rgba(255,248,236,0.03)
-        drawPath(path, Tokens.textPrimary.copy(alpha = 0.45f), style = Stroke(width = 1.5.dp.toPx()))
+        drawPath(path, Color(0x73F7F1E8), style = Stroke(width = size.width * 0.05f)) // rgba(247,241,232,0.45), 2 of 40
     }
 }
+
+/** The socket opening's box (viewBox 40 x 34.64), shared with the hex that drops into it. */
+const val SOCKET_ASPECT = 2f / 1.732f

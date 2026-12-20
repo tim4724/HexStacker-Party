@@ -6,7 +6,7 @@ import AVFoundation
 final class MusicPlayer {
 
     // Starting the engine and opening MP3 passes can each span several vsyncs
-    // on an Apple TV. Serialize commands, fades and completions off the scene's
+    // on an Apple TV. Serialize commands, fades and completions off the main
     // thread so a pause arriving during startup still follows the start.
     private let queue = DispatchQueue(label: "com.hexstacker.audio", qos: .userInitiated)
 
@@ -14,6 +14,8 @@ final class MusicPlayer {
     func stop() { queue.async { self.stopPlayback() } }
     func pause() { queue.async { self.pausePlayback() } }
     func resume() { queue.async { self.resumePlayback() } }
+    /// Muted music plays on in silence (Music.js setMuted).
+    func setMuted(_ muted: Bool) { queue.async { self.mute(muted) } }
     func playBeep(go: Bool) { queue.async { self.scheduleBeep(go: go) } }
 
     private let engine = AVAudioEngine()
@@ -29,6 +31,8 @@ final class MusicPlayer {
     private var loopGeneration = 0
     private var isPlaying = false
     private var isPaused = false
+    private var isMuted = false
+    private var volume: Float { isMuted ? 0 : Self.masterVolume }
     private var configChangeObserver: NSObjectProtocol?
 
     // Volume-fade timer (mirrors Music.js's linearRampToValueAtTime; invalidation
@@ -83,7 +87,7 @@ final class MusicPlayer {
     }
 
     private func loadTrack() {
-        guard let url = AssetLocator.url(name: "lunar-joyride", ext: "mp3"),
+        guard let url = Bundle.main.url(forResource: "lunar-joyride", withExtension: "mp3"),
               let file = try? AVAudioFile(forReading: url) else { return }
         trackURL = url
         firstPass = file   // reuse the file opened for format discovery
@@ -93,7 +97,7 @@ final class MusicPlayer {
         guard trackURL != nil else { return }
         startEngineIfNeeded()
         cancelFade()
-        musicMixer.outputVolume = Self.masterVolume
+        musicMixer.outputVolume = volume
         loopGeneration += 1
         musicPlayer.stop()
         schedulePass(generation: loopGeneration)
@@ -127,7 +131,7 @@ final class MusicPlayer {
         fade(to: 0, duration: 0.4) { [weak self] in self?.musicPlayer.stop() }
     }
 
-    /// Pause (overlay / host mute): fade out (0.3s, Music.js pause) then pause,
+    /// Pause: fade out (0.3s, Music.js pause) then pause,
     /// keeping the position.
     private func pausePlayback() {
         isPaused = true
@@ -137,18 +141,22 @@ final class MusicPlayer {
     /// Resume from pause: restart playback silent and fade back in over 0.3s
     /// (Music.js resume).
     private func resumePlayback() {
-        // The remote and host phone can both unmute before the next snapshot.
-        // Repeating the fade would briefly silence an already playing track.
         guard isPlaying, isPaused else { return }
         isPaused = false
         startEngineIfNeeded()
         musicMixer.outputVolume = 0
         musicPlayer.play()
-        fade(to: Self.masterVolume, duration: 0.3)
+        fade(to: volume, duration: 0.3)
+    }
+
+    private func mute(_ muted: Bool) {
+        guard muted != isMuted else { return }
+        isMuted = muted
+        if isPlaying, !isPaused { fade(to: volume, duration: 0.05) }
     }
 
     /// Countdown beep. Tick: 440Hz square 0.12s; Go: 600->1200Hz sweep 0.3s.
-    /// Mute is enforced by the caller (DisplayCoordinator gates the beep).
+    /// The core sends none while muted.
     private func scheduleBeep(go: Bool) {
         startEngineIfNeeded()
         guard let buf = makeBeepBuffer(go: go) else { return }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,42 +16,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import com.hexstacker.core.UiModel
 import com.hexstacker.tv.R
 
 /**
  * Full-screen overlay shown when the display's own relay link drops. Mirrors the
- * web: while auto-retrying it reads RECONNECTING / "Attempt N of M"; once the
- * client gives up it reads DISCONNECTED with a focusable RECONNECT button. Copy is
- * the web i18n source (no TV-only strings). A failed first-launch create drives the
- * same overlay as a lost room (RECONNECTING → DISCONNECTED).
- *
- * When [showReconnect] is false (a terminal slot-0 eviction: another display took over
- * the room), the DISCONNECTED copy is shown with no reconnect affordance, mirroring the
- * web dropping the reconnect button in that state.
+ * web: while auto-retrying it reads Reconnecting / "Attempt N of M"; once the engine
+ * has given up it reads Disconnected with a focusable Reconnect button, and without
+ * one when another display took the room over. Copy is the web i18n source (no TV-only
+ * strings). A failed first-launch create drives the same overlay as a lost room.
  */
 @Composable
 fun ConnectionOverlay(
-    disconnected: Boolean,
-    onReconnect: () -> Unit = {},
-    showReconnect: Boolean = true,
-    // Current retry / max, shown as "Attempt N of M" while reconnecting (web parity).
-    // 0 = the heartbeat path's unnumbered immediate retry (status line hidden).
-    attempt: Int = 0,
-    maxAttempts: Int = 0,
-    // Host tint for the RECONNECT CTA (web: #reconnect-btn reads --player-color).
-    // With the relay down no roster change can arrive, so the last-known host
-    // color is exactly what the web shows too.
-    hostColorIndex: Int? = null,
+    link: UiModel.Link,
+    onReconnect: () -> Unit,
+    // Host tint for the Reconnect CTA (web: #reconnect-btn reads --player-color).
+    hostColor: Int?,
     modifier: Modifier = Modifier,
 ) {
+    val disconnected = link.state != "reconnecting"
+    val showReconnect = link.state == "gave_up"
     val focus = remember { FocusRequester() }
-    // Take focus when the RECONNECT button appears: nothing else on screen is focusable
+    // Take focus when the Reconnect button appears: nothing else on screen is focusable
     // in the gave-up state, so without this the D-pad can't activate the button at all.
-    // Keyed on the same flags that compose the button, so the effect runs after the
-    // recomposition that attached its focus target.
-    LaunchedEffect(disconnected, showReconnect) {
-        if (disconnected && showReconnect) runCatching { focus.requestFocus() }
+    LaunchedEffect(showReconnect) {
+        if (showReconnect) runCatching { focus.requestFocus() }
     }
 
     BoxWithConstraints(
@@ -60,39 +50,42 @@ fun ConnectionOverlay(
         contentAlignment = Alignment.Center,
     ) {
         val vp = Vp(maxWidth.value, maxHeight.value)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // .game-overlay stacks heading, status line and button 20px apart; the web's
+        // status line keeps its slot when empty, so the button sits two gaps down.
+        val gap = vp.px(20f)
+        // .game-overlay pads 8px above and 16px below its centred content.
+        Column(
+            Modifier.padding(top = vp.px(8f), bottom = vp.px(16f)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
-                text = if (disconnected) stringResource(R.string.disconnected)
-                       else stringResource(R.string.reconnecting),
-                style = AppType.connHeading,
+                text = if (disconnected) webLabel(R.string.disconnected) else webLabel(R.string.reconnecting),
+                style = AppType.overlayTitle,
                 color = Tokens.textPrimary,
-                // One heading scale for every full-screen overlay state — PAUSED,
-                // Reconnecting, Disconnected all read at the same weight (web A2:
-                // #pause-overlay h1, #reconnect-overlay h1: clamp(1.6rem,4vh,3.5rem)).
+                // One heading scale for every full-screen overlay state: Paused,
+                // Reconnecting, Disconnected (clamp(1.6rem,4vh,3.5rem)).
                 fontSize = vp.vhSp(25.6f, 4f, 56f),
             )
             // Status line only while reconnecting (web/tvOS show none in the terminal
-            // disconnected state — that screen is just heading + RECONNECT button).
-            // attempt == 0 is the heartbeat path's unnumbered immediate retry:
+            // disconnected state: that screen is just heading + Reconnect button).
+            // Attempt 0 is the heartbeat path's unnumbered immediate retry:
             // heading-only, matching the web's empty status line.
-            if (!disconnected && attempt > 0) {
-                Spacer(Modifier.height(10.5.dp))
+            if (!disconnected && link.attempt > 0) {
+                Spacer(Modifier.height(gap))
                 Text(
-                    // "Attempt N of M" (web clamps N to M).
-                    text = stringResource(R.string.attempt_n_of_m, attempt.coerceAtMost(maxAttempts), maxAttempts),
-                    style = AppType.connStatus,
+                    text = stringResource(R.string.attempt_n_of_m, link.attempt, link.max),
+                    style = AppType.overlayStatus,
                     color = Tokens.textSecondary,
-                    // Legible from the couch (web A2 .game-overlay__status:
-                    // clamp(1.2rem,2.4vh,1.6rem)).
+                    // .game-overlay__status clamp(1.2rem,2.4vh,1.6rem)
                     fontSize = vp.vhSp(19.2f, 2.4f, 25.6f),
                 )
             }
-            if (disconnected && showReconnect) {
-                Spacer(Modifier.height(30.dp))
+            if (showReconnect) {
+                Spacer(Modifier.height(gap * 2))
                 ChromeButton(
-                    text = stringResource(R.string.reconnect),
+                    text = webLabel(R.string.reconnect),
                     primary = true,
-                    tint = hostTint(hostColorIndex),
+                    tint = hostTint(hostColor),
                     fontSize = vp.vhSp(17.6f, 2.4f, 27.2f),
                     contentPadding = PaddingValues(
                         horizontal = vp.vwDp(24f, 3f, 48f),

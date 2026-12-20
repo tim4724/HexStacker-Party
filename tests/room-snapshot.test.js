@@ -4,7 +4,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { RoomCore } = require('../server/RoomCore.js');
+const { liveRoom } = require('./helpers/live-room.js');
 
 // =====================================================================
 // The retained room snapshot is the controller's single source of truth.
@@ -13,9 +13,8 @@ const { RoomCore } = require('../server/RoomCore.js');
 // is derived from it: identity, roster, host, pause, liveness, results, and
 // which screen is up. No per-recipient message survives alongside it.
 //
-// The snapshot is built by the REAL production module (server/RoomCore.js),
-// which tvOS and Android TV load out of the same bundle, so these assertions
-// are about all three displays at once. Only the CONTROLLER side is mirrored
+// The snapshot is the one the shipped core publishes (tests/helpers/live-room.js),
+// the same on all three displays. Only the CONTROLLER side is mirrored
 // here (it is still per-shell JavaScript), and the lockstep guard at the
 // bottom keeps those two mirrors honest:
 //   applyRoster         -> public/controller/ControllerGame.js#applyRoster
@@ -103,7 +102,7 @@ function deriveWelcomeEquivalent(snap, peerIndex) {
     playerCount: roster.playerCount,
     roomState: snap.roomState,
     // Absent means default, exactly as ControllerGame.js reads it: the snapshot
-    // omits startLevel/alive/helloSeen at their defaults (see RoomCore.snapshot),
+    // omits startLevel/alive/helloSeen at their defaults (see RoomCore::snapshot),
     // so a mirror that read them raw would diverge from the real controller here.
     startLevel: mine.startLevel != null ? mine.startLevel : 1,
     isHost: roster.isHost,
@@ -122,73 +121,57 @@ function deriveWelcomeEquivalent(snap, peerIndex) {
   return out;
 }
 
-// Build a real RoomCore in the described state, then expose it behind the same
-// field names legacyWelcomeTo reads, so the frozen WELCOME payload is compared
-// against genuine production output rather than a second copy of it.
-const STATE_PATH = { lobby: [], countdown: ['countdown'], playing: ['countdown', 'playing'], results: ['countdown', 'playing', 'results'] };
-
-function makeRoom(over) {
-  const spec = Object.assign({
-    roomState: 'lobby',
-    hostPeerIndex: null,
-    manuallyPaused: false,
-    muted: false,
-    playerOrder: [],
-    players: new Map(),
-    lastAliveState: {},
-    lastResults: null,
-  }, over);
-
-  // rng is pinned but unused by these fixtures: every row carries an explicit
-  // name, so no auto-name is generated.
-  const roomCore = new RoomCore({ rng: () => 0 });
-
-  // Seat the intended host first. The first joiner takes the sticky slot, which
-  // is how a real room elects one, so the fixture never has to poke at it.
-  const ids = [...spec.players.keys()];
-  if (spec.hostPeerIndex != null && ids.indexOf(spec.hostPeerIndex) >= 0) {
-    ids.splice(ids.indexOf(spec.hostPeerIndex), 1);
-    ids.unshift(spec.hostPeerIndex);
-  }
-  for (const id of ids) roomCore.addPlayer(id, Object.assign({}, spec.players.get(id)));
-
-  for (const step of STATE_PATH[spec.roomState]) roomCore.transitionTo(step);
-  roomCore.setParticipants(spec.playerOrder);
-  for (const id of Object.keys(spec.lastAliveState)) {
-    roomCore.setAlive(Number(id), spec.lastAliveState[id]);
-  }
-  if (spec.manuallyPaused) roomCore.pause('manual');
-  if (spec.muted) roomCore.setMuted(true);
-  if (spec.lastResults) roomCore.setResults(spec.lastResults.results);
+// A live room in the described state, behind the field names legacyWelcomeTo reads.
+// Those come from the description and the chrome document, never from the snapshot.
+//   players   [peer, { name, color, level }] in join order; the first is the host.
+//             hello: false is one the relay has announced who has not spoken yet
+//   late      the same, for who joins during the round
+//   out       peers that are knocked out, in that order
+//   state     where the room stands; 'results' knocks out all but the first player
+async function makeRoom({ players = [], late = [], out = [], state = 'lobby', paused = false, muted = false } = {}) {
+  const room = await liveRoom();
+  const seat = ([peer, { name, color, level = 1, hello = true }]) => {
+    room.join(peer, hello ? { name, colorIndex: color } : null);
+    if (level > 1) room.say(peer, { type: 'set_level', level });
+  };
+  players.forEach(seat);
+  if (state !== 'lobby') room.start();
+  if (state === 'playing' || state === 'results') room.play();
+  late.forEach(seat);
+  if (state === 'results') out = players.slice(1).map(([peer]) => peer);
+  out.forEach(room.knockOut);
+  const [host] = players.map(([peer]) => peer);
+  if (paused) room.say(host, { type: 'pause_game' });
+  if (muted) room.say(host, { type: 'set_display_mute', muted: true });
+  room.wait();
 
   return {
-    roomCore,
-    snapshot: () => roomCore.snapshot(),
-    get players() { return roomCore.players; },
-    get hostPeerIndex() { return roomCore.host; },
-    get roomState() { return roomCore.state; },
-    get playerOrder() { return roomCore.participants; },
-    get muted() { return roomCore.muted; },
-    get manuallyPaused() { return roomCore.pauseReason === 'manual'; },
-    lastAliveState: spec.lastAliveState,
-    lastResults: spec.lastResults,
+    room,
+    snapshot: room.snapshot,
+    players: new Map([...players, ...late].map(([peer, { name, color, level = 1 }]) =>
+      [peer, { playerName: name, playerIndex: color, startLevel: level }])),
+    hostPeerIndex: host ?? null,
+    roomState: state,
+    playerOrder: players.map(([peer]) => peer),
+    muted,
+    manuallyPaused: paused,
+    lastAliveState: Object.fromEntries(out.map((peer) => [peer, false])),
+    lastResults: room.chrome().results && {
+      results: room.chrome().results.rows.map(({ id, name, color, rank, lines, level }) => (
+        { playerId: id, playerName: name, colorIndex: color, rank, lines, level, alive: rank === 1 }))
+    }
   };
 }
 
 // Shorthand for the many places that only care about the published object.
-function snapshotOf(spec) { return makeRoom(spec).snapshot(); }
+const snapshotOf = async (spec) => (await makeRoom(spec)).snapshot();
+
+const ANN = [1, { name: 'Ann', color: 2, level: 5 }];
+const BO = [3, { name: 'Bo', color: 0 }];
 
 describe('room snapshot: display builder', () => {
-  test('encodes the roster keyed by peerIndex plus the room-wide state', () => {
-    const room = makeRoom({
-      hostPeerIndex: 1,
-      playerOrder: [1, 3],
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 5 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 1 }],
-      ]),
-    });
-    assert.deepEqual(room.snapshot(), {
+  test('encodes the roster keyed by peerIndex plus the room-wide state', async () => {
+    assert.deepEqual(await snapshotOf({ players: [ANN, BO] }), {
       roomState: 'lobby',
       hostPeerIndex: 1,
       paused: false,
@@ -205,49 +188,32 @@ describe('room snapshot: display builder', () => {
   });
 
   // ABSENT MEANS DEFAULT for the three per-player flags. This is the contract the
-  // web controller, Kotlin's RoomPlayer and the golden fixture all depend on, so
-  // pin both halves: present when it differs, gone when it does not.
-  test('startLevel rides the snapshot only when it is not the default 1', () => {
-    const room = makeRoom({
-      hostPeerIndex: 1,
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 9 }],
-        [3, { playerName: 'Bo', playerIndex: 0 }],
-      ]),
-    });
-    const snap = room.snapshot();
+  // web controller depends on, so pin both halves: present when it differs, gone
+  // when it does not.
+  test('startLevel rides the snapshot only when it is not the default 1', async () => {
+    const snap = await snapshotOf({ players: [[1, { name: 'Ann', color: 2, level: 9 }], BO] });
     assert.equal(snap.players[1].startLevel, 9);
     assert.ok(!('startLevel' in snap.players[3]), 'a level-1 player carries no startLevel');
   });
 
-  test('a KO flips only that player alive:false; the living carry nothing', () => {
-    const room = makeRoom({
-      roomState: 'playing',
-      hostPeerIndex: 1,
-      playerOrder: [1, 3],
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 1 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 1 }],
-      ]),
-      lastAliveState: { 3: false },
-    });
-    const snap = room.snapshot();
+  test('a KO flips only that player alive:false; the living carry nothing', async () => {
+    const snap = await snapshotOf({ state: 'playing', players: [ANN, BO, [4, { name: 'Cy', color: 5 }]], out: [3] });
+    assert.equal(snap.roomState, 'playing');
     assert.ok(!('alive' in snap.players[1]), 'a living player carries no alive flag');
+    assert.ok(!('alive' in snap.players[4]));
     assert.equal(snap.players[3].alive, false);
   });
 
-  test('results ride the snapshot, and only in the results state', () => {
-    const results = { elapsed: 1234, results: [{ playerId: 1, rank: 1, lines: 20 }] };
-    const players = new Map([[1, { playerName: 'Ann', playerIndex: 2, startLevel: 1 }]]);
-    assert.deepEqual(
-      snapshotOf(({ roomState: 'results', players, lastResults: results })).results,
-      results.results
-    );
-    // Same cached ranking, mid-game: must not leak into a playing snapshot.
-    assert.equal(
-      snapshotOf(({ roomState: 'playing', players, lastResults: results })).results,
-      undefined
-    );
+  test('results ride the snapshot, and only in the results state', async () => {
+    const { room, snapshot, lastResults } = await makeRoom({ state: 'results', players: [ANN, BO] });
+    assert.deepEqual(snapshot().results, lastResults.results);
+    assert.equal(snapshot().results[0].playerId, 1);
+    // The next round must not carry the ranking of the last one.
+    room.start();
+    assert.equal(snapshot().roomState, 'countdown');
+    assert.equal(snapshot().results, undefined);
+    room.play();
+    assert.equal(snapshot().results, undefined);
   });
 
   // peer_joined reaches the display before the joiner's HELLO, so their row
@@ -255,26 +221,23 @@ describe('room snapshot: display builder', () => {
   // snapshot — it claims a palette slot the other pickers must grey out — but
   // it is flagged so the joiner's own controller waits rather than rendering a
   // name it is about to replace.
-  test('a peer registered before its HELLO is flagged helloSeen:false', () => {
-    const room = makeRoom({
-      hostPeerIndex: 1,
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 1, helloSeen: true }],
-        [3, { playerName: 'HX-8', playerIndex: 0, startLevel: 1, helloSeen: false }],
-      ]),
-    });
-    const snap = room.snapshot();
+  test('a peer registered before its HELLO is flagged helloSeen:false', async () => {
+    const snap = await snapshotOf({ players: [ANN, [3, { hello: false }]] });
     assert.ok(!('helloSeen' in snap.players[1]), 'a settled player carries no helloSeen');
     assert.equal(snap.players[3].helloSeen, false);
     // The placeholder still claims its colour for everyone else's picker.
-    assert.deepEqual(applyRoster(snap, snap.players, 1).takenColorIndices, [0, 2]);
+    const { color } = snap.players[3];
+    assert.notEqual(color, 2);
+    assert.deepEqual(applyRoster(snap, snap.players, 1).takenColorIndices, [color, 2].sort());
     assert.equal(applyRoster(snap, snap.players, 1).playerCount, 2);
   });
 
-  test('an emptied lobby publishes an honest empty roster (no departed ghost / stale host)', () => {
+  test('an emptied lobby publishes an honest empty roster (no departed ghost / stale host)', async () => {
     // When the last lobby player leaves, the display republishes so the relay
     // never replays a snapshot naming a player who is gone.
-    const snap = snapshotOf(({}));
+    const { room, snapshot } = await makeRoom({ players: [ANN] });
+    room.leave(1);
+    const snap = snapshot();
     assert.deepEqual(snap.players, {});
     assert.equal(snap.hostPeerIndex, null);
     // A peer that isn't in the roster has no identity to render: the controller
@@ -283,62 +246,29 @@ describe('room snapshot: display builder', () => {
     assert.equal(snap.players[1], undefined);
   });
 
-  test('stays tiny — a full 9-player room on results is far under the 16 KiB relay cap', () => {
-    const players = new Map();
-    const results = [];
-    for (let i = 1; i <= 9; i++) {
-      players.set(i, { playerName: 'Player-' + i, playerIndex: i - 1, startLevel: 1 });
-      results.push({ playerId: i, playerName: 'Player-' + i, colorIndex: i - 1, rank: i, lines: 40, level: 12 });
-    }
-    const snap = snapshotOf(({
-      roomState: 'results',
-      hostPeerIndex: 1,
-      playerOrder: [...players.keys()],
-      players,
-      lastResults: { elapsed: 90000, results },
-    }));
+  test('stays tiny — a full room on results is far under the 16 KiB relay cap', async () => {
+    const players = Array.from({ length: 8 }, (_, i) => [i + 1, { name: '\u6F22'.repeat(15) + i, color: i, level: 15 }]);
+    const snap = await snapshotOf({ state: 'results', players });
+    assert.equal(snap.results.length, 8);
+    assert.equal(snap.players[8].name.length, 16);
     assert.ok(Buffer.byteLength(JSON.stringify(snap)) < 16 * 1024);
   });
 });
 
 describe('room snapshot: controller derivation parity with the deleted WELCOME', () => {
-  const cases = [
-    ['lobby', makeRoom({
-      hostPeerIndex: 1,
-      playerOrder: [1, 3, 4],
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 5 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 7 }],
-        [4, { playerName: 'Cy', playerIndex: 5, startLevel: 1 }],
-      ]),
-    })],
-    ['mid-game with a KO, a manual pause and a late joiner', makeRoom({
-      roomState: 'playing',
-      hostPeerIndex: 1,
-      manuallyPaused: true,
-      muted: true,
-      playerOrder: [1, 3],
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 5 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 7 }],
-        [9, { playerName: 'Zed', playerIndex: 6, startLevel: 1 }],
-      ]),
-      lastAliveState: { 3: false },
-    })],
-    ['results', makeRoom({
-      roomState: 'results',
-      hostPeerIndex: 3,
-      playerOrder: [1, 3],
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 5 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 7 }],
-      ]),
-      lastResults: { elapsed: 1000, results: [{ playerId: 3, rank: 1 }, { playerId: 1, rank: 2 }] },
-    })],
-  ];
+  const cases = {
+    'lobby': { players: [ANN, [3, { name: 'Bo', color: 0, level: 7 }], [4, { name: 'Cy', color: 5 }]] },
+    'mid-game with a KO, a manual pause and a late joiner': {
+      state: 'playing', paused: true, muted: true, out: [3],
+      players: [ANN, [3, { name: 'Bo', color: 0, level: 7 }], [4, { name: 'Cy', color: 5 }]],
+      late: [[8, { name: 'Zed', color: 6 }]],
+    },
+    'results': { state: 'results', players: [ANN, [3, { name: 'Bo', color: 0, level: 7 }]] },
+  };
 
-  for (const [label, room] of cases) {
-    test(`every recipient derives what WELCOME told them — ${label}`, () => {
+  for (const [label, spec] of Object.entries(cases)) {
+    test(`every recipient derives what WELCOME told them — ${label}`, async () => {
+      const room = await makeRoom(spec);
       const snap = room.snapshot();
       for (const id of room.players.keys()) {
         assert.deepEqual(deriveWelcomeEquivalent(snap, id), legacyWelcomeTo(room, id), 'parity for peer ' + id);
@@ -346,73 +276,56 @@ describe('room snapshot: controller derivation parity with the deleted WELCOME',
     });
   }
 
-  test('non-host derives isHost=false; host derives isHost=true', () => {
-    const snap = snapshotOf(({
-      hostPeerIndex: 1,
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 1 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 1 }],
-      ]),
-    }));
+  test('non-host derives isHost=false; host derives isHost=true', async () => {
+    const snap = await snapshotOf({ players: [ANN, BO] });
     assert.equal(applyRoster(snap, snap.players, 1).isHost, true);
     assert.equal(applyRoster(snap, snap.players, 3).isHost, false);
     assert.equal(applyRoster(snap, snap.players, 3).hostName, 'Ann');
     assert.equal(applyRoster(snap, snap.players, 3).hostColorIndex, 2);
   });
 
-  test('a color pick is reflected back to the picker via the roster', () => {
+  test('a color pick is reflected back to the picker via the roster', async () => {
     // Ann picks color 4; the display updates the roster and republishes.
-    const snap = snapshotOf(({
-      hostPeerIndex: 1,
-      players: new Map([[1, { playerName: 'Ann', playerIndex: 4, startLevel: 1 }]]),
-    }));
+    const { room, snapshot } = await makeRoom({ players: [ANN] });
+    room.say(1, { type: 'set_color', colorIndex: 4 });
+    room.wait();
+    const snap = snapshot();
     assert.equal(snap.players[1].color, 4);
     assert.deepEqual(applyRoster(snap, snap.players, 1).takenColorIndices, [4]);
   });
 });
 
 describe('room snapshot: screen routing', () => {
-  function snapshotIn(roomState, over) {
-    return snapshotOf((Object.assign({
-      roomState,
-      hostPeerIndex: 1,
-      playerOrder: [1, 3],
-      players: new Map([
-        [1, { playerName: 'Ann', playerIndex: 2, startLevel: 1 }],
-        [3, { playerName: 'Bo', playerIndex: 0, startLevel: 1 }],
-        [9, { playerName: 'Zed', playerIndex: 6, startLevel: 1 }],
-      ]),
-    }, over)));
-  }
+  const ZED = [8, { name: 'Zed', color: 6 }];
+  const snapshotIn = (state) => snapshotOf({ state, players: [ANN, BO], late: [ZED] });
 
-  test('lobby routes everyone to the lobby', () => {
-    const snap = snapshotIn('lobby');
+  test('lobby routes everyone to the lobby', async () => {
+    const snap = await snapshotIn('lobby');
     assert.deepEqual(routeToRoomState(snap, 1), { screen: 'lobby', waitingForNextGame: false });
-    assert.deepEqual(routeToRoomState(snap, 9), { screen: 'lobby', waitingForNextGame: false });
+    assert.deepEqual(routeToRoomState(snap, 8), { screen: 'lobby', waitingForNextGame: false });
   });
 
   for (const state of ['countdown', 'playing']) {
-    test(`${state} routes participants to the game and late joiners to the lobby`, () => {
-      const snap = snapshotIn(state);
+    test(`${state} routes participants to the game and late joiners to the lobby`, async () => {
+      const snap = await snapshotIn(state);
+      assert.equal(snap.roomState, state);
       assert.deepEqual(routeToRoomState(snap, 1), { screen: 'game', waitingForNextGame: false });
-      // Peer 9 is in the roster but absent from participants — the positive
+      // Peer 8 is in the roster but absent from participants — the positive
       // signal that replaced WELCOME's "alive field omitted" convention.
-      assert.deepEqual(routeToRoomState(snap, 9), { screen: 'lobby', waitingForNextGame: true });
+      assert.ok(snap.players[8]);
+      assert.deepEqual(routeToRoomState(snap, 8), { screen: 'lobby', waitingForNextGame: true });
     });
   }
 
-  test('results routes everyone (late joiners included) to the gameover screen', () => {
-    const snap = snapshotIn('results', {
-      lastResults: { elapsed: 1, results: [{ playerId: 1, rank: 1 }] },
-    });
+  test('results routes everyone (late joiners included) to the gameover screen', async () => {
+    const snap = await snapshotIn('results');
     assert.deepEqual(routeToRoomState(snap, 1), { screen: 'gameover', waitingForNextGame: false });
-    assert.deepEqual(routeToRoomState(snap, 9), { screen: 'gameover', waitingForNextGame: false });
+    assert.deepEqual(routeToRoomState(snap, 8), { screen: 'gameover', waitingForNextGame: false });
   });
 
-  test('results with no ranking to show falls back to the lobby', () => {
-    const snap = snapshotIn('results');
-    assert.equal(snap.results, undefined);
-    assert.equal(routeToRoomState(snap, 1).screen, 'lobby');
+  test('results with no ranking to show falls back to the lobby', async () => {
+    const snap = await snapshotIn('results');
+    assert.equal(routeToRoomState({ ...snap, results: undefined }, 1).screen, 'lobby');
   });
 });
 
