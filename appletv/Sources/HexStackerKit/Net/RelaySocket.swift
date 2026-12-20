@@ -15,11 +15,13 @@ final class RelaySocket: NSObject, URLSessionWebSocketDelegate {
 
     private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
     private var task: URLSessionWebSocketTask?
-    private let unsent = DispatchGroup()
+    private var unsent = DispatchGroup()
+    private static let flushTimeout: DispatchTimeInterval = .milliseconds(500)
 
     func open(_ url: URL) {
         close()
         let task = session.webSocketTask(with: url)
+        unsent = DispatchGroup()
         self.task = task
         task.resume()
         receive(on: task)
@@ -32,14 +34,24 @@ final class RelaySocket: NSObject, URLSessionWebSocketDelegate {
         task.send(.string(text)) { [unsent] _ in unsent.leave() }
     }
 
-    /// What was sent before still goes out.
+    /// Detach immediately. Cancelling before send completes can discard the
+    /// last frame (including close_room). Wait off main, bounded in case the
+    /// link is dead, and only for writes belonging to this socket.
     func close() {
-        task?.cancel(with: .goingAway, reason: nil)
-        task = nil
+        guard let task else { return }
+        self.task = nil
+        if unsent.wait(timeout: .now()) == .success {
+            task.cancel(with: .goingAway, reason: nil)
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [unsent] in
+            _ = unsent.wait(timeout: .now() + Self.flushTimeout)
+            task.cancel(with: .goingAway, reason: nil)
+        }
     }
 
     /// For a process about to end: waits until every frame was written.
-    func flush() { _ = unsent.wait(timeout: .now() + 0.5) }
+    func flush() { _ = unsent.wait(timeout: .now() + Self.flushTimeout) }
 
     /// One message per call is the API's rule, so every message arms the next.
     private func receive(on task: URLSessionWebSocketTask) {

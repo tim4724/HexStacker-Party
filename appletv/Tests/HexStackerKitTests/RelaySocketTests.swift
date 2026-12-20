@@ -62,10 +62,12 @@ import Testing
     }
 
     /// What quitting relies on: the core sends close_room and closes in one drain.
-    @Test func whatWasSentBeforeACloseStillArrives() async throws {
+    @Test(arguments: [0, 32]) func whatWasSentBeforeACloseStillArrives(_ queued: Int) async throws {
         let server = try MockRelayServer(); try server.start()
         defer { server.stop() }
         let (socket, log) = try await connected(to: server)
+        // The last drain may have other frames ahead of the goodbye.
+        for i in 0..<queued { socket.send(#"{"type":"set_state","data":{"i":\#(i)}}"#) }
         socket.send(#"{"type":"close_room"}"#)
         socket.close()
         let start = Date()
@@ -73,6 +75,8 @@ import Testing
         #expect(Date().timeIntervalSince(start) < 0.4, "the write was waited for, not the timeout")
         #expect(await eventually { server.receivedEnvelopes(type: "close_room").count == 1 })
         #expect(await eventually { server.openConnections == 0 }, "the relay sees the close")
+        #expect(server.receivedEnvelopes(type: "set_state").count == queued)
+        #expect(server.received.last?["type"] as? String == "close_room")
         #expect(log.closed.isEmpty, "our own close is no news")
     }
 
