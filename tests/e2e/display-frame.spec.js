@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { displayState, from, openScenario, relayFrames } = require('./helpers');
+const { displayState, fakeRelay, from, openScenario, relayFrames } = require('./helpers');
 
 // The page around the core's picture: what reaches the core, and what the DOM shares
 // the screen with. What a board looks like is held by native/test/scene_check.cc and
@@ -331,28 +331,57 @@ test('a cross-device claim during manual pause keeps both ready and incoming row
   expect(state.layout[1].stack.length).toBe(4);
 });
 
+// Compare the QR actually displayed on the board, module by module at its middle.
+async function wrongModules(page, code, url) {
+  const shot = (await picture(page)).toString('base64');
+  return page.evaluate(async ([png, { x, y, w }, expected]) => {
+    const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const { size, modules } = buildQRMatrix(expected);
+    return modules.filter((dark, i) => {
+      const at = (k) => (k + .5) * w / size;
+      const [red] = ctx.getImageData(x + at(i % size), y + at(Math.floor(i / size)), 1, 1).data;
+      return dark !== Number(red < 128);
+    }).length;
+  }, [shot, code, url]);
+}
+
 test('the board of a dropped player shows the code that claims it, as large as its card', async ({ page }) => {
   for (const [width, height, players] of [[1280, 720, 4], [390, 844, 8]]) {
     await page.setViewportSize({ width, height });
     await openScenario(page, 'scenario=disconnected-controller&players=' + players);
     await ready(page);
     const { code } = recordedLayouts(width, height).find(({ n }) => n === players).boards[1].qr;
-    const shot = (await picture(page)).toString('base64');
-    // Module by module, at its middle.
-    const wrong = await page.evaluate(async ([png, { x, y, w }]) => {
-      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
-      const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
-      ctx.drawImage(bitmap, 0, 0);
-      const { size, modules } = buildQRMatrix('https://hexstacker.com?claim=2');
-      return modules.filter((dark, i) => {
-        const at = (k) => (k + .5) * w / size;
-        const [red] = ctx.getImageData(x + at(i % size), y + at(Math.floor(i / size)), 1, 1).data;
-        return dark !== Number(red < 128);
-      }).length;
-    }, [shot, code]);
+    const wrong = await wrongModules(page, code, 'https://hexstacker.com?claim=2');
     // Where a module is under two pixels, rounding may move its middle to the next one.
     expect(wrong, `${players} players at ${width}x${height}`).toBeLessThan(40);
   }
+});
+
+test('a disconnected board repaints its claim QR when rejoining changes the room code', async ({ page }) => {
+  const relay = await fakeRelay(page, { room: 'ABCD', instance: 'eu/1' });
+  await page.route('**/api/baseurl', route => route.fulfill({ json: { baseUrl: 'https://hexstacker.com' } }));
+  await page.goto('/?test=1');
+  await page.locator('#new-game-btn').click();
+  await expect(page.locator('#join-url')).toContainText('ABCD');
+  relay.join(1, { name: 'Emma' });
+  relay.join(7, { name: 'Jake' });
+  await expect(page.locator('#player-list')).toContainText('Jake');
+  await page.locator('#start-btn').click();
+  await page.waitForFunction(() => window.__TEST__.state().roomState === 'playing');
+  relay.leave(7);
+  await page.waitForFunction(() => window.__TEST__.state().disconnected.includes(7));
+  const { code } = recordedLayouts(1280, 720).find(({ n }) => n === 2).boards[1].qr;
+  await ready(page);
+  expect(await wrongModules(page, code, 'https://hexstacker.com/ABCD?claim=7#eu%2F1')).toBe(0);
+
+  relay.room = 'WXYZ';
+  await relay.socket.close({ code: 1001 });
+  await page.waitForFunction(() => window.__TEST__.state().room === 'WXYZ');
+  await expect(page.locator('#reconnect-overlay')).toBeHidden();
+  await ready(page);
+  expect(await wrongModules(page, code, 'https://hexstacker.com/WXYZ?claim=7#eu%2F1')).toBe(0);
 });
 
 test('static gallery attacks reach the ready state after a layout change', async ({ page }) => {

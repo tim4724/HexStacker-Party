@@ -156,12 +156,13 @@ final class DisplayModel: ObservableObject {
     // MARK: - Gallery (HEXSHOT / HEXGALLERY / HEXTOUR)
 
     /// The rows of scripts/gallery/scenarios.json.
-    private static let rows: [[String: Any]] = {
+    private static let manifest: [String: Any] = {
         guard let url = Bundle.main.url(forResource: "scenarios", withExtension: "json"),
               let json = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any]
-        else { return [] }
-        return json["scenarios"] as? [[String: Any]] ?? []
+        else { return [:] }
+        return json
     }()
+    private static let rows = manifest["scenarios"] as? [[String: Any]] ?? []
 
     private static func row(_ key: String) -> [String: Any]? { rows.first { $0["key"] as? String == key } }
 
@@ -213,26 +214,30 @@ final class DisplayModel: ObservableObject {
         }
     }
 
-    /// Every screen and overlay change in a row, at the pace of a party, for
-    /// scripts/record-transitions-tvos.sh.
+    /// The same timeline as Android TV. Keep the first scene offline while
+    /// the recorder starts, then schedule all steps from one clock.
     private func tour() {
-        let steps: [(at: Double, fixture: [String: Any])] = [
-            (0, ["scenario": "lobby", "players": 0]),
-            (2, ["scenario": "lobby", "players": 1, "host": 0]),
-            (3, ["scenario": "lobby", "players": 2, "host": 0]),
-            (4.5, ["scenario": "lobby", "players": 4, "host": 0]),
-            (6.5, ["scenario": "lobby", "players": 5, "host": 0]),
-            (8.5, ["scenario": "lobby", "players": 4, "host": 0]),
-            (10, ["scenario": "countdown", "players": 4, "replay": true]),
-            (14, ["scenario": "bench", "players": 4]),
-            (26, ["scenario": "pause", "players": 4, "host": 0]),
-            (28, ["scenario": "playing", "players": 4]),
-            (29, ["scenario": "reconnecting", "players": 4]),
-            (31, ["scenario": "results-transition", "players": 4, "host": 0, "replay": true]),
-            (39, ["scenario": "lobby", "players": 4, "host": 0]),
-        ]
-        for step in steps {
-            DispatchQueue.main.asyncAfter(deadline: .now() + step.at) { [weak self] in self?.show(fixture: step.fixture) }
+        show(shot: "lobby-empty") { [weak self] in
+            print("HexShot: ready tour")
+            guard let tour = Self.manifest["tour"] as? [String: Any],
+                  let steps = tour["steps"] as? [[String: Any]] else { return }
+            let start = DispatchTime.now() + .seconds(5)
+            for (index, step) in steps.enumerated() {
+                guard let ms = step["at"] as? Int else { continue }
+                DispatchQueue.main.asyncAfter(deadline: start + .milliseconds(ms)) { [weak self] in
+                    if index == 0 { print("HexTour: start") }
+                    if let fixture = step["fixture"] as? [String: Any] {
+                        self?.show(fixture: fixture)
+                    } else if let key = step["shot"] as? String {
+                        if key == "license-text" {
+                            self?.setAboutPath([.about, .licenses, .license(0)])
+                        } else {
+                            self?.show(shot: key)
+                        }
+                    }
+                    if index == steps.count - 1 { print("HexTour: last") }
+                }
+            }
         }
     }
 

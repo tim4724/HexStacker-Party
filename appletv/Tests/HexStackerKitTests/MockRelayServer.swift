@@ -20,6 +20,7 @@ final class MockRelayServer {
     private var latest: NWConnection?
     private var _received: [[String: Any]] = []
     private var _connectionCount = 0
+    private var ignoreFirstJoin: Bool
 
     /// Room code handed back in `created`. Fixed so tests can assert the room pin.
     let roomCode = "TEST42"
@@ -34,7 +35,8 @@ final class MockRelayServer {
     /// endpoint the client is still retrying — which is what "the network came
     /// back" looks like from the client's side. `allowLocalEndpointReuse` makes
     /// the immediate re-bind work.
-    init(port: UInt16? = nil) throws {
+    init(port: UInt16? = nil, ignoreFirstJoin: Bool = false) throws {
+        self.ignoreFirstJoin = ignoreFirstJoin
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
         params.requiredInterfaceType = .loopback
@@ -154,6 +156,12 @@ final class MockRelayServer {
         case "create":
             send(["type": "created", "room": roomCode, "instance": instance, "region": "eu"], on: conn)
         case "join":
+            if ignoreFirstJoin {
+                ignoreFirstJoin = false
+                // Leave the socket open but route no controller pings to it.
+                lock.lock(); latest = nil; lock.unlock()
+                return
+            }
             let room = (obj["room"] as? String) ?? roomCode
             send(["type": "joined", "room": room, "peers": peersOnJoin], on: conn)
         case "send":

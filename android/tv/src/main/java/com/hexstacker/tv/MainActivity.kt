@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -50,6 +51,7 @@ import com.hexstacker.tv.ui.Tokens
 import com.hexstacker.tv.ui.rememberLicenseEntries
 import com.hexstacker.tv.ui.systemAnimationsRemoved
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -85,8 +87,14 @@ class MainActivity : ComponentActivity() {
         val buildHost = getString(R.string.controller_host_override)
         if (buildHost.isNotEmpty()) RelayConfig.setControllerBase(buildHost)
         // Debug launches can still override it, which is the faster loop while developing.
+        var relayUrl = RelayConfig.RELAY_URL
+        var tour = emptyList<TourStep>()
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             RelayConfig.setControllerBase(intent?.getStringExtra("hexHost"))
+            // LinkTest runs its relay on this emulator. Never take a host from the intent.
+            val port = intent.getIntExtra("hexTestRelayPort", 0)
+            if (port in 1..65535) relayUrl = "ws://127.0.0.1:$port"
+            if (intent.getBooleanExtra("hexTour", false)) tour = readTour(this)
         }
         RelayConfig.controllerBaseUrl.let {
             if (it != RelayConfig.DEFAULT_CONTROLLER_BASE_URL) Log.i("MainActivity", "controller base: $it")
@@ -101,7 +109,9 @@ class MainActivity : ComponentActivity() {
         reduceMotion = systemAnimationsRemoved(this)
         music = MusicPlayer(this)
         // adb shell am start -S -n com.couchgames.stacker/com.hexstacker.tv.MainActivity --es hexShot game-8p
-        host = HexHost(this, music, reduceMotion, intent.getStringExtra("hexShot")?.let { readShot(this, it) })
+        val shot = tour.firstOrNull()?.let { Shot("tour", it.fixture, false) }
+            ?: intent.getStringExtra("hexShot")?.let { readShot(this, it) }
+        host = HexHost(this, music, reduceMotion, shot, relayUrl)
         picture = SurfaceView(this).apply {
             // It must NOT grab D-pad focus, or the Compose buttons never receive it
             // and the remote appears dead.
@@ -125,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f),
                 LocalReduceMotion provides reduceMotion,
             ) {
-                HexStackerApp(host, picture, inFront = inFront, returned = returned)
+                HexStackerApp(host, picture, inFront = inFront, returned = returned, tour = tour)
             }
         }
 
@@ -293,13 +303,25 @@ internal sealed interface LobbyPage {
 }
 
 @Composable
-private fun HexStackerApp(host: HexHost, picture: SurfaceView, inFront: Boolean, returned: Boolean) {
+private fun HexStackerApp(host: HexHost, picture: SurfaceView, inFront: Boolean, returned: Boolean, tour: List<TourStep>) {
     val model by host.chrome.collectAsStateWithLifecycle()
     val presented by host.presented.collectAsStateWithLifecycle()
     // About + Open Source Licenses are lobby-only local pages (not engine screens).
     // Force back to the lobby whenever the game leaves it so none of them lingers
     // over a countdown/results.
     var page by remember { mutableStateOf<LobbyPage>(LobbyPage.Lobby) }
+    if (tour.isNotEmpty()) LaunchedEffect(host) {
+        host.presented.first { it }
+        delay(5000) // recorder lead-in
+        val start = SystemClock.uptimeMillis()
+        Log.i("HexTour", "start")
+        for (step in tour) {
+            delay(start + step.at - SystemClock.uptimeMillis())
+            host.showTourFrame(step.fixture)
+            page = step.page
+        }
+        Log.i("HexTour", "last")
+    }
     LaunchedEffect(model.screen) {
         if (model.screen != "lobby") page = LobbyPage.Lobby
     }

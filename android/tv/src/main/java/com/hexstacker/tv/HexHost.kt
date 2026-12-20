@@ -57,6 +57,7 @@ class HexHost(
     private val music: MusicPlayer,
     reducedMotion: Boolean,
     private val shot: Shot?,
+    relayUrl: String,
 ) : SurfaceHolder.Callback, Choreographer.FrameCallback {
 
     private val _chrome = MutableStateFlow(UiModel())
@@ -111,7 +112,7 @@ class HexHost(
     init {
         val config = buildJsonObject {
             put("platform", "androidtv")
-            put("relayUrl", RelayConfig.RELAY_URL)
+            put("relayUrl", relayUrl)
             put("baseUrl", RelayConfig.controllerBaseUrl)
             put("entropy", ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) })
             put("reducedMotion", reducedMotion)
@@ -190,6 +191,10 @@ class HexHost(
     // ---- A screen of the gallery or the benchmark instead of a room ----
 
     private var awaited = shot // until the picture stands
+
+    internal fun showTourFrame(fixture: JsonObject) = onGame {
+        if (shot != null && !Hex.fixture(fixture.toString().encodeToByteArray())) warn("tour")
+    }
 
     private fun stage(replay: Boolean = false) {
         val fixture = shot?.fixture ?: return
@@ -388,6 +393,28 @@ fun readShot(context: Context, extra: String): Shot {
     val row = EngineJson.parseToJsonElement(gallery).jsonObject.getValue("scenarios").jsonArray
         .map { it.jsonObject }.first { it.string("key") == extra }
     return Shot(extra, row.getValue("fixture").jsonObject, "clip" in row)
+}
+
+/** Both TV apps play the same timed gallery rows and live fixtures. */
+internal data class TourStep(val at: Long, val page: LobbyPage, val fixture: JsonObject)
+
+internal fun readTour(context: Context): List<TourStep> {
+    val gallery = context.assets.open("scenarios.json").use { EngineJson.parseToJsonElement(it.reader().readText()).jsonObject }
+    val rows = gallery.getValue("scenarios").jsonArray.associate {
+        it.jsonObject.string("key") to it.jsonObject.getValue("fixture").jsonObject
+    }
+    return gallery.getValue("tour").jsonObject.getValue("steps").jsonArray.map {
+        val step = it.jsonObject
+        val key = step["shot"]?.jsonPrimitive?.content
+        val page = when (key) {
+            "about" -> LobbyPage.About
+            "licenses" -> LobbyPage.Licenses
+            "license-text" -> LobbyPage.LicenseText(0)
+            else -> LobbyPage.Lobby
+        }
+        val fixture = step["fixture"]?.jsonObject ?: rows.getValue(if (key == "license-text") "licenses" else checkNotNull(key))
+        TourStep(step.getValue("at").jsonPrimitive.int.toLong(), page, fixture)
+    }
 }
 
 /** Only adb can set one. */

@@ -149,6 +149,17 @@ bash appletv/scripts/prepare-native.sh
 Run the first step again after a change in `native/`. Differences between the platforms
 are caught by the cross-platform screen gallery (`scripts/gallery/`).
 
+Both TV apps have a test that drops the relay during a manual pause, ignores the
+first rejoin and resumes with the remote after the next one succeeds. Both use a
+WebSocket server on the local device. The tvOS workflow runs `LinkTests` in the
+simulator. Android CI builds the test APK. To run it with one TV emulator attached,
+build the Android engine as above, then run
+
+```bash
+(cd android && ./gradlew :tv:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.hexstacker.tv.LinkTest)
+```
+
 ### Profiling a full game
 
 The core measures itself on every platform: frame intervals and the time for simulating,

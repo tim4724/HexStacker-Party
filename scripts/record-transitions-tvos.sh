@@ -9,8 +9,7 @@
 #   HEX_SIM          Simulator device UDID (xcrun simctl list devices)
 #   HEX_DD           derivedData path (default: $TMPDIR/hexdd)
 #   HEX_SKIP_BUILD   =1 to reuse an existing build
-#   HEX_TOUR_SECONDS recording length after launch (default 44; the tour's
-#                    last step fires at 39s)
+#   HEX_TOUR_SECONDS optional custom length, including launch and recorder lead-in
 #
 # Output: recordings/transitions-tvos-<stamp>.mp4 (gitignored; timestamped so
 # successive renders can be compared side by side).
@@ -22,7 +21,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 APPLETV="$ROOT/appletv"
 DD="${HEX_DD:-$TMPDIR/hexdd}"
-TOUR_SECONDS="${HEX_TOUR_SECONDS:-44}"
+TOUR_SECONDS="${HEX_TOUR_SECONDS:-$(node -p "require('$HERE/gallery/scenarios.json').tour.durationMs / 1000 + 8")}"
 STAMP="$(date +%Y-%m-%d-%H-%M-%S)"
 OUT="$ROOT/recordings/transitions-tvos-$STAMP.mp4"
 mkdir -p "$ROOT/recordings"
@@ -45,6 +44,9 @@ echo "app: $APP"
 # but stops capturing frames after a few seconds).
 xcrun simctl bootstatus "$DEV" -b >/dev/null
 xcrun simctl install "$DEV" "$APP"
+if [ -z "${HEX_TOUR_SECONDS:-}" ] && command -v ffmpeg >/dev/null; then
+  exec bash "$HERE/gallery/capture-tour.sh" tvos "$DEV" "$OUT"
+fi
 xcrun simctl terminate "$DEV" "$BUNDLE" >/dev/null 2>&1 || true
 sleep 2
 

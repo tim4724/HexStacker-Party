@@ -21,8 +21,8 @@ final class RelayedApp {
 
     /// `rounds`: player 1 starts this many, and everybody hard-drops until the
     /// results. 0 leaves starting to the test; nobody plays then.
-    init(players: Int = 3, rounds: Int = 0, hooks: [String: String] = [:]) throws {
-        relay = try MockRelayServer()
+    init(players: Int = 3, rounds: Int = 0, ignoreFirstJoin: Bool = false, hooks: [String: String] = [:]) throws {
+        relay = try MockRelayServer(ignoreFirstJoin: ignoreFirstJoin)
         try relay.start()
         join(players: players, rounds: rounds)
         app.launch(hooks: hooks.merging(["HEXRELAY": relay.baseURL]) { $1 })

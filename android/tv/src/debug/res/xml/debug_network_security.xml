@@ -1,0 +1,6 @@
+<network-security-config>
+    <!-- LinkTest hosts a WebSocket on this device. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain>127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

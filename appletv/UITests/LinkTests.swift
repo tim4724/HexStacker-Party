@@ -57,6 +57,35 @@ final class LinkTests: XCTestCase {
         XCTAssertTrue(host.app.buttons["Start game"].exists)
     }
 
+    /// An open socket can fail to join. The retry must restore the player's
+    /// own pause, including a working Continue button.
+    func testUnansweredJoinPreservesManualPause() throws {
+        let host = try RelayedApp(players: 1, ignoreFirstJoin: true), relay = host.relay
+        let resume = host.app.buttons["Continue"]
+        XCTAssertTrue(host.app.buttons["Start game"].waitForExistence(timeout: 20))
+        let client = try XCTUnwrap(relay.receivedEnvelopes(type: "create").first?["clientId"] as? String)
+        relay.pushMessage(from: 1, data: ["type": "start_game"])
+        XCTAssertTrue(host.wait { host.lastSnapshot?["roomState"] as? String == "playing" })
+        relay.pushMessage(from: 1, data: ["type": "pause_game"])
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+
+        relay.dropCurrentConnection()
+        XCTAssertTrue(overlay(host.app).waitForExistence(timeout: 5))
+        XCTAssertTrue(host.wait(20) { relay.receivedEnvelopes(type: "join").count == 2 })
+        for join in relay.receivedEnvelopes(type: "join") {
+            XCTAssertEqual(join["room"] as? String, relay.roomCode)
+            XCTAssertEqual(join["clientId"] as? String, client)
+        }
+        XCTAssertTrue(overlay(host.app).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(host.wait { resume.exists && resume.hasFocus })
+        XCTAssertEqual(host.lastSnapshot?["paused"] as? Bool, true)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(host.wait {
+            host.lastSnapshot?["roomState"] as? String == "playing" && host.lastSnapshot?["paused"] as? Bool == false
+        })
+    }
+
     /// Another display took the room: no button, no attempt to take it back.
     func testReplacedDisplayStaysAway() throws {
         let host = try RelayedApp(), relay = host.relay
