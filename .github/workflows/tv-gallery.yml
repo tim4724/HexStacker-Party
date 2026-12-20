@@ -350,6 +350,7 @@ jobs:
                       capabilities:
                         drop: [ALL]
                     image: ${IMAGE}
+                    imagePullPolicy: Always   # the tag is mutable, see above
                     ports:
                       - containerPort: 8080
                         name: http
