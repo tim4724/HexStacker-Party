@@ -719,17 +719,20 @@ test('the ad clip gets a quiet page without clock or toolbar', async ({page}) =>
   expect(await inClip('__TEST__.state().elapsed')).toBeGreaterThan(19900);
   expect(await inClip('__TEST__.state().order')).toEqual([1, 5]);
   expect(await inClip('[__TEST__.state().room, __TEST__.sent().length]')).toEqual([null, 0]);
-  const strip = () => page.screenshot({clip: {x:540, y:0, width:200, height:50}});
-  await expect.poll(async () => {
-    const before = await strip();
-    return before.equals(await strip());
-  }).toBe(true);
-  const early = await strip();
+  // Only the clock draws in this strip. Read the canvas itself so the
+  // screen entrance fade and the iframe border cannot affect the pixels.
+  const clockVisible = scope => scope.locator('#game-canvas').evaluate(canvas => {
+    const strip = canvas.getContext('2d').getImageData(canvas.width / 2 - 100, 0, 200, 50);
+    const pixels = new Uint32Array(strip.data.buffer);
+    return pixels.some(pixel => pixel !== pixels[0]);
+  });
+  expect(await clockVisible(clip)).toBe(false);
   await inClip(bench(40000));
   await ready();
-  expect((await strip()).equals(early)).toBe(true);
-  // An unfilled strip would pass as well, so the same boards with a clock have to differ.
+  expect(await inClip('__TEST__.state().elapsed')).toBeGreaterThan(39900);
+  expect(await clockVisible(clip)).toBe(false);
+  // The same boards on an ordinary display must have a visible clock.
   await page.goto('/?test=1&lang=en&scenario=bench&players=2&host=4&level=2&t=40000');
   await page.waitForFunction(() => window.__TEST__?.state().ready);
-  expect((await strip()).equals(early)).toBe(false);
+  expect(await clockVisible(page)).toBe(true);
 });
