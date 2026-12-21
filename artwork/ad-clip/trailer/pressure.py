@@ -19,7 +19,7 @@ def room_layer(n):
     return cv.imread(str(RAW/'selected'/f'room-{n}.png'))
 
 
-def city_glow(n):
+def room_glow(n):
     start = n - n % 12
     alpha = (n-start)/12
     return cv.addWeighted(room_layer(start), 1-alpha, room_layer(start+12), alpha, 0)
@@ -69,7 +69,7 @@ def gameplay(shot, following=None):
 
 
 def sequence(gestures, shots):
-    room = city_glow
+    room = room_glow
     prefix = 'selected/'
     shade = (np.clip((np.arange(725,r.H)-725)/142, 0, 1)*.86).astype('float32')[:,None,None]
     shells = [r.handset(r.COLORS[i]) for i in r.DUO]

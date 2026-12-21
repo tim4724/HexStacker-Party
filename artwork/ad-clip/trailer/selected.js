@@ -13,10 +13,10 @@ async function capture() {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    const name = process.env.AD_ROOM || 'city';
-    const rooms = ['city', 'coast', 'arcade', 'cabin', 'library'];
+    const name = process.env.AD_ROOM || 'midnight';
+    const rooms = ['midnight', 'coast', 'arcade', 'cabin', 'library'];
     if (!rooms.includes(name)) throw Error('Unknown AD_ROOM');
-    const room = uri(name === 'city' ? 'room.svg' : 'rooms/' + name + '.svg', 'image/svg+xml');
+    const room = uri(name === 'midnight' ? 'room.svg' : 'rooms/' + name + '.svg', 'image/svg+xml');
     const font = uri('../../../public/shared/fonts/Outfit.woff2','font/woff2');
     await page.setContent(`<style>@font-face{font-family:Outfit;src:url(${font});font-weight:100 900}</style>
       <canvas></canvas><script>

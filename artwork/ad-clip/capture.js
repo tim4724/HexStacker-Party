@@ -144,10 +144,10 @@ async function main() {
       args: [`--force-device-scale-factor=${SCALE}`],
     });
     const room = await browser.newPage({ viewport: { width: 2880, height: 1620 }, deviceScaleFactor: 1 });
-    const name = process.env.AD_ROOM || 'city';
-    const backgrounds = ['city', 'coast', 'arcade', 'cabin', 'library'];
+    const name = process.env.AD_ROOM || 'midnight';
+    const backgrounds = ['midnight', 'coast', 'arcade', 'cabin', 'library'];
     if (!backgrounds.includes(name)) throw new Error('AD_ROOM must be one of ' + backgrounds.join(', '));
-    const svg = name === 'city' ? 'room.svg' : `rooms/${name}.svg`;
+    const svg = name === 'midnight' ? 'room.svg' : `rooms/${name}.svg`;
     await room.goto(require('url').pathToFileURL(path.join(__dirname, 'trailer', svg)).href);
     await room.screenshot({ path: path.join(OUTPUT_RAW, 'room.png'), scale: 'css' });
     await room.close();

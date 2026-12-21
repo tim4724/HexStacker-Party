@@ -88,8 +88,8 @@ def bundle():
     def uri(file, mime):
         return 'data:'+mime+';base64,'+base64.b64encode(file.read_bytes()).decode()
     media = {name:uri(RAW/f'{name}.png','image/png') for name in ('cover','tiles','brand','scan','control','group','link')}
-    for name in ('city','cabin','arcade','coast','library'):
-        media[name] = uri(here/('room.svg' if name=='city' else f'rooms/{name}.svg'),'image/svg+xml')
+    for name in ('midnight','cabin','arcade','coast','library'):
+        media[name] = uri(here/('room.svg' if name=='midnight' else f'rooms/{name}.svg'),'image/svg+xml')
     media['phones'] = [uri(OUT/f'p{n}.webp','image/webp') for n in range(164)]
     media['audio'] = [uri(OUT/f'mix{i}.ogg','audio/ogg') for i in range(3)]
     media['video'] = [uri(OUT/'boards.mp4','video/mp4'),uri(OUT/'boards-vp8.webm','video/webm')]

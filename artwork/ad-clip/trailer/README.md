@@ -42,7 +42,7 @@ at the multiplayer captures. To reuse all captures and just re-encode, run
 
 [The review player](selected.html) plays the welcome-screen file and can
 loop the phone transition or the eight-player shot. The web edit uses
-City with TV glow, colour accents, the Together logo animation and the
+Midnight with TV glow, colour accents, the Together logo animation and the
 Soft mix. `presentation.js` defines the lettering and lighting shared by
 the offline picker and `selected.js`, which captures the export layers.
 
@@ -79,7 +79,7 @@ frames from the edit. The full render reads the SVGs directly.
 
 | Background | AD_ROOM |
 | --- | --- |
-| City dusk (default) | `city` |
+| Midnight (default) | `midnight` |
 | Sunlit coast | `coast` |
 | Neon lounge | `arcade` |
 | Winter cabin | `cabin` |

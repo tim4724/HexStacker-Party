@@ -25,7 +25,7 @@ function drawRoom(t,o){
     const pulse=.5+.5*Math.sin(t*2.35), power=(dark ? .89 : .53)*(t>21?1.12:1)*(.84+.16*pulse);
     ctx.save();ctx.beginPath();ctx.rect(-1,-1,1922,1082);ctx.roundRect(371,79,1178,680,12);ctx.clip('evenodd');
     ctx.globalCompositeOperation='screen';
-    halo(469,327,420,590,'255,86,109',power);halo(1458,380,445,630,'44,213,246',power);
+    halo(469,327,420,590,'143,124,240',power*.9);halo(1458,380,445,630,'85,229,208',power*.62);
     halo(1030,100,830,231,'112,103,238',power*.80);
     halo(1010,779,619,56,'119,141,255',power*.73);
     if(!o.room){
@@ -42,7 +42,7 @@ function caption(i,a,o,shade=true){
   if(a<=0)return;
   ctx.save();ctx.globalAlpha=a;
   if(i!==4&&shade){
-    const g=ctx.createLinearGradient(0,725,0,867);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.86)');
+    const g=ctx.createLinearGradient(0,725,0,867);g.addColorStop(0,'rgba(20,28,51,0)');g.addColorStop(1,'rgba(20,28,51,.86)');
     ctx.fillStyle=g;ctx.fillRect(0,725,1920,355)
   }
   const y=i===4?750+30*(1-a):902+32*(1-a);

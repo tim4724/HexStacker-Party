@@ -36,7 +36,9 @@ INK = tuple(map(int, LAYOUT['ink'].split(',')))[::-1]
 # Everyone downloads the welcome screen's file, and the AirConsole player the other.
 # YouTube encodes its upload again, so that one hides every trace of the first pass.
 SMALL = ['-preset', 'medium', '-crf', '24', '-level:v', '4.2', '-b:a', '160k']
-MASTER = ['-preset', 'slow', '-crf', '10', '-level:v', '4.2', '-b:a', '320k']
+# YouTube turns loud uploads down but leaves quiet ones quiet, so aim at its -14 LUFS.
+MASTER = ['-preset', 'slow', '-crf', '10', '-level:v', '4.2', '-b:a', '320k',
+          '-af', 'volume=8.5dB,alimiter=limit=.75:level=false']
 DUO, FOUR = (0, 4), (0, 1, 2, 3)  # Controller color slots
 
 
@@ -258,7 +260,7 @@ def living_room(room, tv, zoom, n):
 def caption(frame, label, amount, shade):
     if amount <= 0:
         return
-    frame[725:] = frame[725:]*(1-amount*shade)
+    frame[725:] = frame[725:]*(1-amount*shade) + np.float32(INK)*amount*shade
     over(frame, label, 960, 902+32*(1-amount), amount)
 
 
