@@ -23,6 +23,7 @@ echo "Building AirConsole package..."
 # HTML entry points with their script/style markers.
 node "$SCRIPT_DIR/build.js"
 node "$SCRIPT_DIR/generate-airconsole-html.js"
+node "$SCRIPT_DIR/build-licenses.js"
 
 # Clean previous build
 rm -rf "$BUILD_DIR"
@@ -34,6 +35,7 @@ mkdir -p "$BUILD_DIR"
 cp -r "$PROJECT_DIR/public/shared" "$BUILD_DIR/shared"
 cp -r "$PROJECT_DIR/public/display" "$BUILD_DIR/display"
 cp -r "$PROJECT_DIR/public/controller" "$BUILD_DIR/controller"
+cp "$PROJECT_DIR/public/licenses.html" "$BUILD_DIR/"
 
 # Drop everything the bundles replace: all source JS, plus the web bundle
 # artifacts and sourcemaps the tree copy picked up.

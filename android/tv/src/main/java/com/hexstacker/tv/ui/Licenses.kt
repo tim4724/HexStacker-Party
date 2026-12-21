@@ -146,5 +146,6 @@ private const val PUBLIC_SUFFIX_LIST =
 // legal text; this is the standard CC-BY attribution for the lobby track.
 private const val CC_BY_MUSIC =
     "\"Lunar Joyride\" by FoxSynergy\n" +
+        "https://opengameart.org/content/lunar-joyride-8-bit\n" +
         "Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0)\n" +
         "https://creativecommons.org/licenses/by/3.0/"

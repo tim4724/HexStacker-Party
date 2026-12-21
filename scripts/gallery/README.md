@@ -20,6 +20,8 @@ tests, the files.
 - `tvOnly` marks a screen the web does not have: a page or a focus that takes the
   remote. The tvOS app goes there by the key, `capture-android-device.mjs` presses
   the keys.
+- `webPage` marks a screen that is a page of its own on the web, not a state of the
+  display.
 
 Everything else is an explicit "not captured" in the page until somebody captures
 it. A new state is a row here plus its scene in `native/session/hex/fixtures.cc`;
@@ -96,6 +98,7 @@ like the assembled page.
 
 ```bash
 # web, with the real renderer (Playwright)
+node scripts/build-licenses.js
 PORT=8770 node server/index.js &
 node scripts/gallery/capture-web.mjs http://localhost:8770
 

@@ -64,6 +64,7 @@ struct LicensesListView: View {
             license: "CC BY 3.0",
             body: """
             "Lunar Joyride" by FoxSynergy
+            https://opengameart.org/content/lunar-joyride-8-bit
             Licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0)
             https://creativecommons.org/licenses/by/3.0/
             """),

@@ -44,6 +44,6 @@ unchanged, and old TV webviews decode MP3 most reliably.
 
 ## Licensing
 
-- Track: CC-BY 3.0. Attribution ("Music by FoxSynergy" + OGA link) ships in the
-  display credits; this file records that the audio was modified (AI restoration).
+- Track: CC-BY 3.0. Attribution ships in `public/licenses.html`, which the web
+  footer links to, and on the TV apps' licenses screens; this file records that the audio was modified (AI restoration).
 - Apollo code/weights: CC BY-SA 4.0 (applies to the tooling, not this audio output).

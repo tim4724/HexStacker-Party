@@ -202,7 +202,7 @@
       "key": "licenses",
       "title": "Licenses",
       "fixture": { "scenario": "lobby", "players": 0 },
-      "tvOnly": true
+      "webPage": "/licenses.html"
     }
   ]
 }

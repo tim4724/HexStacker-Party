@@ -48,7 +48,8 @@ page.on('response', (r) => {
 
 // The picture is complete, in the page's final fonts.
 async function open(s) {
-  await page.goto(url(s));
+  await page.goto(s.webPage ? base + s.webPage : url(s));
+  if (s.webPage) return page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => document.fonts.status === 'loaded' && window.__TEST__?.state().ready);
 }
 

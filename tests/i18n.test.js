@@ -162,7 +162,7 @@ describe('i18n', function () {
       'waiting_for_host_to_start', 'waiting_for_host_to_continue',
       'n_lines', 'level_n', 'player', 'new_player', 'level_heading',
       'enter_name', 'copied', 'touchpad', 'privacy', 'imprint',
-      'stacked_by', 'music_by', 'hex_lines_level',
+      'stacked_by', 'licenses_title', 'hex_lines_level',
       'swipe', 'tap', 'flick', 'gesture_move', 'gesture_rotate',
       'gesture_drop', 'gesture_hold',
       'settings_title', 'settings_done',

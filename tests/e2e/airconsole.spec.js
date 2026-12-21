@@ -503,6 +503,10 @@ test.describe('AirConsole Integration', () => {
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('href', 'https://paperballoon.games/' + key);
     }
+    // Relative, as the ZIP carries the file. It holds the music credit CC BY asks for.
+    const licenses = s.screenFrame.locator('#lobby-footer a[data-i18n="licenses_title"]');
+    await expect(licenses).toHaveAttribute('href', 'licenses.html');
+    expect(await licenses.evaluate(async a => (await fetch(a.href)).text())).toContain('FoxSynergy');
 
     await expect(s.screenFrame.locator('#lobby-version-label')).toHaveText(/\S/);
 

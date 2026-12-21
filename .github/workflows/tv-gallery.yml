@@ -99,6 +99,7 @@ jobs:
 
       - name: Capture web reference shots
         run: |
+          node scripts/build-licenses.js
           PORT=8788 node server/index.js &
           for _ in $(seq 1 50); do
             curl -fsS http://localhost:8788/ >/dev/null 2>&1 && break
