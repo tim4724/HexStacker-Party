@@ -1,14 +1,14 @@
 // Run node artwork/generate-favicon-svg.js to refresh the web icons.
-// The favicon and home-screen shortcut use the welcome screen's beveled
-// tiles. Keep the older transparent triad for the existing trailer artwork.
+// The favicon and home-screen shortcut carry the badge of the TV app icons.
+// Keep the older transparent triad for the existing trailer artwork.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const os = require('os');
-const { PIECES } = require('../server/Piece.js');
-const { PARTY_PALETTE, TILE_COLORS, THEME } = require('../public/shared/theme.js');
+const { openIconPage } = require('./tv-icon.js');
+const { PARTY_PALETTE, THEME } = require('../public/shared/theme.js');
 
 const SQRT3 = Math.sqrt(3);
 
@@ -138,31 +138,22 @@ ${cells}
 `;
 }
 
-// The long diagonal of the four-cell piece runs corner to corner at 45°,
-// giving it equal width and height without distorting any of the hexes.
+// The Two players badge, as the TV apps draw it.
 const ICON_SIZE = 256;
-async function webPiece(browser) {
-  const page = await browser.newPage();
+async function playersBadge(browser) {
+  const page = await openIconPage(browser);
   try {
-    await page.addScriptTag({ path: path.join(__dirname, '../public/shared/HexArt.js') });
-    return await page.evaluate(({ cells, colors, size }) => {
-      const art = centeredPieceArt(cells, size, size);
-      Array.from(art.children).forEach((tile, i) => tile.setAttribute('color', colors[i]));
-      const { x, y } = art.viewBox.baseVal;
-      return `<g transform="rotate(-45 ${size / 2} ${size / 2}) translate(${-x} ${-y})" fill="currentColor">
-    ${art.innerHTML}
-  </g>`;
-    }, { cells: PIECES.o, colors: [2, 1, 3, 4].map(id => TILE_COLORS[id]), size: ICON_SIZE });
+    return await page.evaluate(() => document.getElementById('players').innerHTML.trim());
   } finally {
     await page.close();
   }
 }
 
 // Browsers use the rounded square as drawn. iOS supplies its own mask.
-function framedIconSVG(piece, rounded) {
+function framedIconSVG(badge, rounded) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ICON_SIZE} ${ICON_SIZE}">
   <rect width="100%" height="100%"${rounded ? ' rx="22%"' : ''} fill="${THEME.color.bg.primary}"/>
-  ${piece}
+  ${badge}
 </svg>
 `;
 }
@@ -221,13 +212,13 @@ const rel = (p) => path.relative(process.cwd(), p);
 (async () => {
   const browser = await require('playwright').chromium.launch();
   try {
-    const piece = await webPiece(browser);
-    const faviconSVG = framedIconSVG(piece, true);
+    const badge = await playersBadge(browser);
+    const faviconSVG = framedIconSVG(badge, true);
     fs.writeFileSync(svgPath, faviconSVG);
     console.log(`Generated: ${rel(svgPath)}`);
     fs.writeFileSync(markPath, generateMarkSVG());
     console.log(`Generated: ${rel(markPath)}`);
-    await renderPNG(browser, framedIconSVG(piece, false), TOUCH_ICON_SIZE, touchPath, true);
+    await renderPNG(browser, framedIconSVG(badge, false), TOUCH_ICON_SIZE, touchPath, true);
     console.log(`Generated: ${rel(touchPath)}`);
     if (await generateICO(browser, faviconSVG, icoPath)) console.log(`Generated: ${rel(icoPath)}`);
   } finally {
