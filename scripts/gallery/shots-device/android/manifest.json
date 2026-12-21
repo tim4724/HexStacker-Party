@@ -1,162 +1,162 @@
 {
   "lobby": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-1p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-2p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-5p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-8p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-long-names": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-empty": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-highscores": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "countdown": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-lv8": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-lv12": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-2p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-garbage": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-3p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-4p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-8p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "pause": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "pause-music": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "disconnected-controller": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "create-error-retry": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "create-error": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "reconnecting": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "disconnected-display": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-solo": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-8p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-highscores": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-highscores-solo": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-highscores-8p": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "about": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "licenses": {
-    "sha": "1cfa96be",
-    "device": "Google TV Streamer",
-    "native": "21e672373d2032235ce4347e843f94cd368cae0e182c81c08d89906cced15426"
+    "sha": "2e457cf6",
+    "device": "Android TV Emulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   }
 }

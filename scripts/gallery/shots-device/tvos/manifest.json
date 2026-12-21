@@ -1,162 +1,162 @@
 {
   "lobby": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-1p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-2p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-5p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-8p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-long-names": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-empty": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "lobby-highscores": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "countdown": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-lv8": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-lv12": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-2p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-garbage": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-3p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-4p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "game-8p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "pause": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "pause-music": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "disconnected-controller": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "create-error-retry": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "create-error": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "reconnecting": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "disconnected-display": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-solo": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-8p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-highscores": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-highscores-solo": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "results-highscores-8p": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "about": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   },
   "licenses": {
-    "sha": "d6247a41",
-    "device": "Apple TV 4K",
-    "native": "a75f75debe5d222b183b2815599089b3421516be0400501ef477b975524a33da"
+    "sha": "2e457cf6",
+    "device": "Apple TV Simulator",
+    "native": "e3c06dd47bd9d92faa601a92abd92db7f07f9fa0934f7c032d0705b4e7d84a02"
   }
 }

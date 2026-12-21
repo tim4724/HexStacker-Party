@@ -21,10 +21,17 @@ try {
   await expect(page.locator('.state video')).toHaveCount(0);
   const shots = await page.locator('.state img').evaluateAll(imgs => imgs.map(img => img.getAttribute('src')));
   expect(shots.length).toBeGreaterThan(0);
+  const hash = src => createHash('sha256').update(readFileSync(new URL(src, import.meta.url))).digest('hex').slice(0, 10);
   for (const src of shots) {
-    const file = new URL(src, import.meta.url);
-    const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10);
-    expect(file.searchParams.get('v'), src).toBe(hash);
+    expect(new URL(src, import.meta.url).searchParams.get('v'), src).toBe(hash(src));
+  }
+  for (const card of await page.locator('.films figure').all()) {
+    const video = card.locator('video');
+    const src = await video.getAttribute('src');
+    const poster = await video.getAttribute('poster');
+    expect(src).toContain(`.${hash(src)}.mp4`);
+    expect(poster).toContain(`.${hash(poster)}.jpg`);
+    await expect(card.getByRole('link', { name: 'Download MP4' })).toHaveAttribute('href', src);
   }
   if (process.env.HEAD_SHA) await expect(page.locator('.legend').last()).toContainText(process.env.HEAD_SHA.slice(0, 8));
   const speeds = page.getByRole('group', { name: 'Playback speed for all tours' });

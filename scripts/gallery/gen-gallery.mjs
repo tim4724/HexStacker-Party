@@ -117,22 +117,27 @@ mkdirSync(tourDir, { recursive: true });
 const player = readFileSync(join(here, 'tour-player.js'));
 const playerFile = 'player.' + digest(player) + '.js';
 writeFileSync(join(tourDir, playerFile), player);
+// A new take can replace a film or its poster at the same source revision.
+function stageTourFile(platform, ext) {
+  const bytes = readFileSync(join(here, 'shots-device', platform, 'tour.' + ext));
+  const file = `${platform}.${digest(bytes)}.${ext}`;
+  writeFileSync(join(tourDir, file), bytes);
+  return 'shots/tours/' + file;
+}
 const films = PLATFORMS.map(([platform]) => {
   const info = readTour(platform);
   const [name, device] = {
     web: ['Web', 'Chromium'], tvos: ['Apple TV', 'Simulator'], android: ['Android TV', 'Emulator']
   }[platform];
-  const file = platform + '-' + info.sha;
-  for (const ext of ['mp4', 'jpg']) {
-    copyFileSync(join(here, 'shots-device', platform, 'tour.' + ext), join(tourDir, file + '.' + ext));
-  }
+  const video = stageTourFile(platform, 'mp4');
+  const poster = stageTourFile(platform, 'jpg');
   const stamp = info.stale ? 'Sources changed since ' : 'Recorded at ';
   return { ...info, html: `<figure>
     <figcaption><strong>${name}</strong> · ${device}
-      <a href="shots/tours/${file}.mp4" download>Download MP4</a>
+      <a href="${video}" download>Download MP4</a>
     </figcaption>
     <video aria-label="${name} tour" controls muted playsinline preload="none"
-      poster="shots/tours/${file}.jpg" src="shots/tours/${file}.mp4"></video>
+      poster="${poster}" src="${video}"></video>
     <small class="${info.stale ? 'older' : ''}">${stamp}${info.sha}</small>
   </figure>` };
 });
