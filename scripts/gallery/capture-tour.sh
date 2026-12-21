@@ -81,8 +81,9 @@ if [ "${HEX_KEEP_RAW:-0}" = 1 ]; then cp "$TMP/raw.mov" "${OUT%.mp4}.raw.mov"; f
 # The simulator can give two frames the same presentation time. Ignore decode
 # timestamps then, or FFmpeg can jump ahead by seconds after a static scene.
 # Start at zero and allow only a short hold after the final lobby entrance.
+# Tag every tour as sRGB, like the web's: Chrome shows bt709 a shade lighter.
 ffmpeg -v error -y -fflags +igndts -ss "$LEAD" -i "$TMP/raw.mov" -t "$SECONDS_TO_FILM" -an \
-  -vf 'fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=2,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p' \
+  -vf 'fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=2,scale=1920:1080:flags=lanczos:out_color_matrix=bt709,setsar=1,format=yuv420p,setparams=color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709' \
   -c:v libx264 -preset medium -crf 20 -g 60 -movflags +faststart "$TMP/tour.mp4"
 # The simulator recorder can exit successfully with a truncated file.
 FRAMES="$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$TMP/tour.mp4")"

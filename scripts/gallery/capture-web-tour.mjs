@@ -24,7 +24,8 @@ try {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   writer = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps),
     '-vcodec', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-crf', '20', '-g', '60',
-    '-vf', 'scale=in_range=full:out_range=tv,format=yuv420p', '-color_range', 'tv',
+    '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p,'
+      + 'setparams=range=tv:color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709',
     '-movflags', '+faststart', temp], { stdio: ['pipe', 'ignore', 'inherit'] });
   await once(writer, 'spawn');
   const done = once(writer, 'close');
