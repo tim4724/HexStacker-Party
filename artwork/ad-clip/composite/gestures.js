@@ -1,4 +1,4 @@
-// What the hands of the bench match do. The tape plays the same match every time,
+// What the hands of a recorded match do. The tape plays the same match every time,
 // so a second engine without a surface runs it ahead of the filmed one and reads
 // every press off the falling pieces. A swipe is known with all its columns
 // before its first one.

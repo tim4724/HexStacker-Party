@@ -370,7 +370,9 @@ void stagedStart() {
 
 void refusals() {
   for (const char* bad : {"{}", "{\"scenario\":\"no such\"}", "{\"scenario\":\"playing\",\"variant\":\"no such\"}", "[]",
-                          R"({"scenario":"bench","t":120001})", R"({"scenario":"countdown","t":1e999})"}) {
+                          R"({"scenario":"bench","t":120001})", R"({"scenario":"countdown","t":1e999})",
+                          R"({"scenario":"bench","tape":[1e99]})", R"({"scenario":"bench","tape":[5.5]})",
+                          R"({"scenario":"bench","tape":[-1]})", R"({"scenario":"bench","tape":[7]})"}) {
     const auto booted = boot();
     Session& session = *booted;
     check(loadFixture(session, json::parse(bad)) != nullptr, std::string("there is a screen for ") + bad);

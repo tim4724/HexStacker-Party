@@ -39,7 +39,7 @@ quality 2, mono, 44.1 kHz from the FLAC master (`-ac 1 -c:a libmp3lame -q:a 2`, 
 kept). Mono because the master has no stereo content: its side channel averages
 -87 dB against a mid of -20 dB, so a second channel only doubles the file. tvOS
 bundles the web file via its "Sync engine JS" build phase. MP3 kept (vs AAC/Opus) because every reference — Music.js fetch, ExoPlayer
-raw resource, AVFoundation, AirConsole's smart-TV browsers, ad-clip stitch.js — works
+raw resource, AVFoundation, AirConsole's smart-TV browsers — works
 unchanged, and old TV webviews decode MP3 most reliably.
 
 ## Licensing

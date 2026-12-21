@@ -4,23 +4,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('@playwright/test');
 const { server } = require('../../../server');
+const tapes = require('../composite/tapes.json');
 const output = path.join(__dirname, '../output/raw/trailer/pressure');
 const frame = beat => Math.round(beat * 60 * 60 / 132);
 
-// First the four phones, then the unobstructed boards. Each shot is a moment of
-// the recorded bench match, as in CLIPS (../composite/clips/gameplay-clip.js),
-// with an attack on its way and garbage that rises.
+// First the four phones, then the unobstructed boards. Each shot is a moment of a
+// recorded match, as in CLIPS (../composite/clips/gameplay-clip.js), with an
+// attack on its way and garbage that rises.
 const shots = [
-  { start: 16, end: 24, players: 4, level: 3, t: 30250, speed: .6 },
-  { start: 24, end: 34, players: 4, level: 8, t: 40500, speed: .75 },
-  { start: 34, end: 44, players: 4, level: 12, t: 51250, speed: .85 },
-  { start: 44, end: 57, players: 8, level: 6, t: 57500, speed: 1 },
+  { start: 16, end: 24, ...tapes.phones },
+  { start: 24, end: 34, ...tapes.rounded },
+  { start: 34, end: 44, ...tapes.neon },
+  { start: 44, end: 57, players: 8, level: 6, t: 57500 },
 ];
 
-async function stage({start, end, players, level, t, speed}) {
+async function stage({start, end, ...match}) {
   const {readGestures} = await import('/artwork/ad-clip/gestures.js');
-  const fixture = {scenario: 'bench', players, level, t};
-  const moves = await readGestures(fixture, (end-start) * 60000/132 * speed);
+  const fixture = {scenario: 'bench', ...match};
+  const moves = await readGestures(fixture, (end-start) * 60000/132);
   const {__TEST__} = window;
   __TEST__.fixture(fixture);
   while (!__TEST__.state().ready) await new Promise(requestAnimationFrame);
@@ -41,7 +42,7 @@ async function stage({start, end, players, level, t, speed}) {
   let before = __TEST__.state();
   window.advance = n => {
     const ms = n*1000/60;
-    time = begin + ms*speed;
+    time = begin + ms;
     frames.splice(0).forEach(callback => callback(time));
     const image = document.getElementById('game-canvas').toDataURL('image/jpeg', .98).split(',')[1];
 
@@ -62,7 +63,7 @@ async function stage({start, end, players, level, t, speed}) {
     before = state;
     while (moves.length && moves[0].at <= state.elapsed) {
       const {player, action, count, at, end} = moves.shift();
-      gestures.push({player, action, count, frame: n, ms, endMs: ms+(end-at)/speed});
+      gestures.push({player, action, count, frame: n, ms, endMs: ms+end-at});
     }
     return {events, image};
   };
@@ -89,20 +90,20 @@ async function capture(browser, shot) {
   }
   console.log(shot.start, events);
   const gestures = await page.evaluate(() => window.moves);
+  const plates = await page.evaluate(() => window.__TEST__.state().layout.map(b => b.plate));
   await page.close();
   if (!events.some(e => e.type === 'send') || !events.some(e => e.type === 'rise')) {
     throw Error('Each shot should show both an attack and rising garbage');
   }
-  fs.writeFileSync(manifest, JSON.stringify({...shot, events, gestures}));
+  fs.writeFileSync(manifest, JSON.stringify({start: shot.start, end: shot.end, events, gestures, plates}));
 }
 
 async function main() {
   const browser = await chromium.launch();
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    for (const shot of process.argv.includes('--phones-only') ? shots.slice(0, 1) : shots) {
-      await capture(browser, shot);
-    }
+    const chosen = process.argv.includes('--phones-only') ? shots.slice(0, 1) : shots;
+    await Promise.all(chosen.map(shot => capture(browser, shot)));
   } finally {
     server.close();
     await browser.close();

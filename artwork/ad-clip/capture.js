@@ -1,7 +1,7 @@
 // Ad-clip capture — Playwright drives the composite page for each clip,
 // CDP screencast streams JPEG frames to disk at the browser's native paint
-// rate (~95 fps), and the frames are resampled to a fixed FPS for the stitch
-// step.
+// rate (~95 fps), and the frames are resampled to a fixed FPS for the
+// compositor in trailer/.
 //
 // Why screencast (not Page.captureScreenshot per frame): screencast is the
 // purpose-built API for streaming captures and runs at the browser's natural
@@ -9,63 +9,27 @@
 // per-frame captureScreenshot loop tops out at ~30 fps on this hardware
 // because each call serialises a full JPEG over CDP.
 //
-// Why the composition-forcing heartbeat: in Chromium's new headless mode
-// (132+) the parent page's framebuffer holds a SurfaceLayer reference to
-// the iframe's last submitted compositor frame. Aggregation only re-runs
-// when the parent receives a BeginFrame. With low-input clips, neither the
-// iframe submits new frames frequently enough nor does the parent get
-// driven hard enough — and the screencast re-emits the cached aggregated
-// frame. We saw this concretely: low-input clips produced only 2-122
-// unique frames out of 427.
-//
-// Per Chromium's headless lead (Eric Seckler) on chromium-discuss,
-// Page.captureScreenshot is the documented trigger to force a full Viz
-// aggregation + draw. HeadlessExperimental.beginFrame is the semantically-
-// correct API but requires Target.createTarget({enableBeginFrameControl:
-// true}) at target creation (not a launch flag) plus --deterministic-mode,
-// and is known-broken on macOS — not viable here.
-//
-// So: a low-rate heartbeat fires Page.captureScreenshot purely for its
-// side effect of forcing aggregation. The screenshot is captured against
-// a 1×1 clip at quality=1 so the JPEG encode cost is negligible; we
-// discard the result. This is the canonical workaround, not a kludge.
-//
 // Usage:
 //   node artwork/ad-clip/capture.js
-//   PORT=4100 AD_SCALE=1 node artwork/ad-clip/capture.js   # fast iteration
 //
-// Output: output/raw/clip-<name>-16x9/frame-%04d.jpg + meta.json per clip.
+// Output: output/raw/trailer/clip-<name>-16x9/frame-%04d.jpg + meta.json per clip.
 
 'use strict';
 
 const path = require('path');
 const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
-const { describeVariants, getCaptureClips, getVariants } = require('./variants');
 
 const PORT = parseInt(process.env.PORT, 10) || 4100;
 const BASE_URL = `http://localhost:${PORT}`;
-const TRAILER = process.env.AD_TRAILER === '1';
-const OUTPUT_RAW = path.resolve(__dirname, 'output', 'raw', TRAILER ? 'trailer' : '');
-
-// AD_PROD=1 — shorthand that bumps the per-knob defaults to shipping
-// settings. Each individual env var still wins if explicitly set, so e.g.
-// AD_PROD=1 AD_JPEG_QUALITY=92 keeps the supersampling but compresses harder.
-//
-// AD_MAX=1 — superset of AD_PROD: true 4K capture (3840×2160 frames),
-// JPEG=100, TIME_SCALE=0.25.
-const MAX = process.env.AD_MAX === '1';
-const PROD = process.env.AD_PROD === '1' || MAX;
+const OUTPUT_RAW = path.resolve(__dirname, 'output', 'raw', 'trailer');
 
 // Game-speed scale during recording. < 1 slows the in-page clock so each
 // wall-clock second covers less game-time, giving the browser more time to
 // paint per game-frame at the target 60fps output. Patches performance.now
-// and the frames' timestamps in the composite + iframe contexts, and
-// composite.js scales CSS transitions separately via the Web Animations API.
-// Every clip is scaled.
+// and the frames' timestamps in the composite and iframe contexts.
 // Capture wall-clock time becomes durationMs / TIME_SCALE per clip.
-const TIME_SCALE_ENV = parseFloat(process.env.AD_TIME_SCALE);
-const TIME_SCALE = Number.isFinite(TIME_SCALE_ENV) ? TIME_SCALE_ENV : (MAX ? 0.25 : PROD ? 0.5 : 1);
+const TIME_SCALE = 0.25;
 
 // Render scale. The page always lays out at ASPECTS' CSS size (1920×1080),
 // so SCALE never changes composition — only raster density. SCALE=2 emits
@@ -84,81 +48,49 @@ const TIME_SCALE = Number.isFinite(TIME_SCALE_ENV) ? TIME_SCALE_ENV : (MAX ? 0.2
 //     4K frame — sharp DOM text, mushy hexes.
 // Set one without the other and you get resolution with no detail, or detail
 // with no resolution.
-const SCALE_ENV = parseFloat(process.env.AD_SCALE);
-const SCALE = Number.isFinite(SCALE_ENV) ? SCALE_ENV : (PROD ? 2 : 1);
+const SCALE = 2;
 
-// JPEG quality for screencast frames. 92 is the sweet spot at 1080p —
-// visible artefacts only on smooth gradients, and the final H.264 encode
-// dominates whatever quality we ship anyway. Bumped to 96 in prod, 100
-// (effectively lossless) in max.
-const JPEG_QUALITY_ENV = parseInt(process.env.AD_JPEG_QUALITY, 10);
-const JPEG_QUALITY = Number.isFinite(JPEG_QUALITY_ENV) ? JPEG_QUALITY_ENV : (MAX ? 100 : PROD ? 96 : 92);
+const JPEG_QUALITY = 98;
 
 // Per-clip threshold (ms of output/game-time) for the post-capture freeze
 // sniff. The resampled frames are run through ffmpeg freezedetect; a visual
 // freeze longer than this means either the iframe's compositor cache went
-// stale OR the page's main thread stalled mid-capture (canvas RAF blocked
-// while compositor-driven CSS animations kept the frames byte-different,
-// a failure mode an md5-identical check can't see), and we retry.
-// The logo card holds a still frame for seconds by design; Infinity skips
-// the sniff for it.
+// stale or the page's main thread stalled mid-capture, and we retry.
 const FREEZE_THRESHOLD_MS = {
   normal4p: 1000,
   pillow4p: 1000,
   neon4p:   250,
   chaos8p:  1000,
-  logo:   Infinity,
 };
 const MAX_CAPTURE_ATTEMPTS = 3;
-
-// Clips that get the composition heartbeat (Page.captureScreenshot at 30Hz)
-// to keep their iframe's compositor cache fresh. Active gameplay clips DON'T
-// need it — the canvas re-paints every RAF, which itself triggers compositor
-// frames. The heartbeat for active content was suspected of causing 1-2s
-// renderer stalls during paint pressure (the 4K JPEG aggregation commit
-// blocked the iframe's RAF), so we restrict it to static-content clips.
-const HEARTBEAT_CLIPS = new Set(['logo']);
 
 // Output frame rate. Native screencast emits at ~95 fps at 1080p, so 60 fps
 // output gets near-1:1 nearest-neighbour copies (rare duplicates).
 const FPS = 60;
 // Bump when the game, its moments or the framing change so earlier frames are recaptured.
-const TAKE = 4;
+const TAKE = 6;
 // Tail buffer captured past the clip's `durationMs` so the closing animation
 // frame lands fully inside the captured timeline. Mirrors the trailing
 // wait(120) at the end of composite.js's run().
 const TAIL_MS = 120;
-
-// Composition-forcing heartbeat rate. 30 Hz is the empirically-determined
-// floor on this hardware — at 15 Hz we observed intermittent staleness on
-// pillow4p (1 in 3 runs). 30 Hz held 100% across repeated runs. The
-// 1×1-clip optimization recommended in chromium-discuss did NOT work here
-// (it skipped the full-viewport aggregation we depend on), so each tick
-// is a full-page captureScreenshot at quality=1.
-const COMPOSITION_HEARTBEAT_HZ = 30;
 
 // Capture viewport size. Single 16:9 aspect; 1080p CSS pixels.
 const ASPECTS = [
   { name: '16x9', width: 1920, height: 1080 },
 ];
 
+// What a clip shows is defined in composite/clips/.
+const CLIPS = [
+  { name: 'duel',     durationMs: 7600 },
+  // The AirConsole cut only: the others record their own four- and eight-player matches.
+  { name: 'normal4p', durationMs: 7000 },
+  { name: 'pillow4p', durationMs: 6000 },
+  { name: 'neon4p',   durationMs: 5500 },
+  { name: 'chaos8p',  durationMs: 7000 },
+];
+
 async function main() {
-  const variants = getVariants();
-  // The trailer composites separate phone screens and an animated cover.
-  // Keep the clean boards separate from the store preview's baked-in phones.
-  let clips = getCaptureClips(variants);
-  if (TRAILER) {
-    // The pressure cut records its own four- and eight-player matches.
-    const matches = process.argv.includes('--intro-only') ? [] : clips.filter(clip => clip.name !== 'logo');
-    clips = [{ name: 'duel', durationMs: 7600 }, ...matches];
-  }
-  console.log(TRAILER ? 'Trailer — synchronized phone shots' : describeVariants(variants));
-  if (variants.length > 1) {
-    console.log(`Capturing ${clips.length} unique clips shared by ${variants.length} variants.`);
-  }
-  if (MAX) console.log('AD_MAX=1: SCALE=2 (true 3840×2160 frames), JPEG=100, TIME_SCALE=0.25');
-  else if (PROD) console.log('AD_PROD=1: SCALE=2 (true 3840×2160 frames), JPEG=96, TIME_SCALE=0.5');
-  if (TIME_SCALE !== 1) console.log(`Time scale: ${TIME_SCALE}× (game runs at this speed during capture)`);
+  const clips = process.argv.includes('--intro-only') ? CLIPS.slice(0, 1) : CLIPS;
 
   let chromium;
   try {
@@ -173,7 +105,7 @@ async function main() {
 
   // Idempotent capture: skip clips that already have a meta.json matching
   // the current clip + capture settings, while still recapturing when
-  // quality knobs like AD_PROD/AD_MAX change.
+  // the settings above change.
   // Set AD_FORCE_RECAPTURE=1 to force a fresh capture of every clip.
   fs.mkdirSync(OUTPUT_RAW, { recursive: true });
   const force = process.env.AD_FORCE_RECAPTURE === '1';
@@ -186,7 +118,7 @@ async function main() {
       if (!force && fs.existsSync(metaPath)) {
         try {
           const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-          if ((!TRAILER || meta.gestures?.length) && isReusableCapture(meta, aspect, clip)) {
+          if (meta.gestures?.length && isReusableCapture(meta, aspect, clip)) {
             reused.push(`${clip.name}-${aspect.name}`);
             continue;
           }
@@ -197,13 +129,6 @@ async function main() {
     }
   }
   if (reused.length) console.log(`Reusing existing captures: ${reused.join(', ')}`);
-
-  // The trailer still needs Chromium for the editable SVG background.
-  if (toCapture.length === 0 && !TRAILER) {
-    console.log('All clips have valid existing captures — nothing to do (set AD_FORCE_RECAPTURE=1 to override).');
-    console.log('Capture complete →', OUTPUT_RAW);
-    return;
-  }
 
   // Server + browser both live in the try so a `waitForServer` timeout
   // (or any spawn/launch error) still tears down the spawned process —
@@ -218,18 +143,16 @@ async function main() {
       headless: true,
       args: [`--force-device-scale-factor=${SCALE}`],
     });
-    if (TRAILER) {
-      const room = await browser.newPage({ viewport: { width: 2880, height: 1620 }, deviceScaleFactor: 1 });
-      const name = process.env.AD_ROOM || 'city';
-      const backgrounds = ['city', 'coast', 'arcade', 'cabin', 'library'];
-      if (!backgrounds.includes(name)) throw new Error('AD_ROOM must be one of ' + backgrounds.join(', '));
-      const svg = name === 'city' ? 'room.svg' : `rooms/${name}.svg`;
-      await room.goto(require('url').pathToFileURL(path.join(__dirname, 'trailer', svg)).href);
-      await room.screenshot({ path: path.join(OUTPUT_RAW, 'room.png'), scale: 'css' });
-      await room.close();
-      await captureLobby(browser);
-      await require('./trailer/artwork')(browser, BASE_URL, OUTPUT_RAW);
-    }
+    const room = await browser.newPage({ viewport: { width: 2880, height: 1620 }, deviceScaleFactor: 1 });
+    const name = process.env.AD_ROOM || 'city';
+    const backgrounds = ['city', 'coast', 'arcade', 'cabin', 'library'];
+    if (!backgrounds.includes(name)) throw new Error('AD_ROOM must be one of ' + backgrounds.join(', '));
+    const svg = name === 'city' ? 'room.svg' : `rooms/${name}.svg`;
+    await room.goto(require('url').pathToFileURL(path.join(__dirname, 'trailer', svg)).href);
+    await room.screenshot({ path: path.join(OUTPUT_RAW, 'room.png'), scale: 'css' });
+    await room.close();
+    await captureLobby(browser);
+    await require('./trailer/artwork')(browser, BASE_URL, OUTPUT_RAW);
     for (const { aspect, clip } of toCapture) {
       await captureWithRetry(browser, aspect, clip);
     }
@@ -306,12 +229,10 @@ async function captureLobby(browser) {
 
 async function captureOne(browser, aspect, clip, opts) {
   const skipFreezeCheck = !!(opts && opts.skipFreezeCheck);
-  // `duration` is forwarded to clip modules via composite ctx so card-style
-  // clips (logo, winner) can size their hold-time to the slot the variant
-  // allocated. `timeScale` triggers in-page time patching so the game runs
-  // slower than wall-clock for higher-quality recording (see TIME_SCALE).
+  // `timeScale` triggers in-page time patching so the game runs slower than
+  // wall-clock for higher-quality recording (see TIME_SCALE).
   const clipTimeScale = TIME_SCALE;
-  const url = `${BASE_URL}/artwork/ad-clip/index.html?clip=${encodeURIComponent(clip.name)}&aspect=${aspect.name}&duration=${clip.durationMs}&timeScale=${clipTimeScale}&trailer=${Number(TRAILER)}`;
+  const url = `${BASE_URL}/artwork/ad-clip/index.html?clip=${encodeURIComponent(clip.name)}&aspect=${aspect.name}&duration=${clip.durationMs}&timeScale=${clipTimeScale}`;
   const targetDir = path.join(OUTPUT_RAW, `clip-${clip.name}-${aspect.name}`);
   const stagingDir = path.join(targetDir, '_staging');
   fs.mkdirSync(stagingDir, { recursive: true });
@@ -364,7 +285,6 @@ async function captureOne(browser, aspect, clip, opts) {
 
   let actualClipMs = clip.durationMs;
   let clipError = null;
-  let stopHeartbeat = null;
 
   try {
     await page.goto(url, { timeout: 10000 });
@@ -387,13 +307,6 @@ async function captureOne(browser, aspect, clip, opts) {
       new Promise((_, rej) => setTimeout(() => rej(new Error('no screencast frame within 2s')), 2000)),
     ]);
 
-    // Heartbeat is only needed for static-content clips; active gameplay
-    // clips have constantly-repainting canvas which already drives compositor
-    // submissions. Skipping it for those avoids the 4K-aggregation commit
-    // contention that was stalling the iframe RAF for 1-2s at a time.
-    if (HEARTBEAT_CLIPS.has(clip.name)) {
-      stopHeartbeat = startCompositionHeartbeat(cdp);
-    }
     await page.evaluate(() => { window.__AD_CLIP_GO__ = true; });
     await page.waitForFunction(() => window.__AD_CLIP_DONE__ === true, null, {
       // Wall-clock budget: clip's game-time slot stretched by
@@ -417,7 +330,6 @@ async function captureOne(browser, aspect, clip, opts) {
       actualClipMs = Math.round(result.tEnd - result.tStart);
     }
   } finally {
-    if (stopHeartbeat) stopHeartbeat();
     await context.close();
   }
 
@@ -473,10 +385,10 @@ async function captureOne(browser, aspect, clip, opts) {
   // (stale compositor cache or a main-thread hang) and the caller retries.
   // skipFreezeCheck=true is used by the last-resort retry path in
   // captureWithRetry so that we always commit frames to disk after the
-  // attempt budget is exhausted (otherwise stitch would fail with no
+  // attempt budget is exhausted (otherwise the edit would fail with no
   // input dir for this clip).
   const threshold = FREEZE_THRESHOLD_MS[clip.name] != null ? FREEZE_THRESHOLD_MS[clip.name] : 1000;
-  const maxFreezeMs = threshold === Infinity ? 0 : detectMaxFreezeMs(targetDir, writeIdx);
+  const maxFreezeMs = detectMaxFreezeMs(targetDir, writeIdx);
   if (!skipFreezeCheck && maxFreezeMs > threshold) {
     fs.rmSync(stagingDir, { recursive: true, force: true });
     fs.rmSync(targetDir, { recursive: true, force: true });
@@ -492,7 +404,7 @@ async function captureOne(browser, aspect, clip, opts) {
     actualClipMs,
     // captureWidth/Height = actual screencast frame dimensions in pixels
     // (viewport CSS size × SCALE, via --force-device-scale-factor).
-    // stitch reads these as its source size.
+    // the source size of the edit.
     captureWidth: outW,
     captureHeight: outH,
     scale: SCALE,
@@ -520,7 +432,7 @@ function isReusableCapture(meta, aspect, clip) {
 // freeze-checked attempts; each is a fresh browser context, so transient
 // compositor-cache issues from one run don't carry over. If all of them
 // freeze, ONE additional last-resort capture runs with skipFreezeCheck so
-// the pipeline always commits frames to disk for stitch — making the
+// the pipeline always commits frames to disk for the edit — making the
 // real worst case MAX_CAPTURE_ATTEMPTS + 1 captureOne invocations.
 async function captureWithRetry(browser, aspect, clip) {
   for (let attempt = 1; attempt <= MAX_CAPTURE_ATTEMPTS; attempt++) {
@@ -535,7 +447,7 @@ async function captureWithRetry(browser, aspect, clip) {
       console.warn(`    ⚠ freeze persists after ${MAX_CAPTURE_ATTEMPTS} attempts — shipping the last one anyway`);
       // Last-resort capture: skip the freeze check so we always commit
       // frames to disk regardless of staleness. Without this, a 4th attempt
-      // that also freezes would rmSync its own targetDir and stitch would
+      // that also freezes would rmSync its own targetDir and the edit would
       // bail with "missing inputs" — defeating the "ship anyway" intent.
       return await captureOne(browser, aspect, clip, { skipFreezeCheck: true });
     }
@@ -543,13 +455,8 @@ async function captureWithRetry(browser, aspect, clip) {
 }
 
 // Longest visual freeze (ms) in a resampled frame directory, via ffmpeg
-// freezedetect. Pixel-difference based with a noise floor, NOT byte
-// equality: a main-thread stall leaves the canvas frozen while
-// compositor-thread CSS animations (the controller touch ripples) keep
-// every frame byte-different; md5 hashing missed exactly that hang.
-// n=0.001 was validated against a shipped 1.5s neon4p hang: the ripple
-// motion stays under the noise floor while any real gameplay change is
-// orders of magnitude above it. d=0.1 is just the reporting floor; the
+// freezedetect. n=0.001 was validated against a shipped 1.5s neon4p hang: any real
+// gameplay change is orders of magnitude above it. d=0.1 is just the reporting floor; the
 // caller compares the max against the per-clip threshold.
 function detectMaxFreezeMs(frameDir, frameCount) {
   if (frameCount < 2) return 0;
@@ -575,47 +482,6 @@ function detectMaxFreezeMs(frameDir, frameCount) {
   }
   if (openStart != null) maxSec = Math.max(maxSec, frameCount / FPS - openStart);
   return maxSec * 1000;
-}
-
-// Composition heartbeat — fires Page.captureScreenshot at COMPOSITION_HEARTBEAT_HZ
-// purely for its documented side effect of forcing a Viz aggregation pass.
-// The screenshot data is discarded.
-//
-// Implemented as a recursive setTimeout (NOT setInterval) so that only one
-// captureScreenshot is in flight at a time. At SCALE=2 each call can take
-// ~80-100ms; setInterval would queue up multiple calls behind the
-// WebSocket-serialised CDP queue and starve the screencast itself. With
-// chained setTimeout the heartbeat naturally throttles to whatever rate
-// the browser can sustain.
-//
-// Errors during shutdown (page/context closing) are expected and
-// suppressed. Other errors warn once so a real protocol problem is visible.
-function startCompositionHeartbeat(cdp) {
-  let stopped = false;
-  let warned = false;
-  let timer = null;
-  const intervalMs = Math.round(1000 / COMPOSITION_HEARTBEAT_HZ);
-
-  async function tick() {
-    if (stopped) return;
-    try {
-      await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 1 });
-    } catch (err) {
-      const msg = err && err.message || '';
-      if (msg.includes('closed') || msg.includes('detached')) return;
-      if (!warned) {
-        console.warn(`    [composition heartbeat] ${msg} — further occurrences suppressed`);
-        warned = true;
-      }
-    }
-    if (!stopped) timer = setTimeout(tick, intervalMs);
-  }
-
-  timer = setTimeout(tick, intervalMs);
-  return () => {
-    stopped = true;
-    if (timer) clearTimeout(timer);
-  };
 }
 
 function spawnServer(port) {

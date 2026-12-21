@@ -2,7 +2,6 @@
 import json
 from functools import lru_cache
 from pathlib import Path
-import shutil
 import tempfile
 
 import cv2 as cv
@@ -11,9 +10,8 @@ import numpy as np
 import render as r
 from render import BEAT, FPS, RAW, cut, ease, sprite
 
-# The split layout reserves space above the boards for a hidden toolbar.
-# At 1.5x capture scale the first/last rows leave 137 px and 27 px free.
-EIGHT_PLAYER_LIFT = (137-27)//2
+# How far the first shot's boards move left and down, for the phones.
+PHONES_X, PHONES_Y = 36, 26
 
 
 @lru_cache(maxsize=2)
@@ -27,28 +25,33 @@ def city_glow(n):
     return cv.addWeighted(room_layer(start), 1-alpha, room_layer(start+12), alpha, 0)
 
 
-def expand_boards(frame, raw, amount):
-    # Each player owns a 480 px column throughout. Match the first shot's
-    # 335 px board to the following shot's 410 px board without stretching
-    # the hexes. The last attack finishes crossing columns before this move.
-    scale = (1 + amount*(410/335-1))/1.5
-    matrix = np.float32([[scale, 0, -36-17*amount], [0, scale, 26-17*amount]])
+def expand_boards(frame, raw, amount, plates, following):
+    # Glide each board from the first shot's place to the following shot's,
+    # without stretching the hexes. The gaps shrink as the boards grow, so
+    # each one moves on its own. The last attack finishes crossing before this.
+    def mix(a, b):
+        return a + amount*(b-a)
+    width, gap = plates[0]['w'], plates[1]['x']-plates[0]['x']-plates[0]['w']
+    scale = mix(1, following[0]['w']/width)
+    top = mix(plates[0]['y']+PHONES_Y, following[0]['y'])
+    lefts = [mix(a['x']-PHONES_X, b['x']) for a, b in zip(plates, following)]
+    edges = [0] + [round(left+scale*width+3) for left in lefts[:3]] + [r.W]
     for i in range(4):
-        cv.warpAffine(raw[:,720*i:720*(i+1)], matrix, (480, r.H),
-                      dst=frame[:,480*i:480*(i+1)], borderValue=r.INK)
+        source, x, right = plates[i]['x'], *edges[i:i+2]
+        matrix = np.float32([[scale/1.5, 0, lefts[i]-x-scale*source], [0, scale/1.5, top-scale*plates[0]['y']]])
+        # Cut right after the board before, as the gap shows this one's garbage.
+        a, b = max(0, round(1.5*(source-gap+3))), round(1.5*(source+width+3))
+        matrix[0, 2] += scale/1.5*a
+        frame[:, x:right] = cv.warpAffine(raw[:, a:b], matrix, (right-x, r.H), borderValue=r.INK)
 
 
-def gameplay(shot):
+def gameplay(shot, following=None):
     folder = RAW/'pressure'/str(shot['start'])
     phones = shot['start'] == 16
-    eight = shot['players'] == 8
     if phones:
         shells = [r.handset(r.COLORS[i]) for i in r.FOUR]
     for n in range(cut(shot['end'])-cut(shot['start'])):
         raw = cv.imread(str(folder/f'{n}.jpg'))
-        if eight:
-            raw = cv.copyMakeBorder(raw[EIGHT_PLAYER_LIFT:], 0, EIGHT_PLAYER_LIFT,
-                                    0, 0, cv.BORDER_CONSTANT, value=r.INK)
         if not phones:
             yield cv.resize(raw, (r.W, r.H), interpolation=cv.INTER_AREA)
             continue
@@ -58,9 +61,9 @@ def gameplay(shot):
         # Clear the phones first, then settle the boards before the style cut.
         elapsed = n - (cut(23)-cut(16))
         if elapsed > 0:
-            expand_boards(frame, raw, ease(elapsed/22))
+            expand_boards(frame, raw, ease(elapsed/22), shot['plates'], following['plates'])
         else:
-            frame[26:896, :-36] = cv.resize(raw, (r.W, 870), interpolation=cv.INTER_AREA)[:, 36:]
+            frame[PHONES_Y:PHONES_Y+870, :-PHONES_X] = cv.resize(raw, (r.W, 870), interpolation=cv.INTER_AREA)[:, PHONES_X:]
         leave = ease((elapsed+5)/21)
         yield r.overlay_phones(frame, shells, n, shot['gestures'], exit_amount=leave)
 
@@ -76,8 +79,8 @@ def sequence(gestures, shots):
         zoom = ease((n/FPS/BEAT-10)/2)
         yield r.duel_frame(room, shells, gestures, n, shade, [(control, 1-zoom)], zoom)
 
-    for shot in shots[:-1]:
-        yield from gameplay(shot)
+    for shot, following in zip(shots, shots[1:]):
+        yield from gameplay(shot, following)
     pieces = np.hsplit(sprite('cover')[:300], 5)
     tiles = np.hsplit(sprite('tiles'), 6)
     yield from r.finale(room, shade, sprite(prefix+'group'), sprite('brand'), sprite(prefix+'link'), pieces, tiles,
@@ -159,14 +162,12 @@ def load_shots():
 def main():
     gestures = r.align_moves(r.DUEL, duel=True)
     shots = load_shots()
-    r.EXPORTS.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=r.OUTPUT) as tmp:
-        movie = Path(tmp)/r.YOUTUBE
-        r.write_movie(movie, sequence(gestures, shots), web_mix(gestures, shots), tags=True)
-        welcome = Path(tmp)/'trailer.mp4'
-        shutil.copyfile(movie, welcome)
-        movie.replace(r.EXPORTS/r.YOUTUBE)
+        welcome, youtube = Path(tmp)/'welcome.mp4', Path(tmp)/'youtube.mp4'
+        r.write_movie([(welcome, r.SMALL), (youtube, r.MASTER)], sequence(gestures, shots),
+                      web_mix(gestures, shots), tags=True)
         welcome.replace(r.WELCOME)
+        youtube.replace(r.YOUTUBE)
 
 
 if __name__ == '__main__':

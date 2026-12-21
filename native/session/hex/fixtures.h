@@ -12,7 +12,9 @@ namespace hex {
 //
 //   "replay": true        the scene runs, from `t` on. Without it the screen stands still
 //   "scenario": "bench"   bench_tape.inc, the match of `players` at `level`, over and
-//                         over. It runs by itself, with a `t` it stands there
+//                         over. It runs by itself, with a `t` it stands there.
+//                         `tape` plays other ops on `seed`, with soft drops at the
+//                         speed `softDrop`: artwork/ad-clip/tape.cc records them
 //
 // Null, or why there is no such screen. The session is offline from here on either way.
 //

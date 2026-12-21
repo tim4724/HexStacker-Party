@@ -1,37 +1,18 @@
-/* Ad-clip composite: display + controller frames in a single capture surface.
-   16:9 landscape only — the body class locks the stage size so the CDP
-   screencast gets pixel-exact frames. All dimensions in 1080p CSS pixels;
-   capture supersamples via DSF=2 so the rasterised pixels are 4K. */
+/* The display in a single capture surface of 1920x1080 CSS pixels, which the device
+   scale factor doubles. The stage has the display's own background, so no seam shows
+   where the iframe ends. The phones come in later, in ../trailer/. */
 
-* { box-sizing: border-box; }
-
-html, body {
+body {
   margin: 0;
-  padding: 0;
-  background: #0a0716;
-  color: #fff;
   overflow: hidden;
-}
-
-.stage {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  width: 100vw;
-  height: 100vh;
-  /* Solid colour — radial gradients on the composite stage banded under
-     JPEG + H.264 in the dark range (most visible behind the title cards
-     and around the iframe edges). A noise dither helped but never fully;
-     a flat backdrop is band-proof and keeps the gameplay the focus. */
-  background: #14102a;
+  background: var(--bg-primary);
 }
 
 .display-frame {
-  position: relative;
-  overflow: hidden;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
-  border-radius: 16px;
-  background: #0a0716;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1920px;
+  height: 1080px;
 }
 
 .display-frame iframe {
@@ -41,165 +22,16 @@ html, body {
   display: block;
 }
 
-.phones {
-  position: relative;
-  display: grid;
-}
-
-/* Phone bezel — pure CSS rounded rectangle with a screen mask. The iframe
-   sits inside .phone__screen so we don't have to layer the bezel art. */
-.phone {
-  position: relative;
-  /* Bezel sits well below bg-primary and carries a warm rim, same
-     treatment as banner.html: the A2 pass put the controller chrome on
-     bg-primary (same plum as the stage), so the silhouette needs its own
-     contrast to read as a device. Ring is 3px (vs the banner's 2px)
-     because these phones render ~1.7× wider. */
-  background: #120e1b;
-  border-radius: 28px;
-  padding: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6),
-              inset 0 0 0 3px rgba(255, 248, 236, 0.22);
-}
-.phone__notch {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 6px;
-  background: #0a0716;
-  border-radius: 999px;
-  z-index: 2;
-}
-.phone__screen {
-  width: 100%;
-  height: 100%;
-  border-radius: 18px;
-  overflow: hidden;
-  background: #000;
-}
-.phone__screen iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
-}
-
-/* Layout: 16:9 — 1920×1080 CSS pixels. Stage backdrop
-   matches the display's bg-primary so there's no visible seam where the
-   iframe ends. */
-body.aspect-16x9 .stage {
-  grid-template-columns: 1fr;
-  grid-template-rows: 1fr;
-  background: var(--bg-primary);
-}
-
-/* 4-player gameplay clips (normal4p / pillow4p / neon4p): shifted left for
-   a phone at the lower right of each board. */
-body.aspect-16x9.clip-normal4p .display-frame,
-body.aspect-16x9.clip-pillow4p .display-frame,
-body.aspect-16x9.clip-neon4p .display-frame {
-  width: 1920px;
+/* Shifted for a phone at the lower right of each board. */
+.clip-normal4p .display-frame,
+.clip-pillow4p .display-frame,
+.clip-neon4p .display-frame {
   height: 870px;
   top: 26px;
   left: -36px;
-  margin: 0;
-  align-self: start;
-  justify-self: start;
-  border-radius: 0;
-  box-shadow: none;
 }
 
-/* Full-bleed display (no phones overlaid) — chaos8p needs the room for
-   8 simultaneous boards. */
-body.aspect-16x9.clip-chaos8p .display-frame {
-  width: 1920px;
-  height: 1080px;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-body.aspect-16x9 .display-frame {
-  width: 1440px;
-  height: 810px;
-  margin: auto;
-  align-self: center;
-  justify-self: center;
-}
-
-/* logo: hide the display-frame, which keeps its size because the core does
-   not boot without one. Its dark #0a0716 backdrop
-   (≠ stage --bg-primary) was visible as a darker rectangle through the
-   title-card during its 600ms fade-in and the surrounding 400ms xfade —
-   read as a band of "different purple" behind the title. */
-body.clip-logo .display-frame { visibility: hidden; }
-
-body.aspect-16x9 .phones {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  width: 100%;
-  height: 100%;
-}
-
-/* Each phone overlaps its board's bottom-right corner from below. */
-body.aspect-16x9 .phone {
-  position: absolute;
-  width: 162px;
-  height: 315px;
-  bottom: 24px;
-}
-body.aspect-16x9 .phone[data-slot="0"] { left: 307px; }
-body.aspect-16x9 .phone[data-slot="1"] { left: 787px; }
-body.aspect-16x9 .phone[data-slot="2"] { left: 1267px; }
-body.aspect-16x9 .phone[data-slot="3"] { left: 1747px; }
-
-/* Only the first four phones appear in the store capture. */
-.phone:nth-child(n+5) { display: none; }
-
-/* Phones step out for clips that don't use them: chaos8p (full-bleed
-   8-board layout) and logo (clean title card on a dark backdrop). */
-body.clip-chaos8p .phone,
-body.clip-logo .phone { display: none; }
-
-/* Title card overlay: the logo finale, with the web's own lockup. */
-.title-card {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  /* Solid colour, no backdrop-filter. Originally was rgba + blur to soften
-     the chaos8p game showing through during the close. But the logo clip
-     hides the iframe — and Chromium still renders it to its compositor
-     layer at opacity:0, so backdrop-filter would sample its centered
-     welcomeBg radial tint and pull a faint glow back through the supposedly
-     hidden iframe. Going opaque kills that path. */
-  background: var(--bg-primary);
-  opacity: 0;
-  /* Scaled to game-time during capture by composite.js's
-     scaleCssAnimations — the compositor clock ignores the perf.now patch. */
-  transition: opacity 600ms ease-out;
-  pointer-events: none;
-  z-index: 10;
-}
-.title-card.in { opacity: 1; }
-.title-card.hidden { display: none; }
-
-/* Optical lift: with no copy below it, the wordmark balances at ~3% above
-   geometric centre (plain centring reads low). */
-.title-card .brand-lockup { margin: 0; font-size: 160px; transform: translateY(-32px); }
-
-/* The trailer composites full-resolution phone screens separately, with
-   touches timed to the recorded moves. */
-body.trailer .phones { display: none; }
-
-body.aspect-16x9.clip-duel .display-frame {
-  position: absolute;
-  inset: 0 auto auto 0;
+.clip-duel .display-frame {
   width: 1280px;
   height: 720px;
-  border-radius: 0;
 }

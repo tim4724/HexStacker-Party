@@ -23,14 +23,10 @@
     "record:transitions": "npm run build && node scripts/record-transitions.js",
     "record:transitions:tvos": "scripts/record-transitions-tvos.sh",
     "record:tour:web": "node scripts/ensure-wasm.mjs && node scripts/gallery/capture-web-tour.mjs",
-    "ad:capture": "node artwork/ad-clip/capture.js",
-    "ad:trailer": "AD_TRAILER=1 AD_SCALE=2 AD_TIME_SCALE=0.25 AD_JPEG_QUALITY=98 node artwork/ad-clip/capture.js && npm run ad:selected && python3 -B artwork/ad-clip/trailer/render.py",
-    "ad:trailer:web": "AD_TRAILER=1 AD_SCALE=2 AD_TIME_SCALE=0.25 AD_JPEG_QUALITY=98 node artwork/ad-clip/capture.js --intro-only && npm run ad:selected",
-    "ad:selected": "node artwork/ad-clip/trailer/pressure.js && node artwork/ad-clip/trailer/selected.js && python3 -B artwork/ad-clip/trailer/pressure.py",
-    "ad:stitch": "node artwork/ad-clip/stitch.js",
-    "ad": "npm run ad:capture && npm run ad:stitch",
-    "ad:prod": "AD_PROD=1 npm run ad",
-    "ad:max": "AD_MAX=1 npm run ad"
+    "ad:tape": "mkdir -p artwork/ad-clip/output && c++ -std=c++20 -O2 -Inative/sim artwork/ad-clip/tape.cc native/sim/hex/board.cc native/sim/hex/game.cc native/sim/hex/garbage.cc native/sim/hex/piece.cc -o artwork/ad-clip/output/tape && artwork/ad-clip/output/tape > artwork/ad-clip/output/tapes.json && mv artwork/ad-clip/output/tapes.json artwork/ad-clip/composite/tapes.json",
+    "ad": "node artwork/ad-clip/capture.js && npm run ad:selected && python3 -B artwork/ad-clip/trailer/apple.py && python3 -B artwork/ad-clip/trailer/render.py",
+    "ad:web": "node artwork/ad-clip/capture.js --intro-only && npm run ad:selected",
+    "ad:selected": "node artwork/ad-clip/trailer/pressure.js && node artwork/ad-clip/trailer/selected.js && python3 -B artwork/ad-clip/trailer/pressure.py"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

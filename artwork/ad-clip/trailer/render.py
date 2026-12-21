@@ -21,7 +21,8 @@ MUSIC = ROOT / 'artwork/music/lunar-joyride-restored.flac'
 WELCOME = ROOT / 'public/artwork/trailer.mp4'
 EXPORTS = HERE.parent / 'exports'
 AIRCONSOLE = 'hexstacker-party-airconsole.mp4'
-YOUTUBE = 'hexstacker-party-youtube-play-store.mp4'
+# Rebuilt by every web render, so not tracked.
+YOUTUBE = OUTPUT / 'hexstacker-party-youtube-play-store.mp4'
 W, H, FPS = 1920, 1080, 60
 BEAT = 60 / 132  # Lunar Joyride
 LENGTH = round(64 * BEAT * FPS)
@@ -30,8 +31,12 @@ MATCH_FRAME = round(6*BEAT*FPS)
 try:
     LAYOUT = json.loads((RAW/'layout.json').read_text())
 except FileNotFoundError:
-    raise SystemExit('Missing trailer layout. Run npm run ad:trailer to capture it.') from None
+    raise SystemExit('Missing trailer layout. Run npm run ad to capture it.') from None
 INK = tuple(map(int, LAYOUT['ink'].split(',')))[::-1]
+# Everyone downloads the welcome screen's file, and the AirConsole player the other.
+# YouTube encodes its upload again, so that one hides every trace of the first pass.
+SMALL = ['-preset', 'medium', '-crf', '24', '-level:v', '4.2', '-b:a', '160k']
+MASTER = ['-preset', 'slow', '-crf', '10', '-level:v', '4.2', '-b:a', '320k']
 DUO, FOUR = (0, 4), (0, 1, 2, 3)  # Controller color slots
 
 
@@ -126,10 +131,10 @@ def align_moves(folder, duel=False):
     """Match input time to the painted board, including screencast startup latency."""
     meta = json.loads((folder/'meta.json').read_text())
     if meta['scale'] != 2 or meta['fps'] != FPS or not meta.get('gestures'):
-        raise ValueError(f'Run npm run ad:trailer to capture {folder.name} at 2x')
+        raise ValueError(f'Run npm run ad to capture {folder.name} at 2x')
     # Board interiors on the 1/4 JPEG decode, before projecting the phones.
-    boxes = ([(79, 26, 234, 350), (402, 26, 554, 350)] if duel else
-             [(24+240*i, 125, 180+240*i, 423) for i in range(4)])
+    boxes = ([(88, 47, 239, 339), (401, 47, 552, 339)] if duel else
+             [(54+217*i, 112, 219+217*i, 430) for i in range(4)])
     motion = np.zeros((meta['frameCount'], len(boxes)))
     for n in range(len(motion)):
         thumb = cv.imread(str(folder/f'frame-{n:04}.jpg'), cv.IMREAD_REDUCED_COLOR_4)
@@ -262,7 +267,7 @@ def footage(name, first, count):
     for n in range(first, first+count):
         frame = cv.imread(str(folder/f'frame-{n:04}.jpg'), cv.IMREAD_REDUCED_COLOR_2)
         if frame is None:
-            raise ValueError(f'Missing {folder.name} frame {n}. Run npm run ad:trailer.')
+            raise ValueError(f'Missing {folder.name} frame {n}. Run npm run ad.')
         yield frame
 
 
@@ -349,7 +354,7 @@ def qr_intro(room, shells, shade, control, gestures, *, scan='scan'):
         t = n/FPS
         tv = cv.imread(str(RAW/'joins'/f'frame-{n}.png'))
         if tv is None:
-            raise ValueError('Missing lobby animation. Run npm run ad:trailer.')
+            raise ValueError('Missing lobby animation. Run npm run ad.')
         frame = living_room(room, tv, 0, n)
         caption(frame, label, ease(t/.19)*(1-ease((t-2.51)/.2)), shade)
         for i, shell in enumerate(shells):
@@ -373,7 +378,7 @@ def overlay_phones(frame, shells, n, events, *, exit_amount=0):
     for i, shell in enumerate(shells):
         screen = controller(FOUR[i], i, n, events)
         device = cv.resize(mount_screen(shell, screen), (162,315), interpolation=cv.INTER_AREA)
-        over(frame, device, 388+480*i, 899+350*exit_amount)
+        over(frame, device, 388+434*i, 899+350*exit_amount)
     return frame
 
 
@@ -493,27 +498,29 @@ def soundtrack(gestures, *, qr, effects=None):
     return mix.astype('<f4')
 
 
-def encoder(movie, sound, *, tags):
+def encoder(outputs, sound, *, tags):
     # setparams, not just the output flags: the scale filter's frames would
-    # otherwise leave transfer and primaries unspecified (as in stitch.js).
+    # otherwise leave transfer and primaries unspecified.
     cmd = ['ffmpeg', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgr24',
            '-s', '1920x1080', '-r', str(FPS), '-i', '-',
-           '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(sound),
+           '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(sound)]
+    common = [
            '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,'
                   'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
            '-colorspace', 'bt709', '-color_trc', 'bt709', '-color_primaries', 'bt709',
-           '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-level:v', '4.2',
-           '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart']
+           '-c:v', 'libx264', '-c:a', 'aac', '-movflags', '+faststart']
     if tags:
-        cmd += ['-metadata', 'title=HexStacker Party',
+        common += ['-metadata', 'title=HexStacker Party',
                 '-metadata', 'comment=Lunar Joyride v0.8 by FoxSynergy, CC BY 3.0, restored and edited. https://opengameart.org/content/lunar-joyride-8-bit']
-    return sp.Popen(cmd + [str(movie)], stdin=sp.PIPE)
+    for movie, quality in outputs:
+        cmd += common + quality + [str(movie)]
+    return sp.Popen(cmd, stdin=sp.PIPE)
 
 
-def write_movie(movie, frames, mix, *, tags):
-    sound = movie.with_suffix('.f32')
+def write_movie(outputs, frames, mix, *, tags):
+    sound = outputs[0][0].with_suffix('.f32')
     mix.tofile(sound)
-    with encoder(movie, sound, tags=tags) as enc:
+    with encoder(outputs, sound, tags=tags) as enc:
         count = 0
         for count, frame in enumerate(frames, 1):
             enc.stdin.write(frame.tobytes())
@@ -530,7 +537,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=OUTPUT) as tmp:
         movie = Path(tmp)/AIRCONSOLE
         # The AirConsole upload accepted this cut only without tags (see README).
-        write_movie(movie, sequence(gestures), soundtrack(gestures, qr=False), tags=False)
+        write_movie([(movie, SMALL)], sequence(gestures), soundtrack(gestures, qr=False), tags=False)
         movie.replace(EXPORTS/AIRCONSOLE)
 
 

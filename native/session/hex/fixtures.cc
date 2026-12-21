@@ -249,6 +249,9 @@ class Fixture {
   bool highscores_ = false, stacked_ = false;
   std::optional<double> t_;
   bool runs_ = false;
+  std::vector<uint8_t> tape_;
+  uint32_t seed_ = 0;
+  int softDrop_ = 0;
 
   double at_ = -1;                      // the scene's time, -1 before its first moment
   std::optional<double> prevFrameMs_;
@@ -296,6 +299,21 @@ const char* Fixture::read(const Value& json) {
     if (*t_ > 120000) return "fixture time exceeds two minutes";
   }
   runs_ = json::truthy(json, "replay") || (is("bench") && !t_);
+
+  const BenchTape& tape = BENCH_TAPES[std::max(boards_.players, 1) - 1];
+  tape_.assign(tape.ops, tape.ops + tape.count);
+  seed_ = tape.seed;
+  if (json.has("tape")) {
+    tape_.clear();
+    for (const double op : json::num_list(json, "tape")) {
+      if (!(op >= 0 && op <= 255) || op != std::floor(op)) return "the tape is damaged";
+      const int seat = int(op) >> 3, what = int(op) & 7;
+      if (what > 6 || (what < 6 && seat >= boards_.players)) return "the tape is damaged";
+      tape_.push_back(uint8_t(op));
+    }
+    seed_ = uint32_t(std::clamp(json::num_field(json, "seed"), 0., double(UINT32_MAX)));
+    softDrop_ = int(std::clamp(json::num_field(json, "softDrop"), 0., double(SOFT_DROP_MULTIPLIER)));
+  }
   return nullptr;
 }
 
@@ -361,7 +379,7 @@ void Fixture::begin() {
     s.link_.stagedUrl = JOIN_URL;
     op_ = 0;
     tick_ = wait_ = 0;
-    return s.startMatch(BENCH_TAPES[boards_.players - 1].seed);
+    return s.startMatch(seed_);
   }
   s.room_.transitionTo(RoomState::PLAYING);
   if (isAttack()) return stageAttack(s.game_, s.room_.participants(), stacked_);
@@ -548,12 +566,11 @@ void Fixture::playTape(double t) {
   // The last of several players is gone for a while, for the rejoin card.
   constexpr int GONE = 120, BACK = 300;
   Game& game = *s.game_;
-  const BenchTape& tape = BENCH_TAPES[boards_.players - 1];
   for (const long due = std::lround((t - tapeAt_) * 60 / 1000); tick_ < due && !game.ended; tick_++) {
-    for (; !wait_ && op_ < tape.count; op_++) {
-      const int op = tape.ops[op_], n = op >> 3;
+    for (; !wait_ && op_ < tape_.size(); op_++) {
+      const int op = tape_[op_], n = op >> 3;
       if ((op & 7) == 6) wait_ = n + 1;
-      else if ((op & 7) == 5) game.softDropStart(game.seats[n].id, 0);
+      else if ((op & 7) == 5) game.softDropStart(game.seats[n].id, softDrop_);
       else game.input(game.seats[n].id, Input(op & 7));
     }
     wait_--;

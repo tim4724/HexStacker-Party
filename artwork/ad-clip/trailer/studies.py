@@ -12,11 +12,10 @@ import render as r
 from render import RAW, BEAT, FPS, cut
 
 OUT = r.OUTPUT/'studies'
-MOVIE = r.EXPORTS/r.YOUTUBE
+MOVIE = r.YOUTUBE
 
 
 def boards():
-    from pressure import EIGHT_PLAYER_LIFT
     # Keep one continuous clock. Replace the photographed TV with just
     # its pixels where the visitor can change the living room or caption.
     inputs = [
@@ -31,10 +30,6 @@ def boards():
         start = edges[i] if source == 2 else 0
         stop = start + edges[i+1]-edges[i]
         crop = 'crop=2560:1440:0:0,' if source == 1 else ''
-        if source == 3:
-            # Use one centered source throughout the eight-player pullback.
-            lift = EIGHT_PLAYER_LIFT
-            crop = f'crop=iw:ih-{lift}:0:{lift}:exact=1,pad=2880:1620:0:0:color=0x141c33,'
         parts.append(f'[{source}:v]trim=start_frame={start}:end_frame={stop},setpts=PTS-STARTPTS,'
                      f'{crop}scale=1280:720:out_color_matrix=bt709,setsar=1,format=yuv420p[v{i}]')
     parts.append('[v0][v1][v2][v3][v4]concat=n=5:v=1:a=0[v]')
