@@ -35,7 +35,7 @@ module.exports = async function captureArtwork(browser, baseURL, output) {
     }
 
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.goto(pathToFileURL(path.resolve(__dirname, '../../airconsole-cover.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname, '../../wide-cover.html')).href);
     await page.evaluate(() => document.fonts.ready);
     // Keep the five floating pieces in their original positions. Use the same
     // renderer to build one sprite per tile for the animated stack below.

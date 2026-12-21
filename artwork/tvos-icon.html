@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>HexStacker Party · TV icons</title>
+<title>HexStacker Party · TV icons and AirConsole cover</title>
 <link rel="stylesheet" href="../public/shared/fonts/outfit.css">
 <link rel="stylesheet" href="../public/shared/theme.css">
 <style>
@@ -12,6 +12,21 @@
   .brand-lockup { margin: 0; position: absolute; width: 100%; top: 44%; font-size: 15.3vw; }
   .banner #players { top: 4.7%; width: 22.95%; left: 38.525%; }
   .banner .brand-lockup { top: 43.6%; }
+  .cover #players { width: 68%; left: 15.5%; top: 4.4%; }
+  .cover .brand-lockup { top: 64.5%; font-size: 15.6vw; }
+  .highscores #players { width: 56%; left: 21.5%; top: 3.5%; }
+  .highscores .brand-lockup { top: 53.5%; }
+  #promo { display: none; }
+  .highscores #promo {
+    position: absolute;
+    inset: auto 0 0;
+    height: 14%;
+    display: grid;
+    place-items: center;
+    color: var(--bg-primary);
+    font: 850 8.6vw/1 var(--font-brand);
+    background: var(--sun);
+  }
   .back #front, .front #back, .launcher #back, .launcher h1 { display: none; }
   .launcher #front { background: var(--bg-primary); overflow: hidden; }
   .launcher #players { width: 100%; top: 0; left: 0; }
@@ -50,6 +65,7 @@
   <h1 class="brand-lockup">
     <span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span>
   </h1>
+  <div id="promo">NEW HIGHSCORES</div>
 </div>
 <script src="../public/shared/theme.js"></script>
 <script src="../public/shared/HexArt.js"></script>

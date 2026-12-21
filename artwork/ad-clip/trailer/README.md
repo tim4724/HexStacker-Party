@@ -107,7 +107,7 @@ Chromium captures the duel and AirConsole matches at double
 resolution and the web multiplayer shots at 1.5×. `artwork.js` captures
 the web controller for each color and records the touchpad bounds. It also
 renders the Outfit captions and extracts the wordmark, floating pieces and stack from
-[`airconsole-cover.html`](../../airconsole-cover.html) for the animated ending.
+[`wide-cover.html`](../../wide-cover.html) for the animated ending.
 
 The capture log in `meta.json` includes the first and last successful move
 of each gesture and the number of columns traveled.

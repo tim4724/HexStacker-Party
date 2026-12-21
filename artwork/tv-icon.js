@@ -3,7 +3,8 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-// The tvOS layers, Android launcher and Play banner share a single composition.
+// The tvOS layers, Android launcher, Play banner and AirConsole cover share a
+// single composition.
 // Load both Outfit weights before a screenshot can capture fallback text.
 async function openIconPage(browser) {
   const page = await browser.newPage();
@@ -22,7 +23,7 @@ async function openIconPage(browser) {
 async function renderIcon(page, mode, width, height) {
   await page.setViewportSize({ width, height });
   await page.evaluate(mode => prepareIcon(mode), mode);
-  return page.screenshot({ omitBackground: mode !== 'back' && mode !== 'banner' });
+  return page.screenshot({ omitBackground: !/back|banner|cover/.test(mode) });
 }
 
 module.exports = { openIconPage, renderIcon };

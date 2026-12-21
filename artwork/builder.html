@@ -770,7 +770,7 @@
   // The gameplay banner as a dimmed backdrop. Under file:// the drawn image
   // taints the canvas, so this style skips the dither (it reads pixels back,
   // and the photo hides banding anyway) and Export PNG can't save it: render
-  // it via a page screenshot. The shipped art uses airconsole-cover.html.
+  // it via a page screenshot. The shipped art uses tvos-icon.html.
   const GAMEPLAY_IMG = new Image();
   GAMEPLAY_IMG.src = 'gameplay-2x1.png';
 
@@ -1036,7 +1036,7 @@
 
   // ============================================================
   // Stages — named starting states. The original cover and highscores
-  // presets remain editable here. generate-cover.js uses airconsole-cover.html
+  // presets remain editable here. generate-cover.js uses tvos-icon.html
   // for the current store artwork. Headless mode uses ?headless=cover|highscores|social.
   // Interactive mode boots into `cover` and lets the user switch via the
   // Stage selector. Piece coordinates are in canvas pixel space, so

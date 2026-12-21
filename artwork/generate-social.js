@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// The wide layout of the AirConsole art shares the shipped web wordmark.
+// The social preview shares the shipped web wordmark.
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -9,7 +9,7 @@ const fs = require('fs');
 const SOCIAL_WIDTH = 1280;
 const SOCIAL_HEIGHT = 640;
 const ARTWORK_DIR = __dirname;
-const COVER = path.resolve(ARTWORK_DIR, 'airconsole-cover.html');
+const COVER = path.resolve(ARTWORK_DIR, 'wide-cover.html');
 const OUTPUT = path.resolve(ARTWORK_DIR, '..', 'public', 'artwork', 'social-preview.png');
 
 (async () => {

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>HexStacker Party · Social preview and trailer artwork</title>
+<link rel="stylesheet" href="../public/shared/fonts/outfit.css">
+<link rel="stylesheet" href="../public/shared/theme.css">
+<style>
+  body { margin: 0; overflow: hidden; background: var(--bg-primary); }
+  canvas { position: absolute; inset: 0; width: 100vw; }
+  h1 { margin: 0; position: absolute; top: 27vh; width: 100%; font-size: 12.5vw; }
+</style>
+<canvas></canvas>
+<h1 class="brand-lockup">
+  <span class="brand-lockup__text">HexStacker<span class="brand-lockup__sub">Party</span></span>
+</h1>
+<script src="../public/shared/CanvasUtils.js"></script>
+<script src="../public/shared/theme.js"></script>
+<script src="../server/constants.js"></script>
+<script src="../server/Piece.js"></script>
+<script>
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width = innerWidth * devicePixelRatio;
+  const h = canvas.height = innerHeight * devicePixelRatio;
+
+  // The stack rises under the wordmark and dips below the Party tab.
+  // Read each column from the bottom up. Adjacent columns share colours.
+  const columns = ['4222','442','44','3','3','33','1','11','1','5','55','5','6','66','64','644','244','2223','2233'];
+  const r = w / (1.5 * (columns.length - 1));
+  function cell(x, y, radius, id) {
+    const cr = radius * (1 - 2 * THEME.size.blockGap);
+    _stampHexNormal(ctx, x, y, cr, cr * Math.sqrt(3), TILE_COLORS[id]);
+  }
+  columns.forEach((column, i) => {
+    for (let j = 0; j < column.length; j++) {
+      cell(i * 1.5 * r, h - (j + (i % 2) / 2) * Math.sqrt(3) * r, r, column[j]);
+    }
+  });
+
+  function piece(type, x, y, radius, angle) {
+    ctx.save();
+    ctx.translate(x * w, y * h);
+    ctx.rotate(angle * Math.PI / 180);
+    for (const [q, row] of PieceModule.PIECES[type]) {
+      cell(q * 1.5 * radius, (row + q / 2) * Math.sqrt(3) * radius, radius, GameConstants.PIECE_TYPE_TO_ID[type]);
+    }
+    ctx.restore();
+  }
+  piece('V3', .10, .18, h * .054, -14);
+  piece('I3', .30, .135, h * .041, 8);
+  piece('o', .50, .19, h * .041, 16);
+  piece('d', .70, .12, h * .038, -17);
+  piece('T3', .90, .12, h * .049, 18);
+</script>
+</html>
