@@ -57,7 +57,9 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Renovate's branches never deploy, so their layers would only take up
+          # the repository's cache.
+          cache-to: ${{ !startsWith(github.ref_name, 'renovate/') && 'type=gha,mode=max' || '' }}
           platforms: linux/amd64
           # The commit in the pages' version label (see the Dockerfile).
           build-args: GIT_SHA=${{ github.sha }}

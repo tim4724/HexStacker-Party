@@ -99,14 +99,21 @@ jobs:
         run: appletv/scripts/prepare-native.sh simulator
 
       # Cache the resolved SPM artifacts (LiveKitWebRTC is a large binary
-      # xcframework) so we don't re-download it on every run. A project.yml edit
-      # shouldn't re-download it: restore the previous cache and let SPM re-resolve.
-      - name: Cache SPM artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      # xcframework) so we don't re-download it on every run. Keyed on its version,
+      # the only package, and saved from main only: at 645 MB, a copy per
+      # project.yml edit and per branch crowds the Filament SDKs out of the cache.
+      - name: Read the WebRTC version
+        id: webrtc
+        run: |
+          VERSION=$(sed -n 's/^ *exactVersion: "\(.*\)"$/\1/p' appletv/project.yml)
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Restore SPM artifacts
+        id: spm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: appletv/.build-xcode/SourcePackages
-          key: spm-${{ runner.os }}-${{ hashFiles('appletv/project.yml') }}
-          restore-keys: spm-${{ runner.os }}-
+          key: spm-${{ runner.os }}-webrtc-${{ steps.webrtc.outputs.version }}
 
       # Builds + links the app target (the old standalone `xcodebuild build` job
       # is redundant with this) and runs the UI-test bundle: the single-launch
@@ -140,6 +147,13 @@ jobs:
             -derivedDataPath .build-xcode \
             -resultBundlePath TestResults.xcresult \
             -skip-testing:HexStackerTVUITests/HomeScreenTests
+
+      - name: Save SPM artifacts
+        if: github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: appletv/.build-xcode/SourcePackages
+          key: ${{ steps.spm.outputs.cache-primary-key }}
 
       # Pull the named screenshot attachments out of the result bundle with
       # Xcode's own xcresulttool (xcparse can't read Xcode 27's bundles). Runs

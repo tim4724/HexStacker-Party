@@ -23,8 +23,10 @@ name: TV Gallery
 on:
   # Any change that can alter a rendered column: the web harness/engine (public,
   # server, partyplug, scripts, deps) and the native apps (android, appletv, native).
+  # Not Renovate's branches: they deploy no gallery, and the run would hold a
+  # runner until their TV builds are done.
   push:
-    branches: ['**']
+    branches: ['**', '!renovate/**']
     paths:
       - 'public/**'
       - 'server/**'
@@ -76,12 +78,14 @@ jobs:
       - run: npm ci
       # Chromium is ~130MB per run; cache it keyed on the Playwright version
       # (the browser build is pinned to it). On a hit only the apt deps run.
-      - name: Cache Playwright Chromium
+      # test.yml saves it, from main.
+      - name: Restore Playwright Chromium
         id: pw-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: playwright-${{ runner.os }}-
       - name: Install Playwright Chromium
         if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
