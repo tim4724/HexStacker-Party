@@ -77,6 +77,7 @@ const DisplayCore = (function () {
     for (const request of out.text || []) {
       const { width, height, baseline, pixels } = DisplayText.rasterise(request);
       withBytes(pixels, (at) => core._hex_text(request.id, width, height, baseline, at));
+      lettered = true;
     }
     if (out.store) storeSettings(out.store);
     if (out.chrome) showDocument(out.chrome);
@@ -106,12 +107,22 @@ const DisplayCore = (function () {
   // ---- the clock ------------------------------------------------------------------------
 
   let sawFrame = false;
+  let resized = false;
+  let lettered = false;    // strings came after the picture
 
   function frame(timestamp) {
     requestAnimationFrame(frame);
     sawFrame = pumping = true;
-    if (core._hex_frame(timestamp) & HEX_OUT) owed = true;
-    drain();
+    // Another size drops every string. Draw again with the new ones before the browser
+    // shows the picture, or the text flickers while the window is dragged. A string too big
+    // for its slot is asked for again: what has not settled by then waits for the next frame.
+    let passes = resized ? 4 : 1;
+    do {
+      lettered = false;
+      if (core._hex_frame(timestamp) & HEX_OUT) owed = true;
+      drain();
+    } while (lettered && --passes);
+    resized = false;
   }
 
   // Runs for the whole session. The browser stops the frames of a hidden tab, and
@@ -139,7 +150,9 @@ const DisplayCore = (function () {
 
   // Follows the window's size.
   function resize() {
-    if (core && surface) attach();
+    if (!core || !surface) return;
+    attach();
+    resized = true;
   }
 
   // Either canvas can lose its pixels. Rebuild the surface and its cached

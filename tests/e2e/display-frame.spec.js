@@ -157,6 +157,26 @@ test('a fractional pixel ratio and a round trip through another size leave the p
   }
 });
 
+// Dragging the window's edge brings another size with every frame.
+test('the first frame of another size has all its strings', async ({ page }) => {
+  await openScenario(page, 'scenario=playing&variant=8p&names=long');
+  await ready(page);
+  for (const width of [1230, 1180, 900]) {
+    const whole = await page.evaluate(async (size) => {
+      const canvas = document.getElementById('game-canvas');
+      // Runs after the page's own frame, which was asked for earlier.
+      const painted = () => new Promise(requestAnimationFrame);
+      await painted();
+      window.innerWidth = size;
+      window.dispatchEvent(new Event('resize'));
+      const first = await new Promise((done) => { requestAnimationFrame(() => done(canvas.toDataURL())); });
+      do await painted(); while (!window.__TEST__.state().ready);
+      return canvas.width === size && first === canvas.toDataURL();
+    }, width);
+    expect(whole, `at ${width}`).toBe(true);
+  }
+});
+
 test('reduced motion shows incoming rows without their flight, at boot and when it changes', async ({ page, context }) => {
   const inFlight = 'scenario=garbage-add&players=2&t=700';
   const still = await context.newPage();
