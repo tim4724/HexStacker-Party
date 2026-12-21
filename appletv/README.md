@@ -100,7 +100,7 @@ carousel, on an Apple TV and in CI).
 ## Brand assets
 
 App Icon & Top Shelf art are generated: `node artwork/generate-tvos-icons.js`
-and `node artwork/generate-tvos-topshelf.js`. The Outfit instances in
+and, with the dev server running, `PORT=4000 node artwork/generate-tvos-topshelf.js`. The Outfit instances in
 `Sources/HexStackerTV/Resources/fonts/` come from `scripts/gen-outfit-statics.sh`.
 
 ## Shipping / TestFlight

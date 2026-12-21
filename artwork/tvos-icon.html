@@ -115,22 +115,6 @@
     piece('d', .972, .926, .067, 6, 6, 1);
   }
 
-  // The Top Shelf generator uses its own canvas, independent of the icon layers.
-  async function renderTopShelf({w, h, bannerDataUrl}) {
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-primary');
-    ctx.fillRect(0, 0, w, h);
-    const img = new Image();
-    img.src = bannerDataUrl;
-    await img.decode();
-    const scale = Math.min(w / img.width, h / img.height);
-    const nw = img.width * scale, nh = img.height * scale;
-    ctx.drawImage(img, (w - nw) / 2, (h - nh) / 2, nw, nh);
-    return canvas.toDataURL('image/png');
-  }
   window.__TVOS_READY__ = true;
 </script>
 </html>

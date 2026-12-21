@@ -8,11 +8,11 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { PLAYER_COLORS } = require('../public/shared/theme.js');
-const NAMES = ['Emma', 'Jake', 'Sofia'];
+const NAMES = ['Emma', 'Jake', 'Sofia', 'Liam'];
 const base = 'http://localhost:' + (process.env.PORT || 4100);
 
-async function capture(browser, route, width, height, hide) {
-  const page = await browser.newPage({ viewport: {width, height}, deviceScaleFactor: 2 });
+async function capture(browser, route, width, height, hide, scale = 2) {
+  const page = await browser.newPage({ viewport: {width, height}, deviceScaleFactor: scale });
   try {
     await page.goto(base + route);
     await page.locator('#game-screen').waitFor({state: 'visible'});
@@ -32,31 +32,44 @@ async function capture(browser, route, width, height, hide) {
   }
 }
 
+async function capturePhones(browser, count) {
+  const phones = [];
+  for (let i = 0; i < count; i++) {
+    const route = '/ARTW?test=1&scenario=playing&lang=en&color=' + i + '&name=' + encodeURIComponent(NAMES[i]);
+    const { src } = await capture(browser, route, 320, 640, '#latency-display');
+    phones.push({ src, color: PLAYER_COLORS[i] });
+  }
+  return phones;
+}
+
+// The boards of a playing scenario with a phone at each.
+async function renderBanner(browser, phones, query, width, height, scale, dest) {
+  const display = await capture(browser, '/?test=1&scenario=playing&lang=en&' + query,
+    width, height, '#game-toolbar, #relay-status-bar', scale);
+  const page = await browser.newPage({ viewport: {width, height}, deviceScaleFactor: scale });
+  await page.goto(pathToFileURL(path.join(__dirname, 'banner.html')).href);
+  await page.evaluate(async ({display, phones}) => {
+    document.querySelector('.display-img').src = display.src;
+    phones.forEach(({src, color}, i) => {
+      const phone = document.createElement('div');
+      phone.className = 'phone';
+      phone.style.left = display.boards[i] + 'px';
+      phone.style.borderColor = color;
+      phone.append(Object.assign(new Image(), {src}));
+      document.body.append(phone);
+    });
+    await Promise.all(Array.from(document.images, img => img.decode()));
+  }, {display, phones});
+  await page.screenshot({path: dest});
+  await page.close();
+}
+
 async function generate() {
   const browser = await chromium.launch();
   try {
-    const phones = [];
-    for (let i = 0; i < 3; i++) {
-      const route = '/ARTW?test=1&scenario=playing&lang=en&color=' + i + '&name=' + encodeURIComponent(NAMES[i]);
-      const { src } = await capture(browser, route, 320, 640, '#latency-display');
-      phones.push({ src, color: PLAYER_COLORS[i] });
-    }
+    const phones = await capturePhones(browser, 3);
     for (const [ratio, height] of [['2x1', 640], ['16x9', 720]]) {
-      const display = await capture(browser, '/?test=1&scenario=playing&variant=tiers&lang=en',
-        1280, height, '#game-toolbar, #relay-status-bar');
-      const page = await browser.newPage({ viewport: {width: 1280, height}, deviceScaleFactor: 2 });
-      await page.goto(pathToFileURL(path.join(__dirname, 'banner.html')).href);
-      await page.evaluate(async ({display, phones}) => {
-        document.querySelector('.display-img').src = display.src;
-        document.querySelectorAll('.phone').forEach((phone, i) => {
-          phone.style.left = display.boards[i] + 'px';
-          phone.style.borderColor = phones[i].color;
-          phone.querySelector('img').src = phones[i].src;
-        });
-        await Promise.all(Array.from(document.images, img => img.decode()));
-      }, {display, phones});
-      await page.screenshot({path: path.join(__dirname, 'gameplay-' + ratio + '.png')});
-      await page.close();
+      await renderBanner(browser, phones, 'variant=tiers', 1280, height, 2, path.join(__dirname, 'gameplay-' + ratio + '.png'));
     }
   } finally {
     await browser.close();
@@ -71,7 +84,11 @@ async function generate() {
   execFileSync('magick', [source, '-quality', '88', '-strip', '-interlace', 'Plane', dest + '.jpg']);
 }
 
-generate().catch(err => {
-  console.error(err);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  generate().catch(err => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { capturePhones, renderBanner };
