@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 data class UiModel(
     val screen: String = "lobby", // "lobby" | "game" | "results"
     val room: Room? = null,
+    val joinable: Boolean = false,
     val link: Link = Link(),
     val players: List<Player> = emptyList(),
     val hostColor: Int? = null, // a colour slot, which tints every action

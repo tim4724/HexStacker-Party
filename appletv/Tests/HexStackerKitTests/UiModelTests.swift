@@ -100,16 +100,11 @@ private func document(_ row: String) throws -> ChromeDocument {
     @Test func onlyAJoinableRoomIsAdvertised() {
         var ui = UiModel(), chrome = ChromeDocument()
         chrome.room = .init(code: "ABCD", joinHost: "hexstacker.com", joinUrl: "https://hexstacker.com/ABCD")
-        func room(_ state: String, players: Int) -> String? {
-            chrome.link = .init(state: state, attempt: 0, max: 5)
-            chrome.players = (1...players).map { .init(id: $0, name: "P", color: 0, level: 1) }
-            ui.take(chrome)
-            return ui.joinableRoom
-        }
-        #expect(room("ok", players: 7) == "ABCD")
-        #expect(room("ok", players: 8) == nil)
-        #expect(room("connecting", players: 1) == nil)
-        #expect(room("replaced", players: 1) == nil)
+        ui.take(chrome)
+        #expect(ui.joinableRoom == nil)
+        chrome.joinable = true
+        ui.take(chrome)
+        #expect(ui.joinableRoom == "ABCD")
     }
 
     @Test func rosterChangesDoNotFade() {

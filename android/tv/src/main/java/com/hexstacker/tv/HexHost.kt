@@ -25,7 +25,6 @@ import com.hexstacker.core.net.RelayConfig
 import com.hexstacker.core.net.RelaySocket
 import com.hexstacker.tv.audio.MusicPlayer
 import com.hexstacker.tv.net.WebRtcFastlane
-import com.hexstacker.tv.ui.MAX_PLAYERS
 import com.hexstacker.tv.ui.QrRenderer
 import com.hexstacker.tv.ui.TV_OVERSCAN
 import com.hexstacker.tv.ui.webLabel
@@ -340,7 +339,7 @@ class HexHost(
         main.post { music.setMuted(model.muted) }
         // A launcher cannot see that a room is full, so the record is there exactly
         // while somebody can join (contract §8).
-        val code = model.room?.code?.takeIf { model.link.state == "ok" && model.players.size < MAX_PLAYERS }
+        val code = model.room?.code?.takeIf { model.joinable }
         if (code != null) advertiser.advertise(code) else advertiser.withdraw()
     }
 

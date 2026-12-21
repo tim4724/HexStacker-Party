@@ -57,6 +57,7 @@ struct ChromeDocument: Decodable, Equatable {
 
     var screen = Screen.lobby
     var room: Room?
+    var joinable = false
     var link = Link(state: "connecting", attempt: 0, max: 0)
     var players: [Player] = []
     var hostColor: Int?   // a colour slot, which tints the primary buttons

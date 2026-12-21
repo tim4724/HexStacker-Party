@@ -14,6 +14,7 @@
 //   screen     'lobby' | 'game' | 'results'
 //   room       { code, joinHost, joinUrl }, null until the relay has made one;
 //              joinUrl is what the QR encodes
+//   joinable   phones nearby should find the room (the TVs advertise it)
 //   relay      { region, rtt }, either null while unknown
 //   link       { state, attempt, max }; state is 'connecting' | 'ok' |
 //              'reconnecting' | 'gave_up' | 'replaced'

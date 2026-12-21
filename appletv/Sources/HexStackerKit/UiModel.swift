@@ -38,10 +38,8 @@ struct UiModel: Equatable {
     /// The relay has not confirmed the shown code (yet, or again): it may lead nowhere.
     var qrPending: Bool { !offline && (resigned || chrome.link.state != "ok") }
 
-    /// Whether phones nearby should find the room: while somebody could join it.
-    var joinableRoom: String? {
-        chrome.link.state == "ok" && chrome.players.count < 8 ? chrome.room?.code : nil
-    }
+    /// The room phones nearby should find.
+    var joinableRoom: String? { chrome.joinable ? chrome.room?.code : nil }
 
     /// Screens, overlays and the join code cross-fade into their next state. The
     /// roster does not: its cards bring their own animations.

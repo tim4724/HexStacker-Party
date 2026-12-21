@@ -1,14 +1,14 @@
 {"corpus":"session","platform":"airconsole","seed":534,"stored":{},"version":1,"viewport":[1280,720]}
-{"in":{"boot":true},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":5}
+{"in":{"boot":true},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"joinable":false,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":5}
 {"in":{"frame":true},"out":{},"t":16}
-{"in":{"relay":"{\"type\":\"created\",\"room\":\"airconsole\",\"index\":0}"},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"}},"t":21}
+{"in":{"relay":"{\"type\":\"created\",\"room\":\"airconsole\",\"index\":0}"},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"}},"t":21}
 {"in":{"event":["master",3]},"out":{"send":[{"data":{"displayMuted":false,"hostPeerIndex":null,"participants":[],"paused":false,"players":{},"roomState":"lobby"},"type":"set_state"}]},"t":23}
 {"in":{"relay":"{\"type\":\"peer_joined\",\"index\":3}"},"out":{"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3],"paused":false,"players":{"3":{"color":0,"helloSeen":false,"name":"HX-56"}},"roomState":"lobby"},"type":"set_state"}]},"t":25}
-{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"hello\",\"name\":\"Ann\",\"colorIndex\":2}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3],"paused":false,"players":{"3":{"color":2,"name":"Ann"}},"roomState":"lobby"},"type":"set_state"}]},"t":27}
+{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"hello\",\"name\":\"Ann\",\"colorIndex\":2}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3],"paused":false,"players":{"3":{"color":2,"name":"Ann"}},"roomState":"lobby"},"type":"set_state"}]},"t":27}
 {"in":{"relay":"{\"type\":\"peer_joined\",\"index\":7}"},"out":{"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"helloSeen":false,"name":"HX-41"}},"roomState":"lobby"},"type":"set_state"}]},"t":29}
-{"in":{"relay":"{\"type\":\"message\",\"from\":7,\"data\":{\"type\":\"hello\",\"name\":\"Ben\"}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"lobby"},"type":"set_state"}]},"t":31}
+{"in":{"relay":"{\"type\":\"message\",\"from\":7,\"data\":{\"type\":\"hello\",\"name\":\"Ben\"}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"lobby"},"type":"set_state"}]},"t":31}
 {"in":{"frame":true},"out":{},"t":32}
-{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"start_game\"}}"},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":3,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"countdown"},"type":"set_state"}]},"t":33}
+{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"start_game\"}}"},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":3,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"countdown"},"type":"set_state"}]},"t":33}
 {"in":{"frame":true},"out":{},"t":48}
 {"in":{"frame":true},"out":{},"t":64}
 {"in":{"frame":true},"out":{},"t":80}
@@ -71,7 +71,7 @@
 {"in":{"frame":true},"out":{},"t":992}
 {"in":{"frame":true},"out":{},"t":1008}
 {"in":{"frame":true},"out":{},"t":1024}
-{"in":{"frame":true},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":2,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":1040}
+{"in":{"frame":true},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":2,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":1040}
 {"in":{"frame":true},"out":{},"t":1056}
 {"in":{"frame":true},"out":{},"t":1072}
 {"in":{"frame":true},"out":{},"t":1088}
@@ -134,7 +134,7 @@
 {"in":{"frame":true},"out":{},"t":2000}
 {"in":{"frame":true},"out":{},"t":2016}
 {"in":{"frame":true},"out":{},"t":2032}
-{"in":{"frame":true},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":1,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":2048}
+{"in":{"frame":true},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":1,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":2048}
 {"in":{"frame":true},"out":{},"t":2064}
 {"in":{"frame":true},"out":{},"t":2080}
 {"in":{"frame":true},"out":{},"t":2096}
@@ -196,7 +196,7 @@
 {"in":{"frame":true},"out":{},"t":2992}
 {"in":{"frame":true},"out":{},"t":3008}
 {"in":{"frame":true},"out":{},"t":3024}
-{"in":{"frame":true},"out":{"audio":["go","music_start"],"chrome":{"canStart":true,"countdown":0,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":3040}
+{"in":{"frame":true},"out":{"audio":["go","music_start"],"chrome":{"canStart":true,"countdown":0,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":3040}
 {"in":{"frame":true},"out":{},"t":3056}
 {"in":{"frame":true},"out":{},"t":3072}
 {"in":{"frame":true},"out":{},"t":3088}
@@ -227,14 +227,14 @@
 {"in":{"frame":true},"out":{},"t":3488}
 {"in":{"frame":true},"out":{},"t":3504}
 {"in":{"frame":true},"out":{},"t":3520}
-{"in":{"frame":true},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":3536}
+{"in":{"frame":true},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":3536}
 {"in":{"frame":true},"out":{},"t":3552}
 {"in":{"frame":true},"out":{},"t":3568}
 {"in":{"frame":true},"out":{},"t":3584}
 {"in":{"frame":true},"out":{},"t":3600}
 {"in":{"frame":true},"out":{},"t":3616}
 {"in":{"frame":true},"out":{},"t":3632}
-{"in":{"event":["hold",1]},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":3635}
+{"in":{"event":["hold",1]},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":3635}
 {"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"resume_game\"}}"},"out":{},"t":3637}
 {"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"input\",\"action\":\"hard_drop\"}}"},"out":{},"t":3639}
 {"in":{"frame":true},"out":{},"t":3648}
@@ -268,7 +268,7 @@
 {"in":{"frame":true},"out":{},"t":4096}
 {"in":{"frame":true},"out":{},"t":4112}
 {"in":{"frame":true},"out":{},"t":4128}
-{"in":{"event":["hold",0]},"out":{"audio":["music_resume"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":4141}
+{"in":{"event":["hold",0]},"out":{"audio":["music_resume"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":4141}
 {"in":{"frame":true},"out":{},"t":4144}
 {"in":{"frame":true},"out":{},"t":4160}
 {"in":{"frame":true},"out":{},"t":4176}
@@ -288,7 +288,7 @@
 {"in":{"frame":true},"out":{},"t":4400}
 {"in":{"frame":true},"out":{},"t":4416}
 {"in":{"frame":true},"out":{},"t":4432}
-{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"pause_game\"}}"},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":true,"reason":"manual"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":true,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":4443}
+{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"pause_game\"}}"},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":true,"reason":"manual"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":true,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":4443}
 {"in":{"event":["hold",1]},"out":{},"t":4445}
 {"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"resume_game\"}}"},"out":{},"t":4447}
 {"in":{"frame":true},"out":{},"t":4448}
@@ -311,7 +311,7 @@
 {"in":{"frame":true},"out":{},"t":4720}
 {"in":{"frame":true},"out":{},"t":4736}
 {"in":{"event":["hold",0]},"out":{},"t":4749}
-{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"resume_game\"}}"},"out":{"audio":["music_resume"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":4751}
+{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"resume_game\"}}"},"out":{"audio":["music_resume"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":4751}
 {"in":{"frame":true},"out":{},"t":4752}
 {"in":{"frame":true},"out":{},"t":4768}
 {"in":{"frame":true},"out":{},"t":4784}
@@ -331,8 +331,8 @@
 {"in":{"frame":true},"out":{},"t":5008}
 {"in":{"frame":true},"out":{},"t":5024}
 {"in":{"frame":true},"out":{},"t":5040}
-{"in":{"event":["hold",1]},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":5053}
-{"in":{"relay":"{\"type\":\"peer_left\",\"index\":3}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":7,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":5055}
+{"in":{"event":["hold",1]},"out":{"audio":["music_pause"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":5053}
+{"in":{"relay":"{\"type\":\"peer_left\",\"index\":3}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":7,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":5055}
 {"in":{"frame":true},"out":{},"t":5056}
 {"in":{"relay":"{\"type\":\"peer_left\",\"index\":7}"},"out":{"send":[{"data":{"displayMuted":false,"hostPeerIndex":null,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":5057}
 {"in":{"event":["hold",0]},"out":{},"t":5059}
@@ -376,7 +376,7 @@
 {"in":{"frame":true},"out":{},"t":5632}
 {"in":{"frame":true},"out":{},"t":5648}
 {"in":{"frame":true},"out":{},"t":5664}
-{"in":{"event":["hold",0]},"out":{"audio":["music_resume"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":5665}
+{"in":{"event":["hold",0]},"out":{"audio":["music_resume"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":5665}
 {"in":{"frame":true},"out":{},"t":5680}
 {"in":{"frame":true},"out":{},"t":5696}
 {"in":{"frame":true},"out":{},"t":5712}
@@ -398,7 +398,7 @@
 {"in":{"frame":true},"out":{},"t":5968}
 {"in":{"frame":true},"out":{},"t":5984}
 {"in":{"frame":true},"out":{},"t":6000}
-{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"input\",\"action\":\"hard_drop\"}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":6003}
+{"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"input\",\"action\":\"hard_drop\"}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"playing"},"type":"set_state"}]},"t":6003}
 {"in":{"relay":"{\"type\":\"message\",\"from\":7,\"data\":{\"type\":\"input\",\"action\":\"hard_drop\"}}"},"out":{},"t":6003}
 {"in":{"frame":true},"out":{},"t":6016}
 {"in":{"frame":true},"out":{},"t":6032}
@@ -532,7 +532,7 @@
 {"in":{"frame":true},"out":{},"t":7760}
 {"in":{"relay":"{\"type\":\"message\",\"from\":3,\"data\":{\"type\":\"input\",\"action\":\"hard_drop\"}}"},"out":{},"t":7763}
 {"in":{"relay":"{\"type\":\"message\",\"from\":7,\"data\":{\"type\":\"input\",\"action\":\"hard_drop\"}}"},"out":{},"t":7763}
-{"in":{"frame":true},"out":{"audio":["music_stop"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":{"highscores":[],"rows":[{"color":2,"id":3,"joining":false,"level":1,"lines":0,"name":"Ann","rank":1},{"color":0,"id":7,"joining":false,"level":1,"lines":0,"name":"Ben","rank":2}],"solo":false,"winner":{"color":2,"name":"Ann"}},"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"results"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"alive":false,"color":2,"name":"Ann"},"7":{"alive":false,"color":0,"name":"Ben"}},"results":[{"alive":false,"colorIndex":2,"level":1,"lines":0,"playerId":3,"playerName":"Ann","rank":1},{"alive":false,"colorIndex":0,"level":1,"lines":0,"playerId":7,"playerName":"Ben","rank":2}],"roomState":"results"},"type":"set_state"}]},"t":7776}
+{"in":{"frame":true},"out":{"audio":["music_stop"],"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":{"highscores":[],"rows":[{"color":2,"id":3,"joining":false,"level":1,"lines":0,"name":"Ann","rank":1},{"color":0,"id":7,"joining":false,"level":1,"lines":0,"name":"Ben","rank":2}],"solo":false,"winner":{"color":2,"name":"Ann"}},"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"results"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"alive":false,"color":2,"name":"Ann"},"7":{"alive":false,"color":0,"name":"Ben"}},"results":[{"alive":false,"colorIndex":2,"level":1,"lines":0,"playerId":3,"playerName":"Ann","rank":1},{"alive":false,"colorIndex":0,"level":1,"lines":0,"playerId":7,"playerName":"Ben","rank":2}],"roomState":"results"},"type":"set_state"}]},"t":7776}
 {"in":{"event":["hold",1]},"out":{},"t":7791}
 {"in":{"frame":true},"out":{},"t":7792}
 {"in":{"frame":true},"out":{},"t":7808}
@@ -553,7 +553,7 @@
 {"in":{"frame":true},"out":{},"t":8048}
 {"in":{"frame":true},"out":{},"t":8064}
 {"in":{"frame":true},"out":{},"t":8080}
-{"in":{"event":["start",0]},"out":{"chrome":{"canStart":true,"countdown":3,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"countdown"},"type":"set_state"}]},"t":8093}
+{"in":{"event":["start",0]},"out":{"chrome":{"canStart":true,"countdown":3,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"countdown"},"type":"set_state"}]},"t":8093}
 {"in":{"frame":true},"out":{},"t":8096}
 {"in":{"frame":true},"out":{},"t":8112}
 {"in":{"frame":true},"out":{},"t":8128}
@@ -648,7 +648,7 @@
 {"in":{"frame":true},"out":{},"t":9552}
 {"in":{"frame":true},"out":{},"t":9568}
 {"in":{"frame":true},"out":{},"t":9584}
-{"in":{"event":["hold",0]},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":3,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":9595}
+{"in":{"event":["hold",0]},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":3,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":9595}
 {"in":{"frame":true},"out":{},"t":9600}
 {"in":{"frame":true},"out":{},"t":9616}
 {"in":{"frame":true},"out":{},"t":9632}
@@ -712,7 +712,7 @@
 {"in":{"frame":true},"out":{},"t":10560}
 {"in":{"frame":true},"out":{},"t":10576}
 {"in":{"frame":true},"out":{},"t":10592}
-{"in":{"frame":true},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":2,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":10608}
+{"in":{"frame":true},"out":{"audio":["beep"],"chrome":{"canStart":true,"countdown":2,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":10608}
 {"in":{"frame":true},"out":{},"t":10624}
 {"in":{"frame":true},"out":{},"t":10640}
 {"in":{"frame":true},"out":{},"t":10656}
@@ -743,7 +743,7 @@
 {"in":{"frame":true},"out":{},"t":11056}
 {"in":{"frame":true},"out":{},"t":11072}
 {"in":{"frame":true},"out":{},"t":11088}
-{"in":{"event":["hold",1]},"out":{"chrome":{"canStart":true,"countdown":2,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":11097}
+{"in":{"event":["hold",1]},"out":{"chrome":{"canStart":true,"countdown":2,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":{"overlay":false,"reason":"auto"},"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"game"}},"t":11097}
 {"in":{"frame":true},"out":{},"t":11104}
 {"in":{"frame":true},"out":{},"t":11120}
 {"in":{"frame":true},"out":{},"t":11136}
@@ -775,7 +775,7 @@
 {"in":{"frame":true},"out":{},"t":11552}
 {"in":{"frame":true},"out":{},"t":11568}
 {"in":{"frame":true},"out":{},"t":11584}
-{"in":{"event":["lobby",0]},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"lobby"},"type":"set_state"}]},"t":11599}
+{"in":{"event":["lobby",0]},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":2,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":2,"id":3,"level":1,"name":"Ann"},{"color":0,"id":7,"level":1,"name":"Ben"}],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":{"code":"airconsole","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/airconsole"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":3,"participants":[3,7],"paused":false,"players":{"3":{"color":2,"name":"Ann"},"7":{"color":0,"name":"Ben"}},"roomState":"lobby"},"type":"set_state"}]},"t":11599}
 {"in":{"frame":true},"out":{},"t":11600}
 {"in":{"event":["hold",0]},"out":{},"t":11601}
 {"in":{"frame":true},"out":{},"t":11616}

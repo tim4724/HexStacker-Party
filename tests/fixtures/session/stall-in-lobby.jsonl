@@ -1,14 +1,14 @@
 {"corpus":"session","platform":"web","seed":534,"stored":{},"version":1,"viewport":[1280,720]}
-{"in":{"boot":true},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"},"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":5}
+{"in":{"boot":true},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"joinable":false,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"},"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":5}
 {"in":{"frame":true},"out":{},"t":16}
 {"in":{"event":["socket_open",0]},"out":{"send":[{"clientId":"#1","maxClients":9,"type":"create","url":"https://hexstacker.com/{room}?pbp=web#{instance}"}]},"t":21}
 {"in":{"frame":true},"out":{},"t":32}
-{"in":{"relay":"{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0,\"instance\":\"eu1\",\"region\":\"fra\"}"},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":"fra","rtt":null},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"}},"t":37}
+{"in":{"relay":"{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0,\"instance\":\"eu1\",\"region\":\"fra\"}"},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":"fra","rtt":null},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"}},"t":37}
 {"in":{"frame":true},"out":{},"t":48}
 {"in":{"frame":true},"out":{},"t":64}
 {"in":{"relay":"{\"type\":\"peer_joined\",\"index\":1}"},"out":{"send":[{"data":{"displayMuted":false,"hostPeerIndex":1,"participants":[1],"paused":false,"players":{"1":{"color":0,"helloSeen":false,"name":"HX-56"}},"roomState":"lobby"},"type":"set_state"}]},"t":69}
 {"in":{"frame":true},"out":{},"t":80}
-{"in":{"relay":"{\"type\":\"message\",\"from\":1,\"data\":{\"type\":\"hello\",\"name\":\"Ann\",\"autoName\":false,\"colorIndex\":null}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"}],"record":null,"relay":{"region":"fra","rtt":null},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":1,"participants":[1],"paused":false,"players":{"1":{"color":0,"name":"Ann"}},"roomState":"lobby"},"type":"set_state"}]},"t":91}
+{"in":{"relay":"{\"type\":\"message\",\"from\":1,\"data\":{\"type\":\"hello\",\"name\":\"Ann\",\"autoName\":false,\"colorIndex\":null}}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"}],"record":null,"relay":{"region":"fra","rtt":null},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":1,"participants":[1],"paused":false,"players":{"1":{"color":0,"name":"Ann"}},"roomState":"lobby"},"type":"set_state"}]},"t":91}
 {"in":{"frame":true},"out":{},"t":96}
 {"in":{"frame":true},"out":{},"t":112}
 {"in":{"frame":true},"out":{},"t":128}
@@ -229,7 +229,7 @@
 {"in":{"frame":true},"out":{},"t":3472}
 {"in":{"frame":true},"out":{},"t":3488}
 {"in":{"jump":30000},"out":{},"t":3497}
-{"in":{"frame":true},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"link":{"attempt":0,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"},"link":[{"op":"close"},{"op":"open","url":"wss://ws.hexstacker.com/ABCD?instance=eu1"}],"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":33497}
+{"in":{"frame":true},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"joinable":false,"link":{"attempt":0,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"},"link":[{"op":"close"},{"op":"open","url":"wss://ws.hexstacker.com/ABCD?instance=eu1"}],"send":[{"data":{"type":"_heartbeat"},"to":0,"type":"send"}]},"t":33497}
 {"in":{"frame":true},"out":{},"t":33504}
 {"in":{"frame":true},"out":{},"t":33520}
 {"in":{"frame":true},"out":{},"t":33536}
@@ -245,7 +245,7 @@
 {"in":{"frame":true},"out":{},"t":33696}
 {"in":{"event":["socket_open",0]},"out":{"send":[{"clientId":"#1","room":"ABCD","type":"join"}]},"t":33699}
 {"in":{"frame":true},"out":{},"t":33712}
-{"in":{"relay":"{\"type\":\"joined\",\"room\":\"ABCD\",\"index\":0,\"peers\":[1]}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":1,"participants":[1],"paused":false,"players":{"1":{"color":0,"name":"Ann"}},"roomState":"lobby"},"type":"set_state"}]},"t":33721}
+{"in":{"relay":"{\"type\":\"joined\",\"room\":\"ABCD\",\"index\":0,\"peers\":[1]}"},"out":{"chrome":{"canStart":true,"countdown":null,"epoch":0,"hostColor":0,"joinable":true,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[{"color":0,"id":1,"level":1,"name":"Ann"}],"record":null,"relay":{"region":"fra","rtt":30},"results":null,"room":{"code":"ABCD","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/ABCD#eu1"},"screen":"lobby"},"send":[{"data":{"displayMuted":false,"hostPeerIndex":1,"participants":[1],"paused":false,"players":{"1":{"color":0,"name":"Ann"}},"roomState":"lobby"},"type":"set_state"}]},"t":33721}
 {"in":{"frame":true},"out":{},"t":33728}
 {"in":{"frame":true},"out":{},"t":33744}
 {"in":{"frame":true},"out":{},"t":33760}

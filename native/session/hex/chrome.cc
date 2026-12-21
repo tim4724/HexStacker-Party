@@ -133,6 +133,9 @@ Value Session::chrome(std::optional<double> rtt) const {
   room.set("joinHost", Value::Str(hostOf(joinUrl)));
   room.set("joinUrl", Value::Str(joinUrl));
   doc.set("room", orNull(!joinUrl.empty(), std::move(room)));
+  // A dropped player's seat counts as free: they may be the one who looks for it.
+  doc.set("joinable", Value::Bool(!link_.room.empty() && link_.state() == LinkState::OK
+                                  && room_.connectedCount() < RoomCore::MAX_SEATS));
 
   Value relay = Value::Obj();
   relay.set("region", text(region_));
