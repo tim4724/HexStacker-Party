@@ -161,6 +161,12 @@ browser engine and build stamps in the same change.
 
 ### Building the TV apps
 
+Android TV draws the boards at the app window’s actual resolution. A 4K panel
+can still give the app a 1080p window. Keep both sprite sheets in the APK so
+the engine can select the right size when the window changes. Run
+`com.hexstacker.tv.BoardSurfaceTest` on both resolutions to check the surface
+dimensions and visible tiles in the eight-player fixture.
+
 Android TV uses OpenGL ES. CI builds Filament with `-v` to omit the unused
 Vulkan backend. To match it locally, run the following in the pinned Filament
 checkout with `ANDROID_HOME` set. The `-f` flag refreshes existing CMake options.
@@ -267,6 +273,13 @@ The local server (`npm run dev`, e2e):
 |---|---|---|
 | `APP_ENV` | – | `production` puts the bare version in the pages' version label; anything else appends the commit |
 | `GIT_SHA` | – | The commit appended to the version label |
+
+## Release version
+
+Before tagging, update `package.json` and `package-lock.json` together.
+The web, AirConsole and TV publishing workflows check that the bare numeric
+tag matches both manifests. Run `node scripts/check-release-version.js X.Y.Z`
+with the intended tag to check locally.
 
 ## Testing
 

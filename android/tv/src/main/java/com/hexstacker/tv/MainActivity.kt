@@ -117,7 +117,6 @@ class MainActivity : ComponentActivity() {
             // and the remote appears dead.
             isFocusable = false
             isFocusableInTouchMode = false
-            holder.setFixedSize(SURFACE_W, SURFACE_H)
             holder.addCallback(host)
         }
 

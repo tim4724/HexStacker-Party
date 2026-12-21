@@ -165,7 +165,7 @@ class HexHost(
     override fun surfaceCreated(holder: SurfaceHolder) {}
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (width == SURFACE_W && height == SURFACE_H) onGame { attach(holder.surface) } // not yet the fixed size
+        if (width > 0 && height > 0) onGame { attach(holder.surface, width, height) }
     }
 
     /** The surface must not go before the engine has let go of it. */
@@ -178,12 +178,15 @@ class HexHost(
         gone.block()
     }
 
-    private fun attach(surface: Surface?) {
-        val x = SURFACE_W * TV_OVERSCAN
-        val y = SURFACE_H * TV_OVERSCAN
+    private fun attach(surface: Surface?, width: Int = 0, height: Int = 0) {
+        // Use the app window Android actually granted. A 4K panel can still
+        // supply a 1080p window. Keep layout units stable as its pixels change.
+        val scale = if (surface == null) 1f else height / 1080f
+        val x = width * TV_OVERSCAN
+        val y = height * TV_OVERSCAN
         presents = 0
         _presented.value = false
-        if (!Hex.surface(surface, SURFACE_W, SURFACE_H, 1f, x, y, x, y)) return warn("surface")
+        if (!Hex.surface(surface, width, height, scale, x, y, x, y)) return warn("surface")
         if (surface != null) stage() // an effect under way is drawn only with a surface there
     }
 
@@ -304,6 +307,7 @@ class HexHost(
         out["audio"]?.jsonArray?.forEach { cue(it.jsonPrimitive.content) }
         out["asset"]?.jsonArray?.forEach {
             val name = it.jsonPrimitive.content
+            if (logsPerf) Log.i("HexPerf", "loading $name")
             val bytes = context.assets.open("$name.zst").use { file -> file.readBytes() }
             if (!Hex.asset(name.encodeToByteArray(), bytes)) warn("asset $name")
         }
@@ -421,10 +425,6 @@ internal fun readTour(context: Context): List<TourStep> {
 private fun debugProperty(name: String): Boolean = runCatching {
     Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) == "1"
 }.getOrDefault(false)
-
-/** The buffer of the engine's surface; the TV scales it to its panel. */
-const val SURFACE_W = 1920
-const val SURFACE_H = 1080
 
 private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
 
