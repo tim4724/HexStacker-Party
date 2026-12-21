@@ -73,7 +73,7 @@ function tableSource(pages) {
   const list = (items) => `{${items.join(', ')}}`;
   const single = ['ghost', 'hex', 'socket', 'neonSocket', 'preview', 'nearClear', 'ring', 'chevrons'];
   const rung = (r) => `    {${float(r.tile)},\n     {${r.tiles.map((tier) => list(tier.map(sprite))).join(',\n      ')}},\n`
-    + `     ${list(r.senders.map(sprite))},\n     ${single.map((key) => sprite(r[key])).join(', ')},\n`
+    + `     {${r.senders.map((tier) => list(tier.map(sprite))).join(',\n      ')}},\n     ${single.map((key) => sprite(r[key])).join(', ')},\n`
     + `     ${float(r.discRadius)}, ${sprite(r.disc)}}`;
   const page = (p) => `  {"${p.name}", ${p.fnv}, ${p.width}, ${p.height}, ${sprite(p.white)},\n`
     + `   {${p.sparks.map((s) => `{${float(s.tile)}, ${sprite(s.hex)}}`).join(', ')}},\n`
@@ -94,7 +94,7 @@ namespace hex {
 struct AtlasRung {
   float tile;
   Sprite tiles[3][10];   // [normal, pillow, neon][cell value]; 0, 7 and 8 are empty
-  Sprite senders[9];     // normal tiles in PLAYER_COLORS order, then cream
+  Sprite senders[3][9];  // [tier] in PLAYER_COLORS order, then cream
   Sprite ghost;          // white
   Sprite hex;            // white, sharp corners: the clear flash
   Sprite socket;         // white

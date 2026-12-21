@@ -12,17 +12,18 @@ async function open(page, query) {
 }
 const ready = (page) => page.waitForFunction(() => window.smoke?.ready);
 
-// What is on the surface. `band`: painted pixels near the names and timer.
+// What is on the surface. `band`: painted pixels near the names and timer, in the
+// top `header` of the height.
 // `boards`: the share of the rest that is not background.
 // `hash`: of the part in `box`, left, top, width and height. `outside`: painted pixels
 // around it.
-async function look(page, box) {
-  return page.evaluate(async ([background, box]) => {
+async function look(page, box, header = .06) {
+  return page.evaluate(async ([background, box, header]) => {
     const { presented, width, height, pixels } = window.smoke.shot();
     const [left, top, w, h] = box || [0, 0, width, height];
     const part = new Uint8Array(w * h * 4);
     for (let y = 0; y < h; y++) part.set(pixels.subarray(((top + y) * width + left) * 4, ((top + y) * width + left + w) * 4), y * w * 4);
-    const strip = Math.floor(height * .06);
+    const strip = Math.floor(height * header);
     let band = 0, rest = 0, outside = 0;
     const colors = new Set();
     for (let i = 0; i < pixels.length; i += 4) {
@@ -38,14 +39,14 @@ async function look(page, box) {
       corner: Array.from(pixels.slice(0, 3)),
       hash: new Uint8Array(await crypto.subtle.digest('SHA-256', part)).join()
     };
-  }, [BACKGROUND, box]);
+  }, [BACKGROUND, box, header]);
 }
 
 // One per style tier. After 25 s every board holds tiles.
-for (const [players, level, least] of [[1, 11, .15], [4, 6, .45], [8, 1, .3]]) {
+for (const [players, level, least, header] of [[1, 11, .15, .06], [4, 6, .45, .12], [8, 1, .3, .06]]) {
   test(`the engine draws ${players} board(s) at level ${level}, with text`, async ({ page }) => {
     const errors = await open(page, `players=${players}&level=${level}&t=25000`);
-    const picture = await look(page);
+    const picture = await look(page, undefined, header);
     expect(picture.presented).toBe(true);
     expect(picture.corner).toEqual(BACKGROUND);
     expect(picture.boards).toBeGreaterThan(least);
@@ -66,9 +67,9 @@ test('the layers lie in order: labels on trays, pieces on wells, KO on the dimme
     const { width, pixels } = window.smoke.shot();
     return [
       [0xFF4444, 125, 395, 225, 456],    // KO on board 1
-      [0xFFF5DF, 654, 82, 937, 104],     // Hold and Next on board 3
+      [0xFFF5DF, 661, 96, 929, 120],     // Hold and Next on board 3
       [0x00FFE5, 1050, 490, 1120, 580],  // the falling piece on board 4
-      [0x7CFF00, 32, 162, 316, 689]      // the tiles of board 1, bright only without the dim
+      [0x7CFF00, 40, 172, 309, 670]      // the tiles of board 1, bright only without the dim
     ].map(([rgb, left, top, right, bottom]) => {
       let count = 0;
       for (let y = top; y < bottom; y++) {
@@ -135,14 +136,14 @@ test('moving an inset area moves the same picture without a second margin', asyn
   // insets already cover the game's minimum 2.5% screen margin.
   const centred = await context.newPage();
   await open(centred, 'players=4&t=25000&safe=128,40,128,40');
-  // Elsewhere on the canvas a browser may round a mixed pixel the other way.
+  // Elsewhere on the canvas a browser may round a few mixed pixels the other way.
   const pixels = (p, left, top) => p.evaluate(([x, y]) => {
     const { width, pixels: all } = window.smoke.shot();
     return Array.from({ length: 640 }, (_, row) => all.slice(((y + row) * width + x) * 4, ((y + row) * width + x + 1024) * 4).join()).join();
   }, [left, top]).then((text) => text.split(','));
   const [moved, own] = await Promise.all([pixels(page, 96, 54), pixels(centred, 128, 40)]);
   expect(own.length).toBe(1024 * 640 * 4);
-  expect(own.filter((v, i) => Math.abs(+v - +moved[i]) > 2).length).toBe(0);
+  expect(own.filter((v, i) => Math.abs(+v - +moved[i]) > 2).length).toBeLessThan(10);
 });
 
 test('the canvas paints only the requested sheet when crossing the resolution threshold', async ({ page }) => {

@@ -7,12 +7,12 @@ const DisplayAtlas = (function () {
   // on a much denser ladder. Keep a rung within .75 px of every board tile at
   // 1080p (web, Android TV, Apple TV) and on a 4K Apple TV. See scene_check.cc.
   // The larger page needs the smaller sizes only for previews and effects.
-  const LADDER_1X = [16, 19, 22.4, 25, 26.4, 29, 31.1, 34.8, 37.1, 43, 46, 48.5, 51.4, 53.1, 55.7];
-  const LADDER_FULL = [16, 19, 22.4, 26.4, 31.1, 37.1, 43, 49.8, 58.7, 70, 86.1, 90.6, 103.8, 128];
+  const LADDER_1X = [16, 19, 22.4, 25, 26.9, 29.4, 32.2, 35.4, 40, 44, 45.7, 48.5, 51.4, 53.1, 55.7];
+  const LADDER_FULL = [16, 19, 22.4, 26.4, 31.1, 37.1, 43, 49.8, 54.3, 64.9, 80.7, 90.6, 103.8, 128];
   // Confetti is a few pixels tall, far below the ladder.
   const SPARKS = [2, 2.8, 4, 5.7, 8, 11.3];
   const PAGES = [
-    { name: 'atlas-1x', width: 1024, ladder: LADDER_1X },
+    { name: 'atlas-1x', width: 1536, ladder: LADDER_1X },
     { name: 'atlas-full', width: 2048, ladder: LADDER_FULL },
   ];
 
@@ -54,7 +54,7 @@ const DisplayAtlas = (function () {
       tile,
       tiles: Object.values(STYLE_TIERS).map((tier) =>
         Array.from({ length: 10 }, (_, cell) => cells.includes(cell) ? stamp(tier, TILE_COLORS[cell], tile) : null)),
-      senders: senders.map((color) => stamp(STYLE_TIERS.NORMAL, color, tile)),
+      senders: Object.values(STYLE_TIERS).map((tier) => senders.map((color) => stamp(tier, color, tile))),
       ghost: stamp('ghost', '#ffffff', tile),
       hex: flatHex(tile),
       socket: white(tile, 0, (c, x, y, cr) => { hexPathRounded(c, x, y, cr, cr * .31); c.fill(); }),

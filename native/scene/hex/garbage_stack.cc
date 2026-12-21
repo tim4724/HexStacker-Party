@@ -47,6 +47,13 @@ void drawCountdown(Canvas& c, const Sprite& sprite, const Sprite& gray, float sc
   c.q.quad(xy, uv, Color::rgb(0x10, 0x18, 0x2C, .68f));
 }
 
+// A cut would slice the glow of a neon tile, so its light turns gray as a whole.
+// The gray comes up under it at twice the rate to keep the tube lit throughout.
+void drawFade(Canvas& c, const Sprite& sprite, const Sprite& gray, float scale, Point at, double fill) {
+  if (fill > 0) c.image(gray, at, scale, Color::opacity(float(std::min(1., 2 * fill))));
+  if (fill < 1) c.image(sprite, at, scale, Color::opacity(float(1 - fill)));
+}
+
 // Lays the column out anew only when it changed.
 void arrange(const Stack& stack, const SeatPicture& p, double rise, StackView& view) {
   bool same = !view.rows.ys.empty() && view.ready == p.ready && view.rise == rise && view.batches.size() == size_t(p.incoming.count);
@@ -69,9 +76,10 @@ void drawStack(Canvas& c, const Layout& l, int seat, const SeatPicture& p, doubl
   }
   const Stack& stack = l.boards[seat].stack;
   arrange(stack, p, rise, view);
-  const double size = view.rows.pitch * .86;
+  const double size = view.rows.pitch * l.tileH / l.hexH;   // as on the board, unless squeezed
   const Canvas::Tile tile = c.tile(size);
-  const Sprite& gray = tile.rung.tiles[int(theme::Tier::Normal)][GARBAGE_CELL];
+  const int tier = int(p.tier());
+  const Sprite& gray = tile.rung.tiles[tier][GARBAGE_CELL];
 
   size_t row = 0;
   for (int i = 0; i < p.ready; i++) {
@@ -80,14 +88,16 @@ void drawStack(Canvas& c, const Layout& l, int seat, const SeatPicture& p, doubl
     c.image(tile.rung.chevrons, at, tile.scale);
   }
   for (const Incoming& batch : p.incoming) {
-    const Sprite& sprite = tile.rung.senders[colors[batch.sender]];
+    const Sprite& sprite = tile.rung.senders[tier][colors[batch.sender]];
     for (int i = 0; i < batch.lines; i++) {
       const Point at = {stack.x, view.rows.ys[row++]};
       if (batch.msLeft > GARBAGE_COUNTDOWN_MS && !reducedMotion) {
         const double progress = (GARBAGE_DELAY_MS - batch.msLeft) / GARBAGE_FLIGHT_MS;
         drawFlight(c, sprite, tile.scale, l.boards[batch.sender], at, progress, i, batch.lines);
       } else {
-        drawCountdown(c, sprite, gray, tile.scale, at, size, std::max(0., 1 - batch.msLeft / GARBAGE_COUNTDOWN_MS));
+        const double fill = std::max(0., 1 - batch.msLeft / GARBAGE_COUNTDOWN_MS);
+        if (p.tier() == theme::Tier::Neon) drawFade(c, sprite, gray, tile.scale, at, fill);
+        else drawCountdown(c, sprite, gray, tile.scale, at, size, fill);
       }
     }
   }

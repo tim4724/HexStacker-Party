@@ -288,10 +288,9 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
         text.fit(name, h.name.px * k);
         text.fit(stats, h.stats.px * k);
       }
-      if (!pictures[i].alive) continue;
       text.draw(q, TextSlots::HOLD, b.holdLabel, k);
       text.draw(q, TextSlots::NEXT, b.nextLabel, k);
-      if (!pictures[i].hold) text.draw(q, TextSlots::EMPTY, b.holdEmpty, k);
+      if (pictures[i].alive && !pictures[i].hold) text.draw(q, TextSlots::EMPTY, b.holdEmpty, k);
     }
     if (showTimer) text.drawTimer(q, seconds, layout.timer, k);
   });

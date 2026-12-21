@@ -439,7 +439,7 @@ test.describe('AirConsole Integration', () => {
       const { roomState, ready, layout } = DisplayCore.state();
       return roomState === 'playing' && ready && layout.length === 1;
     }, null, { timeout: 60000 });
-    expect(await atlasWidths(page)).toEqual([1024]);
+    expect(await atlasWidths(page)).toEqual([1536]);
     expect(downloads).toEqual([]);
   });
 

@@ -310,7 +310,8 @@ std::vector<Named> namesOf(const AtlasPage& page) {
     for (int tier = 0; tier < 3; tier++)
       for (int cell = 1; cell < 10; cell++)
         if (g.tiles[tier][cell].w) add(g.tiles[tier][cell], tiers[tier] + hexColor(theme::TILE_COLORS[cell]));
-    for (int i = 0; i < 8; i++) add(g.senders[i], "normal " + hexColor(theme::PLAYER_COLORS[i]));
+    for (int tier = 0; tier < 3; tier++)
+      for (int i = 0; i < 8; i++) add(g.senders[tier][i], tiers[tier] + hexColor(theme::PLAYER_COLORS[i]));
     add(g.ghost, "ghost"); add(g.hex, "hex"); add(g.socket, "socket"); add(g.neonSocket, "neonSocket"); add(g.preview, "preview");
     add(g.nearClear, "nearClear"); add(g.ring, "ring"); add(g.chevrons, "chevrons #FFFFFF"); add(g.disc, "disc");
   }

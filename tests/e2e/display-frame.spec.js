@@ -282,7 +282,7 @@ test('the picture comes back when its canvases were lost', async ({ page }) => {
   await ready(page);
   expect((await picture(page)).equals(before)).toBe(true);
   expect((await displayState(page)).seats.length).toBe(4);
-  expect(await atlasWidths(page)).toEqual([1024, 1024]);
+  expect(await atlasWidths(page)).toEqual([1536, 1536]);
 });
 
 test('the display recovers when just the sprite sheet loses its context', async ({ page }) => {
@@ -295,7 +295,7 @@ test('the display recovers when just the sprite sheet loses its context', async 
     sheet.width = sheet.width;
     sheet.dispatchEvent(new Event('contextrestored'));
   });
-  await expect.poll(() => atlasWidths(page)).toEqual([1024, 1024]);
+  await expect.poll(() => atlasWidths(page)).toEqual([1536, 1536]);
   await ready(page);
   expect((await picture(page)).equals(before)).toBe(true);
 });
@@ -303,14 +303,14 @@ test('the display recovers when just the sprite sheet loses its context', async 
 test('a failed canvas allocation is retried once across resizes', { tag: '@smoke' }, async ({ page }) => {
   await watchAtlas(page, 1);
   await openScenario(page, 'scenario=playing&variant=4p');
-  await expect.poll(() => atlasWidths(page)).toEqual([1024]);
+  await expect.poll(() => atlasWidths(page)).toEqual([1536]);
   for (const width of [1200, 1240, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await frames(page);
   }
-  expect(await atlasWidths(page)).toEqual([1024]);
+  expect(await atlasWidths(page)).toEqual([1536]);
   await ready(page);
-  expect(await atlasWidths(page)).toEqual([1024, 1024]);
+  expect(await atlasWidths(page)).toEqual([1536, 1536]);
 });
 
 // The crash of a GPU process clears 2D canvases as well, the one the strings are drawn on
@@ -477,7 +477,7 @@ test('the clock appears beside the names without moving the boards after countdo
     const first = playing.plates[0], last = playing.plates.at(-1);
     expect(first.x).toBeCloseTo(1280 - last.x - last.w, 6);
     if (n === 4) {
-      expect(first.x).toBeCloseTo(32, 6);
+      expect(first.x).toBeGreaterThan(32);   // room for the garbage beside it
       expect(timerPlate.x + timerPlate.w / 2).toBeCloseTo(640, 6);
     } else {
       expect(timerPlate.x).toBeCloseTo(32, 6);

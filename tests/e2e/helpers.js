@@ -13,7 +13,7 @@ async function watchAtlas(page, failures = 0) {
     window.atlasCanvases = [];
     HTMLCanvasElement.prototype.getContext = function(type, options) {
       if (type === '2d' && options?.willReadFrequently &&
-          ((this.width === 1024 && this.height === 1638) || (this.width === 2048 && this.height === 2104))) {
+          ((this.width === 1536 && this.height === 1706) || (this.width === 2048 && this.height === 3113))) {
         window.atlasCanvases.push(this);
         if (window.atlasCanvases.length <= failures) return null;
       }

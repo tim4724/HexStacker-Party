@@ -160,10 +160,10 @@ void drawSettled(Canvas& c, const Layout& l, const BoardRects& b, const SeatPict
       c.image(tileSprite(tile.rung, p.tier(), p.grid[row][col]), cellCenter(l, b, col, row), tile.scale);
     }
   }
-  if (!p.alive) return;
   const Color tray = theme::color(mix(theme::BG_CARD, playerColor, .043));
   c.rect(b.holdTray, tray);
   c.rect(b.nextTray, tray);
+  if (!p.alive) return;   // the trays stay, empty
   if (!holdMoves) drawHold(c, b, p, 0);
   if (!queueMoves) drawNext(c, b, p, 0);
 }

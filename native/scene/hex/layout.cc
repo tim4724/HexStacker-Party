@@ -17,7 +17,7 @@ constexpr double PAD = .25;
 constexpr double WELL_W = (1.5 * COLS + .5) / 2;
 const double WELL_H = SQRT3 * (VISIBLE_ROWS + .5) / 2;
 constexpr double SIDE_TRAY = 2.83, SIDE_GAP = .21;
-constexpr double STACK_OFFSET = .235, STACK_PITCH = .575;
+constexpr double STACK_OFFSET = .57;   // of a full tile, clear of the plate
 constexpr double MARGIN = .025;
 
 bool sideTrays(Mode mode) { return mode == Mode::Side || mode == Mode::Split; }
@@ -43,14 +43,14 @@ double clockSpace(int count, int cols) { return count % 2 == 0 && firstRowSize(c
 // Under a side tray the stack is already inside the group. With trays on
 // top it hugs the plate's rim and uses the gap to the previous player.
 double stackReach(Mode mode, int count) {
-  return count == 1 || sideTrays(mode) ? 0 : STACK_OFFSET + STACK_PITCH / 2 + .05;
+  return count == 1 || sideTrays(mode) ? 0 : STACK_OFFSET + .55;
 }
 
 // Picks the grid and mode with the largest tiles.
 void chooseGrid(Layout& l, double w, double h, double safeWidth, int count) {
   const auto fit = [&](int cols, Mode mode, double threshold = 1) {
     const int rows = (count + cols - 1) / cols;
-    const double width = cols * groupWidth(mode) + (cols - 1) * (sideTrays(mode) ? .78 : .70);
+    const double width = cols * groupWidth(mode) + (cols - 1) * (sideTrays(mode) ? .78 : 1.17);
     const double height = rows * groupHeight(mode) + (rows - 1) * rowGap(mode) + clockSpace(count, cols);
     const double d = std::min({w / width, safeWidth / (width + 2 * stackReach(mode, count)), h / height});
     if (d > l.d * threshold) {
@@ -111,7 +111,7 @@ BoardRects board(const Layout& l, double midX, double top) {
   b.stack.bottom = bottom - l.hexH * .25;
   // In side layouts the Hold tray shares this column.
   b.stack.height = b.stack.bottom - top - (side ? 3.25 * d : 0);
-  b.stack.pitch = side ? l.hexH : STACK_PITCH * d;
+  b.stack.pitch = l.hexH;
 
   const double midY = top + height / 2;
   b.ko = {midX, midY, d * 1.65, 0, Align::Center, Baseline::Middle};

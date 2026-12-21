@@ -186,7 +186,7 @@ for (const reveal of ['Continue', 'resize']) {
     }
     await page.locator('#new-game-btn').click();
     await expect(page.locator('#join-url')).toContainText('WXYZ');
-    await expect.poll(() => atlasWidths(page)).toEqual([1024]);
+    await expect.poll(() => atlasWidths(page)).toEqual([1536]);
     expect(engine).toEqual([expect.stringMatching(/\.wasm$/)]);
     expect(relay.socket).toBe(socket);
   });

@@ -111,10 +111,10 @@ test('the browser paints named pages with no image bytes and checks the canvas d
   assert.deepEqual(calls, []);
   assert.equal(load('atlas-1x'), 0);
   assert.match(error(), /paint atlas/);
-  canvas = { width: 1024, height: 1638 };
+  canvas = { width: 1536, height: 1706 };
   assert.equal(load('atlas-1x'), 1);
   assert.equal(load('atlas-full'), 0);
-  canvas = { width: 2048, height: 2104 };
+  canvas = { width: 2048, height: 3113 };
   assert.equal(load('atlas-full'), 1);
   assert.deepEqual(calls, ['atlas-1x', 'atlas-1x', 'atlas-full', 'atlas-full']);
   const log = t.mock.method(console, 'error', () => {});
