@@ -51,6 +51,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - name: Verify release version
+        if: github.ref_type == 'tag'
+        run: node scripts/check-release-version.js "$GITHUB_REF_NAME"
+
       - run: npm ci
 
       - name: Build site
@@ -111,4 +115,12 @@ jobs:
           curl -fsS -o /dev/null "https://$HOST/health"
           PAGE=$(curl -fsS "https://$HOST/")
           grep -qF "name=\"app-version\" content=\"$LABEL\"" <<< "$PAGE"
+          # A 200 with no media type leaves the chooser and Apple badge blank.
+          for asset in shared/device-setup.svg artwork/badges/apple-tv-en.svg; do
+            type=$(curl -fsS -H 'Accept-Encoding: br' -o /dev/null -w '%{content_type}' "https://$HOST/$asset")
+            if [ "${type%%;*}" != 'image/svg+xml' ]; then
+              echo "::error::$asset expected image/svg+xml, got '${type:-no Content-Type}'"
+              exit 1
+            fi
+          done
           echo "Deployed https://$HOST ($LABEL)" >> "$GITHUB_STEP_SUMMARY"

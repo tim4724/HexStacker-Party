@@ -50,6 +50,10 @@ RewriteCond %{REQUEST_FILENAME}.br -f
 RewriteRule ^(.+)$ $1.br [END]
 RemoveType .br
 AddEncoding br .br
+# Hosted Apache can omit the media type on .svg.br responses.
+<FilesMatch "\.svg(\.br)?$">
+  ForceType image/svg+xml
+</FilesMatch>
 <FilesMatch "\.(js|css|svg|wasm)(\.br)?$">
   Header merge Vary Accept-Encoding
 </FilesMatch>

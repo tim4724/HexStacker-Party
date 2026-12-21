@@ -24,6 +24,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - name: Verify release version
+        run: node scripts/check-release-version.js "$GITHUB_REF_NAME"
+
       # The bundle step (scripts/build.js) requires esbuild from node_modules;
       # without this the build dies on MODULE_NOT_FOUND (broke every tag build
       # from 4.3.0 to 4.4.0, back when the transpile step needed it).

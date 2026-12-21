@@ -107,6 +107,7 @@ test('Apache serves the precompressed web assets with the right media type and e
   const htaccess = read('public/.htaccess');
   assert.match(htaccess, /^AddType application\/wasm \.wasm$/m);
   assert.match(htaccess, /^AddEncoding br \.br$/m);
+  assert.ok(htaccess.includes('<FilesMatch "\\.svg(\\.br)?$">\n  ForceType image/svg+xml\n</FilesMatch>'));
 });
 
 test('the Filament actions restore what they save', () => {
@@ -159,3 +160,13 @@ function isPrefix(p) {
   const dir = path.join(ROOT, path.dirname(p));
   return fs.existsSync(dir) && fs.readdirSync(dir).some((f) => f.startsWith(path.basename(p)));
 }
+
+test('all publishers check the numeric tag against both manifests', () => {
+  const { spawnSync } = require('node:child_process');
+  for (const name of ['release', 'airconsole-build', 'hetzner-deploy']) {
+    assert.ok(read('.github/workflows/' + name + '.yml').includes('node scripts/check-release-version.js "$GITHUB_REF_NAME"'));
+  }
+  const check = tag => spawnSync(process.execPath, ['scripts/check-release-version.js', tag], {cwd: ROOT});
+  assert.equal(check(JSON.parse(read('package.json')).version).status, 0);
+  assert.equal(check('wrong-tag').status, 1);
+});
