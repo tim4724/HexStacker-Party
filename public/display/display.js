@@ -83,6 +83,7 @@ showCursor();
 // =====================================================================
 
 window.addEventListener('resize', function() {
+  bootAfterDeviceChoice();
   DisplayCore.resize();
   if (currentScreen === SCREEN.GAME) fitRelayChip();
   // The hidden background catches up once when showScreen restarts it.
@@ -113,9 +114,19 @@ var deviceChoice = document.getElementById('device-choice');
 var deviceChoiceToast = document.getElementById('device-choice-toast');
 var deviceChoiceShareBtn = document.getElementById('device-choice-share');
 var deviceChoiceContinueBtn = document.getElementById('device-choice-continue');
+var waitingForDeviceChoice = false;
+
+// Continue, Forward or a wider viewport can reveal the welcome screen.
+// Leave the CSS in charge of visibility and start at most one room.
+function bootAfterDeviceChoice() {
+  if (!waitingForDeviceChoice || getComputedStyle(deviceChoice).display !== 'none') return;
+  waitingForDeviceChoice = false;
+  bootDisplay(null);
+}
 
 function dismissDeviceChoice() {
   document.documentElement.classList.add('device-choice-dismissed');
+  bootAfterDeviceChoice();
   history.pushState({ dcDismissed: true }, '');
 }
 
@@ -265,6 +276,7 @@ newGameBtn.addEventListener('click', function() {
 
   // With the room, if the relay has answered by now.
   showScreen(SCREEN.LOBBY);
+  bootAfterDeviceChoice();   // a keyboard can activate New game under the chooser
   if (bootFailed) showBootFailure();
   // Trouble stayed silent behind the welcome screen: start over.
   else if (coreDoc.link.state !== 'ok' && coreDoc.link.state !== 'connecting') DisplayCore.event(HEX_EV.RECONNECT);
@@ -285,6 +297,7 @@ window.addEventListener('popstate', function(e) {
     restoreDeviceChoice();
   } else if (!wasDismissed && nowDismissed) {
     document.documentElement.classList.add('device-choice-dismissed');
+    bootAfterDeviceChoice();
   }
 
   var target = e.state && e.state.screen;
@@ -498,6 +511,16 @@ function initializeDisplay() {
   if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
   var fixture = window.__TEST__ ? window.__TEST__.requestedFixture() : null;
+  // A phone may only share the link. Wait to fetch Wasm and open a room
+  // until the player chooses to host. Gallery fixtures still boot immediately.
+  if (!fixture && !window.airconsole && deviceChoice && getComputedStyle(deviceChoice).display !== 'none') {
+    waitingForDeviceChoice = true;
+    return;
+  }
+  bootDisplay(fixture);
+}
+
+function bootDisplay(fixture) {
   DisplayCore.boot(wasmUrl, fixture).then(function() {
     if (window.__TEST__) window.__TEST__.booted();
   }, function(err) {

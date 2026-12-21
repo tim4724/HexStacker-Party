@@ -115,6 +115,10 @@ other clients. Locally, `server/index.js`
 expands the placeholders per request to individual files (dev) or to bundles
 (`SERVE_BUNDLES=1`, e2e).
 
+On a small screen the device chooser can share the game link without loading
+the display engine or creating a room. Both start when the welcome screen
+appears. A QR join goes straight to the controller.
+
 ## The shared core
 
 Every display runs the C++ core in `native/`: the rules, the room, the relay protocol

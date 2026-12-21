@@ -155,6 +155,54 @@ test('a pre-created room waits for the LAN address before painting and copying i
   await expect(page.locator('#lobby-join-url')).toHaveText(base + '/WXYZ');
 });
 
+for (const reveal of ['Continue', 'resize']) {
+  test(`the phone chooser defers Wasm and the room until ${reveal}`, { tag: '@smoke' }, async ({page}) => {
+    const relay = await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+    await watchAtlas(page);
+    const engine = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (/\.wasm$|\/atlas-/.test(path)) engine.push(path);
+    });
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/', {waitUntil: 'networkidle'});
+    const chooser = page.locator('#device-choice');
+    await expect(chooser).toBeVisible();
+    expect(engine).toEqual([]);
+    expect(await atlasWidths(page)).toEqual([]);
+    expect(relay.socket).toBeUndefined();
+
+    if (reveal === 'Continue') await page.locator('#device-choice-continue').click();
+    else await page.setViewportSize({width: 1280, height: 720});
+    await expect(chooser).toBeHidden();
+    await expect.poll(() => !!relay.socket).toBe(true);
+    const socket = relay.socket;
+    expect(engine).toEqual([expect.stringMatching(/\.wasm$/)]);
+    if (reveal === 'Continue') {
+      await page.goBack();
+      await expect(chooser).toBeVisible();
+      await page.goForward();
+      await expect(chooser).toBeHidden();
+    }
+    await page.locator('#new-game-btn').click();
+    await expect(page.locator('#join-url')).toContainText('WXYZ');
+    await expect.poll(() => atlasWidths(page)).toEqual([1024]);
+    expect(engine).toEqual([expect.stringMatching(/\.wasm$/)]);
+    expect(relay.socket).toBe(socket);
+  });
+}
+
+test('a keyboard shortcut past the chooser still starts the display', async ({page}) => {
+  await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto('/');
+  await expect(page.locator('#device-choice')).toBeVisible();
+  // The chooser covers the welcome screen but does not trap keyboard focus.
+  await page.locator('#new-game-btn').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#join-url')).toContainText('WXYZ');
+});
+
 test('the lobby paints one sheet at the current resolution after leaving welcome', { tag: '@smoke' }, async ({page}) => {
   const requests = [];
   page.on('request', request => { if (/\/atlas-/.test(request.url())) requests.push(request.url()); });
