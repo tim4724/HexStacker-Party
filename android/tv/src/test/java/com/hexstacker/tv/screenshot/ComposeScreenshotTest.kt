@@ -102,6 +102,30 @@ class ComposeScreenshotTest {
     @Test fun lobbyEmpty() = lobbyShot("lobby-empty")
     @Test fun lobbyHighscores() = lobbyShot("lobby-highscores")
 
+    @Test
+    fun lobbyDropKeepsItsProgressAcrossRows() {
+        val ann = UiModel.Player(1, "Ann", 0, 1)
+        val bo = UiModel.Player(2, "Bo", 1, 1)
+        val cy = UiModel.Player(3, "Cy", 3, 1)
+        var players by mutableStateOf(listOf(ann))
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Backdrop { LobbyScreen(model = UiModel(players = players), onStart = {}) } }
+        compose.mainClock.advanceTimeBy(900)
+
+        // Cy answers first. Bo then fills the earlier seat, moving Cy down
+        // a row about halfway through the 200 ms fall.
+        compose.runOnIdle { players = listOf(ann, cy) }
+        compose.mainClock.advanceTimeBy(112)
+        compose.runOnIdle { players = listOf(ann, bo, cy) }
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithText("Cy").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(112)
+        compose.onNodeWithText("Cy").assertExists()
+        compose.onNodeWithText("Bo").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(112)
+        compose.onNodeWithText("Bo").assertExists()
+    }
+
     // ── The lobby's pages ─────────────────────────────────────────────────────────
 
     // Only the dependency data is made up. The order comes from the app's own

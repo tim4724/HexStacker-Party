@@ -18,6 +18,7 @@ enum class Timer {
   ROOM_REPLY,  // the relay never answered our create or join
   RECONNECT,   // the backoff is over
   GAVE_UP,     // the last attempt has been on screen for a second
+  LOBBY_JOIN,  // one per new peer: show the reserved seat if HELLO is late
   LANE         // one per open lane: no packet for too long
 };
 
@@ -34,6 +35,15 @@ class Deadlines {
     running_.erase(std::remove_if(running_.begin(), running_.end(), [&](const Running& r) {
       return r.timer == timer && r.peer == peer;
     }), running_.end());
+  }
+  bool armed(Timer timer, int peer) const {
+    return std::any_of(running_.begin(), running_.end(), [&](const Running& r) {
+      return r.timer == timer && r.peer == peer;
+    });
+  }
+  void clearExcept(Timer keep) {
+    running_.erase(std::remove_if(running_.begin(), running_.end(),
+                                  [keep](const Running& r) { return r.timer != keep; }), running_.end());
   }
   void clear() { running_.clear(); }
 

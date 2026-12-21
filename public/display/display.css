@@ -545,7 +545,6 @@ body.airconsole #lobby-main {
 }
 body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
 #player-list.three-players .player-slot:nth-child(3) {
-  position: relative;
   left: calc((var(--card-w) + var(--card-gap)) / 2);
 }
 
@@ -727,7 +726,9 @@ body.airconsole #qr-container { display: none; }
 
 /* Socket styling for .player-card.empty lives in theme.css. Display only
    sizes the faint hex opening for 10-foot viewing. */
-.player-card__opening svg {
+.player-card__opening svg,
+.join-drop svg {
+  display: block;
   width: clamp(28px, 5.5vmin, 56px);
   height: auto;
 }
@@ -747,22 +748,21 @@ body.airconsole #qr-container { display: none; }
   animation: slotPopIn 0.5s cubic-bezier(0.34, 1.8, 0.64, 1) both;
 }
 
-/* The hex (and landing ring) that drops into a socket before the join pop.
-   Positioned over the socket's opening by dropIntoSocket (DisplayUI.js),
-   which also runs the motion. */
+/* Centre the drop and ring on the opening, outside the card's clipping
+   and pop transform. They follow the slot through grid and size changes. */
 .join-drop {
   position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  height: max-content;
+  color: var(--player-color);
   z-index: 4;
   pointer-events: none;
 }
 
-.join-drop svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 .player-slot {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;

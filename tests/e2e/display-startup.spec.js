@@ -478,6 +478,93 @@ test('the join card and player grid stay aligned as the lobby fills', async ({pa
   }
 });
 
+async function openEmptyLobbyWithPausedClock(page) {
+  await page.clock.install();
+  await scenario(page, 'lobby&players=0');
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+}
+
+test('the first join drops and lands in the colour the phone brings to the lobby', async ({page}) => {
+  await openEmptyLobbyWithPausedClock(page);
+  // Give the display several frames with only the relay's provisional red seat.
+  await relayFrames(page, {type:'peer_joined', index:1});
+  await page.clock.runFor(80);
+  expect((await displayState(page)).snapshot.players[1]).toMatchObject({helloSeen:false, color:0});
+  await expect(page.locator('.join-drop')).toHaveCount(0);
+  await expect(page.locator('#start-btn')).toBeDisabled();
+
+  const green = 'rgb(123, 237, 111)';
+  await relayFrames(page, from(1, {type:'hello', name:'Ann', colorIndex:3}));
+  await page.clock.runFor(32);
+  await expect(page.locator('.join-drop path').first()).toHaveCSS('fill', green);
+  await expect(page.locator('.player-card:not(.empty)')).toHaveCount(0);
+  await page.clock.runFor(200);
+  await expect(page.locator('.join-drop path[stroke]')).toHaveCSS('stroke', green);
+  await expect(page.locator('.player-card:not(.empty)')).toHaveCSS('background-color', green);
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', green);
+
+  await relayFrames(page, {type:'peer_left', index:1});
+  await page.clock.runFor(32);
+  await expect(page.locator('.join-drop')).toHaveCount(0);
+});
+
+test('a silent phone gets a fallback drop and a late greeting updates the same card', async ({page}) => {
+  await openEmptyLobbyWithPausedClock(page);
+  const cards = page.locator('.player-card:not(.empty)');
+  await relayFrames(page, {type:'peer_joined', index:1});
+  await page.clock.runFor(700);
+  await expect(page.locator('.join-drop')).toHaveCount(0);
+  await expect(cards).toHaveCount(0);
+
+  // The display can show the reserved seat without acknowledging HELLO for the phone.
+  await page.clock.runFor(100);
+  await expect(page.locator('.join-drop path').first()).toHaveCSS('fill', 'rgb(255, 107, 107)');
+  await page.clock.runFor(200);
+  await expect(cards).toHaveCSS('background-color', 'rgb(255, 107, 107)');
+  await expect(page.locator('#start-btn')).toBeEnabled();
+  expect((await displayState(page)).snapshot.players[1].helloSeen).toBe(false);
+
+  await relayFrames(page, from(1, {type:'hello', name:'Ann', colorIndex:3}));
+  await page.clock.runFor(32);
+  await expect(cards.locator('.identity-name')).toHaveText('Ann');
+  await expect(cards).toHaveCSS('background-color', 'rgb(123, 237, 111)');
+  await expect(page.locator('#start-btn')).toHaveCSS('background-color', 'rgb(123, 237, 111)');
+});
+
+test('one silent phone never delays or replays another player’s drop', async ({page}) => {
+  await openEmptyLobbyWithPausedClock(page);
+  await relayFrames(page, {type:'peer_joined', index:1}, {type:'peer_joined', index:2},
+    from(2, {type:'hello', name:'Bo', colorIndex:3}));
+  await page.clock.runFor(300);
+  const landed = page.locator('.player-card:not(.empty) .identity-name');
+  await expect(landed).toHaveText(['Bo']);
+  await page.clock.runFor(500);
+  await expect(landed).toHaveText(['Bo']);
+  await expect(page.locator('.player-slot:first-child .join-drop path').first()).toHaveCSS('fill', 'rgb(255, 107, 107)');
+  await relayFrames(page, {type:'peer_left', index:1});
+  await page.clock.runFor(250);
+  await expect(landed).toHaveText(['Bo']);
+  await expect(page.locator('.player-card:not(.empty)')).toHaveCSS('background-color', 'rgb(123, 237, 111)');
+});
+
+test('overlapping joins keep each drop in sync with its card when both phones want green', async ({page}) => {
+  await openEmptyLobbyWithPausedClock(page);
+  // The second phone answers first. The first gets the free red slot.
+  await relayFrames(page, {type:'peer_joined', index:1}, {type:'peer_joined', index:2},
+    from(2, {type:'hello', name:'Bo', colorIndex:3}));
+  await page.clock.runFor(64);
+  await relayFrames(page, from(1, {type:'hello', name:'Ann', colorIndex:3}));
+  await page.clock.runFor(32);
+  const drops = await page.locator('.join-drop').evaluateAll(nodes =>
+    nodes.map(node => getComputedStyle(node.querySelector('path')).fill));
+  await page.clock.runFor(200);
+  const cards = page.locator('.player-card:not(.empty)');
+  await expect(cards.locator('.identity-name')).toHaveText(['Ann','Bo']);
+  const colours = await cards.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+  expect(colours).toEqual(['rgb(255, 107, 107)', 'rgb(123, 237, 111)']);
+  expect(drops).toEqual(colours);
+});
+
 test('all eight lobby colours have unique, unclipped pieces that follow their player', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
   await scenario(page, 'lobby&players=8');

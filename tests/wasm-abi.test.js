@@ -72,7 +72,7 @@ async function play(name) {
   return display;
 }
 
-for (const name of ['lanes', 'solo-play-again', 'airconsole-hold']) {
+for (const name of ['lanes', 'solo-play-again', 'airconsole-hold', 'lobby-hello-timeout']) {
   test(`the engine plays the recorded session ${name}`, async () => {
     const display = await play(name);
     assert.equal(display.error(), '');

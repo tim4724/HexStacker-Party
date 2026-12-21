@@ -375,6 +375,7 @@ void overLiveRoom() {
     session.socketOpened();
     session.relay("{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0}", reply);
     session.relay("{\"type\":\"peer_joined\",\"index\":5}", reply);
+    session.relay(R"({"type":"message","from":5,"data":{"type":"hello"}})", reply);
     session.start();
     double now = 0;
     const auto run = [&](double until) {

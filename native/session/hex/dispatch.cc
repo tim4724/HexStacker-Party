@@ -96,6 +96,7 @@ void Session::hello(int from, const Value& msg) {
     error.set("message", Value::Str("Room is full"));
     return link_.send(relay::sendTo(from, std::move(error)));
   }
+  due_.disarm(Timer::LOBBY_JOIN, from);   // a phone without a colour preference is ready too
   const bool claimed = hello.claimedFrom != NO_PEER;
   if (claimed && game_) {
     game_->softDropEnd(hello.claimedFrom);

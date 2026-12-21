@@ -146,6 +146,7 @@ class Session {
   void softDrop(int from, const Value* speed);
 
   // chrome.cc
+  bool playerVisible(const Player& player) const;
   Value chrome(std::optional<double> rtt) const;
   Value resultsChrome() const;
 

@@ -88,6 +88,7 @@ void bootRoom(double now, const std::string& platform = "web") {
   hex_event(HEX_EV_SOCKET_OPEN, 0, now);
   relay("{\"type\":\"created\",\"room\":\"ABCD\",\"index\":0,\"instance\":\"eu1\"}", now);
   relay("{\"type\":\"peer_joined\",\"index\":1}", now);
+  say(1, R"({"type":"hello"})", now);
   hex_drain();
 }
 
@@ -503,7 +504,10 @@ struct Display {
   }
   ~Display() { host::detach(); }
 
-  void join(int peer) { relay("{\"type\":\"peer_joined\",\"index\":" + std::to_string(peer) + "}", t); }
+  void join(int peer) {
+    relay("{\"type\":\"peer_joined\",\"index\":" + std::to_string(peer) + "}", t);
+    say(peer, R"({"type":"hello"})", t);
+  }
 
   uint32_t frame() {
     t += 16;
@@ -763,8 +767,8 @@ void wordsAgain() {
   hex_drain();
   hex_event(HEX_EV_SOCKET_OPEN, 0, 0);
   relay("{\"type\":\"created\",\"room\":\"EFGH\",\"index\":0}", 0);
-  relay("{\"type\":\"peer_joined\",\"index\":1}", 0);
   d.t = 0;
+  d.join(1);
   d.frame();
   CHECK(!d.last.has("asset") && onSurface(0) == 0);
   d.start();

@@ -17,8 +17,8 @@
 //   relay      { region, rtt }, either null while unknown
 //   link       { state, attempt, max }; state is 'connecting' | 'ok' |
 //              'reconnecting' | 'gave_up' | 'replaced'
-//   players    [{ id, name, color, level }] in join order; color is the colour
-//              slot, which also picks the player's piece
+//   players    [{ id, name, color, level }] in join order. The lobby waits for
+//              HELLO or its timeout. The colour slot also picks the player's piece.
 //   host       the effective host's id, or null
 //   canStart   the lobby's Start is live
 //   record     { name, lines }, the top of this display's highscore board
@@ -311,48 +311,44 @@ function buildSocketOpening() {
 // (LobbyView.swift / LobbyScreen.kt); keep them in sync. A hidden socket
 // (lobby not shown yet, AirConsole) or Reduce Motion lands immediately.
 // Landing runs on a timer, not animation events, so a lobby hidden mid-drop
-// still fills the card. Returns a cancel function, or null if it landed.
+// still fills the card. Returns the timer, or null if it landed.
 var JOIN_DROP_MS = 200;
 var JOIN_LAND_MS = 220;
 var JOIN_RING_MS = 480;
 
-function dropIntoSocket(card, color, onLand) {
-  var o = card.querySelector('.player-card__opening svg').getBoundingClientRect();
-  if (!o.width || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+function dropIntoSocket(slot, onLand) {
+  if (!slot.offsetWidth || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     onLand();
     return null;
   }
-  var s = lobbyScreen.getBoundingClientRect();
-  var box = 'left:' + (o.left - s.left) + 'px;top:' + (o.top - s.top) + 'px;width:' + o.width + 'px;height:' + o.height + 'px';
+  // The card, drop and ring share the slot's live colour, even when two
+  // phones finish joining out of order or a player changes colour mid-drop.
   var drop = document.createElement('div');
   drop.className = 'join-drop';
-  drop.style.cssText = box;
   // Shading matches the pieces: lit top, darker lower half. Concurrent drops
   // repeat the gradient id; the definitions are identical, so any match works.
   drop.innerHTML = socketHexSvg('<defs><linearGradient id="join-drop-shade" x1="0" y1="0" x2="0" y2="1">'
     + '<stop offset="0" stop-color="#fff" stop-opacity="0.3"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/>'
     + '<stop offset="0.5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/>'
-    + '</linearGradient></defs><path d="' + SOCKET_HEX_PATH + '" fill="' + color + '"/>'
+    + '</linearGradient></defs><path d="' + SOCKET_HEX_PATH + '" fill="currentColor"/>'
     + '<path d="' + SOCKET_HEX_PATH + '" fill="url(#join-drop-shade)"/>');
-  lobbyScreen.appendChild(drop);
+  slot.appendChild(drop);
   drop.animate([{ transform: 'translateY(-400%)' }, { transform: 'none' }],
     { duration: JOIN_DROP_MS, easing: 'cubic-bezier(0.55, 0, 1, 0.45)' });
-  var timer = setTimeout(function() {
+  return setTimeout(function() {
     // The hex swells and fades while the card pops in around it.
     drop.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.6)', opacity: 0 }],
       { duration: JOIN_LAND_MS, easing: 'ease-out', fill: 'forwards' })
       .onfinish = function() { drop.remove(); };
     var ring = document.createElement('div');
     ring.className = 'join-drop';
-    ring.style.cssText = box;
-    ring.innerHTML = socketHexSvg('<path d="' + SOCKET_HEX_PATH + '" fill="none" stroke="' + color + '" stroke-width="2.4"/>');
-    lobbyScreen.appendChild(ring);
+    ring.innerHTML = socketHexSvg('<path d="' + SOCKET_HEX_PATH + '" fill="none" stroke="currentColor" stroke-width="2.4"/>');
+    slot.appendChild(ring);
     ring.animate([{ transform: 'scale(1)', opacity: 0.9 }, { transform: 'scale(3.2)', opacity: 0 }],
       { duration: JOIN_RING_MS, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' })
       .onfinish = function() { ring.remove(); };
     onLand();
   }, JOIN_DROP_MS);
-  return function() { clearTimeout(timer); drop.remove(); };
 }
 
 // --- Lobby UI ---
@@ -418,54 +414,52 @@ function renderRoster(list) {
   playerListEl.style.setProperty('--cols', cols);
   lobbyScreen.classList.toggle('full-roster', visibleSlots > 4);
 
-  for (var j = 0; j < GameConstants.MAX_PLAYERS; j++) {
-    var slot = playerListEl.children[j];
-    var card = slot.querySelector('.player-card');
-    var nameEl = card.querySelector('.identity-name');
-    var levelValueEl = card.querySelector('.card-level__value');
+  // Keep the card and any animation with its player. Move vacated sockets
+  // to the end so the remaining cards close ranks without replaying a drop.
+  const slots = Array.from(playerListEl.children);
+  const ids = list.map(player => String(player.id));
+  for (const slot of slots) {
+    if (!slot.dataset.playerId || ids.includes(slot.dataset.playerId)) continue;
+    const card = slot.querySelector('.player-card');
+    clearTimeout(card._dropTimer);
+    card._dropTimer = null;
+    slot.querySelectorAll('.join-drop').forEach(el => el.remove());
+    slot.style.removeProperty('--player-color');
+    card.querySelector('.identity-name').textContent = '';
+    card.querySelector('.card-level__value').textContent = '';
+    card.classList.add('empty');
+    card.classList.remove('join-pop');
+    delete card.dataset.playerId;
+    delete slot.dataset.playerId;
+    playerListEl.appendChild(slot);
+  }
 
-    // Hide slots beyond visible range
+  for (let j = 0; j < slots.length; j++) {
+    const player = list[j];
+    let slot = playerListEl.children[j];
+    // A slower phone's HELLO or timeout can fill an earlier seat. Insert
+    // an empty socket ahead of the player who answered first.
+    if (player && slot.dataset.playerId && slot.dataset.playerId !== ids[j]) {
+      const target = slots.find(s => s.dataset.playerId === ids[j]) || slots.find(s => !s.dataset.playerId);
+      slot = playerListEl.insertBefore(target, slot);
+    }
     slot.style.display = j < visibleSlots ? '' : 'none';
+    if (!player) continue;
 
-    // Nth filled slot gets the Nth player.
-    var player = list[j];
-    var wasEmpty = card.classList.contains('empty');
-
-    if (player) {
-      var color = PLAYER_COLORS[player.color] || '#fff';
-      card.style.setProperty('--player-color', color);
-      updateCardPiece(card, player.color);
-      nameEl.textContent = player.name || PLAYER_NAMES[player.color] || t('player');
-      card.dataset.playerId = player.id;
-      slot.dataset.playerId = player.id;
-      // The socket stays empty until the hex lands; a re-render mid-drop
-      // only refreshes the text above.
-      if (wasEmpty && !card._cancelDrop) {
-        card._cancelDrop = dropIntoSocket(card, color, function(c) {
-          return function() {
-            c._cancelDrop = null;
-            c.classList.remove('empty', 'join-pop');
-            void c.offsetWidth;
-            c.classList.add('join-pop');
-            fitPlayerNames();
-          };
-        }(card));
-      }
-      levelValueEl.textContent = player.level;
-    } else {
-      if (card._cancelDrop) {
-        card._cancelDrop();
-        card._cancelDrop = null;
-      }
-      card.style.removeProperty('--player-color');
-      // Sockets carry no text — the hex opening is the only content.
-      // Clear rather than leave stale name/level from a departed player.
-      nameEl.textContent = '';
-      card.classList.add('empty');
-      card.classList.remove('join-pop');
-      delete card.dataset.playerId;
-      delete slot.dataset.playerId;
-      levelValueEl.textContent = '';
+    const card = slot.querySelector('.player-card');
+    slot.style.setProperty('--player-color', PLAYER_COLORS[player.color] || '#fff');
+    updateCardPiece(card, player.color);
+    card.querySelector('.identity-name').textContent = player.name || PLAYER_NAMES[player.color] || t('player');
+    card.querySelector('.card-level__value').textContent = player.level;
+    if (!slot.dataset.playerId) {
+      card.dataset.playerId = slot.dataset.playerId = ids[j];
+      card._dropTimer = dropIntoSocket(slot, function() {
+        card._dropTimer = null;
+        card.classList.remove('empty', 'join-pop');
+        void card.offsetWidth;
+        card.classList.add('join-pop');
+        fitPlayerNames();
+      });
     }
   }
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -303,47 +304,26 @@ private fun InfoButton(
     }
 }
 
-/**
- * Player-card grid: packs N players into the first N seats. The slot/column
- * bucket and sizing come from the caller (web `updatePlayerList` + `--cols`).
- *
- * A hand-rolled row/column grid, NOT LazyVerticalGrid: lazy containers clip
- * content to their bounds (the scrollable-viewport clip, applied even with
- * scrolling disabled), which cuts off the join-pop's scale overshoot on cards
- * along the grid's outer edge. The join-pop replays only for genuinely new
- * players, tracked by an explicit seen-set (web `lobbyKnownPlayers`):
- * `key(id)` alone is not enough, because keyed siblings only match
- * within the same Row, so a card pushed across a row boundary by a grid
- * reflow (5th player joins, someone leaves) would lose its composition state
- * and re-pop.
- */
+/** Keep keyed cards under one parent so a late join can move another
+ * player's drop across rows without interrupting it. The outer edges
+ * stay unclipped for the pop. */
 @Composable
 private fun PlayerGrid(players: List<UiModel.Player>, vp: Vp, visibleSlots: Int, cols: Int, cardW: Dp, cardH: Dp, gap: Dp) {
-    val rows = visibleSlots / cols
+    val stepX = cardW + gap
+    val stepY = cardH + gap
+    // Players already seated on entry skip the drop. Forget them when they leave.
+    val seated = remember { players.mapTo(mutableSetOf()) { it.id } }
+    seated.retainAll(players.map { it.id })
 
-    // Seen ids, seeded with the entry roster so returning to the lobby
-    // (About, results) doesn't re-drop every seat (tvOS seenPeers parity).
-    // Pruned to the live roster first, so a departed player's index pops again
-    // if it is ever reassigned. Mutating a remembered set during composition is
-    // safe here: both operations are idempotent per roster state.
-    val knownPlayers = remember { players.mapTo(mutableSetOf()) { it.id } }
-    knownPlayers.retainAll(players.mapTo(mutableSetOf()) { it.id })
-
-    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (row in 0 until rows) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                for (col in 0 until cols) {
-                    val slot = row * cols + col
-                    val player = players.getOrNull(slot)
-                    key(player?.id ?: "empty-$slot") {
-                        if (player != null) {
-                            // add() is true only the first time this player is
-                            // composed; a reflowed (re-created) card skips the pop.
-                            val isNew = remember(player.id) { knownPlayers.add(player.id) }
-                            JoinDrop(play = isNew, player = player, vp = vp, cardW = cardW, cardH = cardH)
-                        } else {
-                            PlayerCard(null, vp, cardW, cardH)
-                        }
+    Box(Modifier.size(stepX * cols - gap, stepY * (visibleSlots / cols) - gap)) {
+        repeat(visibleSlots) { slot ->
+            val player = players.getOrNull(slot)
+            key(player?.id ?: -(slot + 1)) {
+                Box(Modifier.offset(x = stepX * (slot % cols), y = stepY * (slot / cols))) {
+                    if (player == null) {
+                        PlayerCard(null, vp, cardW, cardH)
+                    } else {
+                        JoinDrop(play = player.id !in seated, player = player, vp = vp, cardW = cardW, cardH = cardH)
                     }
                 }
             }

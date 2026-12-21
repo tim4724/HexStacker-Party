@@ -116,21 +116,23 @@ struct LobbyView: View {
         }
     }
 
-    /// web #player-list: two rows, filled in join order.
+    /// Keep a single set of siblings keyed by peer. A slower phone can fill
+    /// an earlier seat while another hex is still falling, even across rows.
     private func playerGrid(m: LobbyMetrics) -> some View {
-        VStack(spacing: m.cardGap) {
-            ForEach(0..<2, id: \.self) { r in
-                HStack(spacing: m.cardGap) {
-                    ForEach(0..<m.cols, id: \.self) { c in
-                        let slot = r * m.cols + c
-                        let seat = slot < chrome.players.count ? chrome.players[slot] : nil
-                        PlayerCardView(seat: seat, w: m.cardW, h: m.cardH, vp: vp,
-                                       pop: seat.map { !seenPeers.contains($0.id) } ?? false)
-                            .id(seat?.id ?? -(slot + 1))
-                    }
-                }
+        let slots = (0..<(2 * m.cols)).map { index in
+            let seat = index < chrome.players.count ? chrome.players[index] : nil
+            return (id: seat?.id ?? -(index + 1), index: index, seat: seat)
+        }
+        return ZStack(alignment: .topLeading) {
+            ForEach(slots, id: \.id) { slot in
+                PlayerCardView(seat: slot.seat, w: m.cardW, h: m.cardH, vp: vp,
+                               pop: slot.seat.map { !seenPeers.contains($0.id) } ?? false)
+                    .offset(x: CGFloat(slot.index % m.cols) * (m.cardW + m.cardGap),
+                            y: CGFloat(slot.index / m.cols) * (m.cardH + m.cardGap))
             }
         }
+        .frame(width: CGFloat(m.cols) * (m.cardW + m.cardGap) - m.cardGap,
+               height: m.rosterH, alignment: .topLeading)
     }
 
     private func startButton() -> some View {

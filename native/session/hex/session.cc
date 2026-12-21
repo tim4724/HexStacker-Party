@@ -12,6 +12,7 @@ namespace hex {
 namespace {
 
 constexpr double SWEEP_MS = 1000;
+constexpr double LOBBY_HELLO_WAIT_MS = 750;  // leave time for the 200 ms fall within the first second
 
 // The parser stops behind the value it read. JSON.parse takes nothing but
 // whitespace there, and no scalar is of use here.
@@ -79,6 +80,10 @@ void Session::fire(const Deadlines::Fired& fired) {
     case Timer::GAVE_UP:
       chromeStale_ = true;
       return link_.show(LinkState::GAVE_UP);
+    case Timer::LOBBY_JOIN:
+      // Only the lobby falls back. The phone still sees helloSeen:false.
+      if (room_.state() == RoomState::LOBBY) chromeStale_ = true;
+      return;
     case Timer::LANE: return closeLane(fired.peer);
   }
 }
@@ -165,7 +170,10 @@ bool Session::relay(const std::string& text, std::string& reply) {
       joined(room, json::num_list(in.frame, "peers"));
     } else if (type == "peer_joined" && peer != NO_PEER) {
       const RoomCore::Change change = room_.peerJoined(peer, now_);
-      if (change.changed) publish(change.publish);
+      if (change.changed) {
+        due_.arm(Timer::LOBBY_JOIN, now_ + LOBBY_HELLO_WAIT_MS, 0, peer);
+        publish(change.publish);
+      }
     } else if (type == "peer_left" && peer != NO_PEER) {
       peerLeft(peer);
     } else if (type == "error") {
@@ -220,6 +228,7 @@ void Session::joined(const std::string& room, const std::vector<double>& peers) 
 }
 
 void Session::peerLeft(int peer) {
+  due_.disarm(Timer::LOBBY_JOIN, peer);
   closeLane(peer);
   if (!room_.find(peer)) return;
   if (game_) game_->softDropEnd(peer);
@@ -283,7 +292,7 @@ void Session::background() {
   link_.close();
   if (link_.state() != LinkState::REPLACED) link_.show(LinkState::CONNECTING);
   if (room_.state() == RoomState::LOBBY && room_.players().empty()) link_.room = link_.instance = "";
-  due_.clear();
+  due_.clearExcept(Timer::LOBBY_JOIN);   // the same seats keep their original deadlines
 }
 
 void Session::foreground() {
@@ -328,6 +337,7 @@ void Session::clearRoom() {
   music(Music::OFF);
   due_.disarm(Timer::COUNTDOWN);
   due_.disarm(Timer::PUBLISH);
+  for (const Player& p : room_.players()) due_.disarm(Timer::LOBBY_JOIN, p.peerIndex);
   publishedMs_.reset();
   game_.reset();
   room_.reset();
@@ -400,7 +410,10 @@ bool Session::inRound() const {
 }
 
 void Session::start() {
-  if (inRoom_ && !inRound() && !room_.players().empty()) startRound();
+  if (!inRoom_ || inRound()) return;
+  // Remote Play/Pause must respect the same roster as the Start button.
+  const auto& players = room_.players();
+  if (std::any_of(players.begin(), players.end(), [this](const Player& p) { return playerVisible(p); })) startRound();
 }
 
 void Session::startRound() {

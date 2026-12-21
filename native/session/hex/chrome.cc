@@ -116,6 +116,12 @@ Value Session::resultsChrome() const {
   return v;
 }
 
+// Reserve the seat in the snapshot, but hold the drop and Start tint
+// until the phone's name and colour arrive or its own wait expires.
+bool Session::playerVisible(const Player& player) const {
+  return room_.state() != RoomState::LOBBY || !due_.armed(Timer::LOBBY_JOIN, player.peerIndex);
+}
+
 Value Session::chrome(std::optional<double> rtt) const {
   const bool lobby = room_.state() == RoomState::LOBBY, results = room_.state() == RoomState::RESULTS;
 
@@ -136,8 +142,13 @@ Value Session::chrome(std::optional<double> rtt) const {
   doc.set("relay", std::move(relay));
   doc.set("link", linkValue(link_));
 
+  int host = room_.host();
   Value players = Value::Arr();
   for (const Player* p : room_.byJoinOrder()) {
+    if (!playerVisible(*p)) {
+      if (p->peerIndex == host) host = NO_PEER;
+      continue;
+    }
     Value row = Value::Obj();
     row.set("id", Value::Num(p->peerIndex));
     row.set("name", Value::Str(p->name));
@@ -147,7 +158,7 @@ Value Session::chrome(std::optional<double> rtt) const {
   }
   doc.set("canStart", Value::Bool(!players.arr.empty()));
   doc.set("players", std::move(players));
-  doc.set("host", peer(room_.host()));
+  doc.set("host", peer(host));
 
   Value record = Value::Obj();
   if (!highscores_.empty()) {
