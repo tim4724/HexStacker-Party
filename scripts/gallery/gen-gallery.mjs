@@ -170,8 +170,15 @@ const html = `<!doctype html>
   figure img, figure video { display: block; width: 100%; height: auto; background: #000; }
   figure.missing .none { display: grid; place-items: center; aspect-ratio: 16/9; color: #5c5578; font-style: italic; }
   .tours { padding: 20px; border-bottom: 1px solid #25253e; }
+  .tour-heading, .playback { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .tour-heading { justify-content: space-between; }
   .tours h2 { font-size: 19px; letter-spacing: -.02em; }
   .tours h2 span { font-size: 13px; font-weight: 400; color: #aaaac7; margin-left: 8px; }
+  .tours button.ctrl { padding: 8px 11px; }
+  #play-all { min-width: 80px; background: #ffcf55; color: #10101f; font-weight: 700; }
+  .speeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .speeds button[aria-pressed="true"] { background: #2a2a5a; border-color: #8899ff; color: #fff; }
+  .tours button:hover, .tours button:focus-visible { border-color: #ffcf55; }
   .films { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .films figcaption { padding: 10px 12px; color: #bfbfda; text-transform: none; letter-spacing: normal; }
   .films strong { font-size: 14px; color: #fff; }
@@ -180,12 +187,14 @@ const html = `<!doctype html>
   .films small.older { color: #ffcf55; }
   .films video { aspect-ratio: 16/9; }
   .chapters { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
-  .chapters button.ctrl { padding: 8px 11px; cursor: pointer; }
   .chapters time { color: #aaaac7; margin-right: 7px; font-variant-numeric: tabular-nums; }
-  .chapters button:first-child { background: #ffcf55; color: #10101f; font-weight: 700; }
-  .chapters button:hover, .chapters button:focus-visible { border-color: #ffcf55; }
   @media (max-width: 960px) { .films { grid-template-columns: 1fr; } }
   @media (max-width: 1200px) { .trio { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) {
+    .playback { width: 100%; }
+    .playback button { min-height: 40px; }
+    .speeds { flex: 1; }
+  }
 </style></head>
 <body>
 <header>
@@ -193,9 +202,19 @@ const html = `<!doctype html>
   <nav data-gallery-nav></nav>
 </header>
 <section class="tours" id="tours">
-  <h2>Web and TV tours <span>${time(films[0].durationMs / 1000)} · 1080p · Silent</span></h2>
+  <div class="tour-heading">
+    <h2>Web and TV tours <span>${time(films[0].durationMs / 1000)} · 1080p · Silent</span></h2>
+    <div class="playback">
+      <button class="ctrl" id="play-all">Play all</button>
+      <div class="speeds" role="group" aria-label="Playback speed for all tours">
+        <button class="ctrl" data-speed="0.25" aria-pressed="false">0.25×</button>
+        <button class="ctrl" data-speed="0.5" aria-pressed="false">0.5×</button>
+        <button class="ctrl" data-speed="1" aria-pressed="true">1×</button>
+      </div>
+    </div>
+  </div>
   <div class="chapters" role="group" aria-label="Play all tours from a chapter">
-    <button class="ctrl" id="play-all">Play all</button>${chapters}
+    ${chapters}
   </div>
   <div class="films">${films.map(f => f.html).join('')}</div>
   <p role="status"></p>

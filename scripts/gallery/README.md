@@ -37,6 +37,10 @@ attack, countdown and garbage rise. At 1:01 the four-player round ends with
 the local high scores. During the TV-only About and Licenses chapter the
 web display shows its welcome screen.
 
+Use **Play all** or a chapter to start the three tours together. The **0.25×**,
+**0.5×** and **1×** buttons change all three speeds without moving the playheads.
+The speed carries over when you pause, resume or jump to another chapter.
+
 Record locally with Chromium and the two native renderers. The hosted tvOS simulator
 runs with `HEXNOGPU`, and the Android screenshot job uses Robolectric. The gallery
 workflow checks the committed videos with FFmpeg, tests the page in Chromium

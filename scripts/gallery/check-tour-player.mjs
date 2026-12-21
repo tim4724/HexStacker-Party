@@ -27,6 +27,17 @@ try {
     expect(file.searchParams.get('v'), src).toBe(hash);
   }
   if (process.env.HEAD_SHA) await expect(page.locator('.legend').last()).toContainText(process.env.HEAD_SHA.slice(0, 8));
+  const speeds = page.getByRole('group', { name: 'Playback speed for all tours' });
+  async function checkSpeed(rate) {
+    await expect(speeds.getByRole('button', { pressed: true })).toHaveText(rate + '×');
+    expect(await films.evaluateAll(videos => videos.map(v => v.playbackRate))).toEqual([rate, rate, rate]);
+  }
+  await checkSpeed(1);
+  await speeds.getByRole('button', { name: '0.25×' }).click();
+  await checkSpeed(.25);
+  await speeds.getByRole('button', { name: '0.5×' }).click();
+  await checkSpeed(.5);
+  expect(await films.evaluateAll(videos => videos.every(v => v.paused && v.currentTime === 0))).toBe(true);
   expect(downloads).toEqual([]);
   const chapter = page.getByRole('button', { name: /Triple clear/ });
   await expect(chapter).toBeVisible();
@@ -40,13 +51,28 @@ try {
       }, start), { timeout: 15000 }).toBe(true);
     }
     await checkPlayback(13);
+    await checkSpeed(.5);
+    await speeds.getByRole('button', { name: '0.25×' }).click();
+    await checkSpeed(.25);
     await page.getByRole('button', { name: 'Pause all' }).click();
     await expect.poll(() => films.evaluateAll(videos => videos.every(v => v.paused))).toBe(true);
+    const pausedAt = await films.first().evaluate(v => v.currentTime);
+    await page.getByRole('button', { name: 'Play all', exact: true }).click();
+    await checkPlayback(pausedAt);
+    await checkSpeed(.25);
+    // A native speed override unlinks one player. The next chapter restores
+    // the selected group rate on all three.
+    await films.nth(1).evaluate(video => { video.playbackRate = 1.5; });
+    await expect(speeds.getByRole('button', { pressed: true })).toHaveCount(0);
+    await expect(page.locator('#play-all')).toHaveText('Play all');
     await page.getByRole('button', { name: /Results/ }).click();
     await checkPlayback(61);
+    await checkSpeed(.25);
+    await speeds.getByRole('button', { name: '1×' }).click();
+    await checkSpeed(1);
     await page.getByRole('button', { name: /About \+ licenses/ }).click();
     await checkPlayback(71.5);
-    console.log('All three tours play and seek together.');
+    console.log('All three tours play, change speed and seek together.');
   } else {
     console.log('No H.264 playback in this Chromium build. Video decoding checked by FFmpeg.');
   }

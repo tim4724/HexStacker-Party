@@ -6,13 +6,21 @@
   const section = document.getElementById('tours');
   const films = Array.from(section.querySelectorAll('video'));
   const toggle = section.querySelector('#play-all');
+  const speedButtons = section.querySelectorAll('[data-speed]');
   const status = section.querySelector('[role=status]');
   let linked = false;
+  let speed = 1;
   let offsets = films.map(() => 0);
   const seeks = new Set();
 
   function update() {
     toggle.textContent = linked && films.every(video => !video.paused) ? 'Pause all' : 'Play all';
+  }
+
+  function applySpeed(video) {
+    // A first play can reset the rate when preload="none" defers loading.
+    video.defaultPlaybackRate = speed;
+    video.playbackRate = speed;
   }
 
   function seek(video, time) {
@@ -25,6 +33,7 @@
     linked = true;
     status.textContent = '';
     films.forEach((video, i) => {
+      applySpeed(video);
       seek(video, times[i]);
       video.play().catch(error => {
         if (error.name === 'AbortError') return; // a second click paused playback
@@ -36,6 +45,12 @@
     update();
   }
 
+  for (const button of speedButtons) {
+    button.addEventListener('click', () => {
+      speed = Number(button.dataset.speed);
+      films.forEach(applySpeed);
+    });
+  }
   for (const button of section.querySelectorAll('[data-times]')) {
     button.addEventListener('click', () => start(button.dataset.times.split(',').map(Number)));
   }
@@ -49,6 +64,15 @@
   });
   for (const video of films) {
     video.addEventListener('play', update);
+    video.addEventListener('ratechange', () => {
+      // Respect an individual player's speed menu until the next group start.
+      if (video.playbackRate !== speed) linked = false;
+      for (const button of speedButtons) {
+        const rate = Number(button.dataset.speed);
+        button.setAttribute('aria-pressed', films.every(film => film.playbackRate === rate));
+      }
+      update();
+    });
     video.addEventListener('seeking', () => {
       if (!seeks.has(video)) linked = false;
       update();
@@ -67,7 +91,8 @@
     others.forEach((video, i) => {
       if (video.seeking || video.paused || video.readyState < 3) return;
       const target = first.currentTime + offsets[i + 1];
-      if (Math.abs(video.currentTime - target) > .15) seek(video, target);
+      // Keep the same 150 ms of real-time tolerance in slow motion.
+      if (Math.abs(video.currentTime - target) > .15 * speed) seek(video, target);
     });
   });
 })();
