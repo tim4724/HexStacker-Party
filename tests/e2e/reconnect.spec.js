@@ -341,8 +341,11 @@ test.describe('Reconnection', () => {
     await waitForDisplayPlayers(page, 1);
 
     // The room resolves while the party is live (this is what feeds the
-    // Paper Balloon launcher's rejoin card).
-    const probe = 'https://ws.hexstacker.com/room/' + encodeURIComponent(roomCode);
+    // Paper Balloon launcher's rejoin card). Asked of the room's own machine: by
+    // code alone the relay may have to search, and answers 503 when that fails.
+    const { instance } = await displayState(page);
+    expect(instance).toBeTruthy();
+    const probe = `https://ws.hexstacker.com/room/${encodeURIComponent(roomCode)}?instance=${encodeURIComponent(instance)}`;
     expect((await fetch(probe)).status).toBe(200);
 
     // Display navigates away: pagehide sends close_room, so the relay drops
