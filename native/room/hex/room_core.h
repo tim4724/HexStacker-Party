@@ -118,7 +118,7 @@ class RoomCore {
   // a host's pause handed to a reason that lifts itself would restart the match
   // without anybody pressing Continue.
   Change pause(PauseReason reason);
-  // MANUAL and in-game AUTO need somebody left to play. NONE ends any
+  // An empty match stays frozen on AUTO after resume. NONE ends any
   // freeze for a new match, the lobby or a new room.
   Change resume(PauseReason reason);
 

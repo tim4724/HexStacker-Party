@@ -87,6 +87,30 @@ test.describe('Reconnection', () => {
     expect((await displayState(page)).disconnected).toHaveLength(1);
   });
 
+  test('Continue after the last player drops closes the menu until the player returns', async ({ page, context }) => {
+    const { roomCode } = await createRoom(page);
+    const controller = await joinController(context, roomCode, 'Alice');
+    await waitForDisplayPlayers(page, 1);
+    await controller.click('#start-btn');
+    await waitForDisplayGame(page);
+    await page.mouse.move(10, 10);
+    await page.click('#pause-btn');
+    await expect(page.locator('#pause-overlay')).toBeVisible();
+
+    const id = await controller.evaluate(() => peerIndex);
+    await controller.close();
+    await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), id, { timeout: 10000 });
+    await page.click('#pause-continue-btn');
+    await expect(page.locator('#pause-overlay')).toBeHidden();
+    await expect(page.locator('#game-toolbar')).toBeVisible();
+    expect(await displayState(page)).toMatchObject({ paused: true, pauseReason: 'auto' });
+
+    const rejoined = await scanReconnectClaim(context, roomCode, String(id));
+    await page.waitForFunction(() => !window.__TEST__.state().paused);
+    await expect(rejoined.locator('#pause-overlay')).toBeHidden();
+    await rejoined.close();
+  });
+
   test('a manual pause survives everyone disconnecting, and a rejoin does not lift it', async ({ page, context }) => {
     const { roomCode } = await createRoom(page);
     const controller = await joinController(context, roomCode, 'Alice');
@@ -132,6 +156,30 @@ test.describe('Reconnection', () => {
     await page.click('#pause-continue-btn');
     await expect(page.locator('#pause-overlay')).toBeHidden();
     expect((await displayState(page)).paused).toBe(false);
+    await rejoined.close();
+  });
+
+  test('Continue finishes an empty countdown and reveals the frozen board for rejoining', async ({ page, context }) => {
+    const { roomCode } = await createRoom(page);
+    const controller = await joinController(context, roomCode, 'Alice');
+    await waitForDisplayPlayers(page, 1);
+    const id = await controller.evaluate(() => peerIndex);
+    await controller.click('#start-btn');
+    await expect(page.locator('#countdown-overlay')).toBeVisible();
+    await page.mouse.move(10, 10);
+    await page.click('#pause-btn');
+    await expect(page.locator('#pause-overlay')).toBeVisible();
+    expect((await displayState(page)).roomState).toBe('countdown');
+    await controller.close();
+    await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), id, { timeout: 10000 });
+
+    await page.click('#pause-continue-btn');
+    await expect(page.locator('#pause-overlay')).toBeHidden();
+    await expect(page.locator('#countdown-overlay')).toBeHidden({ timeout: 8000 });
+    await page.waitForFunction(() => window.__TEST__.state().roomState === 'playing');
+    expect(await displayState(page)).toMatchObject({ paused: true, pauseReason: 'auto', elapsed: 0 });
+    const rejoined = await scanReconnectClaim(context, roomCode, String(id));
+    await page.waitForFunction(() => window.__TEST__.state().elapsed > 0);
     await rejoined.close();
   });
 

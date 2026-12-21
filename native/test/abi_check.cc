@@ -171,6 +171,39 @@ void replacementRoom() {
   CHECK(sent(drain(), "set_state") == 0);
 }
 
+// Continue dismisses the menu so the last player can see the rejoin QR.
+// The round and its music stay frozen until that seat is occupied again.
+void continueWithoutPlayers() {
+  for (const char* platform : {"web", "tvos", "androidtv"}) {
+    bootRoom(0, platform);
+    hex_event(HEX_EV_START, 0, 1);
+    for (int t = 10; t <= 3800; t += 10) hex_frame(t);
+    hex_event(HEX_EV_PAUSE, 0, 3801);
+    const double frozen = json::num_field(state(), "elapsed");
+    relay(R"({"type":"peer_left","index":1})", 3802);
+    CHECK(json::str_field(state(), "pauseReason") == "manual");
+    hex_drain();
+
+    hex_event(HEX_EV_PAUSE, 0, 3803);
+    const Value out = drain();
+    const Value* chrome = out.find("chrome");
+    const Value* pause = chrome ? chrome->find("pause") : nullptr;
+    CHECK(pause && json::str_field(*pause, "reason") == "auto");
+    CHECK(pause && pause->has("overlay") && !json::truthy(*pause, "overlay"));
+    CHECK(!out.has("audio"));
+    CHECK(json::truthy(state(), "paused"));
+    for (int t = 3810; t <= 4500; t += 10) hex_frame(t);
+    CHECK(json::num_field(state(), "elapsed") == frozen);
+
+    relay(R"({"type":"peer_joined","index":1})", 4501);
+    say(1, R"({"type":"hello"})", 4502);
+    CHECK(!json::truthy(state(), "paused"));
+    CHECK(json::str_list(drain(), "audio") == std::vector<std::string>{"music_resume"});
+    for (int t = 4510; t <= 4700; t += 10) hex_frame(t);
+    CHECK(json::num_field(state(), "elapsed") > frozen);
+  }
+}
+
 // Remote keys still reach the game while its reconnect overlay is on top.
 void controlsDuringDrop() {
   bootRoom(0, "androidtv");
@@ -675,6 +708,50 @@ void ambient() {
   CHECK(onSurface(DYNAMIC) == 0);
 }
 
+// Continue finishes the countdown so its scrim cannot cover the rejoin code.
+void continueDuringCountdown() {
+  for (const char* platform : {"web", "tvos", "androidtv"}) {
+    Display d(platform);
+    hex_event(HEX_EV_START, 0, d.t);
+    d.run(320);
+    hex_event(HEX_EV_PAUSE, 0, d.t);
+    d.present.clear();
+    relay(R"({"type":"peer_left","index":1})", d.t);
+    hex_event(HEX_EV_PLAY_PAUSE, 0, d.t);
+    CHECK(!json::truthy(state(), "paused"));
+    bool code = false;
+    for (int i = 0; i < 260; ++i) {
+      d.frame();
+      for (const Value& r : json::arr_field(d.last, "text").arr)
+        if (json::str_field(r, "qr") == "https://play.test/ABCD?claim=1#eu1") code = true;
+      for (const auto& cue : json::str_list(d.last, "audio"))
+        CHECK(cue == "beep" || cue == "go");
+    }
+    CHECK(code && onSurface(OVERLAY_TEXT) > 0);
+    CHECK(json::str_field(state(), "roomState") == "playing");
+    CHECK(json::str_field(state(), "pauseReason") == "auto");
+    CHECK(json::num_field(state(), "elapsed", -1) == 0);
+    d.join(1);
+    CHECK(json::str_list(drain(), "audio") == std::vector<std::string>{"music_start"});
+    d.run(160);
+    CHECK(json::num_field(state(), "elapsed") > 0);
+  }
+}
+
+// A return during GO misses both the usual music start and the auto-pause.
+void rejoinDuringGo() {
+  bootRoom(0);
+  hex_event(HEX_EV_START, 0, 1);
+  relay(R"({"type":"peer_left","index":1})", 2);
+  for (int t = 10; t <= 3200; t += 10) hex_frame(t);
+  const Value go = drain();
+  CHECK(go.has("chrome") && json::num_field(*go.find("chrome"), "countdown", -1) == 0);
+  say(1, R"({"type":"hello"})", 3201);
+  for (int t = 3210; t <= 3800; t += 10) hex_frame(t);
+  CHECK(json::str_list(drain(), "audio") == std::vector<std::string>{"music_start"});
+  CHECK(json::num_field(state(), "elapsed") > 0);
+}
+
 // A dropped player's board carries a code that gives the seat back.
 void rejoinCode() {
   for (const std::string platform : {"web", "airconsole"}) {
@@ -930,6 +1007,7 @@ int main() {
   pendingUntilDrained();
   staleSocket();
   replacementRoom();
+  continueWithoutPlayers();
   controlsDuringDrop();
   laneReturnsDuringDrop();
   airConsoleDepartureDuringHold();
@@ -949,6 +1027,8 @@ int main() {
   stillFrames();
   effectsClock();
   ambient();
+  continueDuringCountdown();
+  rejoinDuringGo();
   rejoinCode();
   winnerBurst();
   layout();

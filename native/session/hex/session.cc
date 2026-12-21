@@ -223,7 +223,6 @@ void Session::joined(const std::string& room, const std::vector<double>& peers) 
     thaw(PauseReason::CONNECTION);
     // A surviving lane may have brought a player back during the outage.
     resume(PauseReason::AUTO);
-    // The departures above ran under that freeze, which refuses an auto pause.
     checkEveryoneGone();
   });
 }
@@ -442,18 +441,20 @@ void Session::showDigit(int digit) {
   beepOwed_ = room_.paused();
   if (beepOwed_) return;
   if (!room_.muted()) out_.audio.push_back(digit == 0 ? Cue::GO : Cue::BEEP);
-  if (digit == 0) music(Music::PLAYING);
   runCountdown();
 }
 
 // The digit's whole time, also after a pause.
 void Session::runCountdown() {
+  if (digit_ == 0 && !room_.allParticipantsDisconnected()) music(Music::PLAYING);
   due_.arm(Timer::COUNTDOWN, now_ + (digit_ == 0 ? COUNTDOWN_GO_HOLD_MS : COUNTDOWN_STEP_MS));
 }
 
 void Session::startPlaying() {
   const double random = rng_.next() / 4294967296.0;
   startMatch(uint32_t(random * 0xFFFFFFFF));
+  // A player may have returned during GO after we skipped the music.
+  if (!room_.paused()) music(Music::PLAYING);
 }
 
 void Session::startMatch(uint32_t seed) {
@@ -561,9 +562,11 @@ void Session::thaw(PauseReason reason) {
   const RoomCore::Change change = room_.resume(reason);
   if (!change.changed) return;
   overlay_ = false;
-  if (game_) game_->resume();
-  if (music_ == Music::PAUSED) music(Music::PLAYING);
-  if (room_.state() == RoomState::COUNTDOWN) {
+  if (room_.paused()) return publish(change.publish);
+  if (game_) {
+    game_->resume();
+    music(Music::PLAYING);
+  } else if (room_.state() == RoomState::COUNTDOWN) {
     if (beepOwed_ && !room_.muted()) out_.audio.push_back(Cue::BEEP);
     beepOwed_ = false;
     runCountdown();

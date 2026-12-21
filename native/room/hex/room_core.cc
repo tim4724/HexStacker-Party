@@ -360,11 +360,10 @@ RoomCore::Change RoomCore::pause(PauseReason reason) {
 
 RoomCore::Change RoomCore::resume(PauseReason reason) {
   if (reason != PauseReason::NONE && reason != pauseReason_) return {false, Publish::NONE};
-  // An AirConsole hold can end after the last participant left during
-  // countdown. Let it finish so startMatch can arm the late-joiner grace.
-  const bool needsPlayers = reason == PauseReason::MANUAL
-      || (reason == PauseReason::AUTO && state() != RoomState::COUNTDOWN);
-  if (needsPlayers && allParticipantsDisconnected()) return {false, Publish::NONE};
+  // Finish the countdown so the rejoin codes are visible. Once playing,
+  // transfer directly to auto-pause without waking an empty match.
+  if (reason != PauseReason::NONE && state() == RoomState::PLAYING && allParticipantsDisconnected())
+    return setPauseReason(PauseReason::AUTO);
   return setPauseReason(PauseReason::NONE);
 }
 

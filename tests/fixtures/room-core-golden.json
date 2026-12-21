@@ -547,11 +547,11 @@
       "a": [
         "manual"
       ],
-      "note": "REFUSED too: no participant is back yet"
+      "note": "Continue hands the freeze to auto until a participant returns"
     },
     {
       "g": "paused",
-      "note": "the host's freeze is intact and still visible"
+      "note": "the round remains frozen with the menu dismissed"
     },
     {
       "m": "resume",
@@ -7263,14 +7263,14 @@
     },
     {
       "result": {
-        "changed": false,
-        "reason": "manual",
-        "publish": "none"
+        "changed": true,
+        "reason": "auto",
+        "publish": "now"
       },
       "snapshot": {
         "roomState": "playing",
         "hostPeerIndex": null,
-        "paused": true,
+        "paused": false,
         "displayMuted": true,
         "participants": [
           6,
@@ -7309,7 +7309,7 @@
       "snapshot": {
         "roomState": "playing",
         "hostPeerIndex": null,
-        "paused": true,
+        "paused": false,
         "displayMuted": true,
         "participants": [
           6,
@@ -7347,7 +7347,7 @@
       "result": {
         "changed": true,
         "reason": null,
-        "publish": "now"
+        "publish": "none"
       },
       "snapshot": {
         "roomState": "playing",
