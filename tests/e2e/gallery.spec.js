@@ -23,6 +23,31 @@ test('the TV gallery tour shows each scene and recovers from both disconnects', 
   expect(errors).toEqual([]);
 });
 
+test('the TV artwork gallery loads the Android banner and both layers of each Apple TV icon', async ({ page }) => {
+  await page.goto('/gallery-artwork');
+  for (const width of [800, 1280]) {
+    const stack = page.locator('.composite').filter({ has: page.locator(`img[src*="back-${width}x"]`) }).first();
+    const layers = await stack.locator('img').evaluateAll(images => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      return images.map(image => {
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let minAlpha = 255, maxAlpha = 0;
+        for (let i = 3; i < pixels.length; i += 4) {
+          minAlpha = Math.min(minAlpha, pixels[i]);
+          maxAlpha = Math.max(maxAlpha, pixels[i]);
+        }
+        return [canvas.width, canvas.height, minAlpha, maxAlpha];
+      });
+    });
+    expect(layers).toEqual([[width, width * 3 / 5, 255, 255], [width, width * 3 / 5, 0, 255]]);
+  }
+  await expect(page.locator('img[src*="/app_banner.webp?v="]')).toHaveJSProperty('naturalWidth', 640);
+});
+
 test('every display of the gallery is drawn once it has come near', async ({ page }) => {
   test.setTimeout(120000);
   const errors = errorsOf(page);

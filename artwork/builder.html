@@ -901,15 +901,11 @@
   }
 
   // ============================================================
-  // Brand lockup — canonical triad mark + Baloo 2 wordmark ("Direction A").
-  // Mirrors public/shared/brand-mark.svg and .brand-lockup in theme.css so
-  // the cover / social art can never drift from the shipped web wordmark.
+  // Original builder lockup — the triad from public/shared/brand-mark.svg
+  // and a Baloo 2 wordmark.
   // ============================================================
 
-  // The triad mark — three flat-top pillow hexes (teal top-left, red below,
-  // honey right-center), the same canonical cells as favicon.svg /
-  // brand-mark.svg. Colors are brand-fixed (not palette-driven) so the mark
-  // reads identically regardless of the exploratory palette selection.
+  // The triad keeps its colors when the builder palette changes.
   const TRIAD_CELLS = [
     { q: 0, r: 0, color: '#4ECDC4' }, // teal
     { q: 0, r: 1, color: '#FF6B6B' }, // red
@@ -921,14 +917,12 @@
   const TRIAD_W_R = 3.38, TRIAD_H_R = 3.36, TRIAD_CX_R = 0.75, TRIAD_CY_R = 0.866;
 
   // Draw the triad centered on (cx, cy) at the given overall pixel width.
-  // Uses the pillow cell painter so the corner rounding + sheen match the
-  // in-game Lv 6–10 cells and the favicon. Returns the mark's pixel height.
-  // opticalK slides the mark right toward its area centroid (0.5R) so the bright
-  // honey cell's rightward pull reads as centered — same nudge the app icons
-  // apply (0 = bbox-centered, 1 = centroid-centered). See tvos-icon.html.
+  // Returns the mark's pixel height. opticalK moves the center from the
+  // bounding box (0) to the area centroid (1). See the triad's OPTICAL_K
+  // in generate-favicon-svg.js.
   function drawTriadMark(ctx, cx, cy, markW, opticalK) {
     const R = markW / TRIAD_W_R;
-    const drawR = R * 0.94;   // gap between adjacent cells (matches favicon)
+    const drawR = R * 0.94;   // gap between adjacent cells
     const hexH = SQRT3 * R;
     const nudgeX = (opticalK || 0) * (TRIAD_CX_R - 0.5) * R;   // 0.5R = area centroid x
     const offX = cx - TRIAD_CX_R * R + nudgeX;
@@ -1055,10 +1049,7 @@
       title: 'HEX STACKER', subtitle: 'PARTY',
       subtitleColor: '#FFF3C2',
       showTitle: true, titleSize: 150, titleY: 512,
-      // Oversized triad mark leads the stacked lockup so the square store cover
-      // reads as the brand icon, not a small logo on empty gradient. markOpticalK
-      // slides the triad right toward its centroid (matches the app icons); the
-      // gaps give the enlarged mark room to breathe above the wordmark.
+      // Center the enlarged triad optically above the wordmark.
       markScale: 2.6, markOpticalK: 0.4, gapMark: 0.8, gapSub: 0.32,
       pieces: [],
       selectedPiece: -1,

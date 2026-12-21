@@ -18,6 +18,7 @@ const fs = require('fs');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const OUT = path.join(__dirname, 'output');
+const { openIconPage, renderIcon } = require('../tv-icon.js');
 const LOCALES = require('./locales.json');
 const shotsDir = (app) => path.join(ROOT, 'scripts/gallery/shots', app === 'en' ? 'tvos' : `tvos-${app}`);
 
@@ -95,15 +96,8 @@ async function renderPlayGraphics(browser) {
   if (err) throw new Error(`builder.html reported: ${err}`);
   await feature.screenshot({ path: path.join(OUT, 'play-feature-graphic.png') });
 
-  const banner = await browser.newPage();
-  await banner.goto(`file://${path.join(ROOT, 'artwork/tvos-icon.html')}`);
-  await banner.waitForFunction(() => window.__TVOS_READY__ === true);
-  await banner.evaluate(async () => { await document.fonts.load('800 100px "Baloo 2"'); await document.fonts.ready; });
-  const url = await banner.evaluate(() => window.renderBanner({ w: 1280, h: 720 }));
-  const tmp = path.join(OUT, '_banner.png');
-  fs.writeFileSync(tmp, Buffer.from(url.replace(/^data:image\/png;base64,/, ''), 'base64'));
-  flatten(tmp, path.join(OUT, 'play-tv-banner.png'));
-  fs.unlinkSync(tmp);
+  const banner = await openIconPage(browser);
+  fs.writeFileSync(path.join(OUT, 'play-tv-banner.png'), await renderIcon(banner, 'banner', 1280, 720));
   console.log('Play feature graphic + TV banner');
 }
 

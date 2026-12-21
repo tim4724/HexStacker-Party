@@ -1,25 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 
-// Renders the Android raster assets from the same brand primitives as the
-// tvOS icon (artwork/tvos-icon.html):
-//   - legacy launcher mipmaps (ic_launcher / ic_launcher_round) matching the
-//     adaptive icon vectors (with minSdk 28 they are only fallbacks)
-//   - the leanback banner (mipmap-*/app_banner.webp) at every density — the
-//     brand lockup with the real Baloo 2 wordmark, which vectors can only
-//     approximate
-// Encodes lossless webp via cwebp (brew install webp).
-//
+// Render Android TV banners and pre-adaptive launcher icons with the same
+// badge and Outfit wordmark as tvOS. Needs cwebp (brew install webp).
 //   node artwork/generate-android-icons.js
 
 const { chromium } = require('playwright');
-const { execFileSync } = require('child_process');
-const path = require('path');
-const os = require('os');
-const fs = require('fs');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const { openIconPage, renderIcon } = require('./tv-icon.js');
 
 const ROOT = path.resolve(__dirname, '..');
-const PAGE = path.resolve(__dirname, 'tvos-icon.html');
 const RES = path.resolve(ROOT, 'android/tv/src/main/res');
 
 // Standard 48dp launcher ladder.
@@ -28,53 +20,23 @@ const SHAPES = [['square', 'ic_launcher'], ['round', 'ic_launcher_round']];
 // Leanback banner ladder (16:9, xhdpi baseline 320x180).
 const BANNERS = [['mdpi', 160, 90], ['hdpi', 240, 135], ['xhdpi', 320, 180], ['xxhdpi', 480, 270], ['xxxhdpi', 640, 360]];
 
-function writeDataUrl(dataUrl, dest) {
-  const b64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(dest, Buffer.from(b64, 'base64'));
-}
-
 (async () => {
-  try {
-    execFileSync('cwebp', ['-version'], { stdio: 'ignore' });
-  } catch {
-    console.error('cwebp not found — install with: brew install webp');
-    process.exit(1);
-  }
-
+  execFileSync('cwebp', ['-version'], { stdio: 'ignore' });
   const browser = await chromium.launch();
-  const page = await browser.newPage();
-  await page.goto(`file://${PAGE}`);
-  await page.waitForFunction(() => window.__TVOS_READY__ === true);
-  // The banner wordmark needs the brand font loaded before first paint.
-  await page.evaluate(async () => {
-    await document.fonts.load('800 100px "Baloo 2"');
-    await document.fonts.ready;
-  });
-
-  const render = (spec) => page.evaluate((s) => window.renderLauncherIcon(s), spec);
-  const renderBanner = (w, h) => page.evaluate((s) => window.renderBanner(s), { w, h });
-  const toWebp = (png, dest) => execFileSync('cwebp', ['-lossless', '-z', '9', '-quiet', png, '-o', dest]);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hexicons-'));
-
-  for (const [density, size] of DENSITIES) {
-    for (const [shape, name] of SHAPES) {
-      const png = path.join(tmp, `${name}-${density}.png`);
-      writeDataUrl(await render({ size, shape }), png);
-      const dest = path.join(RES, `mipmap-${density}`, `${name}.webp`);
-      toWebp(png, dest);
+  try {
+    const page = await openIconPage(browser);
+    async function write(density, name, mode, width, height) {
+      const dest = path.join(RES, 'mipmap-' + density, name + '.webp');
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const png = await renderIcon(page, mode, width, height);
+      execFileSync('cwebp', ['-lossless', '-z', '9', '-quiet', '-o', dest, '--', '-'], { input: png });
       console.log('asset  ', path.relative(ROOT, dest));
     }
+    for (const [density, size] of DENSITIES) {
+      for (const [shape, name] of SHAPES) await write(density, name, 'launcher ' + shape, size, size);
+    }
+    for (const [density, w, h] of BANNERS) await write(density, 'app_banner', 'banner', w, h);
+  } finally {
+    await browser.close();
   }
-  for (const [density, w, h] of BANNERS) {
-    const png = path.join(tmp, `app_banner-${density}.png`);
-    writeDataUrl(await renderBanner(w, h), png);
-    const dest = path.join(RES, `mipmap-${density}`, 'app_banner.webp');
-    toWebp(png, dest);
-    console.log('asset  ', path.relative(ROOT, dest));
-  }
-  fs.rmSync(tmp, { recursive: true, force: true });
-
-  await browser.close();
-  console.log('\nDone.');
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch(err => { console.error(err); process.exitCode = 1; });

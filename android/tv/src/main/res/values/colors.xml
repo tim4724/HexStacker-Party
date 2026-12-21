@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- public/shared/theme.css bg-primary. Only the theme's window background needs an
-         XML resource; every other chrome colour lives in Compose (ui/Tokens.kt). -->
+    <!-- The window and adaptive icon share public/shared/theme.css bg-primary. -->
     <color name="brand_background">#141C33</color>
 </resources>

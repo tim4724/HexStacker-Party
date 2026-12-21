@@ -37,10 +37,7 @@
     min-width: 0;
   }
   figure.wide { grid-column: 1 / -1; }
-  /* The mat is deliberately LIGHTER than every shipped asset's dark-plum
-     background (they cluster around #171324–#241E38), and the 12px padding
-     keeps a strip of it visible around even full-bleed art, so each graphic's
-     outer edge reads instead of blending into the card. */
+  /* The lighter mat keeps the edge of dark, full-bleed artwork visible. */
   .frame {
     border-radius: 6px;
     overflow: hidden;
@@ -100,31 +97,33 @@
 
 <main class="art-body">
 <p class="art-intro">
-  Every brand asset that ships (or generates what ships), in one page. Checked-in
-  assets always render; on the deployed host, the tvOS/Android source dirs the
-  game image doesn't bundle are served by the gallery pod. The tvOS icon cards
-  composite the shipped Back/Front layers live, so they show the real assembled
-  pixels. The brand mark is the <strong>piece badge</strong>: the game's
-  <code>d</code> piece (grid rotation 5) in the party colorway.
+  The TV apps share the <strong>Two players</strong> badge. The teal and coral
+  faces use the same beveled tiles as the game. Apple TV previews combine the
+  actual back and front layers from the app. The web icons keep their four tiles.
 </p>
 
 <h2>tvOS App Icon</h2>
-<p class="art-regen">regen: <code>node artwork/generate-tvos-icons.js</code> — layered 2-deep (Back = plum + shadow, Front = badge) for the Home Screen parallax</p>
+<p class="art-regen">Regenerate both layers with <code>node artwork/generate-tvos-icons.js</code></p>
 <div class="grid">
   <figure>
-    <div class="frame"><img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png" alt="tvOS icon back layer"></div>
-    <figcaption>Back layer (opaque) — flat plum + badge drop shadow
+    <div class="frame"><img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png?v=__APP_V__" alt="tvOS icon back layer"></div>
+    <figcaption>Back layer — midnight blue with faint game pieces
       <span class="path">appletv/…/App Icon.imagestack/Back.imagestacklayer (800x480 @2x)</span>
     </figcaption>
   </figure>
   <figure>
-    <div class="frame alpha"><img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png" alt="tvOS icon front layer"></div>
-    <figcaption>Front layer (alpha) — the badge; floats over its shadow in parallax
+    <div class="frame alpha"><img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png?v=__APP_V__" alt="tvOS icon front layer"></div>
+    <figcaption>Front layer — Two players and the lobby wordmark on transparency
       <span class="path">appletv/…/App Icon.imagestack/Front.imagestacklayer (800x480 @2x)</span>
     </figcaption>
   </figure>
   <figure>
-    <div class="frame"><img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon%20-%20App%20Store.imagestack/Front.imagestacklayer/Content.imageset/appstore-front-1280x768.png" alt="App Store icon front layer" style="background:#241E38"></div>
+    <div class="frame">
+      <div class="composite">
+        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon%20-%20App%20Store.imagestack/Back.imagestacklayer/Content.imageset/appstore-back-1280x768.png?v=__APP_V__" alt="">
+        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon%20-%20App%20Store.imagestack/Front.imagestacklayer/Content.imageset/appstore-front-1280x768.png?v=__APP_V__" alt="App Store icon with the Two players badge and HexStacker Party wordmark">
+      </div>
+    </div>
     <figcaption>App Store icon — same composition at 1280x768
       <span class="path">appletv/…/App Icon - App Store.imagestack</span>
     </figcaption>
@@ -132,8 +131,8 @@
   <figure>
     <div class="frame">
       <div class="composite">
-        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png" alt="">
-        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png" alt="tvOS icon, Back and Front layers composited">
+        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png?v=__APP_V__" alt="">
+        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png?v=__APP_V__" alt="tvOS icon, Back and Front layers composited">
       </div>
     </div>
     <figcaption>Flattened composite — the shipped Back + Front layers, stacked live
@@ -143,8 +142,8 @@
   <figure>
     <div class="frame">
       <div class="composite small">
-        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png" alt="">
-        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png" alt="tvOS icon at the unfocused shelf size">
+        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png?v=__APP_V__" alt="">
+        <img src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png?v=__APP_V__" alt="tvOS icon at the unfocused shelf size">
       </div>
     </div>
     <figcaption>True unfocused shelf size, 300x180 — same layers, live
@@ -155,16 +154,16 @@
     <div class="frame">
       <div class="parallax">
         <div class="tile" style="--t:-1">
-          <img class="back" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png" alt="">
-          <img class="front" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png" alt="">
+          <img class="back" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png?v=__APP_V__" alt="">
+          <img class="front" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png?v=__APP_V__" alt="">
         </div>
         <div class="tile" style="--t:0">
-          <img class="back" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png" alt="">
-          <img class="front" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png" alt="">
+          <img class="back" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png?v=__APP_V__" alt="">
+          <img class="front" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png?v=__APP_V__" alt="">
         </div>
         <div class="tile" style="--t:1">
-          <img class="back" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png" alt="">
-          <img class="front" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png" alt="">
+          <img class="back" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Back.imagestacklayer/Content.imageset/back-800x480.png?v=__APP_V__" alt="">
+          <img class="front" src="/gallery-assets/appletv/Sources/HexStackerTV/Assets.xcassets/App%20Icon%20%26%20Top%20Shelf%20Image.brandassets/App%20Icon.imagestack/Front.imagestacklayer/Content.imageset/front-800x480.png?v=__APP_V__" alt="">
         </div>
       </div>
     </div>
@@ -192,32 +191,31 @@
 </div>
 
 <h2>Android TV</h2>
-<p class="art-regen">regen: <code>node artwork/generate-android-vectors.js</code> (adaptive-icon foreground vector) + <code>node artwork/generate-android-icons.js</code> (legacy mipmaps, leanback banner — needs <code>cwebp</code>)</p>
+<p class="art-regen">Regenerate adaptive icons with <code>node artwork/generate-android-vectors.js</code> and legacy icons and banners with <code>node artwork/generate-android-icons.js</code> (requires <code>cwebp</code>)</p>
 <div class="grid">
   <figure>
-    <div class="frame"><img src="/gallery-assets/android/tv/src/main/res/mipmap-xxxhdpi/app_banner.webp" alt="Leanback banner"></div>
-    <figcaption>Leanback banner — Orbitron wordmark + falling-piece motif (Google requires the app name in-banner, checklist TV-BN)
+    <div class="frame"><img src="/gallery-assets/android/tv/src/main/res/mipmap-xxxhdpi/app_banner.webp?v=__APP_V__" alt="Leanback banner"></div>
+    <figcaption>Leanback banner — Two players and the HexStacker Party wordmark in Outfit
       <span class="path">android/tv/src/main/res/mipmap-*/app_banner.webp (16:9, 5 densities)</span>
     </figcaption>
   </figure>
   <figure>
-    <div class="frame alpha"><img src="/gallery-assets/android/tv/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" alt="Launcher icon (square)" style="width:192px"></div>
+    <div class="frame alpha"><img src="/gallery-assets/android/tv/src/main/res/mipmap-xxxhdpi/ic_launcher.webp?v=__APP_V__" alt="Launcher icon (square)" style="width:192px"></div>
     <figcaption>Legacy launcher icon, square mask (192px xxxhdpi)
       <span class="path">android/tv/src/main/res/mipmap-*/ic_launcher.webp</span>
     </figcaption>
   </figure>
   <figure>
-    <div class="frame alpha"><img src="/gallery-assets/android/tv/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" alt="Launcher icon (round)" style="width:192px"></div>
+    <div class="frame alpha"><img src="/gallery-assets/android/tv/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp?v=__APP_V__" alt="Launcher icon (round)" style="width:192px"></div>
     <figcaption>Legacy launcher icon, round mask (192px xxxhdpi)
       <span class="path">android/tv/src/main/res/mipmap-*/ic_launcher_round.webp</span>
     </figcaption>
   </figure>
   <figure>
     <div class="frame" style="padding:16px; text-align:center; justify-content:flex-start;">
-      <span style="color:#9a9ac0; font-size:13px; line-height:1.6;">Adaptive icon = VectorDrawables (no browser render):<br>
-      <code>drawable/ic_launcher_foreground.xml</code> — the badge, generated<br>
-      <code>drawable/ic_launcher_background.xml</code> — plum radial, hand-authored<br>
-      The legacy webps above mirror them 1:1.</span>
+      <span style="color:#9a9ac0; font-size:13px; line-height:1.6;">Android supplies the mask.<br>
+      <code>ic_launcher_foreground.xml</code> draws the badge on the app's midnight background.<br>
+      <code>ic_launcher_monochrome.xml</code> outlines the tiles for themed icons.</span>
     </div>
     <figcaption>Adaptive icon vectors (API 26+ path, what devices actually show)
       <span class="path">android/tv/src/main/res/drawable/ic_launcher_*.xml + mipmap-anydpi-v26/</span>
