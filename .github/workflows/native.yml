@@ -29,7 +29,8 @@ jobs:
   conformance:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Not macos-latest: GitHub has left that queue without a runner for a whole run.
+        os: [ubuntu-latest, xcode-27]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
