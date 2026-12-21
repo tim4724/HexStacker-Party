@@ -6,12 +6,13 @@
 <style>
   body { margin: 0; background: var(--bg-primary); }
   .display-img { display: block; width: 100%; }
-  /* Keep each board centred in its third. Overlay the phone at the right edge. */
+  /* generate.js sets left to the board's right edge. The phone covers its
+     corner and ends short of the next board. */
   .phone {
     position: absolute;
     bottom: 3%;
     width: 92px;
-    right: calc((2 - var(--slot)) * 100% / 3 + 16px);
+    margin-left: -52px;
     background: var(--bg-primary);
     border: 3px solid;
     border-radius: 17px;
@@ -32,7 +33,7 @@
   .phone img { display: block; width: 100%; }
 </style>
 <img class="display-img" alt="">
-<div class="phone" style="--slot:0"><img alt=""></div>
-<div class="phone" style="--slot:1"><img alt=""></div>
-<div class="phone" style="--slot:2"><img alt=""></div>
+<div class="phone"><img alt=""></div>
+<div class="phone"><img alt=""></div>
+<div class="phone"><img alt=""></div>
 </html>

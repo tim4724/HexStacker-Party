@@ -23,7 +23,10 @@ async function capture(browser, route, width, height, hide) {
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
-    return 'data:image/png;base64,' + (await page.screenshot({ animations: 'disabled' })).toString('base64');
+    const src = 'data:image/png;base64,' + (await page.screenshot({ animations: 'disabled' })).toString('base64');
+    // Only the display lays out boards.
+    const boards = await page.evaluate(() => window.__TEST__.state?.().layout.map(({plate}) => plate.x + plate.w));
+    return { src, boards };
   } finally {
     await page.close();
   }
@@ -35,7 +38,7 @@ async function generate() {
     const phones = [];
     for (let i = 0; i < 3; i++) {
       const route = '/ARTW?test=1&scenario=playing&lang=en&color=' + i + '&name=' + encodeURIComponent(NAMES[i]);
-      const src = await capture(browser, route, 320, 640, '#latency-display');
+      const { src } = await capture(browser, route, 320, 640, '#latency-display');
       phones.push({ src, color: PLAYER_COLORS[i] });
     }
     for (const [ratio, height] of [['2x1', 640], ['16x9', 720]]) {
@@ -44,8 +47,9 @@ async function generate() {
       const page = await browser.newPage({ viewport: {width: 1280, height}, deviceScaleFactor: 2 });
       await page.goto(pathToFileURL(path.join(__dirname, 'banner.html')).href);
       await page.evaluate(async ({display, phones}) => {
-        document.querySelector('.display-img').src = display;
+        document.querySelector('.display-img').src = display.src;
         document.querySelectorAll('.phone').forEach((phone, i) => {
+          phone.style.left = display.boards[i] + 'px';
           phone.style.borderColor = phones[i].color;
           phone.querySelector('img').src = phones[i].src;
         });
