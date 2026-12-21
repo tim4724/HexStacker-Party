@@ -1,7 +1,7 @@
 name: Filament Android SDK
 description: >-
   The Filament fork of native/filament.pin at $FILAMENT_SRC, the NDK it pins, and
-  its Android SDK for both ABIs plus the host matc, restored from the cache or
+  its OpenGL ES Android SDK for both ABIs plus the host matc, restored from the cache or
   built and saved there. native/scripts/build-android.sh builds on top of it.
 
 # One definition for android.yml, release.yml and filament-cache.yml, which keeps
@@ -49,7 +49,7 @@ runs:
         path: |
           ${{ runner.temp }}/filament/out/android-release
           ${{ runner.temp }}/filament/out/prebuilt-tools-release/tools/matc/matc
-        key: filament-android-${{ steps.pin.outputs.commit }}
+        key: filament-android-gles-${{ steps.pin.outputs.commit }}
 
     # clang, because Filament rejects GCC. `|| true` covers the AAR build.sh makes
     # after it has installed the slices, which wants another JDK and which nothing
@@ -67,8 +67,10 @@ runs:
         sudo apt-get install -y ninja-build clang libc++-dev libc++abi-dev \
           libglu1-mesa-dev libxi-dev libxcomposite-dev libxxf86vm-dev \
           mesa-common-dev
-        ./build.sh -i -q armeabi-v7a -p android release || true
-        ./build.sh -i -q arm64-v8a   -p android release || true
+        # The Android host and its materials use OpenGL ES. Filament's -v
+        # excludes the otherwise linked Vulkan backend from both slices.
+        ./build.sh -i -v -q armeabi-v7a -p android release || true
+        ./build.sh -i -v -q arm64-v8a   -p android release || true
         for abi in armeabi-v7a arm64-v8a; do
           test -f "out/android-release/filament/lib/$abi/libfilament.a"
         done
@@ -81,4 +83,4 @@ runs:
         path: |
           ${{ runner.temp }}/filament/out/android-release
           ${{ runner.temp }}/filament/out/prebuilt-tools-release/tools/matc/matc
-        key: filament-android-${{ steps.pin.outputs.commit }}
+        key: filament-android-gles-${{ steps.pin.outputs.commit }}

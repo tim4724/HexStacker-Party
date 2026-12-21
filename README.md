@@ -161,6 +161,16 @@ browser engine and build stamps in the same change.
 
 ### Building the TV apps
 
+Android TV uses OpenGL ES. CI builds Filament with `-v` to omit the unused
+Vulkan backend. To match it locally, run the following in the pinned Filament
+checkout with `ANDROID_HOME` set. The `-f` flag refreshes existing CMake options.
+
+```bash
+./build.sh -f -i -v -q armeabi-v7a,arm64-v8a -p android release
+```
+
+Build each app from the game repository root.
+
 ```bash
 # Android TV: the engine for both ABIs, then the app
 bash native/scripts/build-android.sh both

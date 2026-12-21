@@ -121,6 +121,15 @@ test('the Filament actions restore what they save', () => {
   }
 });
 
+test('the Android SDK excludes Vulkan for both architectures and uses a separate cache', () => {
+  const action = read('.github/actions/filament-android-sdk/action.yml');
+  assert.match(action, /key: filament-android-gles-/);
+  for (const abi of ['armeabi-v7a', 'arm64-v8a']) {
+    const command = action.split('\n').find(line => line.includes('./build.sh ') && line.includes(abi));
+    assert.ok(command?.includes(' -v '), abi);
+  }
+});
+
 test('Xcode is chosen in exactly one place', () => {
   const copies = workflows.filter((w) => w.yaml.includes('xcode-select')).map((w) => w.name);
   assert.deepEqual(copies, [], 'use ./.github/actions/select-xcode');

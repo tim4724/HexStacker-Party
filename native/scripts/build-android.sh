@@ -32,6 +32,11 @@ JNILIBS="$ROOT/android/tv/src/main/jniLibs"
 SYMBOLS="$NATIVE/build/android-symbols"
 LLVM_BIN="$NDK/toolchains/llvm/prebuilt/$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64/bin"
 
+print_sdk_build() {
+  printf '    cd %q\n' "$FILAMENT_SRC" >&2
+  printf '    ANDROID_HOME=%q ./build.sh -f -i -v -q %s -p android release\n' "$ANDROID_HOME" "$1" >&2
+}
+
 build_abi() {
   local abi="$1"
   local dir="$NATIVE/build/android-$abi"
@@ -41,8 +46,7 @@ build_abi() {
   if [ ! -f "$SDK_ROOT/lib/$abi/libfilament.a" ]; then
     echo "build-android.sh: no Filament $abi slice under $SDK_ROOT" >&2
     echo "  Build it in the pinned checkout (about 25 min):" >&2
-    echo "    cd $FILAMENT_SRC" >&2
-    echo "    ANDROID_HOME=$ANDROID_HOME ./build.sh -i -q $abi -p android release" >&2
+    print_sdk_build "$abi"
     exit 1
   fi
 
@@ -64,10 +68,17 @@ build_abi() {
     -DFILAMENT_SDK="$SDK_ROOT" >/dev/null
   cmake --build "$dir" --target hexcore_android --parallel
 
+  # A shared SDK can include Vulkan even at the right pin. An old archive
+  # can also survive a rebuild, so check the linked driver before stripping.
+  if "$LLVM_BIN/llvm-nm" --defined-only "$dir/libhexcore.so" | grep -F 'VulkanDriver' >/dev/null; then
+    echo "build-android.sh: $abi includes unused Vulkan code. To match the smaller CI build, run:" >&2
+    print_sdk_build "$abi"
+  fi
+
   # STRIPPED on the way in: unstripped it carries Filament's debug symbols.
   mkdir -p "$JNILIBS/$abi"
   "$LLVM_BIN/llvm-strip" -o "$JNILIBS/$abi/libhexcore.so" "$dir/libhexcore.so"
-  ls -l "$JNILIBS/$abi/libhexcore.so" | awk '{printf "    %s  %s\n", $5, $9}'
+  wc -c "$JNILIBS/$abi/libhexcore.so"
 
   # The unstripped copy, kept by build id: the .so exports JNI_OnLoad only, so
   # a tombstone's frames need it.
