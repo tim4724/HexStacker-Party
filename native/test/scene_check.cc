@@ -1020,6 +1020,32 @@ bool same(const Quads& a, const Quads& b) {
   return a.v.size() == b.v.size() && (a.v.empty() || !std::memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vertex)));
 }
 
+// A gap in the falling stack first blinks at its final position.
+void gapAfterClear() {
+  const PlayerSpec player = {1, 1};
+  const auto game = std::make_unique<Game>(&player, 1, 1);
+  game->init();
+  Board& b = game->seats[0].board;
+  SeatPicture picture;
+  readSeat(*game, 0, picture);
+  b.piece = Piece();
+  for (int8_t col = 0; col < COLS; col++) {
+    b.grid[TOTAL_ROWS - 1][col] = 1;
+    b.clearingCells.push({col, TOTAL_ROWS - 1});
+  }
+  std::fill_n(b.grid[TOTAL_ROWS - 2], COLS - 1, uint8_t(1));
+  b.gridVersion++;
+  b.clearingTimer = LINE_CLEAR_DELAY_MS;
+  Lock lock;
+  b.tick(LINE_CLEAR_DELAY_MS - 1, lock);
+  readSeat(*game, 0, picture);
+  EXPECT(picture.nearClear.count == 0);
+  b.tick(1, lock);
+  readSeat(*game, 0, picture);
+  EXPECT(picture.nearClear.count == 1);
+  EXPECT(picture.nearClear[0].col == COLS - 1 && picture.nearClear[0].row == VISIBLE_ROWS - 1);
+}
+
 // One input at a time on boards where nothing else moves. It has to show at once,
 // and every frame after it has to be what a forced redraw paints.
 void changes() {
@@ -1263,6 +1289,6 @@ int main(int argc, char** argv) {
   std::string fixtures, out;
   if (corpus::wants_record(argc, argv, &fixtures, &out)) return corpus::record(fixtures + CORPUS, out + CORPUS, recompute);
   if (argc != 2) { std::fprintf(stderr, "usage: %s <fixtures>\n", argv[0]); return 2; }
-  for (const auto check : {ambient, slots, requests, fits, changes, transitions, pages, garbageLanding, capacity}) check();
+  for (const auto check : {ambient, slots, requests, fits, gapAfterClear, changes, transitions, pages, garbageLanding, capacity}) check();
   return replay(argv[1] + std::string(CORPUS)) || failed ? 1 : 0;
 }
