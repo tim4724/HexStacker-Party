@@ -1,10 +1,10 @@
 name: tvOS
 
-# Two parallel jobs (one toolchain invocation per concern): the SwiftPM kit
-# suites, and the UI-test bundle that builds the app and captures the per-state
-# screenshot gallery on a booted Apple TV simulator. The screenshot job is the
-# critical path (the TV Gallery workflow polls for this workflow's completion),
-# so nothing else rides in it.
+# The UI-test bundle, which builds the app and captures the per-state screenshot
+# gallery on a booted Apple TV simulator, then the SwiftPM kit suites. One job,
+# although the TV Gallery workflow waits for both: GitHub is short of macOS
+# runners and cancels a job that finds none within 15 minutes, so a second job
+# is a second chance of that.
 #
 # A hosted runner's simulator cannot run the renderer, so HEXNOGPU leaves the
 # boards out: this proves the chrome and the link, the boards need a real Mac.
@@ -37,21 +37,6 @@ permissions:
   contents: read
 
 jobs:
-  # Parallel to the screenshot job: separate build dirs, no shared artifacts.
-  kit-tests:
-    runs-on: xcode-27
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: ./.github/actions/select-xcode
-
-      - name: Kit test suites (relay socket, addresses, chrome document)
-        working-directory: appletv
-        run: swift test
-
   build-test-screenshots:
     runs-on: xcode-27
     timeout-minutes: 150   # minutes, but for a Filament build after a pin bump
@@ -197,3 +182,9 @@ jobs:
           name: tvos-screenshots
           path: appletv/screenshots
           if-no-files-found: error
+
+      # Last, and also after a UI-test failure, so neither result hides the other.
+      - name: Kit test suites (relay socket, addresses, chrome document)
+        if: ${{ !cancelled() }}
+        working-directory: appletv
+        run: swift test
