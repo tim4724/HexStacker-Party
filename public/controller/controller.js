@@ -52,9 +52,7 @@ function handleMessage(data) {
           lastPongRttHalf = Math.round((Date.now() - data.t) / 2);
           if (!fastlaneLive()) updateLatencyDisplay(lastPongRttHalf);
         }
-        if (party) party.resetReconnectCount();
-        clearTimeout(disconnectedTimer);
-        reconnectOverlay.classList.add('hidden');
+        // A pong cannot confirm our seat or complete a reconnect.
         break;
       case MSG.ERROR:
         // Display-originated errors (a full room)
@@ -109,29 +107,23 @@ clientId = hadStoredId || generateClientId();
 // connecting state. AirConsole has no relay to ask; gallery iframes carry
 // ?scenario= and never hit a relay.
 var isScenario = !!new URLSearchParams(location.search).get('scenario');
-if (!window.airconsole && !isScenario) {
+var probeActive = !window.airconsole && !isScenario;
+if (probeActive) {
   var isNewClient = !hadStoredId && !rejoinToken && !legacyRejoinId;
-  var relayHttpUrl = RELAY_URL.replace(/^wss:\/\//, 'https://').replace(/^ws:\/\//, 'http://');
+  var relayHttpUrl = RELAY_URL.replace(/^ws/, 'http');
+  var probePin = instanceId;
   fetch(relayHttpUrl + '/room/' + encodeURIComponent(roomCode) + (instanceId ? '?instance=' + encodeURIComponent(instanceId) : ''))
-    .then(function (res) {
-      // Bail if the user has already moved past the name screen — a slow
-      // probe arriving after a successful join would otherwise evict them.
-      if (currentScreen !== 'name') return;
+    .then(async function (res) {
+      // joined can arrive while the name screen is waiting for its first snapshot.
+      if (!probeActive || probePin !== instanceId) return;
+      if (!res.ok && probePin) return retryRoomLookup(party);
       if (res.status === 404) return bailToWelcome('room_not_found');
-      // Only treat full as fatal for fresh joiners — reconnects with a
-      // stored clientId swap into their existing slot on the relay.
-      if (!isNewClient) return;
-      return res.json().then(function (info) {
-        if (currentScreen !== 'name') return;
-        if (info && info.clients >= info.maxClients) bailToWelcome('game_full');
-      });
+      if (!res.ok || !isNewClient) return;
+      var info = await res.json();
+      if (probeActive && probePin === instanceId && info && info.clients >= info.maxClients) bailToWelcome('game_full');
     })
     .catch(function () {
-      // A pin (#<instance>) to a relay machine that no longer exists gets Fly's
-      // bare 400 without CORS headers, seen here as a network error, and the
-      // WebSocket fails silently too. A gone machine means a gone room (a real
-      // network blip bails too, accepted). Unpinned links get a readable 404.
-      if (instanceId && currentScreen === 'name') bailToWelcome('room_not_found');
+      if (probeActive && instanceId) retryRoomLookup(party);
     });
 }
 
@@ -697,7 +689,7 @@ bindTap(startBtn, function () {
 // readout is optimistic, and pendingLevel is what keeps the throttled echo of
 // the PREVIOUS level from reverting it (see applyOwnIdentity).
 function stepStartLevel(next) {
-  if (next === startLevel) return;
+  if (next === startLevel || (party && !party.connected)) return;
   haptic('button');
   startLevel = next;
   pendingLevel = next;
@@ -792,7 +784,7 @@ document.addEventListener('visibilitychange', function () {
     return;
   }
   if (gameCancelled) return;
-  if (currentScreen === 'name' && !playerColor) return;
+  if (currentScreen === 'name' && !party) return;
 
   // If returning to an already-paused or results screen, drop the
   // anti-misclick gate — see the .pause-overlay--ready and
@@ -808,7 +800,7 @@ document.addEventListener('visibilitychange', function () {
   // If the WebSocket died while backgrounded, party.onClose will
   // trigger reconnection automatically.
   if (party && party.connected) {
-    startPing();
+    if (peerIndex != null) startPing();
   } else {
     connect();
   }

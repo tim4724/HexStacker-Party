@@ -66,7 +66,8 @@ async function fakeRoomNotFound(page) {
 // network error. The socket never answers.
 const GONE_PIN_URL = '/ZZZZ?test=1#d8901edb095111';
 async function fakeGonePin(page) {
-  await page.route(/\/room\/ZZZZ/, (route) => route.abort());
+  await page.route(/\/room\/ZZZZ/, route => route.request().url().includes('instance=')
+    ? route.abort() : route.fulfill({ status: 404, body: '' }));
   await page.routeWebSocket(/ws\.hexstacker\.com/, () => {});
 }
 

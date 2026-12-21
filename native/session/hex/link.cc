@@ -56,6 +56,14 @@ void Link::close() {
   socket_ = NONE;
 }
 
+// Boot has no clock. Start timing the dial on the first timed call after
+// the host took the open request. The handshake gets its own deadline below.
+void Link::watchOpening(double nowMs) {
+  if (socket_ == CONNECTING && current() && !due_.armed(Timer::ROOM_REPLY, NO_PEER)) {
+    due_.arm(Timer::ROOM_REPLY, nowMs + CREATE_TIMEOUT_MS);
+  }
+}
+
 void Link::opened(double nowMs) {
   if (socket_ != CONNECTING) return;
   socket_ = OPEN;

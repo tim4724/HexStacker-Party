@@ -74,6 +74,28 @@ function bailToWelcome(toastKey, keepClientId) {
   location.replace(toastKey ? '/?bail=' + encodeURIComponent(toastKey) : '/');
 }
 
+// Only a confirmed miss ends the session. A failed route can still
+// reach the same room through the relay's code-only discovery.
+var latestLookup = 0;
+async function retryRoomLookup(connection) {
+  const request = ++latestLookup;
+  const pin = instanceId;
+  if (!pin) return;
+  const path = '/' + encodeURIComponent(roomCode);
+  try {
+    const response = await fetch(RELAY_URL.replace(/^ws/, 'http') + '/room' + path);
+    if (gameCancelled || party !== connection || instanceId !== pin || request !== latestLookup) return;
+    if (response.status === 404) return bailToWelcome('room_not_found');
+    if (!response.ok) return;
+    instanceId = null;
+    if (connection) {
+      connection.relayUrl = RELAY_URL + path;
+      // Replace any socket still waiting for admission on the stale pin.
+      connection.reconnectNow();
+    }
+  } catch (_) { /* The socket retries with backoff. */ }
+}
+
 function connect() {
   // Gallery iframes load with ?scenario=; never open a real relay socket
   // for those, even if localStorage somehow holds a stored clientId for
@@ -89,7 +111,8 @@ function connect() {
   // Path-routed WS so the relay can pin us to the instance the room lives on.
   var relayUrl = RELAY_URL + '/' + encodeURIComponent(roomCode)
     + (instanceId ? '?instance=' + encodeURIComponent(instanceId) : '');
-  party = new PartyConnection(relayUrl, { clientId: clientId });
+  party = new PartyConnection(relayUrl, { clientId: clientId, attemptTimeoutMs: 8000 });
+  var joined = false;
 
   // Open a P2P DataChannel fastlane to the display (always slot 0) for
   // latency-sensitive input messages. The signaling envelopes ride on the
@@ -145,6 +168,10 @@ function connect() {
 
   party.onProtocol = function (type, msg) {
     if (type === 'joined') {
+      joined = true;
+      probeActive = false;
+      latestLookup++;
+      pendingLevel = null;
       peerIndex = msg.index;
       startPing();
       if (currentScreen !== 'game') haptic('button');
@@ -215,7 +242,10 @@ function connect() {
         });
       }
     } else if (type === 'error') {
-      if (msg.message === 'Room not found') bailToWelcome('room_not_found');
+      if (msg.message === 'Room not found') {
+        if (!joined && instanceId && !window.airconsole) party.failAttempt();
+        else bailToWelcome('room_not_found');
+      }
       else if (msg.message === 'Room is full') bailToWelcome('game_full');
       else if (msg.message === 'Target peer not found' && currentScreen !== 'name') {
         // We only ever unicast to slot 0, so this means the display's relay
@@ -260,7 +290,9 @@ function connect() {
       bailToWelcome('game_ended');
       return;
     }
-    if (currentScreen !== 'game') return;
+    if (!joined && instanceId && !window.airconsole) retryRoomLookup(party);
+    joined = false;
+    pendingLevel = null;
     clearTimeout(disconnectedTimer);
 
     reconnectOverlay.classList.remove('hidden');
@@ -467,6 +499,9 @@ function sendToDisplay(type, payload) {
 // Leave the room for the name screen: the leave buttons and the browser's
 // back gesture. The Paper Balloon bootstrap replaces it to close the web view.
 function performDisconnect() {
+  clearTimeout(disconnectedTimer);
+  clearTimeout(displayGoneTimer);
+  displayGoneTimer = null;
   stopPing();
   if (fastlane) { fastlane.closeAll(); fastlane = null; }
   cancelFastlaneReopen();

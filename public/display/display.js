@@ -310,6 +310,9 @@ window.addEventListener('popstate', function(e) {
       history.back();
     } else {
       showScreen(SCREEN.WELCOME);   // by itself: the core may not run yet, or not at all
+      // Back abandons this party permanently. Flush close_room on the
+      // current socket before the reset asks the host for a replacement.
+      DisplayCore.event(HEX_EV.QUIT);
       DisplayCore.event(HEX_EV.RESET);
     }
   } else if (currentScreen === SCREEN.GAME || currentScreen === SCREEN.RESULTS) {

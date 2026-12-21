@@ -63,6 +63,7 @@ Session::Session(const SessionConfig& config)
 
 void Session::advance(double nowMs) {
   const double now = std::max(now_, nowMs);
+  link_.watchOpening(now);
   while (const auto fired = due_.take(now)) {
     now_ = std::max(now_, fired->at);
     fire(*fired);
@@ -371,7 +372,7 @@ void Session::sweep() {
     checkEveryoneGone();
     publish(Publish::NOW);   // the host may have moved
   }
-  if (room_.graceTick(now_)) returnToLobby();
+  if (!hold_ && room_.graceTick(now_)) returnToLobby();
 }
 
 bool Session::linkDead() {

@@ -138,3 +138,82 @@ test('without a surface the renderer takes nothing and breaks nothing', async (t
   assert.equal(withText('#board', (at) => core._hex_surface(at, 1280, 720, 1, 0, 0, 0, 0)), 0);
   assert.match(error(), /2D context/);
 });
+
+test('a socket stuck opening is retried even with a large platform clock', async () => {
+  const d = await loadHexCore();
+  d.boot({});
+  d.drain();
+  const start = 123456789;
+  d.frame(start);
+  assert.deepEqual(d.drain(), {});
+  d.frame(start + 8100);
+  assert.deepEqual(d.drain().link, [{op:'close'}]);
+  d.frame(start + 9200);
+  assert.equal(d.drain().link[0].op, 'open');
+});
+
+test('a waiting phone gets a lobby after a paused countdown or results lose every participant', async () => {
+  for (const phase of ['countdown', 'results', 'returning']) {
+    const d = await loadHexCore();
+    d.boot({});
+    d.drain();
+    let time = 0;
+    const peers = new Set();
+    function relay(frame) {
+      d.receive('relay', 0, JSON.stringify(frame), time);
+      d.drain();
+    }
+    const send = (from, type, fields = {}) => relay({type:'message', from, data:{type, ...fields}});
+    function join(index) {
+      peers.add(index);
+      relay({type:'peer_joined', index});
+      send(index, 'hello', {name:'Player' + index});
+    }
+    function leave(index) {
+      peers.delete(index);
+      relay({type:'peer_left', index});
+    }
+    function advance(ms) {
+      const end = time + ms;
+      while (time < end) {
+        time += 20;
+        if (d.frame(time)) d.drain();
+        if (time % 1000 === 0) {
+          send(0, '_heartbeat');
+          for (const id of peers) send(id, 'ping', {t:time});
+        }
+      }
+    }
+    d.event(EVENTS.socket_open, 0, time);
+    d.drain();
+    relay({type:'created', room:'ABCD', index:0});
+    join(1);
+    if (phase === 'results') join(2);
+    send(1, 'start_game');
+    if (phase === 'results') {
+      advance(4500);
+      leave(2);
+      for (let n = 0; n < 35 && !d.state().ended; n++) {
+        send(1, 'input', {action:'hard_drop'});
+        advance(200);
+      }
+      assert.equal(d.state().roomState, 'results');
+    } else {
+      send(1, 'pause_game');
+    }
+    leave(1);
+    join(3);
+    advance(3000);
+    assert.equal(d.state().snapshot.hostPeerIndex, null);
+    if (phase === 'returning') join(1);
+    advance(5000);
+    if (phase === 'returning') {
+      assert.equal(d.state().pauseReason, 'manual');
+      assert.equal(d.state().snapshot.hostPeerIndex, 1);
+    } else {
+      assert.equal(d.state().roomState, 'lobby');
+      assert.equal(d.state().snapshot.hostPeerIndex, 3);
+      assert.deepEqual(d.state().order, [3]);
+    }
+  }
+});

@@ -47,6 +47,7 @@ class Link {
 
   void open();              // in place of the socket we have
   void close();
+  void watchOpening(double nowMs);
   void opened(double nowMs);
   // The relay answered a create or a join.
   void settled();

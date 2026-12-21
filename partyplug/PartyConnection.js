@@ -32,6 +32,8 @@ class PartyConnection {
     this.relayUrl = relayUrl;
     // The relay requires a clientId; generate a session-stable one if omitted.
     this.clientId = (options && options.clientId) || PartyConnection._genClientId();
+    this._attemptTimeoutMs = options && options.attemptTimeoutMs;
+    this._attemptTimer = null;
     this.ws = null;
     this._reconnectTimer = null;
     this._shouldReconnect = true;
@@ -65,6 +67,13 @@ class PartyConnection {
     this._shouldReconnect = true;
     var ws = new WebSocket(this.relayUrl);
     this.ws = ws;
+    // The caller confirms admission with resetReconnectCount(). An open
+    // socket alone says nothing about whether the room accepted the join.
+    if (this._attemptTimeoutMs) {
+      this._attemptTimer = setTimeout(() => {
+        if (this.ws === ws) this.failAttempt();
+      }, this._attemptTimeoutMs);
+    }
 
     ws.onopen = () => {
       if (this.ws !== ws) return; // stale
@@ -98,6 +107,7 @@ class PartyConnection {
 
     ws.onclose = (event) => {
       if (this.ws !== ws) return; // stale — already replaced by reconnectNow
+      clearTimeout(this._attemptTimer);
       if (event && event.code === 4000) {
         // Relay evicted us because another client joined with the same clientId
         this._shouldReconnect = false;
@@ -126,6 +136,7 @@ class PartyConnection {
   }
 
   _discardOldWs() {
+    clearTimeout(this._attemptTimer);
     if (this.ws) {
       var old = this.ws;
       this.ws = null;
@@ -225,6 +236,7 @@ class PartyConnection {
   }
 
   resetReconnectCount() {
+    clearTimeout(this._attemptTimer);
     this.reconnectAttempt = 0;
   }
 

@@ -476,6 +476,18 @@ void RoomCore::reset() {
   pauseReason_ = PauseReason::NONE;
 }
 
+bool RoomCore::graceTick(double nowMs) {
+  // A paused countdown cannot advance to PLAYING by itself. On results
+  // preserve the ranking for silent phones until the relay confirms departure.
+  const bool abandonedResults = state() == RoomState::RESULTS &&
+      std::all_of(participants_.begin(), participants_.end(), [&](int id) {
+        const Player* p = find(id);
+        return !p || p->relayGone;
+      });
+  return flow_.graceTick(nowMs, abandonedResults ||
+      (state() == RoomState::COUNTDOWN && pauseReason_ == PauseReason::MANUAL));
+}
+
 void RoomCore::onSeen(int peer, double nowMs) {
   if (Player* player = flow_.find(peer)) player->relayGone = false;
   flow_.onSeen(peer, nowMs);

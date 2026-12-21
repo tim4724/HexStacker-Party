@@ -84,7 +84,7 @@ class RoomFlow {
   // True once when everyone in the round has been gone for the grace time while
   // somebody who joined late waits. The first call under that condition starts it,
   // any call without it ends it.
-  bool graceTick(double nowMs);
+  bool graceTick(double nowMs, bool extendToCurrentScreen = false);
 
  private:
   bool inOrder(int peer) const;

@@ -438,3 +438,24 @@ describe('PartyConnection - reconnect with exponential backoff', () => {
     });
   });
 });
+
+test('admission deadline covers opening and is cancelled by admission or close', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pc = new PartyConnection('wss://example.test', { attemptTimeoutMs: 2000 });
+  pc.connect();
+  const first = pc.ws;
+  t.mock.timers.tick(2000);
+  assert.equal(first._closed, true);
+  assert.equal(pc.reconnectAttempt, 1);
+  t.mock.timers.tick(1000);
+  const retry = pc.ws;
+  retry._simulateOpen();
+  pc.resetReconnectCount();
+  t.mock.timers.tick(3000);
+  assert.equal(retry._closed, false);
+  pc.reconnectNow();
+  pc.close();
+  t.mock.timers.tick(5000);
+  assert.equal(pc.ws, null);
+  assert.equal(pc.reconnectAttempt, 0);
+});

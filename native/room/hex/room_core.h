@@ -161,7 +161,7 @@ class RoomCore {
   std::vector<int> expiredPeers(double nowMs) const { return flow_.expiredPeers(nowMs); }
   bool allParticipantsDisconnected() const { return flow_.allParticipantsDisconnected(); }
   bool hasLateJoiners() const { return flow_.hasLateJoiners(); }
-  bool graceTick(double nowMs) { return flow_.graceTick(nowMs); }
+  bool graceTick(double nowMs);
   void setMaster(int peer) { flow_.setMaster(peer); }
   void setLivenessEnabled(bool on) { flow_.setLivenessEnabled(on); }
 

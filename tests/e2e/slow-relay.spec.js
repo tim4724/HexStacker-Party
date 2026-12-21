@@ -105,3 +105,126 @@ test.describe('Slow relay', () => {
     }, null, { timeout: 10000 });
   });
 });
+
+function admitPhone(socket, sendState = () => true) {
+  const send = frame => socket.send(JSON.stringify(frame));
+  socket.onMessage(text => {
+    const msg = JSON.parse(String(text));
+    if (msg.type === 'join') send({ type: 'joined', index: 1 });
+    if (msg.data?.type === 'ping') send(from(0, { type: 'pong', t: msg.data.t }));
+    if (msg.data?.type === 'hello' && sendState()) {
+      send({ type: 'state', data: {
+        roomState: 'lobby', players: { 1: { name: 'Alice', color: 1 } }, hostPeerIndex: 1
+      } });
+    }
+  });
+}
+
+test('pongs without a seat snapshot exhaust the join budget and allow retry', async ({ page }) => {
+  let recover = false;
+  await page.route(/\/room\/TEST/, route => route.fulfill({ json: {} }));
+  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => admitPhone(socket, () => recover));
+  await page.clock.install();
+  await page.goto('/TEST?test=1&fastlane=0');
+  await page.click('#name-join-btn');
+  await page.waitForFunction(() => peerIndex === 1);
+  await page.evaluate(() => { party.maxReconnectAttempts = 1; });
+  const button = page.locator('#reconnect-rejoin-btn');
+  for (let i = 0; i < 30 && !await button.isVisible(); i++) await page.clock.fastForward(1000);
+  await expect(button).toBeVisible();
+  recover = true;
+  await button.click();
+  await expect(page.locator('#player-identity')).toBeVisible();
+  await expect(page.locator('#reconnect-overlay')).toBeHidden();
+});
+
+test('the last phone admitted cannot be evicted by its own room lookup', async ({ page }) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route(/\/room\/TEST/, async route => {
+    await gate;
+    await route.fulfill({ json: {clients: 9, maxClients: 9} });
+  });
+  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+    socket.onMessage(text => {
+      if (JSON.parse(String(text)).type === 'join') socket.send(JSON.stringify({type:'joined', index:8}));
+    });
+  });
+  await page.addInitScript(() => { window.PaperBalloonHost = {name:'Alice', gameEnded: () => { window.ended = true; }}; });
+  await page.goto('/TEST?test=1&fastlane=0#eu1');
+  await page.waitForFunction(() => peerIndex === 8);
+  const done = page.waitForEvent('requestfinished', req => req.url().includes('/room/TEST'));
+  release();
+  await done;
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => [!!window.ended, !!party?.connected])).toEqual([false,true]);
+});
+
+test('a failed pinned socket retries by room code after successful discovery', async ({ page }) => {
+  const urls = [];
+  let unpinned = 0;
+  await page.route(/\/room\/TEST/, route => {
+    if (!route.request().url().includes('instance=')) unpinned++;
+    return route.fulfill({ json: {clients: 1, maxClients: 9} });
+  });
+  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+    urls.push(socket.url());
+    if (socket.url().includes('instance=')) return socket.close({ code: 1001 });
+    admitPhone(socket);
+  });
+  await page.goto('/TEST?test=1&fastlane=0#eu1');
+  await page.click('#name-join-btn');
+  await expect(page.locator('#player-identity')).toBeVisible({timeout:15000});
+  expect(unpinned).toBeGreaterThan(0);
+  expect(urls[0]).toContain('?instance=eu1');
+  expect(urls.at(-1)).toMatch(/\/TEST$/);
+});
+
+for (const miss of ['lookup', 'join']) {
+  test(`a pinned ${miss} miss falls back to code-only discovery`, async ({ page }) => {
+    let missed = false;
+    await page.route(/\/room\/TEST/, route => {
+      if (miss === 'lookup' && route.request().url().includes('instance=')) {
+        missed = true;
+        return route.fulfill({ status: 404 });
+      }
+      return route.fulfill({ json: { clients: 1, maxClients: 9 } });
+    });
+    await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+      if (!socket.url().includes('instance=')) return admitPhone(socket);
+      if (miss === 'join') socket.onMessage(() => {
+        missed = true;
+        socket.send(JSON.stringify({ type: 'error', message: 'Room not found' }));
+      });
+    });
+    await page.goto('/TEST?test=1&fastlane=0#eu1');
+    if (miss === 'lookup') await page.waitForFunction(() => !instanceId);
+    await page.click('#name-join-btn');
+    await expect(page.locator('#player-identity')).toBeVisible();
+    expect(missed).toBe(true);
+  });
+}
+
+test('lobby recovery reconciles a lost level and leaving cancels the display timeout', async ({ page }) => {
+  let link;
+  await page.route(/\/room\/TEST/, route => route.fulfill({ json: {} }));
+  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+    link = socket;
+    admitPhone(socket);
+  });
+  await page.clock.install();
+  await page.goto('/TEST?test=1&fastlane=0');
+  await page.click('#name-join-btn');
+  await page.click('#level-plus-btn');
+  await expect(page.locator('#level-display')).toHaveText('2');
+  await link.close({ code: 1001 });
+  await expect(page.locator('#reconnect-overlay')).toBeVisible();
+  await expect(page.locator('#reconnect-overlay')).toBeHidden();
+  await expect(page.locator('#level-display')).toHaveText('1');
+  link.send(JSON.stringify({type:'peer_left', index:0}));
+  await expect(page.locator('#reconnect-overlay')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#name-join-btn')).toBeEnabled();
+  await page.clock.fastForward(31000);
+  await expect(page.locator('#name-join-btn')).toBeVisible();
+});

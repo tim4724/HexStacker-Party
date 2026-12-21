@@ -69,7 +69,10 @@ bool RoomFlow::rekey(int from, int to) {
 }
 
 void RoomFlow::setConnected(int peer, bool connected) {
-  if (Player* player = find(peer)) player->connected = connected;
+  if (Player* player = find(peer)) {
+    player->connected = connected;
+    if (connected && inOrder(peer)) graceDeadlineMs_.reset();
+  }
 }
 
 void RoomFlow::clearDisconnected(double nowMs) {
@@ -187,8 +190,9 @@ bool RoomFlow::hasLateJoiners() const {
   return std::any_of(players_.begin(), players_.end(), [&](const Player& p) { return !inOrder(p.peerIndex); });
 }
 
-bool RoomFlow::graceTick(double nowMs) {
-  if (state_ != RoomState::PLAYING || !allParticipantsDisconnected() || !hasLateJoiners()) {
+bool RoomFlow::graceTick(double nowMs, bool extendToCurrentScreen) {
+  if ((state_ != RoomState::PLAYING && !extendToCurrentScreen) ||
+      !allParticipantsDisconnected() || !hasLateJoiners() || connectedCount() == 0) {
     graceDeadlineMs_.reset();
     return false;
   }
