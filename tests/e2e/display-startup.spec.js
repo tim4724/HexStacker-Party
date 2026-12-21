@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { displayState, fakeRelay, from, openScenario, relayFrames } = require('./helpers');
+const { atlasWidths, displayState, fakeRelay, from, openScenario, relayFrames, watchAtlas } = require('./helpers');
 
 // No case here looks at a board.
 const scenario = (page, query) => openScenario(page, 'nosurface=1&scenario=' + query);
@@ -155,28 +155,20 @@ test('a pre-created room waits for the LAN address before painting and copying i
   await expect(page.locator('#lobby-join-url')).toHaveText(base + '/WXYZ');
 });
 
-test('the welcome screen loads no atlas, the lobby behind it does', async ({page}) => {
-  const pages = [];
-  page.on('request', (request) => { if (/\/atlas-/.test(request.url())) pages.push(request.url()); });
+test('the lobby paints one sheet at the current resolution after leaving welcome', { tag: '@smoke' }, async ({page}) => {
+  const requests = [];
+  page.on('request', request => { if (/\/atlas-/.test(request.url())) requests.push(request.url()); });
+  await watchAtlas(page);
   await fakeRelay(page, {room: 'WXYZ', instance: 'eu'});
   await page.goto('/?test=1&bg=1');
   await page.waitForFunction(() => window.__TEST__.state().preCreated);
+  await page.setViewportSize({ width: 2560, height: 1440 });
   await page.evaluate(async () => { for (let n = 0; n < 5; n++) await new Promise(requestAnimationFrame); });
-  expect(pages).toEqual([]);
+  expect(await atlasWidths(page)).toEqual([]);
   await page.locator('#new-game-btn').click();
-  await expect.poll(() => pages.length).toBe(1);
   await page.waitForFunction(() => window.__TEST__.state().ready);
-});
-
-test('a rejected atlas download is fetched again before drawing the boards', { tag: '@smoke' }, async ({page}) => {
-  let requests = 0;
-  await page.route(/\/atlas-.*\.png$/, route => {
-    if (++requests === 1) return route.fulfill({ status: 200, body: 'truncated image' });
-    return route.continue();
-  });
-  await openScenario(page, 'scenario=playing&players=2');
-  await expect.poll(() => requests, { timeout: 8000 }).toBe(2);
-  await page.waitForFunction(() => window.__TEST__.state().ready);
+  expect(await atlasWidths(page)).toEqual([2048]);
+  expect(requests).toEqual([]);
 });
 
 test('board labels still load when canvas only reports text width', { tag: '@smoke' }, async ({page}) => {

@@ -544,8 +544,13 @@ void firstPicture() {
   CHECK(canonical_stringify(*d.last.find("asset")) == "[\"atlas-1x\"]" && !d.last.has("text"));
   d.run(64);
   CHECK(ready());
-  const uint8_t unknown = 9;
+  const uint8_t unknown = 9, first = 0;
   CHECK(hex_asset("atlas-1x", &unknown, 1) == 0 && hasError());
+  CHECK(hex_asset("atlas-full", &first, 1) == 0 && hasError());
+  CHECK(std::strstr(hex_error(), "this build"));
+  CHECK(hex_asset("unknown", &first, 1) == 0 && hasError());
+  CHECK(hex_asset(nullptr, &first, 1) == 0 && hasError());
+  CHECK(hex_asset("atlas-1x", nullptr, 1) == 0 && hasError());
 
   say(1, "{\"type\":\"set_name\",\"name\":\"Zo\xC3\xAB\"}", d.t);
   say(1, "{\"type\":\"set_color\",\"colorIndex\":3}", d.t);

@@ -65,7 +65,7 @@ SceneInput gameScreen(const Game& game) {
   return in;
 }
 
-bool loadPage(uint8_t index) { return picture::loadAtlas(&index, 1); }
+bool loadPage(uint8_t index) { return picture::loadAtlas(ATLAS_PAGES[index], &index, 1); }
 
 void answer(const TextRequest& r) {
   static const uint8_t pixel[4] = {};

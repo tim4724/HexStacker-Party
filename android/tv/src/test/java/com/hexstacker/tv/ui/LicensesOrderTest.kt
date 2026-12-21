@@ -17,12 +17,12 @@ class LicensesOrderTest {
     fun musicAndFontLeadAndTheCodeSortsAlphabetically() {
         // Deliberately out of order, and including a name that would sort before the
         // music credit if the whole list were sorted flat.
-        val code = listOf(entry("WebRTC SDK"), entry("stb_image"), entry("Compose UI"), entry("AboutLibraries"))
+        val code = listOf(entry("WebRTC SDK"), entry("Zstandard"), entry("Compose UI"), entry("AboutLibraries"))
 
         val ordered = assembleLicenseList(code, entry("Lunar Joyride"), entry("Outfit")).map { it.name }
 
         assertEquals(
-            listOf("Lunar Joyride", "Outfit", "AboutLibraries", "Compose UI", "stb_image", "WebRTC SDK"),
+            listOf("Lunar Joyride", "Outfit", "AboutLibraries", "Compose UI", "WebRTC SDK", "Zstandard"),
             ordered,
         )
     }

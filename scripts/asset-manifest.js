@@ -71,6 +71,7 @@ const DISPLAY_SCRIPTS = [
   '/display/DisplayState.js',
   '/display/DisplayUI.js',
   '/display/DisplayAudio.js',
+  '/display/DisplayAtlas.js',
   '/display/DisplayText.js',
   '/display/DisplaySocket.js',
   '/display/DisplayFastlane.js',

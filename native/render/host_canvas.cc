@@ -4,16 +4,15 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <vector>
 
-#include "atlas_png.h"
 #include "hex/theme.h"
 
 extern "C" {
 int hexCanvasAttach(const char* selector);
 void hexCanvasDetach();
+int hexCanvasAtlas(int index, const char* name, uint32_t width, uint32_t height);
 void hexCanvasSheet(int index, uint32_t width, uint32_t height);
 void hexCanvasPixels(int index, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const uint8_t* rgba);
 void hexCanvasClear(uint32_t rgb);
@@ -76,14 +75,10 @@ void setCacheDir(std::string) {}
 uint32_t surfaceRevision() { return revision; }
 const Surface& surface() { return current; }
 
-bool loadAtlas(const uint8_t* png, uint32_t length) {
-  if (!live) return false;
-  const AtlasPixels pixels = decodeAtlas(png, length);
-  if (!pixels.page) return false;
-  hexCanvasSheet(ATLAS, uint32_t(pixels.width), uint32_t(pixels.height));
-  hexCanvasPixels(ATLAS, 0, 0, uint32_t(pixels.width), uint32_t(pixels.height), pixels.rgba);
-  std::free(pixels.rgba);
-  page = pixels.page;
+bool loadAtlas(const AtlasPage& wanted, const uint8_t* bytes, uint32_t length) {
+  if (!live || bytes || length) return false;
+  if (!hexCanvasAtlas(ATLAS, wanted.name, wanted.w, wanted.h)) return false;
+  page = &wanted;
   return true;
 }
 

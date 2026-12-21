@@ -145,19 +145,17 @@ test('moving an inset area moves the same picture without a second margin', asyn
   expect(own.filter((v, i) => Math.abs(+v - +moved[i]) > 2).length).toBe(0);
 });
 
-test('a late atlas page does not stay on a surface that wants another', async ({ page }) => {
-  let release = () => {};
-  const held = new Promise((resolve) => { release = () => resolve(undefined); });
-  await page.route('**/atlas-1x.png', async (route) => { await held; await route.continue(); });
-  const asked = page.waitForRequest('**/atlas-1x.png');
-  await page.goto('/engine-smoke.html?players=1&t=25000');
-  await asked;
-  await page.setViewportSize({ width: 2560, height: 1440 });
-  await page.waitForFunction(() => window.smoke.pages.includes('atlas-full'));
-  release();
-  await page.waitForFunction(() => window.smoke.pages.includes('atlas-1x'));
-  await ready(page);
-  expect(await page.evaluate(() => window.smoke.pages)).toEqual(['atlas-full', 'atlas-1x', 'atlas-full']);
+test('the canvas paints only the requested sheet when crossing the resolution threshold', async ({ page }) => {
+  const errors = await open(page, 'players=1&t=25000');
+  const before = await look(page);
+  for (const [width, height] of [[2560, 1440], [3000, 1600], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(w => document.getElementById('board').width === w, width);
+    await ready(page);
+  }
+  expect(await page.evaluate(() => window.smoke.pages)).toEqual(['atlas-1x', 'atlas-full', 'atlas-1x']);
+  expect((await look(page)).hash).toBe(before.hash);
+  expect(errors).toEqual([]);
 });
 
 test('a frozen match draws nothing, a running one every frame', async ({ page }) => {
@@ -204,7 +202,7 @@ test('twenty new surfaces show the same picture and leak no memory', async ({ pa
     if (n === 3) warm = await page.evaluate(() => window.smoke.heap());
   }
   expect((await look(page)).hash).toBe(before.hash);
-  // An atlas page alone is 4 MB.
+  // The text and geometry buffers should be reusable across surfaces.
   expect(await page.evaluate(() => window.smoke.heap())).toBe(warm);
   expect(errors).toEqual([]);
 });

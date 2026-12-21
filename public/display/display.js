@@ -489,7 +489,7 @@ var displayTestMode = urlParams.get('test') === '1' || debugCount > 0
   || !!urlParams.get('scenario') || urlParams.get('adclip') === '1';
 
 // The attribute sits on the script that runs last, this one or the bundle.
-var engineUrls = document.currentScript.dataset.engine.split(' ');
+var wasmUrl = document.currentScript.dataset.engine;
 
 function initializeDisplay() {
   // The first document: the stored mute state reaches the toolbar before it
@@ -498,7 +498,7 @@ function initializeDisplay() {
   if (!window.airconsole) decorateWelcome();
   initializeDisplayBackground();
   var fixture = window.__TEST__ ? window.__TEST__.requestedFixture() : null;
-  DisplayCore.boot(engineUrls, fixture).then(function() {
+  DisplayCore.boot(wasmUrl, fixture).then(function() {
     if (window.__TEST__) window.__TEST__.booted();
   }, function(err) {
     console.error('[core] boot failed:', err);

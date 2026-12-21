@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { displayState, fakeRelay, from, openScenario, relayFrames } = require('./helpers');
+const { atlasWidths, displayState, fakeRelay, from, openScenario, relayFrames, watchAtlas } = require('./helpers');
 
 // The page around the core's picture: what reaches the core, and what the DOM shares
 // the screen with. What a board looks like is held by native/test/scene_check.cc and
@@ -241,11 +241,12 @@ test('a pause stops the match and its effects where they are', async ({ page }) 
 
 // The crash of a GPU process clears every canvas, also those the painter keeps.
 test('the picture comes back when its canvases were lost', async ({ page }) => {
+  await watchAtlas(page);
   await page.addInitScript(() => {
     const { putImageData } = CanvasRenderingContext2D.prototype;
     window.sheets = new Set();
     CanvasRenderingContext2D.prototype.putImageData = function(...args) {
-      window.sheets.add(this);
+      window.sheets.add(this.canvas);
       putImageData.apply(this, args);
     };
   });
@@ -254,29 +255,42 @@ test('the picture comes back when its canvases were lost', async ({ page }) => {
   const before = await picture(page);
   await page.evaluate(() => {
     const board = document.getElementById('game-canvas');
-    for (const { canvas } of [...window.sheets, board.getContext('2d')]) canvas.width = canvas.width;   // clears it
+    for (const canvas of [board, ...window.atlasCanvases, ...window.sheets]) canvas.width = canvas.width;   // clears it
     board.dispatchEvent(new Event('contextrestored'));
   });
   await frames(page);
   await ready(page);
   expect((await picture(page)).equals(before)).toBe(true);
   expect((await displayState(page)).seats.length).toBe(4);
+  expect(await atlasWidths(page)).toEqual([1024, 1024]);
 });
 
-test('an atlas page that failed to load is asked for again', async ({ page }) => {
-  let requests = 0, down = true;
-  await page.route(/\/atlas-[^/]+\.png/, (route) => { requests++; return down ? route.abort() : route.continue(); });
+test('the display recovers when just the sprite sheet loses its context', async ({ page }) => {
+  await watchAtlas(page);
   await openScenario(page, 'scenario=playing&variant=4p');
-  // A resize makes the core ask as well, which must not start a second series of attempts.
-  await expect.poll(() => requests).toBe(1);
+  await ready(page);
+  const before = await picture(page);
+  await page.evaluate(() => {
+    const [sheet] = window.atlasCanvases;
+    sheet.width = sheet.width;
+    sheet.dispatchEvent(new Event('contextrestored'));
+  });
+  await expect.poll(() => atlasWidths(page)).toEqual([1024, 1024]);
+  await ready(page);
+  expect((await picture(page)).equals(before)).toBe(true);
+});
+
+test('a failed canvas allocation is retried once across resizes', { tag: '@smoke' }, async ({ page }) => {
+  await watchAtlas(page, 1);
+  await openScenario(page, 'scenario=playing&variant=4p');
+  await expect.poll(() => atlasWidths(page)).toEqual([1024]);
   for (const width of [1200, 1240, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     await frames(page);
   }
-  expect(requests).toBe(1);
-  down = false;
+  expect(await atlasWidths(page)).toEqual([1024]);
   await ready(page);
-  expect(requests).toBe(2);
+  expect(await atlasWidths(page)).toEqual([1024, 1024]);
 });
 
 // The crash of a GPU process clears 2D canvases as well, the one the strings are drawn on

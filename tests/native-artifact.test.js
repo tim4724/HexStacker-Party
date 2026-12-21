@@ -10,6 +10,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { ENGINE_ASSETS } = require('../scripts/render-shell.js');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p));
@@ -28,10 +29,18 @@ test('the committed atlas was baked from the current painters', async () => {
   assert.equal(staleAtlas(), null);
 });
 
-test('the engine ships the baked atlas pages', () => {
-  const pages = fs.readdirSync(path.join(ROOT, 'native/art')).filter((f) => f.endsWith('.png'));
-  assert.ok(pages.length > 0, 'no atlas page in native/art');
-  for (const page of pages) {
-    assert.ok(read('native/art/' + page).equals(read('public/display/engine/' + page)), `${page} differs: ${REBUILD}`);
-  }
+test('only the TV apps package sprite sheets', () => {
+  const sheets = dir => fs.readdirSync(path.join(ROOT, dir)).filter(f => f.startsWith('atlas-')).sort();
+  assert.deepEqual(sheets('native/art'), ['atlas-1x.zst', 'atlas-full.zst']);
+  assert.deepEqual(sheets('public/display/engine'), []);
+  assert.deepEqual(ENGINE_ASSETS, ['hexcore.wasm']);
+});
+
+test('each engine carries the notices for the code it ships', () => {
+  const web = read('public/display/engine-licenses.txt').toString();
+  assert.equal(web.trim(), 'double-conversion\n\n' + read('native/vendor/double-conversion/LICENSE').toString().trim(), REBUILD);
+  const license = read('native/vendor/zstd/LICENSE').toString().trim();
+  assert.equal(read('android/tv/src/main/res/raw/license_zstd.txt').toString().trim(), license);
+  const swift = read('appletv/Sources/HexStackerTV/LicensesView.swift').toString();
+  assert.ok(swift.replace(/^    /gm, '').includes(license));
 });

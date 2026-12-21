@@ -15,14 +15,15 @@ import path from 'node:path';
 // read. Of scripts/ only the web build recipe counts.
 const SKIP = new Set(['native/build', 'native/test', 'native/art', 'native/scripts',
   'native/abi/hex_jni.cc', 'native/abi/hex_surface_android.cc', 'native/abi/hex_surface_none.cc',
-  'native/render/host.cc', 'native/cmake']);
+  'native/render/host.cc', 'native/render/atlas.cc', 'native/render/atlas.h',
+  'native/vendor/zstd', 'native/cmake']);
 const RECIPE = ['native/scripts/build-web.sh'];
 const EXTS = new Set(['.cc', '.h', '.inc', '.txt', '.sh', '.js']);
 
 function walk(abs, rel, out) {
   if (SKIP.has(rel)) return;
   if (fs.statSync(abs).isFile()) {
-    if (EXTS.has(path.extname(abs))) out.push(rel);
+    if (EXTS.has(path.extname(abs)) || path.basename(abs) === 'LICENSE') out.push(rel);
     return;
   }
   for (const name of fs.readdirSync(abs).sort()) walk(path.join(abs, name), `${rel}/${name}`, out);

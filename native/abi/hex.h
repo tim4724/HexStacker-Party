@@ -64,7 +64,8 @@ HEX_ABI int32_t     hex_boot(const char* configJson);
 HEX_ABI int32_t     hex_surface(const void* surface, uint32_t widthPx, uint32_t heightPx, float scale,
                                 float safeLeftPx, float safeTopPx, float safeRightPx, float safeBottomPx);
 
-/* An atlas page the drain asked for ("atlas-1x" | "atlas-full"), as PNG file bytes. */
+/* An atlas page the drain asked for ("atlas-1x" | "atlas-full"). TV hosts pass
+   the .zst bytes. The browser passes NULL, 0 to paint that page on its canvas. */
 HEX_ABI int32_t     hex_asset(const char* name, const uint8_t* bytes, uint32_t length);
 
 /* THE per-frame call. */

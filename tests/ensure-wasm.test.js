@@ -28,7 +28,7 @@ test ! -e fail
 out=public/display/engine
 mkdir -p "$out"
 cp native/sim/game.cc "$out/hexcore.wasm"
-touch "$out/hexcore.js" "$out/atlas-1x.png" "$out/atlas-full.png"
+touch "$out/hexcore.js"
 if [ -e edit ]; then mv edit native/sim/game.cc; fi
 printf '{"sourceHash":"%s"}' "$(node native/scripts/source-hash.mjs)" > "$out/BUILD_STAMP.json"
 `);
@@ -54,9 +54,16 @@ test('only changed inputs or missing outputs trigger local builds, never CI', t 
   fs.unlinkSync(file('public/display/engine/hexcore.wasm'));
   run();
   assert.equal(builds(), 3);
+  write('native/render/atlas.cc', 'TV decoder only');
+  write('native/vendor/zstd/LICENSE', 'TV license only');
+  run();
+  assert.equal(builds(), 3);
+  write('native/render/canvas.js', 'updated browser painter');
+  run();
+  assert.equal(builds(), 4);
   fs.rmSync(file('native'), { recursive: true });
   run(); // the Docker build context
-  assert.equal(builds(), 3);
+  assert.equal(builds(), 4);
 });
 
 test('a failed build releases the lock and an edit during compilation is rebuilt', t => {

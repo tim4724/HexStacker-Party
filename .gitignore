@@ -17,6 +17,7 @@ public/controller/controller.*.css*
 public/display/display.*.css*
 public/display/hexcore.*.wasm*
 public/display/atlas-*.*.png
+public/display/atlas-*.*.zst
 # Local-only Claude Code state — keeps the .claude/ root committable for
 # shared project settings/hooks while excluding per-user runtime files.
 .claude/worktrees/

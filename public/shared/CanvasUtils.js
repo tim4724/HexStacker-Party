@@ -1,8 +1,8 @@
 'use strict';
 
 // ============================================================
-// Shared Canvas Utilities: the hex paths and the tile painters, which the welcome
-// background and scripts/bake-atlas.mjs draw with
+// Shared hex paths and tile painters for the welcome background,
+// the display’s sprite sheet and the TV asset bake.
 // ============================================================
 
 var _hexToRgbCache = new Map();
@@ -95,7 +95,7 @@ function getHexStamp(tier, color, size) {
   return stamp;
 }
 
-function createHexStamp(tier, color, size, dpr) {
+function hexStampSize(tier, size) {
   var cr = size / _SQRT3;  // circumradius for hex path
   // The neon halo is painted once into the stamp, including the space
   // outside the tube. Other styles only need the antialiasing margin.
@@ -103,6 +103,11 @@ function createHexStamp(tier, color, size, dpr) {
     : Math.max(2, Math.ceil(size * .04) + 1);
   var w = Math.ceil(2 * cr) + pad * 2;
   var h = Math.ceil(size) + pad * 2;
+  return [w, h];
+}
+
+function createHexStamp(tier, color, size, dpr) {
+  var [w, h] = hexStampSize(tier, size);
   var pw = Math.ceil(w * dpr);
   var ph = Math.ceil(h * dpr);
   var oc;
@@ -112,6 +117,13 @@ function createHexStamp(tier, color, size, dpr) {
   oc.cssH = h;
   var c = oc.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paintHexStamp(c, tier, color, size, w, h);
+  return oc;
+}
+
+// The sheet draws at 1:1, independent of the welcome background’s device scale.
+function paintHexStamp(c, tier, color, size, w, h) {
+  var cr = size / _SQRT3;
   var cx = w / 2, cy = h / 2;
 
   if (tier === 'ghost') {
@@ -128,8 +140,6 @@ function createHexStamp(tier, color, size, dpr) {
   } else {
     _stampHexNormal(c, cx, cy, cr, size, color);
   }
-
-  return oc;
 }
 
 function _stampHexNormal(c, cx, cy, cr, size, color) {

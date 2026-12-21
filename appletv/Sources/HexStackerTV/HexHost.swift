@@ -243,9 +243,9 @@ final class HexHost: NSObject {
     }
 
     private func loadAtlas(_ page: String) {
-        guard let url = Bundle.main.url(forResource: page, withExtension: "png", subdirectory: "art"),
-              let png = try? Data(contentsOf: url) else { return print("HexHost: no atlas page \(page)") }
-        let taken = png.withUnsafeBytes { hex_asset(page, $0.bindMemory(to: UInt8.self).baseAddress, UInt32(png.count)) }
+        guard let url = Bundle.main.url(forResource: page, withExtension: "zst", subdirectory: "art"),
+              let data = try? Data(contentsOf: url) else { return print("HexHost: no atlas page \(page)") }
+        let taken = data.withUnsafeBytes { hex_asset(page, $0.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count)) }
         if taken == 0 { print("HexHost: \(page): \(String(cString: hex_error()))") }
     }
 

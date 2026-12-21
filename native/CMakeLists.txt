@@ -61,7 +61,6 @@ set(HEX_APP_SOURCES ${HEX_DC_SOURCES} ${HEX_CORE_SOURCES})
 set(HEX_APP_INCLUDES
   ${CMAKE_CURRENT_SOURCE_DIR}/abi
   ${CMAKE_CURRENT_SOURCE_DIR}/render
-  ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb
   ${CMAKE_CURRENT_SOURCE_DIR}/vendor/double-conversion)
 
 function(hex_library target dir)
@@ -162,7 +161,7 @@ if(DEFINED FILAMENT_SDK)
   endif()
   file(GLOB HEX_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/render/*.mat)
 
-  add_library(hex_render OBJECT render/host.cc render/atlas_png.cc abi/${surface})
+  add_library(hex_render OBJECT render/host.cc render/atlas.cc abi/${surface})
   set_target_properties(hex_render PROPERTIES CXX_STANDARD 20 OBJCXX_STANDARD 20)
   # -fno-objc-exceptions: an ObjC++ unit defines __EXCEPTIONS anyway, and
   # Filament's robin-map `throw` then fails to compile.
@@ -170,7 +169,7 @@ if(DEFINED FILAMENT_SDK)
     $<$<COMPILE_LANGUAGE:OBJCXX>:-fno-objc-exceptions>)
   # Of ours it sees the ABI and the scene, nothing else.
   target_include_directories(hex_render PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/abi ${CMAKE_CURRENT_SOURCE_DIR}/render ${CMAKE_CURRENT_SOURCE_DIR}/vendor/stb)
+    ${CMAKE_CURRENT_SOURCE_DIR}/abi ${CMAKE_CURRENT_SOURCE_DIR}/render)
   target_link_libraries(hex_render PRIVATE filament-sdk hex_scene)
 
   if(HEX_MATERIALS)
@@ -220,7 +219,7 @@ endfunction()
 # Web: hexcore.js + hexcore.wasm, a classic script (no EXPORT_ES6: the glue
 # rides inside the display bundle).
 if(EMSCRIPTEN)
-  add_executable(hexcore_web ${HEX_APP_SOURCES} render/host_canvas.cc render/atlas_png.cc abi/hex_surface_web.cc)
+  add_executable(hexcore_web ${HEX_APP_SOURCES} render/host_canvas.cc abi/hex_surface_web.cc)
   hex_module(hexcore_web)
   set_target_properties(hexcore_web PROPERTIES OUTPUT_NAME hexcore)
   target_link_options(hexcore_web PRIVATE

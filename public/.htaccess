@@ -89,7 +89,7 @@ Header set Cache-Control "public, max-age=86400"
 <FilesMatch "\.html$">
   Header set Cache-Control "no-store"
 </FilesMatch>
-<FilesMatch "\.[0-9a-f]{10}\.(js|css|wasm|png)(\.map|\.br)?$">
+<FilesMatch "\.[0-9a-f]{10}\.(js|css|wasm)(\.map|\.br)?$">
   Header set Cache-Control "public, max-age=31536000, immutable"
 </FilesMatch>
 <Files "health.txt">

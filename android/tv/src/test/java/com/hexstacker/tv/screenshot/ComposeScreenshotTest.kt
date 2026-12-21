@@ -139,7 +139,7 @@ class ComposeScreenshotTest {
                     LicenseEntry("Compose UI", "The Android Open Source Project", "Apache License 2.0", null, "Apache License 2.0\n\n(full text...)"),
                     LicenseEntry("Filament", "The Android Open Source Project", "Apache License 2.0", null, "Apache License 2.0\n\n(full text...)"),
                     LicenseEntry("double-conversion", "The V8 project authors", "BSD 3-Clause License", null, "Copyright 2006-2011, the V8 project authors."),
-                    LicenseEntry("stb_image", "Sean Barrett", "MIT License", null, "MIT License\n\n(full text...)"),
+                    LicenseEntry("Zstandard", "Meta Platforms, Inc. and affiliates", "BSD 3-Clause License", null, "BSD License\n\n(full text...)"),
                 ),
                 music = LicenseEntry("Lunar Joyride", "FoxSynergy", "CC BY 3.0", "https://creativecommons.org/licenses/by/3.0/", null),
                 font = LicenseEntry("Outfit", "The Outfit Project Authors", "SIL Open Font License 1.1", null, "Copyright 2021 The Outfit Project Authors"),

@@ -87,11 +87,11 @@ private fun buildLicenseEntries(context: Context): List<LicenseEntry> {
             body = rawText(context, R.raw.license_double_conversion),
         ),
         LicenseEntry(
-            name = "stb_image",
-            author = "Sean Barrett",
-            license = "MIT License",
-            url = "https://github.com/nothings/stb",
-            body = rawText(context, R.raw.license_mit_stb),
+            name = "Zstandard",
+            author = "Meta Platforms, Inc. and affiliates",
+            license = "BSD 3-Clause License",
+            url = "https://github.com/facebook/zstd",
+            body = rawText(context, R.raw.license_zstd),
         ),
     )
     return assembleLicenseList(deps + engine, music, font)

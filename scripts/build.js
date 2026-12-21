@@ -103,10 +103,16 @@ async function buildStyles(name, styles) {
   return file;
 }
 
-// The engine's wasm and atlas pages under content-hashed names beside the display
-// bundles. The glue (hexcore.js) is a script of the bundle, not a file of its own.
+// The engine's wasm under a content-hashed name beside the display bundles.
+// The glue (hexcore.js) is a script of the bundle.
 function buildEngine() {
   const dir = path.join(ROOT, 'public', 'display');
+  // The AirConsole ZIP copies this directory. Clear hashed sprite sheets
+  // left by older builds in the same checkout.
+  for (const name of ['atlas-1x', 'atlas-full']) {
+    sweep(dir, name, 'png');
+    sweep(dir, name, 'zst');
+  }
   return ENGINE_ASSETS.map((asset) => {
     const { name, ext } = path.parse(asset);
     const bytes = fs.readFileSync(path.join(dir, 'engine', asset));

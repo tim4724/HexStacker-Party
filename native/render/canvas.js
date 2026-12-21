@@ -127,6 +127,23 @@ addToLibrary({
     HexCanvas.layers = [];
   },
 
+  // Keep the sheet on the canvas that painted it. No readback or copy through
+  // the Wasm heap. Replace the old sheet only once the new one is usable.
+  hexCanvasAtlas__deps: ['$HexCanvas', '$UTF8ToString'],
+  hexCanvasAtlas: (index, name, width, height) => {
+    let canvas;
+    try {
+      canvas = Module['paintAtlas'](UTF8ToString(name));
+    } catch (error) {
+      // Return through Wasm normally so the display can retry the request.
+      console.error('[canvas] could not paint sprites', error);
+      return 0;
+    }
+    if (!canvas || canvas.width !== width || canvas.height !== height) return 0;
+    HexCanvas.sheets[index] = { width, height, bitmaps: [{ x: 0, y: 0, canvas, tints: new Map() }] };
+    return 1;
+  },
+
   hexCanvasSheet__deps: ['$HexCanvas'],
   hexCanvasSheet: (index, width, height) => {
     HexCanvas.sheets[index] = { width, height, bitmaps: [] };

@@ -21,7 +21,6 @@ const DisplayCore = (function () {
 
   let core = null;
   let inbound, reply;      // buffers in the wasm heap
-  let assetUrls = [];
 
   const now = () => performance.now();
   const encoder = new TextEncoder(), decoder = new TextDecoder();
@@ -72,9 +71,8 @@ const DisplayCore = (function () {
     }
     for (const cue of out.audio || []) playCue(cue);
     for (const page of out.asset || []) {
-      // Not behind the welcome screen: a phone sees nothing else.
-      if (welcomeUp) heldPage = page;
-      else loadAsset(page);
+      if (welcomeUp) deferredAtlas = true;
+      else loadAtlas(page);
     }
     for (const request of out.text || []) {
       const { width, height, baseline, pixels } = DisplayText.rasterise(request);
@@ -144,53 +142,48 @@ const DisplayCore = (function () {
     if (core && surface) attach();
   }
 
-  const pages = new Map();   // atlas page -> its bytes, kept for a surface that starts over
-  const loading = new Set();   // the core asks again at every resize: one attempt at a time
-  let heldPage = null;       // the one asked for behind the welcome screen
+  // Either canvas can lose its pixels. Rebuild the surface and its cached
+  // layers together so the next frame asks for fresh sprites and labels.
+  function restoreSurface() {
+    core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
+    attach();
+  }
 
+  function paintAtlas(name) {
+    const canvas = DisplayAtlas.paint(name);
+    canvas?.addEventListener('contextrestored', restoreSurface, { once: true });
+    return canvas;
+  }
+
+  // A phone may never leave the welcome screen. Once it does, ask the
+  // core again for the page that fits the current surface.
+  let deferredAtlas = false;
   function welcomeLeft() {
-    if (heldPage) loadAsset(heldPage);
-    heldPage = null;
+    if (deferredAtlas) resize();
+    deferredAtlas = false;
   }
 
-  function assetUrl(name) {
-    return assetUrls.find((url) => url.split('/').pop().startsWith(name + '.'));
-  }
-
-  async function loadAsset(name, retry = false) {
-    if (loading.has(name)) return;
-    loading.add(name);
-    if (!pages.has(name)) {
-      // A broken 200 response may have been cached under the immutable URL.
-      pages.set(name, fetch(assetUrl(name), { cache: retry ? 'reload' : 'default' }).then((res) => {
-        if (!res.ok) throw new Error(name + ': ' + res.status);
-        return res.arrayBuffer();
-      }));
-    }
-    try {
-      const png = new Uint8Array(await pages.get(name));
-      const accepted = withString(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length)));
-      if (!accepted) throw new Error(string(core._hex_error()));
-      loading.delete(name);
-    } catch (err) {
-      pages.delete(name);
-      console.error('[core] no atlas page:', err);
-      // Without it no board shows.
-      setTimeout(() => {
-        loading.delete(name);
-        loadAsset(name, true);
-      }, 2000);
-    }
+  const retrying = new Set();
+  function loadAtlas(name) {
+    if (retrying.has(name)) return;
+    if (withString(name, at => core._hex_asset(at, 0, 0))) return;
+    console.error('[core]', name, string(core._hex_error()));
+    // A canvas can be temporarily unavailable. Request the current page
+    // again after a delay, even if the display changed size in the meantime.
+    retrying.add(name);
+    setTimeout(() => {
+      retrying.delete(name);
+      resize();
+    }, 2000);
   }
 
   // ---- boot ------------------------------------------------------------------------------------
 
-  // `urls` are the engine's files, `fixture` a scenario for hex_fixture or null.
+  // `fixture` is a scenario for hex_fixture or null.
   // Rejects where the engine cannot run.
-  async function boot(urls, fixture) {
-    assetUrls = urls;
+  async function boot(wasmUrl, fixture) {
     const [module, baseUrl] = await Promise.all([
-      createHexCore({ locateFile: () => assetUrl('hexcore') }),
+      createHexCore({ locateFile: () => wasmUrl, paintAtlas }),
       new Promise(resolveJoinBaseUrl)
     ]);
     core = module;
@@ -217,11 +210,7 @@ const DisplayCore = (function () {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) resize();   // a tab that comes back may have lost its picture
     });
-    // The crash of a GPU process clears every canvas, the ones behind the picture as well.
-    document.getElementById('game-canvas').addEventListener('contextrestored', () => {
-      core._hex_surface(0, 0, 0, 1, 0, 0, 0, 0);
-      attach();
-    });
+    if (surface) document.getElementById('game-canvas').addEventListener('contextrestored', restoreSurface);
     document.fonts.addEventListener('loadingdone', () => event(HEX_EV.RETEXT));
     reducedMotion.addEventListener('change', () => event(HEX_EV.REDUCED_MOTION, reducedMotion.matches ? 1 : 0));
     // No frame comes after this one, so it goes out here. It also fires when the

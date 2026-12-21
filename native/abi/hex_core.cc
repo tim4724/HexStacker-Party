@@ -196,10 +196,16 @@ int32_t hex_boot(const char* configJson) {
   return 1;
 }
 
-// The bytes say which page it is.
-int32_t hex_asset(const char*, const uint8_t* bytes, uint32_t length) {
+int32_t hex_asset(const char* name, const uint8_t* bytes, uint32_t length) {
   error = "";
-  return hex::picture::loadAtlas(bytes, length) ? 1 : fail("no surface to take the page, or not a page of this build");
+  if (!name || (!bytes && length)) return fail("missing atlas name or data");
+  for (const auto& page : hex::ATLAS_PAGES) {
+    if (std::strcmp(page.name, name)) continue;
+    if (!hex::host::attached()) return fail("no surface for atlas");
+    if (hex::picture::loadAtlas(page, bytes, length)) return 1;
+    return fail(bytes ? "could not decode atlas data for this build" : "could not paint atlas on canvas");
+  }
+  return fail("unknown atlas page");
 }
 
 uint32_t hex_frame(double nowMs) {

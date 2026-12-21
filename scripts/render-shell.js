@@ -24,7 +24,7 @@ function renderShell(html, subs) {
 }
 
 // The files of public/display/engine/ the browser fetches by URL.
-const ENGINE_ASSETS = ['hexcore.wasm', 'atlas-1x.png', 'atlas-full.png'];
+const ENGINE_ASSETS = ['hexcore.wasm'];
 
 function scriptTag(src, harness = [], engine = []) {
   function data(name, urls) { return urls.length ? ' data-' + name + '="' + urls.join(' ') + '"' : ''; }

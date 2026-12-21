@@ -67,7 +67,7 @@ runs:
         printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
         SPARE=${KEEP:+--exclude-glob $KEEP}
         # Same as HASHED in scripts/build-site.js and the immutable FilesMatch in public/.htaccess.
-        HASHED='\.[0-9a-f]{10}\.(js|css|wasm|png)(\.map|\.br)?$'
+        HASHED='\.[0-9a-f]{10}\.(js|css|wasm)(\.map|\.br)?$'
         lftp -u "$SFTP_USER," "sftp://$SFTP_HOST" -e "
           set sftp:connect-program 'ssh -a -x -i $RUNNER_TEMP/sftp_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes'
           set net:max-retries 2

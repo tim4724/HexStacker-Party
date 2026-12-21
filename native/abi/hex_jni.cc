@@ -37,8 +37,8 @@ jboolean surface(JNIEnv* env, jobject, jobject surface, jint width, jint height,
   return ok;
 }
 
-jboolean asset(JNIEnv* env, jobject, jbyteArray name, jbyteArray png) {
-  const std::string file = text(env, png);
+jboolean asset(JNIEnv* env, jobject, jbyteArray name, jbyteArray bytes) {
+  const std::string file = text(env, bytes);
   return hex_asset(text(env, name).c_str(), data(file), uint32_t(file.size())) != 0;
 }
 

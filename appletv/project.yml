@@ -40,8 +40,7 @@ targets:
       # PrivacyInfo.xcprivacy (empty: no tracking, no data, no required-reason APIs).
       - path: Sources/HexStackerTV/PrivacyInfo.xcprivacy
         buildPhase: resources
-      # The atlas pages. A folder reference: Xcode recompresses single PNGs into a
-      # format only Apple's decoder reads.
+      # HexHost loads the compressed atlas pages from the art subdirectory.
       - path: ../native/art
         type: folder
         buildPhase: resources

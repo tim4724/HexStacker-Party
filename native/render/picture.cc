@@ -148,8 +148,8 @@ std::vector<TextRequest> takeText() {
   return requests;
 }
 
-bool loadAtlas(const uint8_t* png, uint32_t length) {
-  if (!host::loadAtlas(png, length)) return false;
+bool loadAtlas(const AtlasPage& page, const uint8_t* bytes, uint32_t length) {
+  if (!host::loadAtlas(page, bytes, length)) return false;
   asked = nullptr;   // a late page replaces the right one: that is asked for again
   due = SETTLE;
   return true;

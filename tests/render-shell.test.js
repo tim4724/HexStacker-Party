@@ -61,12 +61,12 @@ const MANIFEST = {
   display: { js: 'display.1.js', css: 'display.1.css', harness: 'display-harness.1.js' },
   'controller-ac': { js: 'controller-ac.1.js' },
   'display-ac': { js: 'display-ac.1.js' },
-  engine: ['hexcore.1.wasm', 'atlas-1x.1.png'],
+  engine: ['hexcore.1.wasm'],
 };
 
-test('bundleSubs names the engine files on the display tags only', () => {
+test('bundleSubs names the Wasm file on the display tags only', () => {
   const subs = bundleSubs(MANIFEST, '/');
-  const engine = ' data-engine="/display/hexcore.1.wasm /display/atlas-1x.1.png"';
+  const engine = ' data-engine="/display/hexcore.1.wasm"';
   assert.equal(subs.displayScripts,
     '<script src="/display/display.1.js" data-test-harness="/display/display-harness.1.js"' + engine + '></script>');
   assert.equal(subs.acDisplayScripts, '<script src="/display/display-ac.1.js"' + engine + '></script>');
@@ -77,7 +77,7 @@ test('bundleSubs names the engine files on the display tags only', () => {
 test('bundleSubs with an empty base is page-relative, for the AirConsole ZIP', () => {
   const subs = bundleSubs(MANIFEST, '');
   assert.equal(subs.acDisplayScripts,
-    '<script src="display/display-ac.1.js" data-engine="display/hexcore.1.wasm display/atlas-1x.1.png"></script>');
+    '<script src="display/display-ac.1.js" data-engine="display/hexcore.1.wasm"></script>');
   assert.equal(subs.acControllerScripts, '<script src="controller/controller-ac.1.js"></script>');
   assert.equal(subs.displayStyles, '<link rel="stylesheet" href="display/display.1.css">');
 });

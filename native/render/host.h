@@ -39,8 +39,8 @@ uint32_t surfaceRevision();
 const Surface& surface();
 
 // ---- For picture.cc ----
-// Decodes and uploads a page. False when the bytes are not a page of ATLAS_PAGES.
-bool loadAtlas(const uint8_t* png, uint32_t length);
+// Prepare a page of ATLAS_PAGES. The TVs decode it, the browser paints it.
+bool loadAtlas(const AtlasPage& page, const uint8_t* bytes, uint32_t length);
 const AtlasPage* atlas();
 
 // An empty text texture, replacing the previous one, and an upload into a part

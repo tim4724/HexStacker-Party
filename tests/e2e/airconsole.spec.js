@@ -1,7 +1,7 @@
 // @ts-check
 const { test, expect, chromium, firefox, devices } = require('@playwright/test');
 const path = require('path');
-const { waitForFont } = require('./helpers');
+const { atlasWidths, waitForFont, watchAtlas } = require('./helpers');
 
 /**
  * AirConsole E2E tests — runs against the real AirConsole platform by default,
@@ -430,12 +430,17 @@ test.describe('AirConsole Integration', () => {
   // The other tests run without a surface: no board is drawn.
   test('the match is drawn', async ({ page, context }) => {
     test.skip(!USE_MOCK, 'Requires a mock session');
+    await watchAtlas(page);
+    const downloads = [];
+    page.on('request', request => { if (/\/atlas-/.test(request.url())) downloads.push(request.url()); });
     _session = await createMockSession(context, page, '');
     await _session.ctrlFrame.locator('#start-btn').click();
     await page.waitForFunction(() => {
       const { roomState, ready, layout } = DisplayCore.state();
       return roomState === 'playing' && ready && layout.length === 1;
     }, null, { timeout: 60000 });
+    expect(await atlasWidths(page)).toEqual([1024]);
+    expect(downloads).toEqual([]);
   });
 
   // Regression: the AirConsole simulator tears down the master controller's

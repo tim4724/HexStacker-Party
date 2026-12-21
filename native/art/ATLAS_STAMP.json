@@ -1,9 +1,9 @@
 {
-  "inputs": "75559d9c6851f43e72a8487ee3e15a1c8ca3e44042d9c05be843278be8156fcd",
-  "toolchain": "chromium 160.0.8195.19, zlib 1.2.12, darwin-arm64",
+  "inputs": "cdadd0c97093060d3c0d3c611a381da72034b77b3e34c98641238a00f2e7452f",
+  "toolchain": "chromium 161.0.8219.4, zstd 1.6.0, darwin-arm64",
   "outputs": {
-    "native/art/atlas-1x.png": "973b377075707ac6ee4a9e6f14baa2536e8cffbdf6028e7704736f6578b9673f",
-    "native/art/atlas-full.png": "cdfdb219a39e735b4793ef346ea1ee7875c525dd166863dfa71b10a1f2544f9b",
-    "native/scene/hex/atlas_table.h": "c6ef454cbf0f4ae8c574090332aa307290d0f5374cbcbd209658e74ca885b64d"
+    "native/art/atlas-1x.zst": "e481caf0a55b1aa8eb2068b95a3602d20c91a3101cb38fe6ed76634d03a0acca",
+    "native/art/atlas-full.zst": "15571da7558d3e800503b4906ef6c6e5417c9554582c50d67d3b8f65786759a7",
+    "native/scene/hex/atlas_table.h": "c2076d61865730511632a003074760a00a3ea97414a64743af44d4286b40a587"
   }
 }

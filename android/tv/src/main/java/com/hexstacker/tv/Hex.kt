@@ -41,7 +41,7 @@ object Hex {
         surface: Surface?, widthPx: Int, heightPx: Int, scale: Float,
         safeLeftPx: Float, safeTopPx: Float, safeRightPx: Float, safeBottomPx: Float,
     ): Boolean
-    external fun asset(name: ByteArray, png: ByteArray): Boolean
+    external fun asset(name: ByteArray, bytes: ByteArray): Boolean
     external fun frame(nowMs: Double): Int
     external fun input(src: Int, peer: Int, bytes: ByteArray, nowMs: Double, reply: ByteArray): Int
     external fun event(event: Int, arg: Int, nowMs: Double): Int

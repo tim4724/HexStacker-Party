@@ -20,7 +20,7 @@ const { renderShell, bundleSubs } = require('./render-shell.js');
 
 const PUBLIC = path.join(ROOT, 'public');
 const OUT = path.join(ROOT, 'site');
-const HASHED = /\.[0-9a-f]{10}\.(js|css|wasm|png)(\.map|\.br)?$/;
+const HASHED = /\.[0-9a-f]{10}\.(js|css|wasm)(\.map|\.br)?$/;
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'web-manifest.json'), 'utf8'));
 const version = require('../package.json').version;
@@ -47,6 +47,7 @@ function shipped(rel) {
   if (rel.startsWith('gallery')) return !production;
   // The engine ships as the bundle's glue and the hashed copies beside it.
   if (rel.startsWith('display/engine/') || rel === 'engine-smoke.html') return false;
+  if (/^display\/atlas-[^/]+\.(png|zst)$/.test(rel)) return false; // from an older local build
   if (HASHED.test(name)) return bundles.has(rel);
   if (name.endsWith('.js')) return false;
   return !bundledStyles.has(rel);

@@ -6,7 +6,10 @@
 <link rel="stylesheet" href="/shared/fonts/outfit.css">
 <style>body { margin: 0; background: #000; overflow: hidden; } canvas { display: block; width: 100vw; height: 100vh; }</style>
 <canvas id="board"></canvas>
+<script src="/engine/constants.js"></script>
 <script src="/shared/theme.js"></script>
+<script src="/shared/CanvasUtils.js"></script>
+<script src="/display/DisplayAtlas.js"></script>
 <script src="/shared/i18n.js"></script>
 <script src="/shared/qrcode-generator.js"></script>
 <script src="/display/engine/hexcore.js"></script>
@@ -71,7 +74,7 @@ function rasteriseQr({ qr, px }) {
 
 (async () => {
   setLocale('en');
-  const [core] = await Promise.all([createHexCore(), document.fonts.load('800 40px Outfit')]);
+  const [core] = await Promise.all([createHexCore({ paintAtlas: DisplayAtlas.paint }), document.fonts.load('800 40px Outfit')]);
   const withBytes = (bytes, call) => {
     const at = core._malloc(bytes.length);
     core.HEAPU8.set(bytes, at);
@@ -94,11 +97,8 @@ function rasteriseQr({ qr, px }) {
 
   // ---- a frame, and what the engine asks for in it
 
-  const pages = new Map();
-  async function load(name) {
-    if (!pages.has(name)) pages.set(name, fetch(`/display/engine/${name}.png`).then((r) => r.arrayBuffer()));
-    const png = new Uint8Array(await pages.get(name));
-    must(withText(name, (at) => withBytes(png, (bytes, length) => core._hex_asset(at, bytes, length))));
+  function load(name) {
+    must(withText(name, at => core._hex_asset(at, 0, 0)));
     smoke.pages.push(name);
   }
   function frame(now) {

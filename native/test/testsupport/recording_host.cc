@@ -39,10 +39,10 @@ void setCacheDir(std::string dir) { recording.cacheDir = std::move(dir); }
 uint32_t surfaceRevision() { return revision; }
 const Surface& surface() { return current; }
 
-// A page is named by its first byte here: its index in ATLAS_PAGES.
-bool loadAtlas(const uint8_t* png, uint32_t length) {
-  if (!live || !length || *png >= std::size(ATLAS_PAGES)) return false;
-  page = &ATLAS_PAGES[*png];
+// Here each page's file is just its index in ATLAS_PAGES.
+bool loadAtlas(const AtlasPage& wanted, const uint8_t* bytes, uint32_t length) {
+  if (!live || length != 1 || !bytes || *bytes >= std::size(ATLAS_PAGES) || &ATLAS_PAGES[*bytes] != &wanted) return false;
+  page = &wanted;
   return true;
 }
 

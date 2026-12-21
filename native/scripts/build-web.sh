@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build the browser engine, hexcore.js + hexcore.wasm, and copy it and the atlas
-# pages into public/display/engine/.
+# Build the browser engine, hexcore.js + hexcore.wasm, under public/display/engine/.
 #
 # The artifact is CHECKED IN: every deploy and e2e run serves it with Node
 # only. Rebuild and commit whenever native/ changes; tests/native-artifact.test.js
@@ -28,7 +27,12 @@ emcmake cmake -S "$ROOT/native" -B "$BUILD" -G Ninja -U FILAMENT_SDK \
 cmake --build "$BUILD" --target hexcore_web --parallel
 
 mkdir -p "$OUTDIR"
-cp "$BUILD/hexcore.js" "$BUILD/hexcore.wasm" "$ROOT"/native/art/atlas-*.png "$OUTDIR/"
+cp "$BUILD/hexcore.js" "$BUILD/hexcore.wasm" "$OUTDIR/"
+# Shipped alongside the browser module in both the site and AirConsole ZIP.
+{
+    printf 'double-conversion\n\n'
+    cat "$ROOT/native/vendor/double-conversion/LICENSE"
+} > "$OUTDIR/../engine-licenses.txt"
 
 # Which sources these artifacts came from, for tests/native-artifact.test.js.
 cat > "$OUTDIR/BUILD_STAMP.json" <<JSON
@@ -38,5 +42,4 @@ cat > "$OUTDIR/BUILD_STAMP.json" <<JSON
 }
 JSON
 
-echo "==> $OUTDIR:"
-ls -l "$OUTDIR" | awk 'NR>1 {print "    " $5 "\t" $9}'
+wc -c "$OUTDIR/hexcore.js" "$OUTDIR/hexcore.wasm"

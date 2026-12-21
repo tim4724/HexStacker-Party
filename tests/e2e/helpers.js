@@ -5,6 +5,27 @@ async function waitForFont(page) {
   await page.waitForTimeout(100);
 }
 
+// Observe the two possible sheet sizes at the canvas boundary. Optionally
+// fail an allocation to exercise the display's recovery path.
+async function watchAtlas(page, failures = 0) {
+  await page.addInitScript(failures => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    window.atlasCanvases = [];
+    HTMLCanvasElement.prototype.getContext = function(type, options) {
+      if (type === '2d' && options?.willReadFrequently &&
+          ((this.width === 1024 && this.height === 1638) || (this.width === 2048 && this.height === 2104))) {
+        window.atlasCanvases.push(this);
+        if (window.atlasCanvases.length <= failures) return null;
+      }
+      return getContext.call(this, type, options);
+    };
+  }, failures);
+}
+
+function atlasWidths(page) {
+  return page.evaluate(() => window.atlasCanvases.map(canvas => canvas.width));
+}
+
 // The display as window.__TEST__ reports it, the only way a relay spec looks
 // into it (public/display/DisplayTestHarness.js).
 function displayState(page) {
@@ -154,6 +175,8 @@ async function waitForControllerResults(page) {
 }
 
 module.exports = {
+  atlasWidths,
+  watchAtlas,
   createRoom,
   displayState,
   fakeRelay,

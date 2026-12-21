@@ -32,7 +32,7 @@
 #include <vector>
 #endif
 
-#include "atlas_png.h"
+#include "atlas.h"
 #include "hex/theme.h"
 
 namespace hex::host {
@@ -306,16 +306,15 @@ void setCacheDir(std::string dir) { cacheDir = std::move(dir); }
 uint32_t surfaceRevision() { return revision; }
 const Surface& surface() { return current; }
 
-bool loadAtlas(const uint8_t* png, uint32_t length) {
+bool loadAtlas(const AtlasPage& page, const uint8_t* bytes, uint32_t length) {
   if (!host) return false;
-  const AtlasPixels pixels = decodeAtlas(png, length);
-  if (!pixels.page) return false;
-  uint8_t* rgba = pixels.rgba;
-  for (size_t i = 0, end = size_t(pixels.width) * pixels.height * 4; i < end; i += 4)
+  uint8_t* rgba = decodeAtlas(page, bytes, length);
+  if (!rgba) return false;
+  for (size_t i = 0, end = size_t(page.w) * page.h * 4; i < end; i += 4)
     for (int c = 0; c < 3; c++) rgba[i + c] = uint8_t((rgba[i + c] * rgba[i + 3] + 127) / 255);
-  setTexture(host->atlas, uint32_t(pixels.width), uint32_t(pixels.height));
-  upload(host->atlas.texture, 0, 0, uint32_t(pixels.width), uint32_t(pixels.height), rgba);
-  host->page = pixels.page;
+  setTexture(host->atlas, page.w, page.h);
+  upload(host->atlas.texture, 0, 0, page.w, page.h, rgba);
+  host->page = &page;
   return true;
 }
 

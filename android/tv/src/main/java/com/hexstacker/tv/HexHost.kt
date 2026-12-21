@@ -304,8 +304,8 @@ class HexHost(
         out["audio"]?.jsonArray?.forEach { cue(it.jsonPrimitive.content) }
         out["asset"]?.jsonArray?.forEach {
             val name = it.jsonPrimitive.content
-            val png = context.assets.open("$name.png").use { file -> file.readBytes() }
-            if (!Hex.asset(name.encodeToByteArray(), png)) warn("asset $name")
+            val bytes = context.assets.open("$name.zst").use { file -> file.readBytes() }
+            if (!Hex.asset(name.encodeToByteArray(), bytes)) warn("asset $name")
         }
         out["text"]?.jsonArray?.forEach { text(it.jsonObject) }
         out["store"]?.jsonObject?.let { store ->

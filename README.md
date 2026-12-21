@@ -143,6 +143,16 @@ as committed. The TV apps link
 the Filament commit named in `native/filament.pin`. The build scripts fetch it and build
 its libraries on first use where they can, which takes long, and say what to do where they cannot.
 
+The core selects a sprite sheet by tile size. Web and AirConsole paint only
+the requested sheet on a canvas, using `public/display/DisplayAtlas.js`.
+The TV build uses the same layout and painters to bake both sheets ahead
+of time. At runtime the TVs decode `native/art/atlas-*.zst` with the Zstandard
+library already linked by Filament.
+
+After changing a tile painter or sheet layout, run `npm run build:atlas` and
+`npm run build:wasm`. Include the regenerated TV sheets, layout table,
+browser engine and build stamps in the same change.
+
 ### Building the TV apps
 
 ```bash

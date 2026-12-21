@@ -36,7 +36,7 @@ void restart();
 const char* takeAsset();
 std::vector<TextRequest> takeText();
 
-bool loadAtlas(const uint8_t* png, uint32_t length);   // false: not one of our pages
+bool loadAtlas(const AtlasPage& page, const uint8_t* bytes, uint32_t length);
 void placeText(int id, uint32_t width, uint32_t height, int baseline, const uint8_t* rgbaPremultiplied);
 void retext();   // the language or the fonts changed: every string is asked for again
 
