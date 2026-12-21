@@ -87,6 +87,9 @@ test('the branch -> preview slug pipeline exists in exactly one place', () => {
 test('the content-hashed file pattern is the same in its three homes', () => {
   const [, hashed] = read('scripts/build-site.js').match(/^const HASHED = \/(.+)\/;$/m) || [];
   assert.ok(hashed, 'no HASHED in scripts/build-site.js');
+  for (const ext of ['wasm', 'wasm.br', 'js.br', 'css.br']) {
+    assert.match('asset.0123456789.' + ext, new RegExp(hashed));
+  }
   assert.ok(read('public/.htaccess').includes(
     `<FilesMatch "${hashed}">\n  Header set Cache-Control "public, max-age=31536000, immutable"`),
   'the immutable FilesMatch in public/.htaccess differs');
@@ -100,7 +103,7 @@ test('both CSP policies let the engine compile', () => {
   for (const policy of policies) assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'/);
 });
 
-test('Apache names the type and the encoding of the hashed wasm', () => {
+test('Apache serves the precompressed web assets with the right media type and encoding', () => {
   const htaccess = read('public/.htaccess');
   assert.match(htaccess, /^AddType application\/wasm \.wasm$/m);
   assert.match(htaccess, /^AddEncoding br \.br$/m);

@@ -109,7 +109,9 @@ files use `<!--CONTROLLER_SCRIPTS-->` / `<!--DISPLAY_SCRIPTS-->` placeholders.
 `scripts/build-site.js` expands them to one hashed startup bundle per app for
 `site/`, with separate harness bundles loaded on demand for tests, gallery
 scenarios, and recordings. Every deployed host serves `site/` through Apache
-with `public/.htaccess` (routes, CSP, cache headers). Locally, `server/index.js`
+with `public/.htaccess` (routes, CSP, cache headers). The build precompresses
+JavaScript, CSS, SVG and WebAssembly with Brotli and keeps the originals for
+other clients. Locally, `server/index.js`
 expands the placeholders per request to individual files (dev) or to bundles
 (`SERVE_BUNDLES=1`, e2e).
 

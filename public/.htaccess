@@ -42,14 +42,16 @@ RewriteRule ^([^/.]+)$ $1.html [END]
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^[^/.]+$ controller/index.html [END]
 
-# The brotli copies scripts/build-site.js writes, sent to a browser that takes
-# br. The inner extension still gives the content type.
-RewriteCond %{HTTP:Accept-Encoding} \bbr\b
+# The Brotli copies scripts/build-site.js writes keep the original file's type.
+# Vary applies to the uncompressed and gzip responses too.
+RewriteCond %{HTTP:Accept-Encoding} \bbr\b [NC]
+RewriteCond %{HTTP:Accept-Encoding} !\bbr\s*;\s*q=0(\.0*)?\s*(,|$) [NC]
 RewriteCond %{REQUEST_FILENAME}.br -f
 RewriteRule ^(.+)$ $1.br [END]
+RemoveType .br
 AddEncoding br .br
-<FilesMatch "\.br$">
-  Header append Vary Accept-Encoding
+<FilesMatch "\.(js|css|svg|wasm)(\.br)?$">
+  Header merge Vary Accept-Encoding
 </FilesMatch>
 
 # A browser only compiles wasm while it streams in under this type.

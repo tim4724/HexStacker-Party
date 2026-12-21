@@ -62,20 +62,19 @@ fs.rmSync(OUT, { recursive: true, force: true });
     const rel = path.posix.join(dir, entry.name);
     if (entry.isDirectory()) { copy(rel); continue; }
     if (!shipped(rel)) continue;
+    const dst = path.join(OUT, rel);
     fs.mkdirSync(path.join(OUT, dir), { recursive: true });
     if (rel.endsWith('.html')) {
-      fs.writeFileSync(path.join(OUT, rel), renderShell(fs.readFileSync(path.join(PUBLIC, rel), 'utf8'), subs));
+      fs.writeFileSync(dst, renderShell(fs.readFileSync(path.join(PUBLIC, rel), 'utf8'), subs));
     } else {
-      fs.copyFileSync(path.join(PUBLIC, rel), path.join(OUT, rel));
+      fs.copyFileSync(path.join(PUBLIC, rel), dst);
+      // Brotli quality 11 once at build time. Keep the originals for gzip
+      // and clients without Brotli.
+      if (/\.(js|css|svg|wasm)$/.test(rel)) {
+        fs.writeFileSync(dst + '.br', zlib.brotliCompressSync(fs.readFileSync(dst)));
+      }
     }
   }
 })('');
-
-// Brotli 11 beside the wasm, which .htaccess sends in its place: a tenth smaller
-// than what the hosts compress on the fly.
-for (const file of manifest.engine.filter((f) => f.endsWith('.wasm'))) {
-  const wasm = path.join(OUT, 'display', file);
-  fs.writeFileSync(wasm + '.br', zlib.brotliCompressSync(fs.readFileSync(wasm)));
-}
 
 console.log('build-site: site/ (' + versionLabel + ')');
