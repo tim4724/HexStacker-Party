@@ -91,8 +91,17 @@ jobs:
           echo "TV_UDID=$UDID" >> "$GITHUB_ENV"
           nohup xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 &
 
+      # Not brew, which takes minutes while the simulator boots beside it.
       - name: Install XcodeGen
-        run: brew install --quiet xcodegen
+        env:
+          VERSION: 2.49.1
+          SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
+          echo "$SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - uses: ./.github/actions/filament-tvos-sdk
       - name: Build the engine and generate the Xcode project
