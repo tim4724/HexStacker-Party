@@ -4,7 +4,7 @@ const { displayState, from, waitForFont } = require('./helpers');
 
 test.describe('Slow relay', () => {
   test('unanswered joins reach Reconnect and the button recovers the same lobby', { tag: '@smoke' }, async ({ page }) => {
-    let first, client, recover = false;
+    let first, client, confirmJoin, recover = false;
     const joins = [];
     await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
       const send = frame => socket.send(JSON.stringify(frame));
@@ -18,7 +18,7 @@ test.describe('Slow relay', () => {
           send(from(1, { type: 'hello', name: 'Alex' }));
         } else if (frame.type === 'join') {
           joins.push(frame);
-          if (recover) send({ type: 'joined', room: 'TEST', peers: [1] });
+          if (recover) confirmJoin = () => send({ type: 'joined', room: 'TEST', peers: [1] });
         } else if (frame.type === 'send' && frame.to === 0 && (socket === first || recover)) {
           send(from(0, frame.data));
         }
@@ -43,6 +43,11 @@ test.describe('Slow relay', () => {
     recover = true;
     await page.clock.resume();
     await retry.click();
+    // A real retry keeps the overlay until the relay confirms the room.
+    await expect.poll(() => joins.length).toBe(6);
+    await expect(retry).toBeHidden();
+    await expect(page.locator('#reconnect-overlay')).toBeVisible();
+    confirmJoin();
     await expect(page.locator('#reconnect-overlay')).toBeHidden();
     expect(joins).toHaveLength(6);
     for (const join of joins) expect(join).toMatchObject({ room: 'TEST', clientId: client });

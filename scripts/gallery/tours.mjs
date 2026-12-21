@@ -24,7 +24,8 @@ function fingerprint(platform) {
     for (const asset of ['/display/index.html', ...DISPLAY_SCRIPTS, ...DISPLAY_HARNESS_SCRIPTS, ...DISPLAY_STYLES]) {
       hash.update(asset).update(readFileSync(resolveAsset(asset)));
     }
-    return hash.update(readFileSync(join(here, 'capture-web-tour.mjs'))).digest('hex');
+    return hash.update(readFileSync(join(here, 'web-tour.mjs')))
+      .update(readFileSync(join(here, 'capture-web-tour.mjs'))).digest('hex');
   }
   const dirs = platform === 'tvos' ? ['appletv/Sources'] : [
     'android/tv/src/main', 'android/core/src/commonMain', 'android/core/src/jvmAndroidMain'
@@ -35,7 +36,7 @@ function fingerprint(platform) {
       if (/\.(kt|swift|xcstrings|xml|ttf)$/.test(file)) hash.update(file).update(readFileSync(join(root, dir, file)));
     }
   }
-  return hash.digest('hex');
+  return hash.update(readFileSync(join(here, 'capture-tour.sh'))).digest('hex');
 }
 
 export function readTour(platform) {
@@ -43,7 +44,7 @@ export function readTour(platform) {
   return { ...info, stale: info.source !== fingerprint(platform) };
 }
 
-function check(video, durationMs) {
+function check(video, durationMs, steps) {
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', video]));
   const [stream] = probe.streams;
   assert.equal(probe.streams.length, 1, 'expect a silent video');
@@ -66,11 +67,29 @@ function check(video, durationMs) {
     if (i % 30 === 15) samples.add(frame.toString('base64'));
   }
   assert(samples.size > count / 60, 'frozen tour');
+
+  // A returning scene should resemble its earlier appearance more than the
+  // screen it replaced. Compare within this recording, after the entrances.
+  // This catches a reconnect overlay covering the returning empty lobby.
+  const distance = (a, b) => a.reduce((sum, pixel, i) => sum + Math.abs(pixel - b[i]), 0);
+  const seen = new Map();
+  let previous;
+  for (const [i, { at, shot }] of steps.entries()) {
+    const end = steps[i + 1]?.at ?? durationMs;
+    const offset = Math.floor((at + (end - at) * .75) * 30 / 1000) * size;
+    const frame = pixels.subarray(offset, offset + size);
+    if (shot && seen.has(shot) && steps[i - 1].shot !== shot) {
+      assert(distance(frame, seen.get(shot)) < distance(frame, previous),
+        `${video} did not return to ${shot} at ${at}ms`);
+    }
+    if (shot) seen.set(shot, frame);
+    previous = frame;
+  }
 }
 
 function keep(platform, video) {
   assert(platforms.includes(platform) && video, 'use --keep <web|tvos|android> <video.mp4>');
-  check(video, tour.durationMs);
+  check(video, tour.durationMs, tour.steps);
   const dir = directory(platform);
   mkdirSync(dir, { recursive: true });
   const sha = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: here, encoding: 'utf8' }).trim();
@@ -90,7 +109,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else if (process.argv[2] === '--check') {
     for (const platform of platforms) {
       const { sha, stale, durationMs } = readTour(platform);
-      check(join(directory(platform), 'tour.mp4'), durationMs);
+      // Older cuts can have entirely different scenes at these timestamps.
+      check(join(directory(platform), 'tour.mp4'), durationMs, stale ? [] : tour.steps);
       console.log(platform, sha, stale ? 'sources changed since capture' : 'current');
     }
   } else throw Error('use --check or --keep <web|tvos|android> <video.mp4>');

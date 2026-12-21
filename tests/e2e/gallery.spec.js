@@ -12,6 +12,17 @@ const ready = (page, index) => page.waitForFunction((at) => {
   return frame.contentWindow.__TEST__?.state().ready;
 }, index, { timeout: 30000 });
 
+test('the TV gallery tour shows each scene and recovers from both disconnects', async ({ page, baseURL }) => {
+  test.setTimeout(120000);
+  const { playWebTour } = await import('../../scripts/gallery/web-tour.mjs');
+  const errors = errorsOf(page);
+  const sockets = [];
+  page.on('websocket', socket => sockets.push(socket.url()));
+  await playWebTour(page, baseURL);
+  expect(sockets).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('every display of the gallery is drawn once it has come near', async ({ page }) => {
   test.setTimeout(120000);
   const errors = errorsOf(page);

@@ -338,6 +338,9 @@ void Fixture::begin() {
   seat();
   const bool airconsole = is("airconsole-lobby") || is("airconsole-results");
   if (!airconsole) {
+    // A staged room has already succeeded. Use the same signal as a relay
+    // create/join so the hosts can dismiss a previous connection failure.
+    s.link_.settled();
     s.region_ = "fra";
     s.rtt_ = 12;
   }

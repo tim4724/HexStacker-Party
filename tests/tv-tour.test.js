@@ -11,6 +11,10 @@ test('the offline TV tour plays every scene and lets the garbage land', async ()
   const display = await loadHexCore();
   display.boot({ platform: 'tvos' });
   const rows = new Map(scenarios.map(row => [row.key, row.fixture]));
+  const linkStates = {
+    reconnecting: 'reconnecting', disconnected: 'gave_up',
+    'create-error-retry': 'reconnecting', 'create-error': 'gave_up'
+  };
   const attack = [];
   const finish = [];
   assert.equal(tour.steps[0].at, 0);
@@ -21,6 +25,10 @@ test('the offline TV tour plays every scene and lets the garbage land', async ()
     const fixture = step.fixture ?? rows.get(step.shot === 'license-text' ? 'licenses' : step.shot);
     assert.ok(fixture, 'missing tour shot ' + step.shot);
     display.fixture(fixture);
+    // Both the in-game disconnect and the failed create must give way to a
+    // settled room, even when the next scene stays on the same screen.
+    assert.equal(display.state().link.state, linkStates[fixture.scenario] ?? 'ok',
+      `${step.at}ms ${step.shot ?? fixture.scenario}`);
     for (let t = step.at; t < end; t += 20) {
       if (display.frame(t)) assert.equal(display.drain().link, undefined, 'tour opened a relay socket');
       // Start each transition with the boards still visible. A cut straight

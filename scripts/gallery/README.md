@@ -49,7 +49,15 @@ The captions flag changes to the timeline, shared engine or app sources since
 capture. Each film keeps its own chapter times until replaced.
 
 The web recorder uses Playwright to step the game and CSS clocks together
-at 30 fps. It starts its own local server. Run it from the repository root.
+at 30 fps. It starts its own local server. The recorder and the gallery browser
+test run the same timeline on one page and check each scene before the next
+cut, including the return to an empty lobby after a failed create. To exercise
+the whole tour without encoding a video, run
+`npm run test:e2e -- tests/e2e/gallery.spec.js --grep "TV gallery tour"`.
+
+When keeping a recording or checking a current cut, the media check compares
+each repeated shot with its earlier appearance in that video. Older cuts
+still get the decoding and duration checks, using their own recorded times.
 
 Use a 1080p Apple TV Simulator and a 1080p Android TV emulator in English with
 animations enabled. Build the apps from the commit you want to record. The
