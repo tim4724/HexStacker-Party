@@ -21,6 +21,7 @@
 # match it against a Filament release note.
 #
 # To upgrade Filament: tag the new fork commit, push the TAG and change
-# FILAMENT_COMMIT.
+# FILAMENT_COMMIT. Then check native/notices/filament-notices.txt against the
+# third-party code Filament links.
 FILAMENT_REMOTE=https://github.com/tim4724/filament.git
 FILAMENT_COMMIT=096c3411a81ee0f7c2cd87cedb63865e425da7ad

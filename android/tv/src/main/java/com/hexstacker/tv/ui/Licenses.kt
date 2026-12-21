@@ -50,7 +50,7 @@ private fun buildLicenseEntries(context: Context): List<LicenseEntry> {
                 .ifBlank { lib.organization?.name },
             license = license?.name,
             url = license?.url,
-            body = license?.licenseContent ?: fallbackBody(context, license?.name),
+            body = (license?.licenseContent ?: fallbackBody(context, license?.name))?.plus(bundledNotices(context, lib.uniqueId)),
         )
     }
 
@@ -77,7 +77,8 @@ private fun buildLicenseEntries(context: Context): List<LicenseEntry> {
             author = "The Android Open Source Project",
             license = "Apache License 2.0",
             url = "https://github.com/google/filament",
-            body = libs.licenses.first { it.spdxId == "Apache-2.0" }.licenseContent,
+            body = libs.licenses.first { it.spdxId == "Apache-2.0" }.licenseContent +
+                "\n\n" + assetText(context, "filament-notices.txt"),
         ),
         LicenseEntry(
             name = "double-conversion",
@@ -116,12 +117,30 @@ private fun fallbackBody(context: Context, licenseName: String?): String? {
     }
 }
 
+/** What a dependency bundles itself, which its own license entry leaves out. */
+private fun bundledNotices(context: Context, uniqueId: String): String = when (uniqueId) {
+    "io.github.webrtc-sdk:android" -> "\n\n" + assetText(context, "webrtc-notices.txt")
+    "com.squareup.okhttp3:okhttp" -> "\n\n$PUBLIC_SUFFIX_LIST"
+    else -> ""
+}
+
+/** native/notices/, shared with tvOS. */
+private fun assetText(context: Context, name: String): String =
+    context.assets.open(name).bufferedReader().use { it.readText() }
+
 private fun rawText(context: Context, @RawRes id: Int): String =
     context.resources.openRawResource(id).bufferedReader().use { it.readText() }
 
 // Mirrors the header of the font's upstream OFL.txt.
 private const val OFL_OUTFIT =
     "Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)"
+
+// MPL 2.0 asks for the license and where to get the source, not for its full text.
+private const val PUBLIC_SUFFIX_LIST =
+    "OkHttp includes the Public Suffix List.\n" +
+        "Licensed under the Mozilla Public License 2.0\n" +
+        "https://mozilla.org/MPL/2.0/\n" +
+        "Source: https://publicsuffix.org/list/public_suffix_list.dat"
 
 // CC licenses are canonically referenced by their deed URL rather than a bundled
 // legal text; this is the standard CC-BY attribution for the lobby track.

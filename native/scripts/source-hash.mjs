@@ -16,7 +16,7 @@ import path from 'node:path';
 const SKIP = new Set(['native/build', 'native/test', 'native/art', 'native/scripts',
   'native/abi/hex_jni.cc', 'native/abi/hex_surface_android.cc', 'native/abi/hex_surface_none.cc',
   'native/render/host.cc', 'native/render/atlas.cc', 'native/render/atlas.h',
-  'native/vendor/zstd', 'native/cmake']);
+  'native/vendor/zstd', 'native/notices', 'native/cmake']);
 const RECIPE = ['native/scripts/build-web.sh'];
 const EXTS = new Set(['.cc', '.h', '.inc', '.txt', '.sh', '.js']);
 

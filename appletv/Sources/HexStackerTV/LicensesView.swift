@@ -76,12 +76,12 @@ struct LicensesListView: View {
             name: "Filament",
             author: "The Android Open Source Project",
             license: "Apache License 2.0",
-            body: filamentApache),
+            body: filamentApache + notices("filament-notices")),
         Entry(
             name: "WebRTC",
             author: "The WebRTC project authors, Google Inc.",
             license: "BSD-3-Clause",
-            body: bsd3Clause),
+            body: bsd3Clause + notices("webrtc-notices")),
         Entry(
             name: "double-conversion",
             author: "The V8 project authors",
@@ -93,6 +93,16 @@ struct LicensesListView: View {
             license: "BSD-3-Clause",
             body: zstdBSD),
     ]
+
+    /// What a prebuilt library bundles itself (native/notices/, shared with Android).
+    private static func notices(_ name: String) -> String {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "txt", subdirectory: "notices"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            assertionFailure("no \(name)")
+            return ""
+        }
+        return "\n\n" + text
+    }
 
     private static let bsd3Clause = """
     Copyright (c) 2011, The WebRTC project authors. All rights reserved.

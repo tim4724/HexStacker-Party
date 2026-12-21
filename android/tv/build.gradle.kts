@@ -191,6 +191,7 @@ android {
     }
     // The atlas pages the engine asks for, and the gallery's scenes for `hexShot`.
     sourceSets["main"].assets.directories.add(repoRoot.dir("native/art").asFile.path)
+    sourceSets["main"].assets.directories.add(repoRoot.dir("native/notices").asFile.path) // Licenses.kt
     sourceSets["main"].assets.directories.add(galleryScenes.get().destinationDir.path)
 }
 

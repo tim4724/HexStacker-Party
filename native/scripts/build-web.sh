@@ -32,6 +32,10 @@ cp "$BUILD/hexcore.js" "$BUILD/hexcore.wasm" "$OUTDIR/"
 {
     printf 'double-conversion\n\n'
     cat "$ROOT/native/vendor/double-conversion/LICENSE"
+    printf '\n\nEmscripten\n\n'
+    cat "$EMSDK_DIR/upstream/emscripten/LICENSE"
+    printf '\n\nmusl\n\n'
+    cat "$EMSDK_DIR/upstream/emscripten/system/lib/libc/musl/COPYRIGHT"
 } > "$OUTDIR/../engine-licenses.txt"
 
 # Which sources these artifacts came from, for tests/native-artifact.test.js.

@@ -38,9 +38,22 @@ test('only the TV apps package sprite sheets', () => {
 
 test('each engine carries the notices for the code it ships', () => {
   const web = read('public/display/engine-licenses.txt').toString();
-  assert.equal(web.trim(), 'double-conversion\n\n' + read('native/vendor/double-conversion/LICENSE').toString().trim(), REBUILD);
+  assert.ok(web.startsWith('double-conversion\n\n' + read('native/vendor/double-conversion/LICENSE').toString().trim()), REBUILD);
+  for (const owner of ['Emscripten authors', 'Rich Felker']) assert.ok(web.includes(owner), REBUILD);
   const license = read('native/vendor/zstd/LICENSE').toString().trim();
   assert.equal(read('android/tv/src/main/res/raw/license_zstd.txt').toString().trim(), license);
   const swift = read('appletv/Sources/HexStackerTV/LicensesView.swift').toString();
   assert.ok(swift.replace(/^    /gm, '').includes(license));
+});
+
+// The prebuilt WebRTC ships no notices for the libraries inside it, and a new
+// branch can bring others: list them with
+//   strings <xcframework>/tvos-arm64/dSYMs/.../DWARF/LiveKitWebRTC | grep third_party/
+// and take each text at the revision that branch's DEPS names.
+test('the WebRTC notices are for the branch both TV apps pin', () => {
+  const branch = (file, re) => read(file).toString().match(re)?.[1];
+  const notices = branch('native/notices/webrtc-notices.txt', /^WebRTC (\d+\.\d+) /);
+  assert.ok(notices);
+  assert.equal(branch('android/gradle/libs.versions.toml', /^webrtc = "(\d+\.\d+)\./m), notices);
+  assert.equal(branch('appletv/project.yml', /webrtc-xcframework\s+exactVersion: "(\d+\.\d+)\./), notices);
 });

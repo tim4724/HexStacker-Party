@@ -44,6 +44,10 @@ targets:
       - path: ../native/art
         type: folder
         buildPhase: resources
+      # LicensesView appends these to the Filament and WebRTC texts.
+      - path: ../native/notices
+        type: folder
+        buildPhase: resources
       - path: ../public/shared/music/lunar-joyride.mp3
         buildPhase: resources
       - path: ../scripts/gallery/scenarios.json
