@@ -1073,3 +1073,22 @@ test.describe('AirConsole Integration', () => {
     await expect(records.locator('.lobby-record').nth(1)).toHaveText(/Monthly #1\s*Echo\s*79 lines/);
   });
 });
+
+test('a late lobby response cannot become a result board', async ({page}) => {
+  test.skip(!USE_MOCK, 'Uses controlled SDK replies');
+  await setupMockPage(page);
+  await page.goto('/screen.html?nosurface=1');
+  await page.waitForFunction(() => adapter.connected && !_hsOp);
+  const boards = await page.evaluate(() => {
+    const calls = [];
+    airconsole.requestHighScores = (_, version) => calls.push(version);
+    requestBoards(hsVersions());
+    storeHighScores([{id:101, lines:0}]);
+    const initial = calls.length;
+    for (const score of [10,30,25]) {
+      airconsole.onHighScores([{score,uids:['user'],nicknames:['Alice'],ranks:{world:1}}]);
+    }
+    return [initial,_hsBoards.all[0].lines,_hsBoards.month[0].lines];
+  });
+  expect(boards).toEqual([1,30,25]);
+});

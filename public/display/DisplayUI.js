@@ -95,9 +95,14 @@ function renderChrome(doc, prev) {
     // The local record can change without a change in the standings.
     const celebrate = results.rows[0]?.rank === 1 && (!results.solo || results.highscores[0]?.best);
     renderWinnerConfetti(celebrate ? results.winner.color : null);
-    // This display's board, beside the standings once it has a score, on a
-    // landscape screen only (portrait has no room for two columns).
-    if (results.highscores.length && innerWidth > innerHeight) renderGlobalBoard(results.highscores);
+    // Portrait stacks the two boards. Keep the contents current across rotation.
+    if (!document.body.classList.contains('airconsole')) {
+      if (results.highscores.length) renderGlobalBoard(results.highscores);
+      else {
+        resultsScreen.classList.remove('has-global');
+        globalBoardList.textContent = '';
+      }
+    }
   }
 }
 

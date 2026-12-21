@@ -188,6 +188,7 @@ const DisplayCore = (function () {
     ]);
     core = module;
     try {
+      DisplayText.init();
       inbound = core._malloc(INBOUND_BYTES);
       reply = core._malloc(REPLY_BYTES);
       const config = {

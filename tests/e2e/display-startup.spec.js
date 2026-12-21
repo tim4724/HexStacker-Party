@@ -903,3 +903,42 @@ test('the ad clip gets a quiet page without clock or toolbar', async ({page}) =>
   await page.waitForFunction(() => window.__TEST__?.state().ready);
   expect(await clockVisible(page)).toBe(true);
 });
+
+test('Back from a populated lobby closes the abandoned room', async ({page}) => {
+  const relay = await fakeRelay(page, {room:'TEST', instance:'eu1'});
+  await page.goto('/?test=1&nosurface=1');
+  await page.click('#new-game-btn');
+  await expect(page.locator('#join-url')).toContainText('TEST');
+  relay.join(1, {name:'Alice'});
+  await expect(page.locator('#player-list')).toContainText('Alice');
+  await page.goBack();
+  await expect(page.locator('#welcome-screen')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => __TEST__.sent().some(f => f.type === 'close_room'))).toBe(true);
+});
+
+test('portrait results refresh local scores before rotating back', async ({page}) => {
+  await scenario(page, 'results&players=1&highscores=1');
+  const top = page.locator('#global-board-list .result-name').first();
+  await expect(top).toHaveText('Emma');
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(() => __TEST__.fixture({scenario:'results',players:1,highscores:true,names:['Casey']}));
+  await expect(top).toHaveText('Casey');
+  await page.setViewportSize({width:1280,height:720});
+  await expect(top).toBeVisible();
+  await expect(top).toHaveText('Casey');
+});
+
+test('an unavailable text canvas leaves the chooser and reload button usable', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, options) {
+      if (options?.willReadFrequently) return null;
+      return original.call(this, type, options);
+    };
+  });
+  await page.goto('/?test=1');
+  await page.click('#device-choice-continue');
+  await page.click('#new-game-btn');
+  await expect(page.locator('#reconnect-btn')).toBeVisible();
+});

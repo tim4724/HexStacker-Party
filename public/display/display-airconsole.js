@@ -191,8 +191,11 @@ function requestBoards(versions) {
 // rows: the standings of the core's document.
 function storeHighScores(rows) {
   var versions = hsVersions();
-  _hsQueue = [];
-  _hsOp = null;
+  // The SDK callback has no request id. Let an outstanding operation
+  // finish before issuing another, and keep queued writes from older rounds.
+  if (_hsOp) _hsOp.obsolete = true;
+  _hsQueue = _hsQueue.filter(function(op) { return op.store; });
+  for (const op of _hsQueue) op.obsolete = true;
   _hsPlayers = {};
   _hsBoards = {};
   _hsMine = {};
@@ -218,6 +221,7 @@ airconsole.onHighScoreStored = function(highScore) {
   if (!_hsOp || !_hsOp.store) return;
   var op = _hsOp;
   _hsOp = null;
+  if (op.obsolete) return hsNext();
   if (highScore) {
     _hsNewBest[op.board + '|' + op.uid] = true;
   } else if (op.board === 'month') {
@@ -228,9 +232,11 @@ airconsole.onHighScoreStored = function(highScore) {
 
 airconsole.onHighScores = function(list) {
   if (!_hsOp || _hsOp.store) return;
-  var board = _hsOp.board;
+  var op = _hsOp;
+  var board = op.board;
   _hsOp = null;
   hsNext();  // first, so an odd entry can't stop the queue
+  if (op.obsolete) return;
   hsIngest(board, list || []);
   // The month is requested last. A month holding exactly the all-time entries
   // (the game's first month) would only repeat it, so only all-time shows.
