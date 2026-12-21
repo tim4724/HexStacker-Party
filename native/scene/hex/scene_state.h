@@ -42,7 +42,7 @@ uint32_t mix(uint32_t a, uint32_t b, double t);
 struct StackView { int ready = 0; std::vector<int> batches; double rise = 0; StackRows rows; };
 
 // What moves on one board, as offsets and progress.
-struct BoardMotion { double riseRows = 0, holdShift = 0, queueShift = 0; };   // layout units
+struct BoardMotion { double riseRows = 0, holdShift = 0, queueRemaining = 0; };  // fraction of the tray animation left
 
 void drawSettled(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, uint32_t playerColor,
                  bool clears, bool rises, bool holdMoves, bool queueMoves);

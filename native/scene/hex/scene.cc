@@ -248,7 +248,7 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
       const SeatTrack& t = tracks[i];
       const auto left = [&](double end, double ms) { return now < end ? (end - now) / ms * ((end - now) / ms) : 0; };
       const double d = 2 * layout.hexSize;
-      motion[i] = {t.riseRows * left(t.riseEnd, RISE_MS), d * .13 * left(t.holdEnd, TRAY_MS), d * .24 * left(t.queueEnd, TRAY_MS)};
+      motion[i] = {t.riseRows * left(t.riseEnd, RISE_MS), d * .13 * left(t.holdEnd, TRAY_MS), std::max(0., (t.queueEnd - now) / TRAY_MS)};
       drawOverBoard(c, layout, layout.boards[i], p, motion[i], now, in.reducedMotion);
       // Knocked out and gone as well: two dims, drawn as one.
       constexpr double SEEN = 1 - theme::OVERLAY_OPACITY;

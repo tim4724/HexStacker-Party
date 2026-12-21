@@ -635,7 +635,7 @@ void effectsClock() {
     Display d("tvos");
     d.start();
     say(1, "{\"type\":\"input\",\"action\":\"hard_drop\"}", d.t);
-    d.run(64);
+    d.run(112);  // Sample after the third preview has appeared.
     const size_t quads = onSurface(DYNAMIC);
     if (what == PAUSE) {
       hex_event(HEX_EV_PAUSE, 0, d.t);
@@ -644,9 +644,9 @@ void effectsClock() {
     }
     if (what == STALL) d.t += 1000;
     if (what == BACK) hex_frame(d.t - 1000);   // the next one is a stall from there
-    d.run(32);
+    d.run(16);
     CHECK(onSurface(DYNAMIC) == quads);
-    d.run(what == STALL || what == BACK ? 48 : 80);
+    d.run(what == STALL || what == BACK ? 16 : 48);
     CHECK(onSurface(DYNAMIC) < quads);
   };
   landing(NOTHING);

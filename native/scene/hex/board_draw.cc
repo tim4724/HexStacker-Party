@@ -14,30 +14,47 @@ constexpr double PI = 3.14159265358979323846;
 const Sprite& tileSprite(const AtlasRung& rung, theme::Tier tier, int cell) { return rung.tiles[int(tier)][cell]; }
 
 // Centred on the middle of the piece's outermost tile centres.
-void drawMini(Canvas& c, const PreviewPiece& at, double dx, double dy, int type, theme::Tier tier, float alpha) {
+void drawMini(Canvas& c, const PreviewPiece& at, int type, theme::Tier tier, float alpha, bool moving) {
   const PieceShape shape = pieceShape(type, 0);
   const auto [left, right] = std::minmax_element(shape.x, shape.x + shape.count);
   const auto [top, bottom] = std::minmax_element(shape.y, shape.y + shape.count);
   const double r = at.size / 2;
-  const Canvas::Tile tile = c.tile(SQRT3 * r * (1 - theme::BLOCK_GAP * 2));
+  const double height = SQRT3 * r * (1 - theme::BLOCK_GAP * 2);
+  const Canvas::Tile tile = moving ? c.exact(height) : c.tile(height);
+  const Sprite& sprite = tileSprite(tile.rung, tier, type);
   for (int i = 0; i < shape.count; i++) {
-    const Point p = {at.x + dx + (shape.x[i] - (*left + *right) / 2) * r, at.y + dy + (shape.y[i] - (*top + *bottom) / 2) * r};
-    c.image(tileSprite(tile.rung, tier, type), p, tile.scale, Color::opacity(alpha));
+    const Point p = {at.x + (shape.x[i] - (*left + *right) / 2) * r, at.y + (shape.y[i] - (*top + *bottom) / 2) * r};
+    if (moving) c.moving(sprite, p, tile.scale, tile.scale, 0, Color::opacity(alpha));
+    else c.image(sprite, p, tile.scale, Color::opacity(alpha));
   }
 }
 
 void drawHold(Canvas& c, const BoardRects& b, const SeatPicture& p, double shift) {
-  if (p.hold) drawMini(c, b.hold, 0, -shift, p.hold, p.tier(), 1);
+  if (!p.hold) return;
+  PreviewPiece at = b.hold;
+  at.y -= shift;
+  drawMini(c, at, p.hold, p.tier(), 1, false);
 }
 
-// The trailing piece has the least room to move at the tray's edge.
-void drawNext(Canvas& c, const Layout& l, const BoardRects& b, const SeatPicture& p, double shift) {
-  const bool down = l.mode == Mode::Side || l.mode == Mode::Split;
-  const float alpha[] = {1, .76f, .55f};
-  for (int j = 0; j < 3; j++) {
-    const double offset = shift * (1 - .42 * j);
-    if (p.next[j]) drawMini(c, b.next[j], down ? 0 : offset, down ? offset : 0, p.next[j], p.tier(), alpha[j]);
+// Follow the slots themselves so horizontal trays scroll left and vertical ones up.
+void drawNext(Canvas& c, const BoardRects& b, const SeatPicture& p, double remaining) {
+  constexpr float alpha[] = {1, .76f, .55f};
+  const double back = remaining * remaining;
+  for (int j = 0; j < 2; j++) {
+    if (!p.next[j]) continue;
+    const PreviewPiece& to = b.next[j];
+    const PreviewPiece& from = b.next[j + 1];
+    const PreviewPiece at = {to.x + (from.x - to.x) * back, to.y + (from.y - to.y) * back,
+                             to.size + (from.size - to.size) * back};
+    drawMini(c, at, p.next[j], p.tier(), alpha[j] + (alpha[j + 1] - alpha[j]) * back, remaining > 0);
   }
+
+  // Let the last slot open up before the newcomer pops slightly past full size.
+  if (!p.next[2] || remaining >= .55) return;
+  const double t = remaining / .55;
+  PreviewPiece tail = b.next[2];
+  tail.size *= 1 + t * t * (1.3 - 2.3 * t);
+  drawMini(c, tail, p.next[2], p.tier(), alpha[2], remaining > 0);
 }
 
 // A removed tile waits for the sweep, then flashes away in the first half of the
@@ -148,7 +165,7 @@ void drawSettled(Canvas& c, const Layout& l, const BoardRects& b, const SeatPict
   c.rect(b.holdTray, tray);
   c.rect(b.nextTray, tray);
   if (!holdMoves) drawHold(c, b, p, 0);
-  if (!queueMoves) drawNext(c, l, b, p, 0);
+  if (!queueMoves) drawNext(c, b, p, 0);
 }
 
 // ---- what is over it ---------------------------------------------------------
@@ -186,7 +203,7 @@ void drawOverBoard(Canvas& c, const Layout& l, const BoardRects& b, const SeatPi
     c.image(tileSprite(tile.rung, p.tier(), p.pieceType), cellCenter(l, b, s.col, s.row), tile.scale);
 
   if (m.holdShift > 0) drawHold(c, b, p, m.holdShift);
-  if (m.queueShift > 0) drawNext(c, l, b, p, m.queueShift);
+  if (m.queueRemaining > 0) drawNext(c, b, p, m.queueRemaining);
 }
 
 // Neighbours get the very same lattice lines, so no pixel is dimmed twice or left out.
