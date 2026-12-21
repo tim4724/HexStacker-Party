@@ -933,6 +933,8 @@ void requests() {
   in.seats[0] = {1, "Ann", 0, 1, true, "https://hexstacker.com/ABCD?claim=1"};
   in.seats[1] = {2, "Ben", 1, 1, false, {}};
   host.draw(in);
+  in.fxMs += 500;   // the boards fade in
+  host.draw(in);
   TextSlots& text = host.scene.text();
   const size_t overlay = host.batches[OVERLAY_TEXT].count();
 
@@ -1110,6 +1112,10 @@ void changes() {
     };
     test.first(*game, in);
     host.draw(in);
+    if (!in.game) {   // the boards fade in
+      in.fxMs += 500;
+      host.draw(in);
+    }
     tick();
     std::string error;
     if (host.build(in) != test.moves) error = test.moves ? "stands still" : "is no quiet board";
@@ -1186,6 +1192,63 @@ void transitions() {
       for (int i = 0; i < BATCHES; i++) EXPECT(same(host.batches[size_t(i)], fresh.batches[size_t(i)]));
     }
   }
+}
+
+// The dim of a countdown is the host's and reaches the screen some frames after the
+// boards. Whatever came before, nothing of them shows until then.
+void fadesIn() {
+  const PlayerSpec player = {1, 1};
+  const auto last = std::make_unique<Game>(&player, 1, 1);
+  last->init();
+  for (const Screen before : {Screen::Lobby, Screen::Results, Screen::Game}) {
+    Host host(1);
+    SceneInput in = surface(1920, 1080);
+    in.seatCount = 1;
+    in.seats[0] = {1, "Ann", 0, 1, false, {}};
+    if (before != Screen::Lobby) {
+      in.screen = Screen::Game;
+      in.game = last.get();
+      host.draw(in);
+    }
+    in.screen = before;
+    host.draw(in);
+    in.fxMs += 600;
+    host.draw(in);
+
+    in.screen = Screen::Game;
+    in.game = nullptr;
+    in.fxMs += 16;
+    EXPECT(host.build(in));
+    for (const Quads& q : host.batches) EXPECT(q.count() == 0);
+    int covered = 255;
+    for (int ms = 16; ms < 500; ms += 16) {
+      in.fxMs += 16;
+      EXPECT(host.build(in));
+      const Quads& q = host.batches[DYNAMIC];   // the cover comes last
+      EXPECT(q.count() > 0 && host.batches[0].count() > 0);
+      const int alpha = q.v.back().c[3];
+      EXPECT(alpha <= covered && (ms > 100 || alpha > 250));
+      covered = alpha;
+    }
+    EXPECT(covered < 30);
+    in.fxMs += 16;
+    EXPECT(host.build(in));
+    in.fxMs += 16;
+    EXPECT(!host.build(in));
+  }
+
+  // A hidden display draws no frames, but its countdown runs out: the match is not covered.
+  Host host(1), fresh(1);
+  SceneInput in = surface(1920, 1080);
+  in.screen = Screen::Game;
+  in.seatCount = 1;
+  in.seats[0] = {1, "Ann", 0, 1, false, {}};
+  host.draw(in);
+  in.fxMs += 16;
+  in.game = last.get();
+  host.draw(in);
+  fresh.draw(in);
+  for (int i = 0; i < BATCHES; i++) EXPECT(same(host.batches[size_t(i)], fresh.batches[size_t(i)]));
 }
 
 // One page per surface, whoever joins.
@@ -1289,6 +1352,6 @@ int main(int argc, char** argv) {
   std::string fixtures, out;
   if (corpus::wants_record(argc, argv, &fixtures, &out)) return corpus::record(fixtures + CORPUS, out + CORPUS, recompute);
   if (argc != 2) { std::fprintf(stderr, "usage: %s <fixtures>\n", argv[0]); return 2; }
-  for (const auto check : {ambient, slots, requests, fits, gapAfterClear, changes, transitions, pages, garbageLanding, capacity}) check();
+  for (const auto check : {ambient, slots, requests, fits, gapAfterClear, changes, transitions, fadesIn, pages, garbageLanding, capacity}) check();
   return replay(argv[1] + std::string(CORPUS)) || failed ? 1 : 0;
 }

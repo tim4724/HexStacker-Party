@@ -347,6 +347,27 @@ void stalls() {
   check(session.fxMs() == start + 66, "a scene runs backwards");
 }
 
+// A still lobby or results screen, and somebody presses the button on it.
+void stagedStart() {
+  for (const char* scene : {"lobby", "results"}) {
+    const std::string name = scene;
+    const auto booted = boot();
+    Session& session = *booted;
+    check(!loadFixture(session, json::parse(("{\"scenario\":\"" + name + "\",\"players\":2}").c_str())), name + " does not load");
+    double now = 1000;
+    session.advance(now);
+    session.frame(now);
+    const double still = session.fxMs();
+    session.start();
+    for (const double end = now + 5000; now < end; now += 16) {
+      session.advance(now);
+      session.frame(now);
+    }
+    check(session.fxMs() > still + 4900, name + ": the effects stand still in the countdown");
+    check(session.game() && session.game()->elapsed > 1000, name + ": the match does not run");
+  }
+}
+
 void refusals() {
   for (const char* bad : {"{}", "{\"scenario\":\"no such\"}", "{\"scenario\":\"playing\",\"variant\":\"no such\"}", "[]",
                           R"({"scenario":"bench","t":120001})", R"({"scenario":"countdown","t":1e999})"}) {
@@ -409,6 +430,7 @@ int main(int argc, char** argv) {
   if (argc != 2) return result;
   refusals();
   stalls();
+  stagedStart();
   overLiveRoom();
   benches();
   benchStands();

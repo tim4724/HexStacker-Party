@@ -417,6 +417,7 @@ void Session::start() {
 }
 
 void Session::startRound() {
+  fixture_ = nullptr;   // a staged room that is started plays on by itself
   due_.disarm(Timer::COUNTDOWN);
   game_.reset();
   room_.resume(PauseReason::NONE);

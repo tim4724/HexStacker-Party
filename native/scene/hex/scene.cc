@@ -13,7 +13,7 @@ namespace hex {
 namespace {
 
 constexpr double RISE_MS = 210, TRAY_MS = 180, AMBIENT_MS = 33;
-constexpr double RESULTS_FADE_MS = 500;   // public/display/display.css, #results-screen
+constexpr double FADE_MS = 500;   // of the results: public/display/display.css, #results-screen
 constexpr double NEVER = -std::numeric_limits<double>::infinity();
 
 // The `ease` of CSS, cubic-bezier(.25, .1, .25, 1): its x(s) = t solved by halving.
@@ -73,7 +73,7 @@ struct Scene::State {
   bool redraw = true;
   bool textLost = true;
   uint32_t textRevision = 0;
-  double fxMs = NEVER, elapsed = NEVER, resultsAt = NEVER, ambientAt = NEVER;
+  double fxMs = NEVER, elapsed = NEVER, enteredAt = NEVER, ambientAt = NEVER;
 
   template <size_t... I>
   explicit State(std::index_sequence<I...>) : batches{Quads(1, 1, 1, 1, BATCH_QUADS[I])...} {
@@ -202,12 +202,16 @@ bool Scene::State::readMatch(const SceneInput& in, bool fresh) {
 }
 
 void Scene::State::drawBoards(const SceneInput& in, bool all) {
-  const double now = in.fxMs, fade = screen == Screen::Results ? std::min(1., (now - resultsAt) / RESULTS_FADE_MS) : 0;
-  const int shown = fade < 1 ? seatCount : 0;
+  const bool results = screen == Screen::Results;
+  // The background covers the boards for the results, and uncovers them for a countdown.
+  // Slowly at first: the host's dim over them reaches the screen some frames later.
+  const double now = in.fxMs, since = (now - enteredAt) / FADE_MS;
+  const double cover = since >= 1 ? results : results ? ease(since) : 1 - since * since * since;
+  const int shown = cover < 1 ? seatCount : 0;
   const double k = scale;
   bool rising[MAX_PLAYERS] = {};
   if (!shown) effects.clear();
-  animating = effects.live() || (screen == Screen::Results && shown);
+  animating = effects.live() || (results ? shown > 0 : cover > 0);
   bool words = all || text.revision != textRevision || seconds != drawnSeconds;
   textRevision = text.revision;
   drawnSeconds = seconds;
@@ -259,9 +263,9 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
     for (int i = 0; i < shown; i++)
       drawStack(c, layout, i, pictures[i], motion[i].riseRows, colors, in.reducedMotion, tracks[i].stack);
     if (shown) effects.draw(c, layout, pictures, rising, now);
-    if (fade > 0 && fade < 1) {
+    if (cover > 0 && cover < 1) {
       const double w = in.widthPx / k, h = in.heightPx / k;
-      c.rect({0, 0, w, h}, theme::color(theme::BG_PRIMARY, float(ease(fade))));
+      c.rect({0, 0, w, h}, theme::color(theme::BG_PRIMARY, float(cover)));
     }
     if (burst.tiles.count) burst.draw(c, layout, now);
     animating |= burst.tiles.count > 0;
@@ -293,7 +297,7 @@ void Scene::State::drawBoards(const SceneInput& in, bool all) {
   });
 
   fill(OVERLAY_TEXT, [&](Quads& q) {
-    const float opacity = float(1 - ease(std::max(0., fade)));
+    const float opacity = float(1 - cover);
     for (int i = 0; i < shown; i++) {
       const BoardRects& b = layout.boards[i];
       const int qr = TextSlots::of(i, TextSlots::QR);
@@ -337,7 +341,7 @@ bool Scene::build(const SceneInput& in) {
 
   if (entered && in.screen == Screen::Results) {
     // Straight into results there are no boards to fade.
-    t.resultsAt = t.screen == Screen::Game ? in.fxMs : NEVER;
+    t.enteredAt = t.screen == Screen::Game ? in.fxMs : NEVER;
     for (int i = 0; i < t.seatCount && t.screen == Screen::Game && !in.reducedMotion; i++) {
       if (in.seats[i].id == in.winnerId) t.burst.light(i, t.pictures[i], in.fxMs);
     }
@@ -366,6 +370,10 @@ bool Scene::build(const SceneInput& in) {
   }
   // A hidden display may miss the lobby between two matches.
   const bool over = !in.game && t.seconds >= 0;
+  if (in.screen == Screen::Game) {
+    if (in.game) t.enteredAt = NEVER;   // nothing covers a match
+    else if (entered || over) t.enteredAt = in.fxMs;
+  }
   if (in.screen == Screen::Game) moved |= t.readMatch(in, entered || relaid || over);
   moved |= t.text.revision != t.textRevision;
   if (!moved && !(t.animating && ticked)) return false;

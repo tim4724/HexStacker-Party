@@ -311,6 +311,9 @@ void Fixture::load(const std::function<void()>& draw) {
     for (double t = 0; draw(), at_ < end; t = std::min(t + frameMs, end)) moveTo(t);
   } else if (is("results") || is("airconsole-results")) {
     moveTo(0);
+  } else if (is("countdown")) {
+    draw();
+    s.fxMs_ += 1000;   // a still, with its boards faded in
   }
   s.fixture_ = [fixture = *this](double nowMs) mutable { fixture.frame(nowMs); };
 }
