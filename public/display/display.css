@@ -917,29 +917,6 @@ body.airconsole #qr-container { display: none; }
   display: none;
 }
 
-/* Tracks the toolbar circle (clamp(44px, 5vh, 64px)) so the glyph keeps
-   the same icon-to-button ratio as the scaled SVG icons (~48%), with bar
-   thickness matching their ~2px stroke weight. */
-#pause-btn .pause-icon {
-  gap: clamp(5px, 0.7vh, 8px);
-}
-
-#pause-btn .pause-icon::before,
-#pause-btn .pause-icon::after {
-  width: clamp(3px, 0.4vh, 4.5px);
-  height: clamp(18px, 2.2vh, 26px);
-  border-radius: 1.5px;
-}
-
-/* .press-sim: harness-only hover/press alias for the transition tour —
-   see the .btn-primary.press-sim note in theme.css. */
-#pause-btn:hover:not(:disabled) .pause-icon::before,
-#pause-btn:hover:not(:disabled) .pause-icon::after,
-#pause-btn.press-sim .pause-icon::before,
-#pause-btn.press-sim .pause-icon::after {
-  background: #fff;
-}
-
 #pause-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

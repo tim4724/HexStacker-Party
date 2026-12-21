@@ -74,17 +74,15 @@
         <span class="device-choice__banner-url">hexstacker.com</span>
         <span class="device-choice__share">
           <span data-i18n="device_choice_share">Share</span>
-          <svg class="device-choice__banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
-            <polyline points="16 6 12 2 8 6"/>
-            <line x1="12" y1="2" x2="12" y2="15"/>
+          <svg class="device-choice__banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <path d="M12 15.5V4M6.5 9 12 3.5 17.5 9M4.25 13v7.25h15.5V13"/>
           </svg>
         </span>
       </button>
       <button id="device-choice-continue" type="button" class="btn device-choice__continue">
         <span data-i18n="device_choice_continue">Use this screen</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 12h16m-7-7 7 7-7 7"/>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <path d="M3 12h16m-7-7.5 7.5 7.5-7.5 7.5"/>
         </svg>
       </button>
     </div>
@@ -134,7 +132,7 @@
       </p>
       <button id="new-game-btn" class="btn btn-primary" data-i18n="new_game">New game</button>
       <button id="watch-trailer-btn" type="button" class="watch-trailer-btn" data-i18n-aria-label="watch_trailer" aria-label="Watch trailer">
-        <svg class="watch-trailer-btn__icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="watch-trailer-btn__icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>
         <span data-i18n="watch_trailer">Watch trailer</span>
       </button>
     </div>
@@ -174,7 +172,7 @@
        of the tab order until openTrailer() removes it. -->
   <div id="trailer-modal" class="trailer-modal hidden" role="dialog" inert data-i18n-aria-label="trailer_dialog_title" aria-label="Game trailer">
     <button id="trailer-close-btn" class="trailer-modal__close" type="button" data-i18n-aria-label="close" aria-label="Close">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m5.5 5.5 13 13m0-13-13 13"/></svg>
     </button>
     <video id="trailer-video" class="trailer-modal__video" playsinline controls preload="none" data-poster="/artwork/gameplay-2x1.webp?v=__APP_V__">
       <source src="/artwork/trailer.mp4?v=__APP_V__-2" type="video/mp4">
@@ -225,9 +223,9 @@
   </div>
 
   <div id="game-toolbar" class="hidden">
-    <button id="mute-btn" class="icon-btn" role="switch" aria-checked="true" data-i18n-title="settings_game_music" title="Game Music" data-i18n-aria-label="settings_game_music" aria-label="Game Music"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="sound-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
-    <button id="fullscreen-btn" class="icon-btn" role="switch" aria-checked="false" data-i18n-title="fullscreen" title="Fullscreen" data-i18n-aria-label="fullscreen" aria-label="Fullscreen"><svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path d="M3 3h4V1H1v6h2V3zM11 1v2h4v4h2V1h-6zM15 15h-4v2h6v-6h-2v4zM3 11H1v6h6v-2H3v-4z"/></svg></button>
-    <button id="pause-btn" class="icon-btn" data-i18n-aria-label="pause" aria-label="Pause"><span class="pause-icon"></span></button>
+    <button id="mute-btn" class="icon-btn" role="switch" aria-checked="true" data-i18n-title="settings_game_music" title="Game Music" data-i18n-aria-label="settings_game_music" aria-label="Game Music"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path fill="currentColor" stroke="none" d="M1.5 9H5l6-5v16l-6-5H1.5z"/><path class="sound-waves" d="m13.8 8.2 2.2 1.3v5l-2.2 1.3m3-11.3 4.2 2.4v10.2l-4.2 2.4"/></svg></button>
+    <button id="fullscreen-btn" class="icon-btn" role="switch" aria-checked="false" data-i18n-title="fullscreen" title="Fullscreen" data-i18n-aria-label="fullscreen" aria-label="Fullscreen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5.25 10V5.25H10m4 0h4.75V10m0 4v4.75H14m-4 0H5.25V14"/></svg></button>
+    <button id="pause-btn" class="icon-btn" data-i18n-aria-label="pause" aria-label="Pause"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 4h4v16h-4zm9 0h4v16h-4z"/></svg></button>
   </div>
 
   <!-- Game screen: canvas boards -->

@@ -1338,11 +1338,6 @@ body.paperballoon .leave-btn__close { display: block; }
 
 
 /* Pause button */
-#pause-btn:active .pause-icon::before,
-#pause-btn:active .pause-icon::after {
-  background: rgba(255, 255, 255, 0.8);
-}
-
 #pause-btn:disabled {
   opacity: 0.3;
   pointer-events: none;

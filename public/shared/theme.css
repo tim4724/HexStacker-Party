@@ -347,20 +347,6 @@
   transform: rotate(-7deg);
 }
 
-.pause-icon {
-  display: flex;
-  gap: 3px;
-}
-
-.pause-icon::before,
-.pause-icon::after {
-  content: '';
-  width: 4px;
-  height: 18px;
-  background: var(--text-primary);
-  border-radius: 1.5px;
-}
-
 /* ==========================================================
    Shared Keyframes
    ========================================================== */
