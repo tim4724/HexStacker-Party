@@ -254,9 +254,10 @@ RoomCore::Hello RoomCore::hello(int peer, const Value& msg, double nowMs) {
   const Value* color = msg.find("colorIndex");
   const int claimedFrom = claimReconnect(peer, msg, nowMs);
   const int preferred = preferredColor(peer, color ? *color : Value());
-
+  const std::string deviceId = json::str_field(msg, "deviceId");
   if (Player* player = flow_.find(peer)) {
     player->helloSeen = true;
+    player->deviceId = deviceId;
     // Without a name an auto name is kept, and so is the one a claimed seat came with.
     if (!name.empty() || (wantsAutoName && claimedFrom == NO_PEER)) {
       player->name = resolveName(name.empty() ? player->name : name, peer, wantsAutoName);
@@ -270,7 +271,7 @@ RoomCore::Hello RoomCore::hello(int peer, const Value& msg, double nowMs) {
   fields.color = preferred >= 0 ? preferred : nextColorSlot();
   if (fields.color < 0) return {false, NO_PEER, Publish::NONE};
   fields.name = resolveName(name, peer, wantsAutoName);
-  addPlayer(peer, fields);
+  addPlayer(peer, fields).deviceId = deviceId;
   onSeen(peer, nowMs);
   if (state() == RoomState::LOBBY) participants_.push_back(peer);
   return {true, NO_PEER, Publish::NOW};
@@ -302,22 +303,34 @@ int RoomCore::claimablePeer(int peer, const Value& msg) const {
   int from = peerFrom(msg.find("rejoinToken"));
   if (from == NO_PEER) from = peerFrom(msg.find("rejoinId"));   // older phones
   // Somebody with a board cannot take a second one.
-  const bool open = from != peer && isDisconnected(from) && isParticipant(from) && !isParticipant(peer);
-  return open ? from : NO_PEER;
+  const auto open = [&](int seat) {
+    return seat != peer && isDisconnected(seat) && isParticipant(seat) && !isParticipant(peer);
+  };
+  if (open(from)) return from;
+  const std::string deviceId = json::str_field(msg, "deviceId");
+  int own = NO_PEER;   // the last in roster order: the one it took over last
+  for (const Player& p : players()) {
+    if (!deviceId.empty() && p.deviceId == deviceId && open(p.peerIndex)) own = p.peerIndex;
+  }
+  return own;
+}
+
+void RoomCore::rekey(int from, int to) {
+  flow_.rekey(from, to);
+  std::replace(participants_.begin(), participants_.end(), from, to);
+  std::replace(eliminated_.begin(), eliminated_.end(), from, to);
+  if (results_) {
+    for (ResultRow& r : *results_) {
+      if (r.playerId == from) r.playerId = to;
+    }
+  }
 }
 
 int RoomCore::claimReconnect(int peer, const Value& msg, double nowMs) {
   const int from = claimablePeer(peer, msg);
   if (from == NO_PEER) return NO_PEER;
-  flow_.rekey(from, peer);
+  rekey(from, peer);
   onSeen(peer, nowMs);
-  std::replace(participants_.begin(), participants_.end(), from, peer);
-  std::replace(eliminated_.begin(), eliminated_.end(), from, peer);
-  if (results_) {
-    for (ResultRow& r : *results_) {
-      if (r.playerId == from) r.playerId = peer;
-    }
-  }
   return from;
 }
 

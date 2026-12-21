@@ -137,6 +137,60 @@ test.describe('Paper Balloon shell contract', () => {
     expect(controller.url()).toContain(`/${roomCode}`);
   });
 
+  // The launcher's Join button knows the new room's code and nothing of the old seat.
+  test('a match outlives a relay restart, and Join gives each phone its own seat back', async ({ page, browser }) => {
+    test.setTimeout(60000);
+    let restarted = false;
+    const sockets = [];
+    await page.routeWebSocket(/ws\.hexstacker\.com/, (ws) => {
+      const server = ws.connectToServer();
+      sockets.push(ws, server);
+      ws.onMessage((text) => {
+        if (restarted && JSON.parse(String(text)).type === 'join') {
+          ws.send(JSON.stringify({ type: 'error', message: 'Room not found' }));
+        } else {
+          server.send(text);
+        }
+      });
+    });
+    const { roomCode } = await createRoom(page);
+
+    const ann = await browser.newContext(), ben = await browser.newContext();   // a phone each
+    const annPage = await joinPaperBalloonController(ann, roomCode, 'Ann');
+    const benPage = await joinPaperBalloonController(ben, roomCode, 'Ben');
+    await waitForDisplayPlayers(page, 2);
+    await annPage.click('#start-btn');
+    await waitForDisplayGame(page);
+    const { elapsed } = await page.evaluate(() => window.__TEST__.state());
+
+    await Promise.all([annPage.close(), benPage.close()]);
+    restarted = true;
+    for (const socket of sockets) await socket.close({ code: 1001 });
+    await page.waitForFunction((old) => {
+      const state = window.__TEST__.state();
+      return state.room && state.room !== old && state.pauseReason === 'auto';
+    }, roomCode, { timeout: 15000 });
+    const lost = await page.evaluate(() => window.__TEST__.state());
+    expect(lost).toMatchObject({ roomState: 'playing', link: { state: 'ok' } });
+    expect(lost.elapsed).toBeGreaterThanOrEqual(elapsed);
+
+    const rejoin = async (context, name) => {
+      const phone = await context.newPage();
+      await phone.addInitScript(hostStub, name);
+      await phone.goto(`/${lost.room}?test=1#${lost.instance ?? ''}`);
+      await phone.waitForSelector('#game-screen:not(.hidden)', { timeout: 10000 });
+      await phone.waitForFunction(() => peerIndex !== null && !waitingForNextGame);
+      return phone.evaluate(() => peerIndex);
+    };
+    // Ben first: the new room hands out the number Ann had in the old one.
+    const benIndex = await rejoin(ben, 'Ben');
+    const annIndex = await rejoin(ann, 'Ann');
+    await expect.poll(() => page.evaluate(() => window.__TEST__.state().seats.map((seat) => seat.id)))
+      .toEqual([annIndex, benIndex]);
+    expect(await page.evaluate(() => window.__TEST__.state())).toMatchObject({ paused: false, disconnected: [] });
+    await Promise.all([ann.close(), ben.close()]);
+  });
+
   test('system back mode follows the screen and dialogs consume it', async ({ page, context }) => {
     test.setTimeout(90000);
     const { roomCode } = await createRoom(page);

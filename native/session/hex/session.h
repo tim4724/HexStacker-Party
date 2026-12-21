@@ -110,6 +110,7 @@ class Session {
 
   void created(const std::string& room, const std::string& instance, const std::string& region);
   void joined(const std::string& room, const std::vector<double>& peers);
+  void roomLost();
   void peerLeft(int peer);
   void linkLost(int code);
   void giveUpSocket();
@@ -172,6 +173,8 @@ class Session {
   // routes nothing to us, and silence means nothing.
   bool inRoom_ = false;
   bool suspended_ = false;            // in the background
+  bool wasAway_ = false;              // it was, and no room has answered since
+  int parked_ = 10000;                // the last number given to a seat without a phone; the relay stops at 8192
   bool offline_ = false;
   bool hostSocket_ = false;           // a socket the host has actually been asked to open
   std::optional<double> heartbeatMs_;

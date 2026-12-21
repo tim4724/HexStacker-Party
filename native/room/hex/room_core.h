@@ -89,7 +89,8 @@ class RoomCore {
   };
   Hello hello(int peer, const Value& msg, double nowMs);
 
-  // The dropped seat a HELLO may take over, or NO_PEER.
+  // The dropped seat a HELLO may take over, or NO_PEER: the one whose code it scanned,
+  // else the one its device had.
   int claimablePeer(int peer, const Value& msg) const;
 
   struct Left {
@@ -99,6 +100,9 @@ class RoomCore {
     Publish publish;
   };
   Left peerLeft(int peer);
+
+  // The seat goes on under another peer index, which counts as present.
+  void rekey(int from, int to);
 
   // Past joining rules and naming, for gallery fixtures.
   Player& addPlayer(int peer, const PlayerFields& fields) { return flow_.addPlayer(peer, fields); }

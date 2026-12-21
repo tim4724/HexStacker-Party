@@ -180,13 +180,29 @@ bool Session::relay(const std::string& text, std::string& reply) {
     } else if (type == "error") {
       const std::string message = json::str_field(in.frame, "message");
       if (link_.room.empty()) giveUpSocket();   // whatever it says: we got no room
-      else if (message == "Room not found" || message == "Room is full") reset();
+      else if (message == "Room not found" || message == "Room is full") roomLost();
     }
   }
   return true;
 }
 
 void Session::created(const std::string& room, const std::string& instance, const std::string& region) {
+  if (link_.room.empty() && inRound()) {
+    // In place of the room we lost. The relay numbers its phones from 1 again, so the
+    // seats wait for their players under numbers no phone gets. Who had none is gone.
+    const std::vector<Player> players = room_.players();
+    for (const Player& p : players) {
+      if (!room_.isParticipant(p.peerIndex)) {
+        room_.peerLeft(p.peerIndex);
+        continue;
+      }
+      room_.rekey(p.peerIndex, ++parked_);
+      if (game_) game_->rekey(p.peerIndex, parked_);
+    }
+    link_.instance = instance;
+    region_ = region;
+    return joined(room, {});
+  }
   const bool replacing = !link_.room.empty();
   if (replacing) {
     // Nothing queued for the old room may reach a new occupant of the same slot.
@@ -194,6 +210,7 @@ void Session::created(const std::string& room, const std::string& instance, cons
     closeLanes();
   }
   inRoom_ = true;
+  wasAway_ = false;
   link_.settled();
   link_.room = room;
   link_.instance = instance;
@@ -201,6 +218,16 @@ void Session::created(const std::string& room, const std::string& instance, cons
   clearRoom();
   if (replacing) publish(Publish::NOW);
   armSweep();
+}
+
+// The relay does not know our room any more, as after its restart. A round goes on in
+// a new one, which its players join by the codes on their boards. Back from the
+// background it is over: most likely the room ran out while nobody was here.
+void Session::roomLost() {
+  if (!inRound() || wasAway_) return reset();
+  closeLanes();
+  link_.room = link_.instance = "";
+  reconnect();
 }
 
 // Back in the room after a drop. One change however many are missing, and a publish
@@ -218,6 +245,7 @@ void Session::joined(const std::string& room, const std::vector<double>& peers) 
     for (const int peer : missing) peerLeft(peer);
     // Not before: the survivors' stamps are as old as the drop.
     inRoom_ = true;
+    wasAway_ = false;
     armSweep();
     link_.settled();
     thaw(PauseReason::CONNECTION);
@@ -286,6 +314,7 @@ void Session::background() {
   if (airconsole_ || suspended_) return;
   chromeStale_ = true;
   suspended_ = true;
+  wasAway_ = true;
   inRoom_ = false;
   if (inRound()) freeze(PauseReason::CONNECTION);
   closeLanes();

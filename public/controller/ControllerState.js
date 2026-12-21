@@ -349,6 +349,21 @@ function haptic(name) {
   if (effect) playHaptic(effect.primitive, effect.scale);
 }
 
+// By this the display gives us our dropped seat back when neither the clientId nor a
+// scanned claim does: in a room that replaced the one we played in. Not on AirConsole,
+// whose device ids are the seats.
+function getDeviceId() {
+  if (window.airconsole) return null;
+  try {
+    var id = localStorage.getItem('stacker_device_id');
+    if (!id) {
+      id = generateClientId();
+      localStorage.setItem('stacker_device_id', id);
+    }
+    return id;
+  } catch (e) { return null; }
+}
+
 function generateClientId() {
   var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   var id = '';

@@ -189,7 +189,8 @@ function connect() {
         // controller-airconsole.js covers that case).
         colorIndex: userPickedColor ? null : readStoredColorIndex(),
         rejoinId: legacyRejoinId,
-        rejoinToken: rejoinToken
+        rejoinToken: rejoinToken,
+        deviceId: getDeviceId()
       });
       // Reopen fastlane on every (re)join — existing peer connections don't
       // survive a relay-side replacement, and the display may have rejoined

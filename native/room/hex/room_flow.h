@@ -29,6 +29,7 @@ struct Player : PlayerFields {
   bool connected = true;
   std::optional<double> lastSeenMs;   // never heard from: never expires
   bool relayGone = false;             // the relay said so, see RoomCore::pruneDeparted
+  std::string deviceId;               // the phone's own, kept across rooms; never published
 };
 
 class RoomFlow {
