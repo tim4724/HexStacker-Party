@@ -55,7 +55,7 @@ struct DisplayChromeView: View {
                         set: { model.setAboutPath($0) })
                     ) {
                         LobbyView(chrome: ui.chrome,
-                                  hostColor: ui.hostColor,
+                                  hostColor: ui.chrome.hostColor,
                                   qrPending: ui.qrPending,
                                   vp: vp,
                                   onStart: { model.startMatch() })
@@ -72,7 +72,7 @@ struct DisplayChromeView: View {
                 case .results:
                     if let results = ui.chrome.results {
                         ResultsView(results: results,
-                                    hostColorSlot: ui.hostColor,
+                                    hostColorSlot: ui.chrome.hostColor,
                                     vp: vp,
                                     onPlayAgain: { model.startMatch() },
                                     onNewGame: { model.newGame() })
@@ -95,7 +95,7 @@ struct DisplayChromeView: View {
                 // The relay-link overlay outranks the pause scrim, which the core
                 // takes down under a lost link and brings back on recovery.
                 if ui.chrome.pause?.overlay == true && ui.chrome.screen == .game && !ui.linkOverlay {
-                    PauseOverlayView(hostColorSlot: ui.hostColor,
+                    PauseOverlayView(hostColorSlot: ui.chrome.hostColor,
                                      musicOn: !ui.chrome.muted,
                                      vp: vp,
                                      focusMusicForShot: ui.focusMusicForShot,
@@ -108,7 +108,7 @@ struct DisplayChromeView: View {
 
                 if ui.linkOverlay {
                     ConnectionOverlayView(link: ui.chrome.link,
-                                          hostColorSlot: ui.hostColor,
+                                          hostColorSlot: ui.chrome.hostColor,
                                           vp: vp,
                                           onReconnect: { model.reconnect() })
                         .transition(.opacity)

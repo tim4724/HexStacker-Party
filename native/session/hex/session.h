@@ -188,6 +188,7 @@ class Session {
   std::string board_;                 // the highscores as stored
   std::vector<HighscoreRow> highscores_;
   std::vector<ResultRow> ranking_;    // as labelled when the round ended
+  std::optional<int> hostColor_;      // the last shown host's, also after they left
 
   int epoch_ = 0;
   bool chromeStale_ = true;

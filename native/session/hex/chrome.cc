@@ -15,8 +15,6 @@ Value text(const std::string& s) { return orNull(!s.empty(), Value::Str(s)); }
 
 Value number(const std::optional<double>& n) { return orNull(n.has_value(), Value::Num(n.value_or(0))); }
 
-Value peer(int id) { return orNull(id != NO_PEER, Value::Num(id)); }
-
 Value pauseName(PauseReason reason) {
   static constexpr const char* NAMES[] = {"", "manual", "auto", "connection"};
   return text(NAMES[int(reason)]);
@@ -142,13 +140,9 @@ Value Session::chrome(std::optional<double> rtt) const {
   doc.set("relay", std::move(relay));
   doc.set("link", linkValue(link_));
 
-  int host = room_.host();
   Value players = Value::Arr();
   for (const Player* p : room_.byJoinOrder()) {
-    if (!playerVisible(*p)) {
-      if (p->peerIndex == host) host = NO_PEER;
-      continue;
-    }
+    if (!playerVisible(*p)) continue;
     Value row = Value::Obj();
     row.set("id", Value::Num(p->peerIndex));
     row.set("name", Value::Str(p->name));
@@ -158,7 +152,7 @@ Value Session::chrome(std::optional<double> rtt) const {
   }
   doc.set("canStart", Value::Bool(!players.arr.empty()));
   doc.set("players", std::move(players));
-  doc.set("host", peer(host));
+  doc.set("hostColor", orNull(hostColor_.has_value(), Value::Num(hostColor_.value_or(0))));
 
   Value record = Value::Obj();
   if (!highscores_.empty()) {

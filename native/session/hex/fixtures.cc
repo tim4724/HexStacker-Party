@@ -330,6 +330,7 @@ void Fixture::clear() {
   s.region_.clear();
   s.rtt_.reset();
   s.highscores_.clear();
+  s.hostColor_.reset();
   s.room_.setMaster(NO_PEER);
 }
 

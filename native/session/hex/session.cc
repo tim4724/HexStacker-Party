@@ -318,6 +318,7 @@ void Session::reset() {
   clearRoom();
   region_.clear();
   rtt_.reset();
+  hostColor_.reset();
   epoch_++;
   link_.restart();
   link_.show(LinkState::CONNECTING);
@@ -681,6 +682,8 @@ const std::string& Session::claimUrl(int peer) {
 
 bool Session::pending() {
   if (std::exchange(chromeStale_, false)) {
+    const Player* host = room_.find(room_.host());
+    if (host && playerVisible(*host)) hostColor_ = host->color;
     Value document = chrome(std::nullopt);
     std::string text = canonical_stringify(document);
     if (text != shownChrome_) {

@@ -38,9 +38,6 @@ struct UiModel: Equatable {
     /// The relay has not confirmed the shown code (yet, or again): it may lead nowhere.
     var qrPending: Bool { !offline && (resigned || chrome.link.state != "ok") }
 
-    /// The host's colour slot, which tints the primary buttons.
-    var hostColor: Int? { chrome.players.first { $0.id == chrome.host }?.color }
-
     /// Whether phones nearby should find the room: while somebody could join it.
     var joinableRoom: String? {
         chrome.link.state == "ok" && chrome.players.count < 8 ? chrome.room?.code : nil

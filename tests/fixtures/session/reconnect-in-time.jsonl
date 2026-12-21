@@ -1,7 +1,7 @@
 {"corpus":"session","platform":"web","seed":534,"stored":{},"version":1,"viewport":[1280,720]}
-{"in":{"boot":true},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"},"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":5}
+{"in":{"boot":true},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"},"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":5}
 {"in":{"frame":true},"out":{},"t":16}
-{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":1,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":27}
+{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":1,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":27}
 {"in":{"frame":true},"out":{},"t":32}
 {"in":{"frame":true},"out":{},"t":48}
 {"in":{"frame":true},"out":{},"t":64}
@@ -66,7 +66,7 @@
 {"in":{"frame":true},"out":{},"t":1008}
 {"in":{"frame":true},"out":{},"t":1024}
 {"in":{"frame":true},"out":{"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":1040}
-{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":2,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":1049}
+{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":2,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":1049}
 {"in":{"frame":true},"out":{},"t":1056}
 {"in":{"frame":true},"out":{},"t":1072}
 {"in":{"frame":true},"out":{},"t":1088}
@@ -162,7 +162,7 @@
 {"in":{"frame":true},"out":{},"t":2528}
 {"in":{"frame":true},"out":{},"t":2544}
 {"in":{"frame":true},"out":{"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":2560}
-{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":3,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":2571}
+{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":3,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":2571}
 {"in":{"frame":true},"out":{},"t":2576}
 {"in":{"frame":true},"out":{},"t":2592}
 {"in":{"frame":true},"out":{},"t":2608}
@@ -305,7 +305,7 @@
 {"in":{"frame":true},"out":{},"t":4800}
 {"in":{"frame":true},"out":{},"t":4816}
 {"in":{"frame":true},"out":{"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":4832}
-{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":4,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":4843}
+{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":4,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":4843}
 {"in":{"frame":true},"out":{},"t":4848}
 {"in":{"frame":true},"out":{},"t":4864}
 {"in":{"frame":true},"out":{},"t":4880}
@@ -518,7 +518,7 @@
 {"in":{"frame":true},"out":{},"t":8192}
 {"in":{"frame":true},"out":{},"t":8208}
 {"in":{"frame":true},"out":{"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":8224}
-{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":5,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":8239}
+{"in":{"event":["socket_closed",1006]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":5,"max":5,"state":"reconnecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"}},"t":8239}
 {"in":{"frame":true},"out":{},"t":8240}
 {"in":{"frame":true},"out":{},"t":8256}
 {"in":{"frame":true},"out":{},"t":8272}
@@ -861,7 +861,7 @@
 {"in":{"frame":true},"out":{},"t":13648}
 {"in":{"frame":true},"out":{},"t":13664}
 {"in":{"frame":true},"out":{},"t":13680}
-{"in":{"event":["reconnect",0]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"},"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":13683}
+{"in":{"event":["reconnect",0]},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"connecting"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":null,"rtt":null},"results":null,"room":null,"screen":"lobby"},"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":13683}
 {"in":{"frame":true},"out":{},"t":13696}
 {"in":{"frame":true},"out":{},"t":13712}
 {"in":{"frame":true},"out":{},"t":13728}
@@ -958,7 +958,7 @@
 {"in":{"frame":true},"out":{},"t":15184}
 {"in":{"event":["socket_open",0]},"out":{"send":[{"clientId":"#1","maxClients":9,"type":"create","url":"https://hexstacker.com/{room}?pbp=web#{instance}"}]},"t":15199}
 {"in":{"frame":true},"out":{},"t":15200}
-{"in":{"relay":"{\"type\":\"created\",\"room\":\"WXYZ\",\"index\":0,\"instance\":\"us2\",\"region\":\"fra\"}"},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"host":null,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":"fra","rtt":null},"results":null,"room":{"code":"WXYZ","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/WXYZ#us2"},"screen":"lobby"}},"t":15215}
+{"in":{"relay":"{\"type\":\"created\",\"room\":\"WXYZ\",\"index\":0,\"instance\":\"us2\",\"region\":\"fra\"}"},"out":{"chrome":{"canStart":false,"countdown":null,"epoch":0,"hostColor":null,"link":{"attempt":0,"max":5,"state":"ok"},"muted":false,"pause":null,"players":[],"record":null,"relay":{"region":"fra","rtt":null},"results":null,"room":{"code":"WXYZ","joinHost":"hexstacker.com","joinUrl":"https://hexstacker.com/WXYZ#us2"},"screen":"lobby"}},"t":15215}
 {"in":{"frame":true},"out":{},"t":15216}
 {"in":{"frame":true},"out":{},"t":15232}
 {"in":{"frame":true},"out":{},"t":15248}

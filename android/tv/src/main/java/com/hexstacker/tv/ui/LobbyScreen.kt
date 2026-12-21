@@ -478,7 +478,7 @@ private fun LobbyPreview() {
                     UiModel.Player(2, "Sam", 4, 1),
                     UiModel.Player(3, "Jordan", 6, 5),
                 ),
-                host = 1,
+                hostColor = 0,
                 canStart = true,
             ),
             onStart = {},

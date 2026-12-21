@@ -19,7 +19,8 @@
 //              'reconnecting' | 'gave_up' | 'replaced'
 //   players    [{ id, name, color, level }] in join order. The lobby waits for
 //              HELLO or its timeout. The colour slot also picks the player's piece.
-//   host       the effective host's id, or null
+//   hostColor  the colour slot of the effective host, or of the last one while the room
+//              has none; null before the first
 //   canStart   the lobby's Start is live
 //   record     { name, lines }, the top of this display's highscore board
 //   countdown  3 | 2 | 1 | 0 (GO), or null
@@ -52,8 +53,7 @@ function renderChrome(doc, prev) {
   // The action colour is the effective host's, temporary hosts during
   // disconnects included. It stays separate from the accents on cards and
   // score rows.
-  var host = doc.players.find(function(p) { return p.id === doc.host; });
-  var tint = host && PLAYER_COLORS[host.color];
+  var tint = PLAYER_COLORS[doc.hostColor];
   if (tint) document.body.style.setProperty('--action-color', tint);
   else document.body.style.removeProperty('--action-color');
 

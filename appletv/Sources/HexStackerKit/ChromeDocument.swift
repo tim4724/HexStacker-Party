@@ -59,7 +59,7 @@ struct ChromeDocument: Decodable, Equatable {
     var room: Room?
     var link = Link(state: "connecting", attempt: 0, max: 0)
     var players: [Player] = []
-    var host: Int?
+    var hostColor: Int?   // a colour slot, which tints the primary buttons
     var canStart = false
     var record: Record?
     var countdown: Int?   // 0 is GO

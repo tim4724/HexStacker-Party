@@ -28,11 +28,4 @@ class UiModelTest {
             assertEquals<Any>(shown, writer.encodeToJsonElement(model), "${line["fixture"]}")
         }
     }
-
-    @Test
-    fun theHostTintsTheActions() {
-        val players = listOf(UiModel.Player(3, "Ann", 5, 1), UiModel.Player(4, "Bo", 2, 1))
-        assertEquals(2, UiModel(players = players, host = 4).hostColor)
-        assertEquals(null, UiModel(players = players).hostColor)
-    }
 }

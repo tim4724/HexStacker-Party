@@ -116,9 +116,9 @@ private func document(_ row: String) throws -> ChromeDocument {
         var ui = UiModel(), chrome = ChromeDocument()
         let last = ui
         chrome.players = [.init(id: 1, name: "Ann", color: 5, level: 9)]
-        chrome.host = 1
+        chrome.hostColor = 5
         ui.take(chrome)
-        #expect(!ui.fades(from: last) && ui.hostColor == 5)
+        #expect(!ui.fades(from: last))
         chrome.screen = .game
         ui.take(chrome)
         #expect(ui.fades(from: last))

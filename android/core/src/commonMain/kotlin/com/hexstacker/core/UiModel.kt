@@ -14,7 +14,7 @@ data class UiModel(
     val room: Room? = null,
     val link: Link = Link(),
     val players: List<Player> = emptyList(),
-    val host: Int? = null,
+    val hostColor: Int? = null, // a colour slot, which tints every action
     val canStart: Boolean = false,
     val record: Record? = null,
     val countdown: Int? = null, // 0 is GO
@@ -22,9 +22,6 @@ data class UiModel(
     val muted: Boolean = false,
     val results: Results? = null,
 ) {
-    /** The host's colour slot, which tints every action. */
-    val hostColor: Int? get() = players.firstOrNull { it.id == host }?.color
-
     /** No [code] only in a gallery scene that drew a join URL without a room. */
     @Serializable
     data class Room(val code: String?, val joinHost: String, val joinUrl: String)

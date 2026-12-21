@@ -57,7 +57,7 @@ function storeSettings(settings) {
 // What shows before the core has spoken.
 var coreDoc = {
   epoch: 0, screen: SCREEN.LOBBY, room: null, relay: { region: null, rtt: null },
-  link: { state: 'connecting', attempt: 0, max: 0 }, players: [], host: null, canStart: false, record: null,
+  link: { state: 'connecting', attempt: 0, max: 0 }, players: [], hostColor: null, canStart: false, record: null,
   countdown: null, pause: null, muted: !!storedSettings().muted, results: null
 };
 var chromeDoc = null;      // the document on screen
