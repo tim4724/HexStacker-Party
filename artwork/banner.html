@@ -6,13 +6,13 @@
 <style>
   body { margin: 0; background: var(--bg-primary); }
   .display-img { display: block; width: 100%; }
-  /* generate.js sets left to the board's right edge. The phone covers its
-     corner and ends short of the next board. */
+  /* generate.js sets left to where the phone ends: past its board's corner,
+     short of the next board. */
   .phone {
     position: absolute;
     bottom: 3%;
     width: 92px;
-    margin-left: -52px;
+    margin-left: -104px;
     background: var(--bg-primary);
     border: 3px solid;
     border-radius: 17px;

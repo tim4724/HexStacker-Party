@@ -1,7 +1,7 @@
 'use strict';
 
 // Run with the local dev server, e.g. PORT=4100 node artwork/generate.js.
-// Capture the same deterministic three tiers and phones as the web gallery.
+// Capture the deterministic four-player match of the Top Shelf images and its phones.
 // No live room, network relay or independently maintained board state.
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -50,10 +50,11 @@ async function renderBanner(browser, phones, query, width, height, scale, dest) 
   await page.goto(pathToFileURL(path.join(__dirname, 'banner.html')).href);
   await page.evaluate(async ({display, phones}) => {
     document.querySelector('.display-img').src = display.src;
+    const overhang = Math.min(52, (innerWidth - display.boards.at(-1)) / 2);
     phones.forEach(({src, color}, i) => {
       const phone = document.createElement('div');
       phone.className = 'phone';
-      phone.style.left = display.boards[i] + 'px';
+      phone.style.left = display.boards[i] + overhang + 'px';
       phone.style.borderColor = color;
       phone.append(Object.assign(new Image(), {src}));
       document.body.append(phone);
@@ -67,9 +68,9 @@ async function renderBanner(browser, phones, query, width, height, scale, dest) 
 async function generate() {
   const browser = await chromium.launch();
   try {
-    const phones = await capturePhones(browser, 3);
+    const phones = await capturePhones(browser, 4);
     for (const [ratio, height] of [['2x1', 640], ['16x9', 720]]) {
-      await renderBanner(browser, phones, 'variant=tiers', 1280, height, 2, path.join(__dirname, 'gameplay-' + ratio + '.png'));
+      await renderBanner(browser, phones, 'variant=topshelf&adclip=1', 1280, height, 2, path.join(__dirname, 'gameplay-' + ratio + '.png'));
     }
   } finally {
     await browser.close();
