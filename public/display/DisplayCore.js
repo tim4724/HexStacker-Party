@@ -115,8 +115,9 @@ const DisplayCore = (function () {
     sawFrame = pumping = true;
     // Another size drops every string. Draw again with the new ones before the browser
     // shows the picture, or the text flickers while the window is dragged. A string too big
-    // for its slot is asked for again: what has not settled by then waits for the next frame.
-    let passes = resized ? 4 : 1;
+    // for its slot is asked for again, and how often depends on the platform's font metrics:
+    // the limit is only there to end a string that would never settle.
+    let passes = resized ? 10 : 1;
     do {
       lettered = false;
       if (core._hex_frame(timestamp) & HEX_OUT) owed = true;
