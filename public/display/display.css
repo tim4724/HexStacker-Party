@@ -544,6 +544,12 @@ body.airconsole #lobby-main {
   row-gap: 3.2vh;
 }
 body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
+/* Always room for two rows, so Start stays in place up to four players and
+   keeps its distance from a single row. */
+body.airconsole #player-list {
+  min-height: calc(var(--card-h) * 2 + var(--card-gap));
+  align-content: center;
+}
 #player-list.three-players .player-slot:nth-child(3) {
   left: calc((var(--card-w) + var(--card-gap)) / 2);
 }
