@@ -43,11 +43,12 @@ async function capturePhones(browser, count) {
 }
 
 // The boards of a playing scenario with a phone at each.
-async function renderBanner(browser, phones, query, width, height, scale, dest) {
+async function renderBanner(browser, phones, query, width, height, scale, dest, css = '') {
   const display = await capture(browser, '/?test=1&scenario=playing&lang=en&' + query,
     width, height, '#game-toolbar, #relay-status-bar', scale);
   const page = await browser.newPage({ viewport: {width, height}, deviceScaleFactor: scale });
   await page.goto(pathToFileURL(path.join(__dirname, 'banner.html')).href);
+  if (css) await page.addStyleTag({ content: css });
   await page.evaluate(async ({display, phones}) => {
     document.querySelector('.display-img').src = display.src;
     const overhang = Math.min(52, (innerWidth - display.boards.at(-1)) / 2);
