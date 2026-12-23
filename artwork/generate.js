@@ -73,6 +73,8 @@ async function generate() {
     for (const [ratio, height] of [['2x1', 640], ['16x9', 720]]) {
       await renderBanner(browser, phones, 'variant=topshelf&adclip=1', 1280, height, 2, path.join(__dirname, 'gameplay-' + ratio + '.png'));
     }
+    // paperballoon.games stands its own phones in front of this one.
+    await renderBanner(browser, [], 'variant=topshelf&adclip=1', 1280, 720, 2, path.join(__dirname, 'boards-16x9.png'));
   } finally {
     await browser.close();
   }
