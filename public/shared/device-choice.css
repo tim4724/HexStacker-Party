@@ -57,13 +57,13 @@ body.airconsole .device-choice { display: none !important; }
 
 .device-choice__cta {
   margin-block: clamp(10px, 2svh, 22px) auto;
-  width: min(100%, 374px);
+  width: 100%;
   gap: clamp(10px, 1.8svh, 16px);
 }
 .device-choice__cta .btn {
   display: flex;
   align-items: center;
-  width: 100%;
+  width: min(100%, 374px);
   min-height: 44px;
   line-height: 1.2;
 }
@@ -140,6 +140,7 @@ body.airconsole .device-choice { display: none !important; }
 .device-choice__toast {
   font-weight: 650;
   color: var(--coral);
+  text-wrap: balance;
 }
 .device-choice__toast.hidden { display: none; }
 

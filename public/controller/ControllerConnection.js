@@ -74,6 +74,12 @@ function bailToWelcome(toastKey, keepClientId) {
   location.replace(toastKey ? '/?bail=' + encodeURIComponent(toastKey) : '/');
 }
 
+// Only a snapshot that names us moves the controller off the name screen.
+// The per-socket joined flag resets on disconnect, even in a running match.
+function missingRoom() {
+  bailToWelcome(currentScreen === 'name' ? 'room_not_found' : 'room_lost');
+}
+
 // Only a confirmed miss ends the session. A failed route can still
 // reach the same room through the relay's code-only discovery.
 var latestLookup = 0;
@@ -85,7 +91,7 @@ async function retryRoomLookup(connection) {
   try {
     const response = await fetch(RELAY_URL.replace(/^ws/, 'http') + '/room' + path);
     if (gameCancelled || party !== connection || instanceId !== pin || request !== latestLookup) return;
-    if (response.status === 404) return bailToWelcome('room_not_found');
+    if (response.status === 404) return missingRoom();
     if (!response.ok) return;
     instanceId = null;
     if (connection) {
@@ -245,7 +251,7 @@ function connect() {
     } else if (type === 'error') {
       if (msg.message === 'Room not found') {
         if (!joined && instanceId && !window.airconsole) party.failAttempt();
-        else bailToWelcome('room_not_found');
+        else missingRoom();
       }
       else if (msg.message === 'Room is full') bailToWelcome('game_full');
       else if (msg.message === 'Target peer not found' && currentScreen !== 'name') {

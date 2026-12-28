@@ -175,7 +175,7 @@ function showBailToast(key) {
 // The param is stripped via replaceState so a reload doesn't re-toast.
 // Allow-list known keys so a crafted /?bail=<arbitrary text> URL can't
 // inject a phishy message into the toast.
-var BAIL_KEYS = ['room_not_found', 'game_full', 'game_ended'];
+var BAIL_KEYS = ['room_not_found', 'room_lost', 'game_full', 'game_ended'];
 (function applyBailToast() {
   var params = new URLSearchParams(location.search);
   var bailKey = params.get('bail');

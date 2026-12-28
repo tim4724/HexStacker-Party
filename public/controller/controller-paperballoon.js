@@ -19,7 +19,7 @@
 //   PaperBalloonHost.editName()           the launcher's rename sheet → name | null
 //   PaperBalloonHost.leave()              leaving, instead of navigating
 //   PaperBalloonHost.gameEnded(reason)    terminal end, instead of navigating
-//     reason: 'game_ended' | 'room_not_found' | 'game_full' | 'replaced'
+//     reason: 'game_ended' | 'room_not_found' | 'room_lost' | 'game_full' | 'replaced'
 //   PaperBalloonHost.setBackMode(m)       where a system back goes
 //     m: 'off' | 'page' | 'leave'
 //   window.PaperBalloon.back()            a back gesture in 'page' mode
@@ -99,6 +99,8 @@
     }
     // keepClientId=true is only ever passed on the replaced-by-newer-tab
     // close (party.onClose meta.replaced), which carries no toastKey.
+    // Older launchers show "The party ended" for unknown reasons.
+    if (toastKey === 'room_lost' && !host.supportsRoomLost?.()) toastKey = 'room_not_found';
     host.gameEnded(toastKey || (keepClientId ? 'replaced' : 'game_ended'));
   };
 

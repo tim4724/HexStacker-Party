@@ -95,6 +95,13 @@ test.describe('Device chooser fit', () => {
       for (const [width, height] of SIZES) {
         await resize(page, width, height);
         expect(await page.evaluate(findIssues), `${lang} ${width}x${height}`).toEqual([]);
+        await page.evaluate(() => showBailToast('room_lost'));
+        await nextFrames(page);
+        expect(await page.evaluate(findIssues), `${lang} ${width}x${height} room lost`).toEqual([]);
+        await page.evaluate(() => {
+          document.getElementById('device-choice-toast').classList.add('hidden');
+          fitDeviceChoice();
+        });
       }
     });
   }

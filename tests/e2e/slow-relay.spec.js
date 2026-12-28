@@ -120,6 +120,44 @@ function admitPhone(socket, sendState = () => true) {
   });
 }
 
+for (const mode of ['app', 'older app', 'browser']) {
+  test(`a missing room after joining uses the supported message in the ${mode}`, async ({ page }) => {
+    // Cover a rejected socket as well as a lost pin confirmed by code-only lookup.
+    let first;
+    let missing = false;
+    await page.route(/\/room\/TEST/, route => route.fulfill(missing ? { status: 404 } : { json: {} }));
+    await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+      if (!first) {
+        first = socket;
+        admitPhone(socket);
+      } else {
+        socket.onMessage(() => socket.send(JSON.stringify({ type: 'error', message: 'Room not found' })));
+      }
+    });
+    if (mode === 'browser') {
+      await page.setViewportSize({ width: 375, height: 640 });
+    } else {
+      await page.addInitScript(supported => {
+        window.ended = [];
+        window.PaperBalloonHost = { name: 'Alice', gameEnded: reason => window.ended.push(reason) };
+        if (supported) window.PaperBalloonHost.supportsRoomLost = () => true;
+      }, mode === 'app');
+    }
+    await page.goto('/TEST?test=1&fastlane=0' + (mode === 'app' ? '#eu1' : ''));
+    if (mode === 'browser') await page.click('#name-join-btn');
+    await expect(page.locator('#player-identity')).toBeVisible();
+    missing = true;
+    await first.close({ code: 1001 });
+    if (mode === 'browser') {
+      await expect(page.locator('#device-choice-toast')).toHaveText(
+        'Connection lost. Scan your QR code on the big screen to rejoin.', { timeout: 15000 });
+    } else {
+      await expect.poll(() => page.evaluate(() => window.ended), { timeout: 15000 })
+        .toEqual([mode === 'app' ? 'room_lost' : 'room_not_found']);
+    }
+  });
+}
+
 test('pongs without a seat snapshot exhaust the join budget and allow retry', async ({ page }) => {
   let recover = false;
   await page.route(/\/room\/TEST/, route => route.fulfill({ json: {} }));

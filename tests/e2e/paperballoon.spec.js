@@ -24,6 +24,7 @@ function hostStub(name) {
   window.__pb = { renameTo: null, edits: [], left: 0, ended: [], back: [], haptics: [] };
   window.PaperBalloonHost = {
     name,
+    supportsRoomLost: () => true,
     editName: () => {
       window.__pb.edits.push(getComputedStyle(document.documentElement).accentColor);
       const next = window.__pb.renameTo;

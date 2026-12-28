@@ -57,7 +57,7 @@ function handleMessage(data) {
       case MSG.ERROR:
         // Display-originated errors (a full room)
         // may carry a specific reason — surface it as a toast on the bail.
-        if (data.message === 'Room not found') bailToWelcome('room_not_found');
+        if (data.message === 'Room not found') missingRoom();
         else if (data.message === 'Room is full') bailToWelcome('game_full');
         else bailToWelcome();
         break;
@@ -117,7 +117,7 @@ if (probeActive) {
       // joined can arrive while the name screen is waiting for its first snapshot.
       if (!probeActive || probePin !== instanceId) return;
       if (!res.ok && probePin) return retryRoomLookup(party);
-      if (res.status === 404) return bailToWelcome('room_not_found');
+      if (res.status === 404) return missingRoom();
       if (!res.ok || !isNewClient) return;
       var info = await res.json();
       if (probeActive && probePin === instanceId && info && info.clients >= info.maxClients) bailToWelcome('game_full');

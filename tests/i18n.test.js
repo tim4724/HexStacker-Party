@@ -158,7 +158,7 @@ describe('i18n', function () {
       'attempt_n_of_m', 'display_reconnecting', 'bad_connection',
       'paused', 'device_choice_continue',
       'device_choice_phones', 'device_choice_share',
-      'room_not_found', 'game_ended', 'game_full', 'game_in_progress',
+      'room_not_found', 'room_lost', 'game_ended', 'game_full', 'game_in_progress',
       'waiting_for_host_to_start', 'waiting_for_host_to_continue',
       'n_lines', 'level_n', 'player', 'new_player', 'level_heading',
       'enter_name', 'copied', 'touchpad', 'privacy', 'imprint',
