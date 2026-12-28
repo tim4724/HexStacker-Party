@@ -36,7 +36,7 @@ std::string Link::newClientId() {
 // The instance rides in the fragment, which no web server sees.
 std::string Link::joinUrl() const {
   if (room.empty()) return stagedUrl;
-  const std::string url = config_.baseUrl + "/" + room;
+  const std::string url = relay::roomUrl(config_.baseUrl, room);
   if (instance.empty()) return url;
   // relay_frame's encodeURIComponent, through the URL it makes.
   return url + "#" + relay::instanceUrl("", "", instance).substr(sizeof "/?instance=" - 1);
@@ -46,7 +46,11 @@ void Link::open() {
   if (airconsole()) return;
   close();
   socket_ = CONNECTING;
-  out_.link.push_back(relay::instanceUrl(config_.relayUrl, room, instance));
+  // Only creates go to the bare endpoint. A join still needs its room path
+  // when the original machine is unreachable.
+  out_.link.push_back(!room.empty() && instance.empty()
+      ? relay::roomUrl(config_.relayUrl, room)
+      : relay::instanceUrl(config_.relayUrl, room, instance));
 }
 
 void Link::close() {

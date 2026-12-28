@@ -168,7 +168,10 @@ bool Session::relay(const std::string& text, std::string& reply) {
     if (type == "created" && !room.empty()) {
       created(room, json::str_field(in.frame, "instance"), json::str_field(in.frame, "region"));
     } else if (type == "joined" && !room.empty()) {
-      joined(room, json::num_list(in.frame, "peers"));
+      // Discovery can find a reused code. Only our own room recognizes the
+      // display's clientId and returns it to slot zero.
+      if (peer > 0) roomLost();
+      else joined(room, json::num_list(in.frame, "peers"));
     } else if (type == "peer_joined" && peer != NO_PEER) {
       const RoomCore::Change change = room_.peerJoined(peer, now_);
       if (change.changed) {
@@ -283,8 +286,15 @@ void Session::socketClosed(int code) {
 
 void Session::linkLost(int code) {
   chromeStale_ = true;
-  inRoom_ = false;
   const auto outcome = link_.failed(code, now_);
+  // Try the owner once after a drop. If that dial or join failed too, the
+  // machine may be gone. Keep the room and its secret for code-only discovery
+  // on every subsequent attempt, including the Reconnect button.
+  if (!inRoom_ && outcome == relay::Closed::RETRY && !link_.instance.empty()) {
+    link_.instance.clear();
+    claimUrls_.clear();
+  }
+  inRoom_ = false;
   if (outcome == relay::Closed::ROOM_CLOSED) return reset();
   if (inRound()) freeze(PauseReason::CONNECTION);
 }

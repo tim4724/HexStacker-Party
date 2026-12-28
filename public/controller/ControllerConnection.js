@@ -83,22 +83,26 @@ function missingRoom() {
 // Only a confirmed miss ends the session. A failed route can still
 // reach the same room through the relay's code-only discovery.
 var latestLookup = 0;
-async function retryRoomLookup(connection) {
+async function retryRoomLookup(connection, { socketFailed = false } = {}) {
   const request = ++latestLookup;
-  const pin = instanceId;
-  if (!pin) return;
+  if (!instanceId) return;
   const path = '/' + encodeURIComponent(roomCode);
+  function unpin() {
+    instanceId = null;
+    if (connection) connection.relayUrl = RELAY_URL + path;
+  }
+  // After a failed dial, let the next retry (or a tap on Reconnect) use the
+  // room code even if this lookup stalls or returns 503.
+  if (socketFailed) unpin();
   try {
     const response = await fetch(RELAY_URL.replace(/^ws/, 'http') + '/room' + path);
-    if (gameCancelled || party !== connection || instanceId !== pin || request !== latestLookup) return;
+    if (gameCancelled || party !== connection || request !== latestLookup) return;
     if (response.status === 404) return missingRoom();
-    if (!response.ok) return;
-    instanceId = null;
-    if (connection) {
-      connection.relayUrl = RELAY_URL + path;
-      // Replace any socket still waiting for admission on the stale pin.
-      connection.reconnectNow();
-    }
+    // A failed socket already has its own backoff. Only a failed HTTP
+    // probe can leave a live socket waiting on the old machine.
+    if (!response.ok || socketFailed) return;
+    unpin();
+    if (connection) connection.reconnectNow();
   } catch (_) { /* The socket retries with backoff. */ }
 }
 
@@ -174,11 +178,18 @@ function connect() {
 
   party.onProtocol = function (type, msg) {
     if (type === 'joined') {
+      // Codes can be reused. Our room keeps both the slot for this clientId
+      // and the URL set at creation. Check before sending our name or deviceId.
+      const roomUrl = msg.url || null;
+      if (!window.airconsole && peerIndex != null && (msg.index !== peerIndex || roomUrl !== joinedRoomUrl)) {
+        return missingRoom();
+      }
       joined = true;
       probeActive = false;
       latestLookup++;
       pendingLevel = null;
       peerIndex = msg.index;
+      joinedRoomUrl = roomUrl;
       startPing();
       if (currentScreen !== 'game') haptic('button');
       party.sendTo(0, {
@@ -297,7 +308,7 @@ function connect() {
       bailToWelcome('game_ended');
       return;
     }
-    if (!joined && instanceId && !window.airconsole) retryRoomLookup(party);
+    if (!joined && instanceId && !window.airconsole) retryRoomLookup(party, { socketFailed: true });
     joined = false;
     pendingLevel = null;
     clearTimeout(disconnectedTimer);
@@ -529,6 +540,7 @@ function performDisconnect() {
   playerColorIndex = null;
   document.body.style.removeProperty('--action-color');
   peerIndex = null;
+  joinedRoomUrl = null;
   takenColorIndices = [];
   // Reset session-scoped pick flags. Without this, a user who picked a
   // color, bailed back to name, and rejoined would skip reclaimPreferredColor

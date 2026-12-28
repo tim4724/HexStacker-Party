@@ -44,8 +44,9 @@ struct Closed {
 // `code`: 0 without one, also for a socket the caller gave up on itself.
 Closed closed(int code, int failuresBefore);
 
-// Where a reconnect goes: the shard that holds the room. Without an instance, the
-// base URL.
+// Route by code so the relay can find the machine holding the room.
+std::string roomUrl(const std::string& base, const std::string& room);
+// Like PartyConnection.pinInstance, leave the base URL alone without a pin.
 std::string instanceUrl(const std::string& base, const std::string& room, const std::string& instance);
 
 }  // namespace relay

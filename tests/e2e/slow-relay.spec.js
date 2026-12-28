@@ -6,6 +6,7 @@ test.describe('Slow relay', () => {
   test('unanswered joins reach Reconnect and the button recovers the same lobby', { tag: '@smoke' }, async ({ page }) => {
     let first, client, confirmJoin, recover = false;
     const joins = [];
+    const routes = [];
     await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
       const send = frame => socket.send(JSON.stringify(frame));
       socket.onMessage(message => {
@@ -18,6 +19,7 @@ test.describe('Slow relay', () => {
           send(from(1, { type: 'hello', name: 'Alex' }));
         } else if (frame.type === 'join') {
           joins.push(frame);
+          routes.push(socket.url());
           if (recover) confirmJoin = () => send({ type: 'joined', room: 'TEST', peers: [1] });
         } else if (frame.type === 'send' && frame.to === 0 && (socket === first || recover)) {
           send(from(0, frame.data));
@@ -51,8 +53,63 @@ test.describe('Slow relay', () => {
     await expect(page.locator('#reconnect-overlay')).toBeHidden();
     expect(joins).toHaveLength(6);
     for (const join of joins) expect(join).toMatchObject({ room: 'TEST', clientId: client });
+    expect(routes[0]).toMatch(/\/TEST\?instance=eu1$/);
+    for (const url of routes.slice(1)) expect(url).toMatch(/\/TEST$/);
+    await expect(page.locator('#join-url')).toHaveAttribute('data-join-url', /\/TEST$/);
     expect((await displayState(page)).snapshot.hostPeerIndex).toBe(1);
     await expect(page.locator('#start-btn')).toBeEnabled();
+  });
+
+  test('the display moves the match to a fresh room when its machine disappears', async ({ page }) => {
+    let first;
+    const routes = [];
+    const creates = [];
+    await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+      const url = new URL(socket.url());
+      routes.push(url.pathname + url.search);
+      // The old machine is gone. A pinned socket cannot even report a missing room.
+      if (url.searchParams.has('instance')) return socket.close({ code: 1001 });
+      const send = frame => socket.send(JSON.stringify(frame));
+      socket.onMessage(text => {
+        const frame = JSON.parse(String(text));
+        if (frame.type === 'create') {
+          creates.push(frame.clientId);
+          if (!first) {
+            first = socket;
+            send({ type: 'created', room: 'Mu5h6Z', instance: 'old' });
+            send({ type: 'peer_joined', index: 1 });
+            send(from(1, { type: 'hello', name: 'Alex' }));
+          } else {
+            send({ type: 'created', room: 'Next42', instance: 'new' });
+          }
+        } else if (frame.type === 'join') {
+          expect(frame).toMatchObject({ room: 'Mu5h6Z', clientId: creates[0] });
+          send({ type: 'error', message: 'Room not found' });
+        } else if (frame.type === 'send' && frame.to === 0) {
+          send(from(0, frame.data));
+          if (socket === first) send(from(1, { type: 'ping' }));
+        }
+      });
+    });
+
+    await page.goto('/?test=1&nosurface=1');
+    await page.locator('#new-game-btn').click();
+    await page.locator('#start-btn').click();
+    await page.waitForFunction(() => window.__TEST__.state().elapsed > 0);
+    await first.close({ code: 1001 });
+    await expect(page.locator('#reconnect-overlay')).toBeVisible();
+    const frozen = (await displayState(page)).elapsed;
+    await expect.poll(() => routes.length, { timeout: 8000 }).toBeGreaterThanOrEqual(4);
+    expect(routes).toEqual(['/', '/Mu5h6Z?instance=old', '/Mu5h6Z', '/']);
+    await expect(page.locator('#reconnect-overlay')).toBeHidden();
+    expect(creates).toHaveLength(2);
+    expect(creates[1]).not.toBe(creates[0]);
+    const state = await displayState(page);
+    expect(state).toMatchObject({ room: 'Next42', instance: 'new', roomState: 'playing',
+      elapsed: frozen, pauseReason: 'auto', link: { state: 'ok' } });
+    expect(state.disconnected).toEqual(state.order);
+    expect(state.seats).toHaveLength(1);
+    await expect(page.locator('#join-url')).toHaveAttribute('data-join-url', /\/Next42#new$/);
   });
 
   // Previously a room that arrived after New Game was kept for the next
@@ -106,15 +163,15 @@ test.describe('Slow relay', () => {
   });
 });
 
-function admitPhone(socket, sendState = () => true) {
+function admitPhone(socket, { index = 1, url, sendState = () => true } = {}) {
   const send = frame => socket.send(JSON.stringify(frame));
   socket.onMessage(text => {
     const msg = JSON.parse(String(text));
-    if (msg.type === 'join') send({ type: 'joined', index: 1 });
+    if (msg.type === 'join') send({ type: 'joined', index, url });
     if (msg.data?.type === 'ping') send(from(0, { type: 'pong', t: msg.data.t }));
     if (msg.data?.type === 'hello' && sendState()) {
       send({ type: 'state', data: {
-        roomState: 'lobby', players: { 1: { name: 'Alice', color: 1 } }, hostPeerIndex: 1
+        roomState: 'lobby', players: { [index]: { name: 'Alice', color: 1 } }, hostPeerIndex: index
       } });
     }
   });
@@ -161,7 +218,7 @@ for (const mode of ['app', 'older app', 'browser']) {
 test('pongs without a seat snapshot exhaust the join budget and allow retry', async ({ page }) => {
   let recover = false;
   await page.route(/\/room\/TEST/, route => route.fulfill({ json: {} }));
-  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => admitPhone(socket, () => recover));
+  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => admitPhone(socket, { sendState: () => recover }));
   await page.clock.install();
   await page.goto('/TEST?test=1&fastlane=0');
   await page.click('#name-join-btn');
@@ -217,6 +274,63 @@ test('a failed pinned socket retries by room code after successful discovery', a
   expect(urls[0]).toContain('?instance=eu1');
   expect(urls.at(-1)).toMatch(/\/TEST$/);
 });
+
+test('phone retries and Reconnect drop a dead machine even when discovery is unavailable', async ({ page }) => {
+  let first, recover = false;
+  const routes = [];
+  await page.route(/\/room\/TEST/, route => route.request().url().includes('instance=')
+    ? route.fulfill({ json: { clients: 1, maxClients: 9 } }) : route.fulfill({ status: 503 }));
+  await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+    const url = new URL(socket.url());
+    routes.push(url.pathname + url.search);
+    if (!first) first = socket;
+    else if (!recover || url.search) return socket.close({ code: 1001 });
+    admitPhone(socket, { url: 'https://hexstacker.com/TEST#eu1' });
+  });
+  await page.goto('/TEST?test=1&fastlane=0#eu1');
+  await page.click('#name-join-btn');
+  await expect(page.locator('#player-identity')).toBeVisible();
+  await page.evaluate(() => { party.maxReconnectAttempts = 2; });
+  await first.close({ code: 1001 });
+  const button = page.locator('#reconnect-rejoin-btn');
+  await expect(button).toBeVisible({ timeout: 8000 });
+  expect(routes).toEqual(['/TEST?instance=eu1', '/TEST?instance=eu1', '/TEST']);
+  recover = true;
+  await button.click();
+  await expect(page.locator('#reconnect-overlay')).toBeHidden();
+  expect(routes.at(-1)).toBe('/TEST');
+});
+
+for (const changed of ['slot', 'machine']) {
+  test(`a changed ${changed} on reconnect stops a phone sending HELLO to a reused code`, async ({ page }) => {
+    let first, sentHello = false;
+    const url = 'https://hexstacker.com/TEST#eu1';
+    await page.addInitScript(() => {
+      window.PaperBalloonHost = {
+        name: 'Alice', supportsRoomLost: () => true, gameEnded: reason => { window.ended = reason; }
+      };
+    });
+    await page.route(/\/room\/TEST/, route => route.request().url().includes('instance=')
+      ? route.fulfill({ json: { clients: 1, maxClients: 9 } }) : route.fulfill({ status: 503 }));
+    await page.routeWebSocket(/ws\.hexstacker\.com/, socket => {
+      if (!first) {
+        first = socket;
+        return admitPhone(socket, { url });
+      }
+      if (socket.url().includes('instance=')) return socket.close({ code: 1001 });
+      admitPhone(socket, {
+        index: changed === 'slot' ? 2 : 1,
+        url: changed === 'machine' ? 'https://hexstacker.com/TEST#eu2' : url,
+        sendState() { sentHello = true; return false; }
+      });
+    });
+    await page.goto('/TEST?test=1&fastlane=0#eu1');
+    await expect(page.locator('#player-identity')).toBeVisible();
+    await first.close({ code: 1001 });
+    await expect.poll(() => page.evaluate(() => window.ended), { timeout: 8000 }).toBe('room_lost');
+    expect(sentHello).toBe(false);
+  });
+}
 
 for (const miss of ['lookup', 'join']) {
   test(`a pinned ${miss} miss falls back to code-only discovery`, async ({ page }) => {

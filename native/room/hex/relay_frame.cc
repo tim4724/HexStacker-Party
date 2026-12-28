@@ -90,9 +90,13 @@ Closed closed(int code, int failuresBefore) {
   return {Closed::RETRY, attempt, std::min(1000 * std::pow(1.5, attempt - 1), 5000.0)};
 }
 
+std::string roomUrl(const std::string& base, const std::string& room) {
+  return base + "/" + encodeUriComponent(room);
+}
+
 std::string instanceUrl(const std::string& base, const std::string& room, const std::string& instance) {
   if (instance.empty()) return base;
-  return base + "/" + encodeUriComponent(room) + "?instance=" + encodeUriComponent(instance);
+  return roomUrl(base, room) + "?instance=" + encodeUriComponent(instance);
 }
 
 }  // namespace relay

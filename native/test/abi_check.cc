@@ -785,6 +785,36 @@ void rejoinCode() {
   }
 }
 
+// A dead machine must disappear from an already painted claim code as well as
+// the socket URL. A different room using the same code can't give us slot zero.
+void missingMachine() {
+  Display d("tvos");
+  d.start();
+  d.present.clear();
+  relay(R"({"type":"peer_left","index":1})", d.t);
+  d.run(1000);
+  const auto nextRoute = [&] {
+    for (int i = 0; i < 150; i++) {
+      d.frame();
+      if (const Value* ops = d.last.find("link")) return json::str_field(ops->arr.back(), "url");
+    }
+    return std::string();
+  };
+  hex_event(HEX_EV_SOCKET_CLOSED, 1006, d.t);
+  CHECK(nextRoute() == "wss://relay.test/ABCD?instance=eu1");
+  hex_event(HEX_EV_SOCKET_CLOSED, 0, d.t);
+  d.frame();
+  CHECK(canonical_stringify(d.last).find(R"("qr":"https://play.test/ABCD?claim=1")") != std::string::npos);
+  CHECK(nextRoute() == "wss://relay.test/ABCD");
+  hex_event(HEX_EV_SOCKET_OPEN, 0, d.t);
+  CHECK(sent(drain(), "\"join\"") == 1);
+  relay(R"({"type":"joined","room":"ABCD","index":2,"peers":[0,1]})", d.t);
+  const Value out = drain();
+  CHECK(links(out) == "close open " && !out.has("send"));
+  hex_event(HEX_EV_SOCKET_OPEN, 0, d.t);
+  CHECK(sent(drain(), "\"create\"") == 1);
+}
+
 // The boards fade for 500 ms, the winner's tiles fly for 820. Nobody beat a lone player.
 void winnerBurst() {
   const auto flying = [](int players, bool reduced) {
@@ -1030,6 +1060,7 @@ int main() {
   continueDuringCountdown();
   rejoinDuringGo();
   rejoinCode();
+  missingMachine();
   winnerBurst();
   layout();
   wordsAgain();

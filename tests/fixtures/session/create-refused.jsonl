@@ -264,7 +264,7 @@
 {"in":{"frame":true},"out":{},"t":4048}
 {"in":{"frame":true},"out":{},"t":4064}
 {"in":{"frame":true},"out":{},"t":4080}
-{"in":{"frame":true},"out":{"link":[{"op":"open","url":"wss://ws.hexstacker.com"}]},"t":4096}
+{"in":{"frame":true},"out":{"link":[{"op":"open","url":"wss://ws.hexstacker.com/QRST"}]},"t":4096}
 {"in":{"frame":true},"out":{},"t":4112}
 {"in":{"frame":true},"out":{},"t":4128}
 {"in":{"frame":true},"out":{},"t":4144}

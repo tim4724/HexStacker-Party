@@ -28,6 +28,7 @@ var party = null;
 var fastlane = null;
 var clientId = null;
 var peerIndex = null;          // relay/AirConsole slot id; display-facing playerId
+var joinedRoomUrl = null;      // relay's fixed controller URL, retained even if the routing pin fails
 var playerColor = null;       // hex, resolved locally from colorIndex
 var playerColorIndex = null;  // 0..7 index into PLAYER_COLORS
 var playerName = null;

@@ -259,6 +259,13 @@ phones are about to load is visible on screen.
 
 The display and controllers connect to a [Party-Sockets](https://github.com/tim4724/Party-Sockets) WebSocket relay for message forwarding. The relay URL is set in `public/shared/protocol.js`. If you run your own relay, update this value and the CSP `connect-src` directive in `public/.htaccess`.
 
+Each room lives in memory on the relay machine that created it. After a drop,
+the display and phones try that machine once. If the connection fails before
+they rejoin, retries and **Reconnect** use the room code alone so the relay
+can check whether the room still exists. If it's gone during a foreground
+match, the display keeps the game state locally and creates a new room.
+Players can scan the new QR codes on their boards to reclaim their seats.
+
 The local server (`npm run dev`, e2e):
 
 | Environment Variable | Default | Description |

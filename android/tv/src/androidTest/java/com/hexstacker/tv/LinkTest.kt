@@ -138,6 +138,24 @@ class LinkTest {
     }
 
     @Test
+    fun failedMachineHandshakeRetriesByRoomCode() {
+        server().use { server ->
+            val original = Relay(server)
+            server.enqueue(MockResponse.Builder().code(503).build())
+            val restored = Relay(server)
+            launch(server).use {
+                val client = original.lobby()
+                original.socket.close(1001, "drop")
+                restored.expectJoin(client)
+                restored.snapshot("lobby")
+                assertEquals("/", server.takeRequest().target)
+                assertEquals("/TEST42?instance=eu1", server.takeRequest().target)
+                assertEquals("/TEST42", server.takeRequest().target)
+            }
+        }
+    }
+
+    @Test
     fun unansweredJoinPreservesManualPause() {
         server().use { server ->
             val original = Relay(server)
