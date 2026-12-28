@@ -15,13 +15,13 @@ coroutines = "1.11.0"
 junit = "4.13.2"
 kotlin = "2.5.0"
 kotlinxSerialization = "1.13.0"
-media3 = "1.11.1"
+media3 = "1.11.2"
 okhttp = "5.5.1"
 profileinstaller = "1.4.1"
 robolectric = "4.18.1"
-roborazzi = "1.82.0"
+roborazzi = "1.83.0"
 webrtc = "150.7871.10"
-zxing = "3.5.4"
+zxing = "3.6.0"
 
 [libraries]
 # Collects dependency + license metadata at build time (the plugin below emits
