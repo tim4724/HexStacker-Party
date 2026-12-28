@@ -4,7 +4,7 @@
 // Replaces the Google Play screenshots and graphics with artwork/store/output
 // (run screenshots.js first): per language the Android TV screenshots and the
 // phone screenshots (the same set; Play shows phone screenshots on the web
-// listing), and for the default language the feature graphic and TV banner.
+// listing), and for the default language the feature graphic, TV banner and icon.
 // One edit, validated, then committed, which sends the listing for review.
 // Usage: node artwork/store/upload-play.js <service-account.json> [--dry-run]
 //   --dry-run uploads into the edit and validates it, then discards it.
@@ -60,11 +60,16 @@ async function accessToken(keyFile) {
       console.log(`${lang}: ${files.length} TV + ${files.length} phone screenshots`);
     }
     const lang = LOCALES[0].play;
-    for (const [type, file] of [['featureGraphic', 'play-feature-graphic.png'], ['tvBanner', 'play-tv-banner.png']]) {
+    const graphics = [
+      ['featureGraphic', 'play-feature-graphic.png'],
+      ['tvBanner', 'play-tv-banner.png'],
+      ['icon', 'play-icon.png'],
+    ];
+    for (const [type, file] of graphics) {
       await call('DELETE', `${edit}/listings/${lang}/${type}`);
       await call('POST', `${upload}/listings/${lang}/${type}?uploadType=media`, fs.readFileSync(path.join(OUT, file)));
     }
-    console.log(`${lang}: feature graphic + TV banner`);
+    console.log(`${lang}: feature graphic, TV banner + icon`);
     await call('POST', `${edit}:validate`);
     if (flag === '--dry-run') return console.log('valid; dry run, discarding the edit');
     try {

@@ -9,6 +9,7 @@
 //                               two unaltered captures (TV quality criterion TV-G4)
 //   play-feature-graphic.png    1024x500, the wide layout of the cover
 //   play-tv-banner.png          1280x720, the leanback banner lockup
+//   play-icon.png               512x512, the unmasked launcher badge
 // Usage: node artwork/store/screenshots.js [lang ...]   (default: all languages)
 
 const { chromium } = require('playwright');
@@ -49,7 +50,7 @@ body{background:var(--bg-board);font-family:${SCRIPT_FACE[locale.app] || ''}var(
 .shot img{width:100%;height:100%;object-fit:cover;display:block}
 </style></head><body><div class="cap">${caption}</div><div class="shot"><img src="file://${img}"></div></body></html>`;
 
-// Play rejects PNGs with an alpha channel, which Simulator screenshots carry.
+// Play screenshots must omit the alpha channel that Simulator captures carry.
 const flatten = (from, to) => execFileSync('magick', [from, '-background', '#141C33', '-alpha', 'remove', '-alpha', 'off', to]);
 
 async function renderLocale(page, locale) {
@@ -88,9 +89,13 @@ async function renderPlayGraphics(browser) {
   await feature.evaluate(() => document.fonts.ready);
   await feature.screenshot({ path: path.join(OUT, 'play-feature-graphic.png') });
 
-  const banner = await openIconPage(browser);
-  fs.writeFileSync(path.join(OUT, 'play-tv-banner.png'), await renderIcon(banner, 'banner', 1280, 720));
-  console.log('Play feature graphic + TV banner');
+  const iconPage = await openIconPage(browser);
+  fs.writeFileSync(path.join(OUT, 'play-tv-banner.png'), await renderIcon(iconPage, 'banner', 1280, 720));
+
+  // Play applies its own mask and requires RGBA even for a fully opaque icon.
+  const icon = await renderIcon(iconPage, 'launcher', 512, 512);
+  execFileSync('magick', ['png:-', '-strip', `PNG32:${path.join(OUT, 'play-icon.png')}`], { input: icon });
+  console.log('Play feature graphic, TV banner + icon');
 }
 
 (async () => {
