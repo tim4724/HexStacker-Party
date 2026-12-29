@@ -72,7 +72,7 @@ async function fakeRelay(page, { room, instance }) {
     socket.onMessage((text) => {
       const frame = JSON.parse(String(text));
       if (frame.type === 'create') relay.send({ type: 'created', room: relay.room, instance, region: 'fra' });
-      if (frame.type === 'join') relay.send({ type: 'joined', room: relay.room, peers: [...peers] });
+      if (frame.type === 'join') relay.send({ type: 'joined', room: relay.room, index: 0, peers: [...peers] });
       if (frame.type === 'send' && frame.to === 0) relay.send(from(0, frame.data));
     });
   });

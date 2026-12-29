@@ -13,7 +13,7 @@ namespace hex {
 
 enum class Timer {
   SWEEP,       // the display's heartbeat and the controllers' liveness
-  PUBLISH,     // a snapshot held back by the throttle
+  PUBLISH,     // a snapshot held back by the throttle or refused by a busy relay
   COUNTDOWN,   // the digit on screen has had its time
   ROOM_REPLY,  // the relay never answered our create or join
   RECONNECT,   // the backoff is over

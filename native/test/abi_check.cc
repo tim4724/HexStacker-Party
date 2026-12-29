@@ -223,7 +223,7 @@ void controlsDuringDrop() {
   CHECK(json::str_field(state(), "pauseReason") == "manual");
   hex_drain();
   hex_event(HEX_EV_SOCKET_OPEN, 0, 4901);
-  relay(R"({"type":"joined","room":"ABCD","peers":[1]})", 4902);
+  relay(R"({"type":"joined","room":"ABCD","index":0,"peers":[1]})", 4902);
   CHECK(json::str_field(state(), "pauseReason") == "manual");
   hex_event(HEX_EV_PAUSE, 0, 4903);
   CHECK(!json::truthy(state(), "paused"));
@@ -243,7 +243,7 @@ void laneReturnsDuringDrop() {
   hex_event(HEX_EV_TICK, 0, 5300);
   hex_drain();
   hex_event(HEX_EV_SOCKET_OPEN, 0, 5301);
-  relay(R"({"type":"joined","room":"ABCD","peers":[1]})", 5302);
+  relay(R"({"type":"joined","room":"ABCD","index":0,"peers":[1]})", 5302);
   CHECK(!json::truthy(state(), "paused"));
 }
 
@@ -263,8 +263,8 @@ void airConsoleDepartureDuringHold() {
   CHECK(json::num_field(*state().find("snapshot"), "hostPeerIndex") == 2);
 }
 
-// An empty room dies with its socket: the button makes a new one instead of asking
-// for it.
+// The relay keeps an empty room for a while, and somebody may have scanned its code:
+// the button asks for it, and makes a new one only if it is gone.
 void reconnectWithoutPlayers() {
   CHECK(hex_boot(config().c_str()) != 0);
   hex_drain();
@@ -276,7 +276,37 @@ void reconnectWithoutPlayers() {
   hex_drain();
   hex_event(HEX_EV_SOCKET_OPEN, 0, 40);
   const Value out = drain();
-  CHECK(sent(out, "\"create\"") == 1 && sent(out, "\"join\"") == 0);
+  CHECK(sent(out, "\"create\"") == 0 && sent(out, "\"join\"") == 1);
+  relay(R"({"type":"error","message":"Room not found"})", 41);
+  hex_drain();
+  hex_event(HEX_EV_SOCKET_OPEN, 0, 50);
+  CHECK(sent(drain(), "\"create\"") == 1);
+}
+
+// A busy relay may still take the small heartbeats. Their echoes don't shorten the
+// wait for the snapshot, a quiet while does.
+void busyRelayBacksOff() {
+  bootRoom(0);
+  std::vector<double> at;
+  const auto run = [&](double from, double to) {
+    for (double t = from; t < to; t += 100) {
+      if (static_cast<int>(t) % 1000 == 0) say(1, R"({"type":"ping","t":1})", t);
+      hex_frame(t);
+      const Value out = drain();
+      if (sent(out, "_heartbeat")) relay(R"({"type":"message","from":0,"data":{"type":"_heartbeat"}})", t + 10);
+      if (!sent(out, "set_state")) continue;
+      at.push_back(t);
+      if (at.size() < 6) relay(R"({"type":"error","message":"Server busy"})", t + 10);
+    }
+  };
+  relay(R"({"type":"error","message":"Server busy"})", 20);
+  run(100, 60000);
+  CHECK(at.size() == 6);
+  const double waits[] = {2000, 4000, 8000, 8000, 8000};
+  for (size_t i = 1; i < at.size(); i++) CHECK(std::abs(at[i] - at[i - 1] - waits[i - 1]) <= 200);
+  relay(R"({"type":"error","message":"Server busy"})", 60000);
+  run(60100, 62000);
+  CHECK(at.size() == 7);
 }
 
 // A dead socket's last echo says nothing about the next one. Give the join
@@ -295,7 +325,7 @@ void slowJoinAfterDeadLink() {
     CHECK(links(drain()).empty());
   }
   CHECK(json::str_field(state(), "pauseReason") == "connection");
-  relay(R"({"type":"joined","room":"ABCD","peers":[1]})", 12001);
+  relay(R"({"type":"joined","room":"ABCD","index":0,"peers":[1]})", 12001);
   CHECK(sent(drain(), "set_state") == 1);
   CHECK(!json::truthy(state(), "paused"));
   hex_frame(14000);
@@ -773,7 +803,7 @@ void rejoinCode() {
     };
     drop();
     if (platform == "web") {
-      relay(R"({"type":"joined","room":"NEW1","peers":[1]})", d.t);
+      relay(R"({"type":"joined","room":"NEW1","index":0,"peers":[1]})", d.t);
       d.frame();
       CHECK(canonical_stringify(d.last).find("https://play.test/NEW1?claim=2#eu1") != std::string::npos);
     }
@@ -1042,6 +1072,7 @@ int main() {
   laneReturnsDuringDrop();
   airConsoleDepartureDuringHold();
   reconnectWithoutPlayers();
+  busyRelayBacksOff();
   slowJoinAfterDeadLink();
   unansweredJoins();
   bootAgain();

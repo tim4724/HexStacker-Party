@@ -105,6 +105,7 @@ class Session {
   void fire(const Deadlines::Fired& fired);
   void publish(Publish hint);
   void publishNow();
+  void relayBusy();
   template <class Group> void publishBatch(Publish floor, Group group);
   void transition(RoomState to);
 
@@ -168,6 +169,8 @@ class Session {
   double now_ = 0;                    // of the call, or of the timer that fires in it
   std::optional<Publish> batch_;      // while a batch runs: what it has earned so far
   std::optional<double> publishedMs_;
+  double busyRetryMs_ = 0;            // the last wait after a `Server busy`, and when that came
+  double busyMs_ = 0;
 
   // In the room, not merely on an open socket: until the relay has answered it
   // routes nothing to us, and silence means nothing.

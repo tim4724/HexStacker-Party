@@ -163,7 +163,7 @@ final class MockRelayServer {
                 return
             }
             let room = (obj["room"] as? String) ?? roomCode
-            send(["type": "joined", "room": room, "peers": peersOnJoin], on: conn)
+            send(["type": "joined", "room": room, "index": 0, "peers": peersOnJoin], on: conn)
         case "send":
             // The self-heartbeat, a `send` to slot 0.
             if let to = obj["to"] as? Int, to == 0,

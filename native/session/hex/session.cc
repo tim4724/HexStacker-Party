@@ -12,6 +12,9 @@ namespace hex {
 namespace {
 
 constexpr double SWEEP_MS = 1000;
+constexpr double BUSY_RETRY_MS = 1000;       // doubling while the relay stays busy
+constexpr double BUSY_RETRY_MAX_MS = 8000;
+constexpr double BUSY_OVER_MS = 15000;       // without a refusal: longer than the longest retry
 constexpr double LOBBY_HELLO_WAIT_MS = 750;  // leave time for the 200 ms fall within the first second
 
 // The parser stops behind the value it read. JSON.parse takes nothing but
@@ -123,9 +126,20 @@ void Session::publish(Publish hint) {
 }
 
 void Session::publishNow() {
+  if (!inRoom_) return;   // joined() will
   due_.disarm(Timer::PUBLISH);
   publishedMs_ = now_;
   link_.send(relay::setState(room_.snapshot()));
+}
+
+// The relay dropped something we sent and does not say what. Only a snapshot is worth
+// sending again: the controllers sit on the old one until the next change.
+void Session::relayBusy() {
+  if (!inRoom_ || due_.armed(Timer::PUBLISH, NO_PEER)) return;
+  busyRetryMs_ = now_ - busyMs_ > BUSY_OVER_MS ? BUSY_RETRY_MS
+      : std::clamp(busyRetryMs_ * 2, BUSY_RETRY_MS, BUSY_RETRY_MAX_MS);
+  busyMs_ = now_;
+  due_.arm(Timer::PUBLISH, now_ + busyRetryMs_);
 }
 
 // A group of changes goes out as one, as strong as its strongest and no weaker
@@ -170,7 +184,7 @@ bool Session::relay(const std::string& text, std::string& reply) {
     } else if (type == "joined" && !room.empty()) {
       // Discovery can find a reused code. Only our own room recognizes the
       // display's clientId and returns it to slot zero.
-      if (peer > 0) roomLost();
+      if (peer != 0) roomLost();
       else joined(room, json::num_list(in.frame, "peers"));
     } else if (type == "peer_joined" && peer != NO_PEER) {
       const RoomCore::Change change = room_.peerJoined(peer, now_);
@@ -184,6 +198,7 @@ bool Session::relay(const std::string& text, std::string& reply) {
       const std::string message = json::str_field(in.frame, "message");
       if (link_.room.empty()) giveUpSocket();   // whatever it says: we got no room
       else if (message == "Room not found" || message == "Room is full") roomLost();
+      else if (message == "Server busy") relayBusy();
     }
   }
   return true;
@@ -227,7 +242,9 @@ void Session::created(const std::string& room, const std::string& instance, cons
 // a new one, which its players join by the codes on their boards. Back from the
 // background it is over: most likely the room ran out while nobody was here.
 void Session::roomLost() {
-  if (!inRound() || wasAway_) return reset();
+  // An empty lobby only needs a new code. It stays on screen meanwhile.
+  const bool empty = room_.state() == RoomState::LOBBY && room_.players().empty();
+  if (!empty && (!inRound() || wasAway_)) return reset();
   closeLanes();
   link_.room = link_.instance = "";
   reconnect();
@@ -311,15 +328,13 @@ void Session::reconnect() {
   chromeStale_ = true;
   inRoom_ = offline_;   // fixtures simulate the socket without ever leaving their room
   if (inRound()) freeze(PauseReason::CONNECTION);
-  // An empty room died with its socket.
-  if (room_.state() == RoomState::LOBBY && room_.players().empty()) link_.room = link_.instance = "";
   link_.restart();
   link_.show(LinkState::CONNECTING);
   link_.open();
 }
 
 // The party survives: no close_room, the room stays pinned, and the closed socket
-// tells the controllers at once. An empty room dies with the socket.
+// tells the controllers at once.
 void Session::background() {
   if (airconsole_ || suspended_) return;
   chromeStale_ = true;
@@ -330,7 +345,6 @@ void Session::background() {
   closeLanes();
   link_.close();
   if (link_.state() != LinkState::REPLACED) link_.show(LinkState::CONNECTING);
-  if (room_.state() == RoomState::LOBBY && room_.players().empty()) link_.room = link_.instance = "";
   due_.clearExcept(Timer::LOBBY_JOIN);   // the same seats keep their original deadlines
 }
 
