@@ -320,7 +320,7 @@ test.describe('Reconnection', () => {
         else server.send(msg);
       });
       server.onMessage((msg) => ws.send(msg));
-      links.push(server);
+      links.push({ ws, server });
     });
 
     const { roomCode } = await createRoom(page);
@@ -332,7 +332,9 @@ test.describe('Reconnection', () => {
 
     // Sever the link; the reconnect opens its socket but does not get to join.
     holdJoin = true;
-    links[links.length - 1].close();
+    const { ws, server } = links[links.length - 1];
+    server.close();
+    ws.close({ code: 1013 });   // seen at once: a silent death costs a few seconds, in which players can time out
     await page.waitForSelector('#reconnect-overlay:not(.hidden)', { timeout: 15000 });
 
     // Mid-window: socket is back but we are not in the room yet. The controller

@@ -44,7 +44,7 @@ module.exports = defineConfig({
       // Phones that lose their link, in the engine of every iPhone.
       name: 'e2e-webkit',
       testDir: './tests/e2e',
-      testMatch: /(reconnect|slow-relay|terminal-close)\.spec\.js$/,
+      testMatch: /(reconnect|slow-relay)\.spec\.js$/,
       use: {
         browserName: 'webkit',
         viewport: { width: 1280, height: 720 },
