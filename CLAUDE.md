@@ -13,6 +13,7 @@ npm run build                  # esbuild: the web app bundles
 npm run build:site             # site/: the static files every deployed host serves
 npm run test:e2e:all           # BOTH Playwright projects on one shared webServer, prefer this
 npm run test:e2e               # Playwright E2E lifecycle tests (runs against the prod bundle)
+npm run test:e2e:webkit        # The specs of lost links, in the engine of every iPhone
 npm run test:e2e:airconsole    # Playwright E2E AirConsole tests
 
 npm run test:native            # The C++ checks on this machine (needs cmake, not Filament)

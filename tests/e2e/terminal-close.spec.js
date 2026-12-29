@@ -84,8 +84,8 @@ test.describe('Terminal relay closes', () => {
 
   // The display's half of 4001: a closing page has one last moment to send
   // close_room, and no frame or timer runs after it. A controller that only sees
-  // the display vanish waits on the reconnect overlay for half a minute instead.
-  test('closing the display page closes the room for a joined controller', async ({ page, browser }) => {
+  // the display vanish waits on the reconnect overlay for two minutes instead.
+  test('closing the display page closes the room for a joined controller', async ({ page, browser, browserName }) => {
     const { roomCode } = await createRoom(page);
     // A context of its own, so the interception leaves the display's socket alone.
     const phone = await browser.newContext();
@@ -102,7 +102,9 @@ test.describe('Terminal relay closes', () => {
       await waitForDisplayPlayers(page, 1);
 
       // A real tab close: without the option Playwright skips the page's own handlers.
-      await page.close({ runBeforeUnload: true });
+      // In WebKit it leaves the page running all the same, so go somewhere else there.
+      if (browserName === 'webkit') await page.goto('about:blank');
+      else await page.close({ runBeforeUnload: true });
 
       await expect.poll(() => closes, { timeout: 5000 }).toEqual([4001]);
       await expect.poll(() => new URL(controller.url()).pathname, { timeout: 5000 }).toBe('/');

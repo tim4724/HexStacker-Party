@@ -15,6 +15,7 @@
     "test:quick": "npm run test:native && npm test && npm run test:e2e:all -- --grep @smoke --workers=3",
     "test:watch": "node scripts/ensure-wasm.mjs --test --watch \"tests/**/*.test.js\" \"partyplug/tests/**/*.test.js\"",
     "test:e2e": "npx playwright test --project=e2e",
+    "test:e2e:webkit": "npx playwright test --project=e2e-webkit",
     "test:e2e:airconsole": "AC_MOCK=1 npx playwright test --project=e2e-airconsole",
     "test:e2e:all": "AC_MOCK=1 npx playwright test --project=e2e --project=e2e-airconsole",
     "test:native": "node scripts/test-native.mjs",

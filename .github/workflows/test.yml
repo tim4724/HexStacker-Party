@@ -98,3 +98,27 @@ jobs:
           path: test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # Its own job: only WebKit needs system packages from apt, and it has no cache to
+  # share with the Chromium of the shards.
+  e2e-webkit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run test:e2e:webkit
+      - name: Keep the traces of failed attempts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-traces-webkit
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

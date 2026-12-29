@@ -1,6 +1,8 @@
 // @ts-check
 const { defineConfig } = require('@playwright/test');
 
+const baseURL = `http://localhost:${process.env.PW_PORT || '4100'}`;
+
 module.exports = defineConfig({
   fullyParallel: true,
   // One retry on CI only: the first test on each worker can time out while the
@@ -11,7 +13,7 @@ module.exports = defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: 'list',
   use: {
-    baseURL: `http://localhost:${process.env.PW_PORT || '4100'}`,
+    baseURL,
     actionTimeout: 5000,
     // test.yml keeps them with the run: a failure there often has no twin here.
     trace: process.env.CI ? 'retain-on-failure' : 'off',
@@ -37,6 +39,20 @@ module.exports = defineConfig({
       testDir: './tests/e2e',
       testIgnore: /airconsole[^/]*\.spec\.js$/,
       use: { viewport: { width: 1280, height: 720 } },
+    },
+    {
+      // Phones that lose their link, in the engine of every iPhone.
+      name: 'e2e-webkit',
+      testDir: './tests/e2e',
+      testMatch: /(reconnect|slow-relay|terminal-close)\.spec\.js$/,
+      use: {
+        browserName: 'webkit',
+        viewport: { width: 1280, height: 720 },
+        // Unlike Chromium, headless WebKit is heard: start both pages muted.
+        storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [
+          { name: 'stacker_muted', value: '1' }, { name: 'stacker_touch_sounds', value: '1' },
+        ] }] },
+      },
     },
     {
       name: 'e2e-airconsole',
