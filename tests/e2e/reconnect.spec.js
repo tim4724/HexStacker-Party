@@ -352,7 +352,7 @@ test.describe('Reconnection', () => {
     expect((await displayState(page)).disconnected).toEqual([]);
   });
 
-  test('controller in lobby: display vanishing shows reconnect overlay then bails home', async ({ page, context }) => {
+  test('controller in lobby: waits for a vanished display and offers Reconnect', async ({ page, context }) => {
     // Bridge the display's relay WS once; refuse reconnect attempts so the
     // display stays gone (a crash or a backgrounded tvOS app): no room
     // teardown, only the relay's peer_left(0).
@@ -369,8 +369,7 @@ test.describe('Reconnection', () => {
     const controller = await joinController(context, roomCode, 'Alice');
     await waitForDisplayPlayers(page, 1);
 
-    // Shorten the display-gone grace so the bail is observable in test time.
-    await controller.evaluate(() => { DISPLAY_GONE_BAIL_MS = 2000; });
+    await controller.evaluate(() => { DISPLAY_GONE_MS = 2000; });
 
     // Sever the display's relay link server-side while the controller sits
     // in the LOBBY.
@@ -378,9 +377,15 @@ test.describe('Reconnection', () => {
 
     // The lobby reacts instead of silently hosting a ghost...
     await controller.waitForSelector('#reconnect-overlay:not(.hidden)', { timeout: 10000 });
-    // ...and once the display stays gone, bails with the party-over reason
-    // (the Paper Balloon shell maps this to returning home).
-    await controller.waitForURL(/bail=game_ended/, { timeout: 10000 });
+    // ...and never gives up by itself: only the relay ends the room (4001).
+    const retry = controller.locator('#reconnect-rejoin-btn');
+    await expect(retry).toBeVisible({ timeout: 10000 });
+    await expect(controller.locator('#reconnect-overlay .leave-btn')).toBeVisible();
+    // The redial finds the room, and the display still away.
+    await retry.click();
+    await expect(controller.locator('#reconnect-status')).toHaveText('Display reconnecting...');
+    await expect(retry).toBeVisible({ timeout: 10000 });
+    expect(controller.url()).toContain(roomCode);
   });
 
   test('display navigating away tears the room down on the relay', async ({ page, context }) => {
@@ -537,7 +542,7 @@ test.describe('Reconnection', () => {
     await waitForDisplayGame(page);
 
     const aliceId = await c1.evaluate(() => peerIndex);
-    const storedClientId = await c1.evaluate((rc) => localStorage.getItem('clientId_' + rc), roomCode);
+    const storedClientId = await c1.evaluate((rc) => JSON.parse(localStorage.getItem('clientId_' + rc)).clientId, roomCode);
     await c1.close();
 
     await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 10000 });
@@ -545,7 +550,7 @@ test.describe('Reconnection', () => {
 
     const reconnected = await scanReconnectClaim(context, roomCode, claim);
     await reconnected.waitForFunction((expected) => peerIndex === expected, aliceId, { timeout: 5000 });
-    const reconnectedClientId = await reconnected.evaluate(() => clientId);
+    const reconnectedClientId = await reconnected.evaluate(() => roomRecord.clientId);
 
     expect(reconnectedClientId).toBe(storedClientId);
     expect(await reconnected.evaluate(() => waitingForNextGame)).toBe(false);
@@ -561,7 +566,7 @@ test.describe('Reconnection', () => {
     await waitForDisplayGame(page);
 
     const aliceId = await c1.evaluate(() => peerIndex);
-    const oldClientId = await c1.evaluate(() => clientId);
+    const oldClientId = await c1.evaluate(() => roomRecord.clientId);
     await c1.close();
 
     await page.waitForFunction((id) => window.__TEST__.state().disconnected.includes(id), aliceId, { timeout: 10000 });
@@ -571,7 +576,7 @@ test.describe('Reconnection', () => {
     try {
       const replacement = await scanReconnectClaim(freshContext, roomCode, claim);
       const replacementId = await replacement.evaluate(() => peerIndex);
-      const replacementClientId = await replacement.evaluate(() => clientId);
+      const replacementClientId = await replacement.evaluate(() => roomRecord.clientId);
 
       expect(replacementId).not.toBe(aliceId);
       expect(replacementClientId).not.toBe(oldClientId);

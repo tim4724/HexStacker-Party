@@ -232,10 +232,7 @@ showScreen = function(name) {
 // Closes the settings popup too — non-AC mode gets that for free via the
 // page navigation, but here the page stays alive and a stale settings
 // overlay would otherwise sit on top of the AC status overlay.
-// `keepClientId` is deliberately ignored — the AC storage shim doesn't
-// allowlist clientId_* keys, so there's nothing to keep or clear; identity
-// is owned by the SDK (see AirConsoleStorage.install).
-bailToWelcome = function(toastKey /*, keepClientId */) {
+bailToWelcome = function(toastKey) {
   if (gameCancelled) return;
   gameCancelled = true;
   stopPing();

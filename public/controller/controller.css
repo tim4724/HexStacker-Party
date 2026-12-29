@@ -1740,6 +1740,10 @@ body.paperballoon .leave-btn__close { display: block; }
 body.airconsole #name-screen,
 body.airconsole .leave-btn { display: none !important; }
 
+/* Over every dialog: none of them works without the link, and the way out is on
+   this one. */
+#reconnect-overlay { z-index: 25; }
+
 /* --- Paper Balloon launcher (controller-paperballoon.js) --- */
 /* Leave Game in the pause menu is the launcher's only exit mid-match, and
    the name screen's X its only exit while a display never answers. A

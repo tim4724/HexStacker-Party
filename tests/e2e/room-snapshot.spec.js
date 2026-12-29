@@ -83,7 +83,7 @@ test.describe('Room snapshot as the single source of truth', () => {
 
     // Pause and resume: still snapshot-driven, no GAME_PAUSED / GAME_RESUMED.
     await controller.click('#pause-btn');
-    await expect(controller.locator('#pause-overlay')).toBeVisible();
+    await expect(controller.locator('#game-screen.paused')).toBeVisible();   // the menu itself does not wait
     await controller.click('#pause-continue-btn');
     await expect(controller.locator('#pause-overlay')).toBeHidden();
 

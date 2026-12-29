@@ -435,9 +435,9 @@ function onState(snap) {
   // is still the placeholder peer_joined created before our HELLO landed (name
   // and colour guessed — rendering it would flash a wrong identity and correct
   // itself a round trip later). Nothing here is ours yet, and crucially this is
-  // NOT proof our session survived — leave the display-gone bail timer armed
-  // and stay on whatever screen we're on.
-  if (!mine || mine.helloSeen === false) return;
+  // NOT proof our session survived — keep the reconnect overlay up and stay on
+  // whatever screen we're on.
+  if (!mine || mine.helloSeen === false) return retryHello();
 
   noteDisplayAlive();
   applyRoster(snap, roster);
@@ -462,13 +462,14 @@ function onState(snap) {
 // A snapshot that names us proves the display is alive AND still holds this
 // session — exactly what WELCOME used to prove, so it clears the same timers
 // and overlays. Nothing else does: an empty-roster snapshot is filtered out
-// above precisely so a restarted display can't cancel our bail.
+// above precisely so a restarted display doesn't pass for the one we knew.
 function noteDisplayAlive() {
   gameCancelled = false;
   if (party) party.resetReconnectCount();
+  if (!roomRecord.seated) saveRoomRecord({ seated: true });
+  clearTimeout(helloTimer);
   clearTimeout(disconnectedTimer);
-  clearTimeout(displayGoneTimer);
-  displayGoneTimer = null;
+  clearDisplayGone();
   reconnectOverlay.classList.add('hidden');
   // onDisplayGone stops pings while the display's relay slot is empty; it's
   // back, so resume. Guarded so an ordinary snapshot doesn't keep resetting
@@ -530,6 +531,7 @@ function applyOwnIdentity(mine) {
   // without ever overriding the display: with nothing pending the snapshot is
   // still the only truth. Waiting for the ack is safe because SET_LEVEL rides
   // the reliable, ordered relay socket, not the lossy fastlane (FASTLANE_TYPES).
+  displayLevel = level;
   if (level === pendingLevel) pendingLevel = null;
   if (pendingLevel === null) startLevel = level;
 }
@@ -559,14 +561,9 @@ function enterGameScreen(snap, mine) {
 
   if (entering) {
     lastLines = 0;
-    // Stale pause-self state from a previous round would wrongly suppress
-    // "Paused by X" in this one.
-    selfPausing = false;
-    clearTimeout(selfPausingTimer);
     gameScreen.classList.remove('dead');
-    gameScreen.classList.remove('paused');
     removeKoOverlay();
-    pauseOverlay.classList.add('hidden');
+    onGameResumed();   // the last round can have ended with the menu open
     reconnectOverlay.classList.add('hidden');
     gameScreen.style.setProperty('--player-color', playerColor);
     // Paints both in-game name surfaces: #player-name (portrait top bar) and
@@ -574,7 +571,6 @@ function enterGameScreen(snap, mine) {
     // path doesn't cover it: applyOwnIdentity repaints only on a name CHANGE,
     // and the snapshot that put us here just echoes the name we already had.
     applyLocalPlayerName();
-    pauseBtn.disabled = false;
     pauseBtn.classList.remove('hidden');
     showScreen('game');
   }
@@ -713,15 +709,25 @@ function onPlayerState(data) {
 // Pause
 // =====================================================================
 
-var selfPausing = false;
-var selfPausingTimer = null;
+// The menu opens on the tap, whether or not the display answers: it holds the way
+// out of a match. #game-screen.paused is the display's word on it, and until that
+// comes the menu closes on the tap as well.
+function requestPause() {
+  sendToDisplay(MSG.PAUSE_GAME);
+  if (touchInput) touchInput.cancel();
+  pauseOverlay.classList.add('pause-overlay--self');   // no misclick to guard against
+  pauseOverlay.classList.remove('hidden');
+  pauseBtn.disabled = true;
+}
+
+function requestResume() {
+  sendToDisplay(MSG.RESUME_GAME);
+  if (!gameScreen.classList.contains('paused')) onGameResumed();
+}
 
 function onGamePaused() {
   if (touchInput) touchInput.cancel();
   gameScreen.classList.add('paused');
-  pauseOverlay.classList.toggle('pause-overlay--self', selfPausing);
-  selfPausing = false;
-  clearTimeout(selfPausingTimer);
   pauseOverlay.classList.remove('hidden');
   pauseBtn.disabled = true;
 }
@@ -785,7 +791,7 @@ function renderGameResults(results) {
     if (isNew) row.className += ' result-row--joining';
     row.style.setProperty('--row-delay', (0.2 + i * 0.08) + 's');
     row.style.setProperty('--player-color', pColor);
-    if (!solo && (r.playerId === peerIndex || r.playerId === clientId)) row.classList.add('is-me');
+    if (!solo && (r.playerId === peerIndex || r.playerId === roomRecord.clientId)) row.classList.add('is-me');
 
     if (!solo) {
       var rankEl = document.createElement('span');

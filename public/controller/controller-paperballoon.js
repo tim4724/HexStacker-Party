@@ -39,9 +39,7 @@
 
   // HELLO with the launcher's name on every (re)connect. It is deliberately
   // NOT written to stacker_player_name: that key is the name typed in a plain
-  // browser. clientId IS persisted (mirroring submitName, which the skipped
-  // name screen never runs) so a WebView reload mid-session reconnects into
-  // the same player slot instead of joining as a fresh player.
+  // browser.
   // Without a name the display auto-names the player, as for a browser
   // rejoin with nothing stored.
   var _originalConnect = connect;
@@ -52,16 +50,6 @@
     }
     // Show the same identity we send, without persisting the launcher name.
     if (currentScreen === 'name') nameInput.value = playerName || '';
-    try {
-      // A player is only in one room at a time — clean up other rooms' ids.
-      for (var i = localStorage.length - 1; i >= 0; i--) {
-        var key = localStorage.key(i);
-        if (key && key.indexOf('clientId_') === 0 && key !== 'clientId_' + roomCode) {
-          localStorage.removeItem(key);
-        }
-      }
-      localStorage.setItem('clientId_' + roomCode, clientId);
-    } catch (e) { /* WebView storage disabled */ }
     _originalConnect();
   };
 
@@ -87,21 +75,16 @@
   // Terminal session end → hand control back to the launcher instead of
   // location.replace('/?bail=…'). Until the launcher pops the web view, this
   // page must not keep pinging a room it considers dead.
-  if (host.gameEnded) bailToWelcome = function (toastKey, keepClientId) {
+  if (host.gameEnded) bailToWelcome = function (reason) {
     if (gameCancelled) return;
     gameCancelled = true;
     stopPing();
     cancelFastlaneReopen();
     if (fastlane) { fastlane.closeAll(); fastlane = null; }
     if (party) { party.close(); party = null; }
-    if (!keepClientId) {
-      try { localStorage.removeItem('clientId_' + roomCode); } catch (e) { /* WebView storage disabled */ }
-    }
-    // keepClientId=true is only ever passed on the replaced-by-newer-tab
-    // close (party.onClose meta.replaced), which carries no toastKey.
     // Older launchers show "The party ended" for unknown reasons.
-    if (toastKey === 'room_lost' && !host.supportsRoomLost?.()) toastKey = 'room_not_found';
-    host.gameEnded(toastKey || (keepClientId ? 'replaced' : 'game_ended'));
+    if (reason === 'room_lost' && !host.supportsRoomLost?.()) reason = 'room_not_found';
+    host.gameEnded(reason || 'game_ended');
   };
 
   // --- Haptics ---
@@ -114,7 +97,7 @@
   // game where an edge swipe is a drag input. A dialog takes it as 'page'
   // (back closes the dialog; Android only, iOS never steps back inside the
   // page); wherever a leave button is the way out it is 'leave', exiting like
-  // the X.
+  // the X. The reconnect overlay covers every dialog, so it goes first.
   if (!host.setBackMode) return;
 
   function isOpen(el) {
@@ -131,8 +114,9 @@
   var backMode = null;
   function syncSystemBack() {
     var want = 'off';
-    if (isOpen(settingsOverlay) || isOpen(colorPickerOverlay) || pauseOpen()) want = 'page';
-    else if (isOpen(reconnectOverlay) || currentScreen !== 'game') want = 'leave';
+    if (isOpen(reconnectOverlay)) want = 'leave';
+    else if (isOpen(settingsOverlay) || isOpen(colorPickerOverlay) || pauseOpen()) want = 'page';
+    else if (currentScreen !== 'game') want = 'leave';
     if (want === backMode) return;
     backMode = want;
     host.setBackMode(want);
@@ -160,7 +144,7 @@
   window.PaperBalloon.back = function () {
     if (isOpen(settingsOverlay)) { window.closeSettingsOverlay(); return true; }
     if (isOpen(colorPickerOverlay)) { closeColorPicker(); return true; }
-    if (pauseOpen()) { sendToDisplay(MSG.RESUME_GAME); return true; }
+    if (pauseOpen()) { requestResume(); return true; }
     return false;
   };
 })();

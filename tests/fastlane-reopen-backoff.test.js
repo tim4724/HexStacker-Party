@@ -40,8 +40,10 @@ function load() {
     location: { search: '' }, window: {},
     setTimeout: (fn, ms) => { const id = ++seq; timers.set(id, { fn, at: clock.now + (ms || 0) }); return id; },
     clearTimeout: (id) => { timers.delete(id); },
-    RELAY_URL: 'wss://relay.invalid', STUN_URL: 'stun:stun.invalid', roomCode: 'TEST', instanceId: null, clientId: 'c1',
+    RELAY_URL: 'wss://relay.invalid', STUN_URL: 'stun:stun.invalid', roomCode: 'TEST', instanceId: null, roomRecord: { clientId: 'c1' },
     gameCancelled: false, peerIndex: null, party: null, fastlane: null,
+    asleep: false, inRoom: false, wantsConnection: false, displayGoneTimer: null,
+    pingTimer: null, helloTimer: null, saveRoomRecord() {},
     lastFastlaneRttAt: 0, lastPongRttHalf: null, latencyDisplay: null, onState() {},
     PartyConnection: class { connect() {} close() {} sendTo() {} },
     PartyFastlane: class {

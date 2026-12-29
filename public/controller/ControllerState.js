@@ -26,9 +26,8 @@ var party = null;
 // previews. See ControllerConnection.js for setup; sendToDisplay routes
 // MSG.INPUT / MSG.SOFT_DROP over fastlane when open and falls back to WS.
 var fastlane = null;
-var clientId = null;
 var peerIndex = null;          // relay/AirConsole slot id; display-facing playerId
-var joinedRoomUrl = null;      // relay's fixed controller URL, retained even if the routing pin fails
+var roomRecord = null;         // our slot in this room, past a reload; see loadRoomRecord
 var playerColor = null;       // hex, resolved locally from colorIndex
 var playerColorIndex = null;  // 0..7 index into PLAYER_COLORS
 var playerName = null;
@@ -46,6 +45,7 @@ var startLevel = 1;
 // the room snapshot. While non-null, applyOwnIdentity keeps the local value
 // rather than adopting the snapshot's. See the comment there for why.
 var pendingLevel = null;
+var displayLevel = 1;          // ours in the last snapshot
 var takenColorIndices = [];   // indices currently claimed by other players (incl. self)
 // Becomes true the first time the user taps a swatch in the picker. Gates
 // persistColorIndex in applyOwnIdentity so we only persist *user-initiated*
@@ -84,10 +84,22 @@ var FASTLANE_RTT_STALE_MS = 1500;
 
 // Display absence (relay peer_left for slot 0). The display may be coming
 // right back (relay blip, tvOS app backgrounded and reopened), so the
-// controller waits on the reconnect overlay; if it stays gone this long,
-// treat the party as over and bail.
-var DISPLAY_GONE_BAIL_MS = 30000;
+// controller waits on the reconnect overlay for as long as the relay keeps the
+// room. After this long the overlay offers a redial too, in case it is our own
+// link that died.
+var DISPLAY_GONE_MS = 30000;
 var displayGoneTimer = null;
+
+// The HELLO may be lost on the way (`Server busy`), so it goes out again until
+// a snapshot names us.
+var HELLO_RETRY_MS = 3000;
+var helloTimer = null;
+
+// No socket is opened while the page is hidden or suspended. connect() then only
+// notes that one is wanted, and onVisibilityChange() dials it.
+var asleep = !window.airconsole && document.visibilityState !== 'visible';
+var wantsConnection = false;
+var inRoom = false;            // this socket's `joined` came and named our room
 
 // Gesture feedback state
 var softDropActive = false;
@@ -365,11 +377,35 @@ function getDeviceId() {
   } catch (e) { return null; }
 }
 
+// Whoever knows one of these ids can take the seat behind it. Not randomUUID(), which
+// a dev host on plain http lacks.
 function generateClientId() {
-  var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  var id = '';
-  for (var i = 0; i < 12; i++) {
-    id += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return id;
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) {
+    return b.toString(16).padStart(2, '0');
+  }).join('');
+}
+
+// { clientId, index, url, seated, autoJoin }: the secret of our relay slot, what the
+// relay answered our first join (a room that answers otherwise only reuses the code),
+// whether the display has seated us, and whether opening the page joins by itself.
+// AirConsole owns identity itself, so there it is never stored.
+function loadRoomRecord() {
+  try {
+    var stored = localStorage.getItem('clientId_' + roomCode);
+    // Up to 4.11.0 it was the bare clientId.
+    if (stored) return stored[0] === '{' ? JSON.parse(stored) : { clientId: stored, autoJoin: true };
+  } catch (e) { /* iframe sandbox, or damaged */ }
+  return { clientId: generateClientId(), autoJoin: false };
+}
+
+function saveRoomRecord(changes) {
+  Object.assign(roomRecord, changes);
+  if (window.airconsole) return;
+  try {
+    localStorage.setItem('clientId_' + roomCode, JSON.stringify(roomRecord));
+  } catch (e) { /* iframe sandbox */ }
+}
+
+function forgetRoomRecord() {
+  try { localStorage.removeItem('clientId_' + roomCode); } catch (e) { /* iframe sandbox */ }
 }

@@ -57,27 +57,57 @@ function noteFastlaneOpen() {
 }
 
 // Send the user to the display root on any unrecoverable end state.
-// `?bail=<key>` carries optional context for the display's mobile
-// overlay toast. `keepClientId=true` is used by the tab-replacement
-// path: the newer tab is still using that localStorage entry as its
-// auto-reconnect anchor, so we mustn't clear it.
-function bailToWelcome(toastKey, keepClientId) {
+// `?bail=<reason>` carries optional context for the display's mobile
+// overlay toast. The tab that replaced this one needs none.
+function bailToWelcome(reason) {
   if (gameCancelled) return;
   gameCancelled = true;
   stopPing();
   cancelFastlaneReopen();
   if (fastlane) { fastlane.closeAll(); fastlane = null; }
   if (party) { party.close(); party = null; }
-  if (!keepClientId) {
-    try { localStorage.removeItem('clientId_' + roomCode); } catch (e) { /* iframe sandbox */ }
-  }
-  location.replace(toastKey ? '/?bail=' + encodeURIComponent(toastKey) : '/');
+  location.replace(reason && reason !== 'replaced' ? '/?bail=' + encodeURIComponent(reason) : '/');
 }
 
-// Only a snapshot that names us moves the controller off the name screen.
-// The per-socket joined flag resets on disconnect, even in a running match.
 function missingRoom() {
-  bailToWelcome(currentScreen === 'name' ? 'room_not_found' : 'room_lost');
+  forgetRoomRecord();
+  bailToWelcome(roomRecord.seated ? 'room_lost' : 'room_not_found');
+}
+
+function retryHello() {
+  clearTimeout(helloTimer);
+  helloTimer = setTimeout(function () {
+    if (party && party.connected && !gameCancelled) sendHello();
+  }, HELLO_RETRY_MS);
+}
+
+function sendHello() {
+  retryHello();
+  party.sendTo(0, {
+    type: MSG.HELLO,
+    name: playerName,
+    autoName: !!playerNameIsAuto,
+    // Persisted preferred color rides along so the display can honor it
+    // at registration time; the first snapshot then already carries it
+    // and reclaimPreferredColor's follow-up SET_COLOR round trip no-ops.
+    // Omitted after an in-session swatch pick (the live pick outranks
+    // the persisted one, mirroring reclaimPreferredColor's
+    // userPickedColor gate) and while the AC storage shim is unhydrated
+    // (readStoredColorIndex returns null; the onLoad reclaim in
+    // controller-airconsole.js covers that case).
+    colorIndex: userPickedColor ? null : readStoredColorIndex(),
+    rejoinId: legacyRejoinId,
+    rejoinToken: rejoinToken,
+    deviceId: getDeviceId()
+  });
+}
+
+// Nothing redials on its own any more.
+function showDisconnected() {
+  reconnectOverlay.classList.remove('hidden');
+  reconnectHeading.textContent = t('disconnected');
+  reconnectStatus.textContent = '';
+  reconnectRejoinBtn.classList.remove('hidden');
 }
 
 // Only a confirmed miss ends the session. A failed route can still
@@ -96,7 +126,7 @@ async function retryRoomLookup(connection, { socketFailed = false } = {}) {
   if (socketFailed) unpin();
   try {
     const response = await fetch(RELAY_URL.replace(/^ws/, 'http') + '/room' + path);
-    if (gameCancelled || party !== connection || request !== latestLookup) return;
+    if (gameCancelled || asleep || party !== connection || request !== latestLookup) return;
     if (response.status === 404) return missingRoom();
     // A failed socket already has its own backoff. Only a failed HTTP
     // probe can leave a live socket waiting on the old machine.
@@ -112,6 +142,12 @@ function connect() {
   // room "GALLERY". Visual tests use ?test=1 alone and still need connect().
   if (new URLSearchParams(location.search).get('scenario')) return;
 
+  wantsConnection = true;
+  saveRoomRecord({ autoJoin: true });
+  if (asleep) return;
+
+  stopPing();
+  clearDisplayGone();
   if (party) party.close();
   // closeAll fires onPeerClosed for any open peer → would schedule a retry.
   // Drop the fastlane first, then cancel any retry that just got scheduled.
@@ -121,8 +157,8 @@ function connect() {
   // Path-routed WS so the relay can pin us to the instance the room lives on.
   var relayUrl = RELAY_URL + '/' + encodeURIComponent(roomCode)
     + (instanceId ? '?instance=' + encodeURIComponent(instanceId) : '');
-  party = new PartyConnection(relayUrl, { clientId: clientId, attemptTimeoutMs: 8000 });
-  var joined = false;
+  party = new PartyConnection(relayUrl, { clientId: roomRecord.clientId, attemptTimeoutMs: 8000 });
+  inRoom = false;
 
   // Open a P2P DataChannel fastlane to the display (always slot 0) for
   // latency-sensitive input messages. The signaling envelopes ride on the
@@ -139,7 +175,7 @@ function connect() {
       // server-reflexive candidates for cross-network play; for same-LAN play
       // host candidates still win.
       iceServers: [{ urls: STUN_URL }],
-      sendSignal: function (toIdx, data) { if (party) party.sendTo(toIdx, data); },
+      sendSignal: function (toIdx, data) { if (inRoom) party.sendTo(toIdx, data); },
       // No onInput: the display only sends acks back over fastlane, never
       // data packets, so onInput would never fire on the controller side.
       // Sender role: emit idle heartbeats so the RTT chip stays live when
@@ -180,35 +216,19 @@ function connect() {
     if (type === 'joined') {
       // Codes can be reused. Our room keeps both the slot for this clientId
       // and the URL set at creation. Check before sending our name or deviceId.
-      const roomUrl = msg.url || null;
-      if (!window.airconsole && peerIndex != null && (msg.index !== peerIndex || roomUrl !== joinedRoomUrl)) {
-        return missingRoom();
+      if (!window.airconsole) {
+        const url = msg.url || null;
+        if (roomRecord.index == null) saveRoomRecord({ index: msg.index, url });
+        else if (msg.index !== roomRecord.index || url !== roomRecord.url) return missingRoom();
       }
-      joined = true;
+      inRoom = true;
       probeActive = false;
       latestLookup++;
       pendingLevel = null;
       peerIndex = msg.index;
-      joinedRoomUrl = roomUrl;
       startPing();
       if (currentScreen !== 'game') haptic('button');
-      party.sendTo(0, {
-        type: MSG.HELLO,
-        name: playerName,
-        autoName: !!playerNameIsAuto,
-        // Persisted preferred color rides along so the display can honor it
-        // at registration time; the first snapshot then already carries it
-        // and reclaimPreferredColor's follow-up SET_COLOR round trip no-ops.
-        // Omitted after an in-session swatch pick (the live pick outranks
-        // the persisted one, mirroring reclaimPreferredColor's
-        // userPickedColor gate) and while the AC storage shim is unhydrated
-        // (readStoredColorIndex returns null; the onLoad reclaim in
-        // controller-airconsole.js covers that case).
-        colorIndex: userPickedColor ? null : readStoredColorIndex(),
-        rejoinId: legacyRejoinId,
-        rejoinToken: rejoinToken,
-        deviceId: getDeviceId()
-      });
+      sendHello();
       // Reopen fastlane on every (re)join — existing peer connections don't
       // survive a relay-side replacement, and the display may have rejoined
       // while we were offline so its peer state is fresh.
@@ -226,29 +246,11 @@ function connect() {
         });
       }
     } else if (type === 'peer_left') {
-      if (msg.index === 0) {
-        if (fastlane) {
-          fastlane.close(0);
-          // Display gone from the relay — pending retries would just throw
-          // offers into the void until the display reconnects. Cancel them
-          // here; the peer_joined(0) branch below re-arms a fresh attempt
-          // when the display comes back.
-          cancelFastlaneReopen();
-        }
-        onDisplayGone();
-      }
+      if (msg.index === 0) onDisplayGone();
     } else if (type === 'peer_joined') {
-      if (msg.index === 0 && displayGoneTimer) {
-        // Display is back on the relay. Don't clear the bail outright: its
-        // republished snapshot is what proves this session survived (and hides
-        // the overlay + restarts pings). Re-arm so a display that returns but
-        // never names us (restarted with an empty roster) still bails.
-        clearTimeout(displayGoneTimer);
-        displayGoneTimer = setTimeout(function () {
-          displayGoneTimer = null;
-          bailToWelcome('game_ended');
-        }, DISPLAY_GONE_BAIL_MS);
-      }
+      // Display is back on the relay, and may have missed our HELLO. The overlay
+      // stays until its snapshot names us, which proves this session survived.
+      if (msg.index === 0) sendHello();
       if (msg.index === 0 && fastlane) {
         // Display is back — re-establish the fastlane immediately rather
         // than waiting for the next watchdog or retry tick. Cancel any
@@ -261,20 +263,27 @@ function connect() {
       }
     } else if (type === 'error') {
       if (msg.message === 'Room not found') {
-        if (!joined && instanceId && !window.airconsole) party.failAttempt();
+        if (!inRoom && instanceId && !window.airconsole) party.failAttempt();
         else missingRoom();
       }
       else if (msg.message === 'Room is full') bailToWelcome('game_full');
-      else if (msg.message === 'Target peer not found' && currentScreen !== 'name') {
-        // We only ever unicast to slot 0, so this means the display's relay
-        // slot is empty; typically a PING that raced the peer_left(0)
-        // broadcast. In-session (we have a snapshot) that's the display-gone flow,
-        // not a terminal bail: the display may be seconds from rejoining
-        // (relay blip, tvOS Home and back). Pre-session ('name', i.e. the
-        // HELLO bounced off a hostless room) falls through and bails.
-        onDisplayGone();
+      // We only ever unicast to slot 0, so this means the display's relay slot
+      // is empty: a PING that raced the peer_left(0) broadcast, or a HELLO to a
+      // room whose display is away.
+      else if (msg.message === 'Target peer not found') onDisplayGone();
+      // Refused for a reason that may pass, such as `Server full`. Once joined,
+      // an error is about one message and never the end.
+      else if (!inRoom) {
+        party.close();
+        showDisconnected();
       }
-      else bailToWelcome();
+      // It may have been a SET_LEVEL, whose echo would then never come.
+      else if (msg.message === 'Server busy' && pendingLevel !== null) {
+        pendingLevel = null;
+        startLevel = displayLevel;
+        updateLevelDisplay();
+        renderColorPicker();
+      }
     }
   };
 
@@ -297,32 +306,30 @@ function connect() {
     stopPing();
     if (gameCancelled) return;
     if (meta && meta.replaced) {
-      // keepClientId=true: the newer tab is using clientId_<room> as its
-      // auto-reconnect anchor — clearing it would orphan that session.
-      bailToWelcome(undefined, true);
+      bailToWelcome('replaced');   // the newer tab goes on with the room record
       return;
     }
     if (meta && meta.roomClosed) {
       // The relay tore the room down (host closed it, or its hostless grace
       // expired): the party is over for good, so skip the reconnect flow.
+      forgetRoomRecord();
       bailToWelcome('game_ended');
       return;
     }
-    if (!joined && instanceId && !window.airconsole) retryRoomLookup(party, { socketFailed: true });
-    joined = false;
+    if (!inRoom && instanceId && !window.airconsole) retryRoomLookup(party, { socketFailed: true });
+    inRoom = false;
     pendingLevel = null;
     clearTimeout(disconnectedTimer);
+    clearDisplayGone();
+    // onVisibilityChange() dials when the player is back.
+    if (asleep) party.close();
 
     reconnectOverlay.classList.remove('hidden');
     if (attempt === 1) reconnectHeading.textContent = t('reconnecting');
     reconnectStatus.textContent = t('attempt_n_of_m', { attempt: Math.min(attempt, maxAttempts), max: maxAttempts });
     reconnectRejoinBtn.classList.add('hidden');
     if (attempt > maxAttempts) {
-      disconnectedTimer = setTimeout(function () {
-        reconnectHeading.textContent = t('disconnected');
-        reconnectStatus.textContent = '';
-        reconnectRejoinBtn.classList.remove('hidden');
-      }, 500);
+      disconnectedTimer = setTimeout(showDisconnected, 500);
     }
   };
 
@@ -361,37 +368,49 @@ function startPing() {
   }, PING_INTERVAL_MS);
 }
 
+// The HELLO of this socket goes with them: only a `joined` may bring the next.
 function stopPing() {
   if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+  clearTimeout(helloTimer);
 }
 
 // The display's relay slot emptied out (peer_left(0), or a unicast to it
 // bounced) without the room being torn down: crash, network loss, or a TV
 // app backgrounded by the Home button. That's recoverable (the display rejoins
 // the same slot and republishes the room snapshot), so wait on the reconnect
-// overlay instead of bailing, but not forever. A snapshot that still names us
-// clears the timer, hides the overlay, and restarts pings — see
-// noteDisplayAlive. A deliberate display exit is NOT this path: the relay
-// closes our socket with 4001 (onClose meta.roomClosed).
+// overlay. A snapshot that names us clears the timer, hides the overlay, and
+// restarts pings — see noteDisplayAlive. The end of the wait is the relay's to
+// call, as is a deliberate display exit: it closes our socket with 4001
+// (onClose meta.roomClosed).
 function onDisplayGone() {
   if (touchInput) touchInput.cancel();
   // Stop pinging the empty slot: each PING would bounce as a relay error and
   // re-enter here. The display re-stamps everyone's liveness on rejoin, so
   // going quiet is safe.
   stopPing();
-  // 'name' has no session to guard (no snapshot yet); its JOIN error path owns it.
-  if (currentScreen !== 'name') {
-    reconnectOverlay.classList.remove('hidden');
-    reconnectHeading.textContent = t('reconnecting');
-    reconnectStatus.textContent = t('display_reconnecting');
-    reconnectRejoinBtn.classList.add('hidden');
+  if (fastlane) {
+    fastlane.close(0);
+    // Pending retries would just throw offers into the void. peer_joined(0)
+    // opens a fresh one.
+    cancelFastlaneReopen();
   }
-  if (!displayGoneTimer) {
-    displayGoneTimer = setTimeout(function () {
-      displayGoneTimer = null;   // page survives the bail in AC mode
-      bailToWelcome('game_ended');
-    }, DISPLAY_GONE_BAIL_MS);
-  }
+  // Our own link is fine, and only a waiting socket hears the display return.
+  if (party) party.resetReconnectCount();
+  if (displayGoneTimer) return;
+  reconnectOverlay.classList.remove('hidden');
+  reconnectHeading.textContent = t('reconnecting');
+  reconnectStatus.textContent = t('display_reconnecting');
+  reconnectRejoinBtn.classList.add('hidden');
+  displayGoneTimer = setTimeout(function () {
+    // A screen that left has ended the AirConsole session, and nobody else says so.
+    if (window.airconsole) bailToWelcome('game_ended');
+    else reconnectRejoinBtn.classList.remove('hidden');
+  }, DISPLAY_GONE_MS);
+}
+
+function clearDisplayGone() {
+  clearTimeout(displayGoneTimer);
+  displayGoneTimer = null;
 }
 
 // Is the fastlane actually carrying input AND reporting its own latency? Both
@@ -506,6 +525,7 @@ function sendToDisplay(type, payload) {
   var msg = payload || {};
   msg.type = type;
   if (window.airconsole) { acSendToDisplay(msg); return; }
+  if (!inRoom) return;   // not proved ours yet; the HELLO will bring name and colour
   if (fastlane && FASTLANE_TYPES[type] && fastlane.enqueue(0, msg) === 'p2p') return;
   party.sendTo(0, msg);
 }
@@ -517,9 +537,11 @@ function sendToDisplay(type, payload) {
 // Leave the room for the name screen: the leave buttons and the browser's
 // back gesture. The Paper Balloon bootstrap replaces it to close the web view.
 function performDisconnect() {
+  wantsConnection = false;
+  // Joining again gets the same slot, but a reload does not join by itself.
+  saveRoomRecord({ autoJoin: false });
   clearTimeout(disconnectedTimer);
-  clearTimeout(displayGoneTimer);
-  displayGoneTimer = null;
+  clearDisplayGone();
   stopPing();
   if (fastlane) { fastlane.closeAll(); fastlane = null; }
   cancelFastlaneReopen();
@@ -535,12 +557,10 @@ function performDisconnect() {
   history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
   legacyRejoinId = null;
   rejoinToken = null;
-  try { localStorage.removeItem('clientId_' + roomCode); } catch (e) { /* iframe sandbox */ }
   playerColor = null;
   playerColorIndex = null;
   document.body.style.removeProperty('--action-color');
   peerIndex = null;
-  joinedRoomUrl = null;
   takenColorIndices = [];
   // Reset session-scoped pick flags. Without this, a user who picked a
   // color, bailed back to name, and rejoined would skip reclaimPreferredColor
@@ -559,6 +579,7 @@ function performDisconnect() {
   // "already open" guard would short-circuit, leaving the overlay
   // permanently visible with no way to dismiss it.
   if (typeof closeColorPicker === 'function') closeColorPicker();
+  closeSettingsOverlay();
   gameCancelled = false;
   // Prefill from the persisted user-typed name (localStorage is the single
   // source of truth) — not `playerName`, which may have been replaced by

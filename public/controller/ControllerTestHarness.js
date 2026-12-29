@@ -41,7 +41,7 @@
                     'Bouncy Axolotl', 'Mighty Pigeon', 'Wobbly Ostrich', 'Zesty Armadillo'];
   var FAKE_NAMES = params.get('names') === 'long' ? LONG_NAMES : SHORT_NAMES;
   var fakeName = params.get('name') || FAKE_NAMES[colorIdx];
-  if (peerIndex == null) peerIndex = clientId;
+  if (peerIndex == null) peerIndex = roomRecord.clientId;
   // Default non-host scenarios to a host at the next color slot so the
   // player's own name never collides with the host being waited for.
   var defaultHostIdx = (colorIdx + 1) % 8;
@@ -76,7 +76,7 @@
       var slot = isMe ? colorIdx : (opponentSlot === colorIdx ? ++opponentSlot : opponentSlot);
       if (!isMe) opponentSlot++;
       ranks.push({
-        playerId: isMe ? clientId : 'debug' + i,
+        playerId: isMe ? roomRecord.clientId : 'debug' + i,
         playerName: isMe ? playerName : names[slot % names.length],
         colorIndex: isMe ? colorIdx : (slot % PLAYER_COLORS.length),
         rank: i + 1,

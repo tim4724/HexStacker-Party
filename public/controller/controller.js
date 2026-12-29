@@ -95,11 +95,8 @@ if (!roomCode) {
   bailToWelcome();
 } else {
 
-// Check for stored clientId BEFORE generating a new one (used for auto-reconnect)
-var hadStoredId = null;
-try { hadStoredId = localStorage.getItem('clientId_' + roomCode); } catch (e) { /* iframe sandbox */ }
-
-clientId = hadStoredId || generateClientId();
+roomRecord = loadRoomRecord();
+var autoJoin = roomRecord.autoJoin;
 
 // Probe the relay for an existence check so an invalid room code surfaces
 // immediately instead of only after the user types a name and hits JOIN.
@@ -109,7 +106,7 @@ clientId = hadStoredId || generateClientId();
 var isScenario = !!new URLSearchParams(location.search).get('scenario');
 var probeActive = !window.airconsole && !isScenario;
 if (probeActive) {
-  var isNewClient = !hadStoredId && !rejoinToken && !legacyRejoinId;
+  var isNewClient = !autoJoin && roomRecord.index == null && !rejoinToken && !legacyRejoinId;
   var relayHttpUrl = RELAY_URL.replace(/^ws/, 'http');
   var probePin = instanceId;
   fetch(relayHttpUrl + '/room/' + encodeURIComponent(roomCode) + (instanceId ? '?instance=' + encodeURIComponent(instanceId) : ''))
@@ -145,16 +142,6 @@ function submitName() {
   try {
     if (name) localStorage.setItem(PLAYER_NAME_STORAGE_KEY, name);
     else localStorage.removeItem(PLAYER_NAME_STORAGE_KEY);
-  } catch (e) { /* iframe sandbox */ }
-  try {
-    // Clean up clientIds from previous rooms — a player is only in one room at a time
-    for (var i = localStorage.length - 1; i >= 0; i--) {
-      var key = localStorage.key(i);
-      if (key && key.indexOf('clientId_') === 0 && key !== 'clientId_' + roomCode) {
-        localStorage.removeItem(key);
-      }
-    }
-    localStorage.setItem('clientId_' + roomCode, clientId);
   } catch (e) { /* iframe sandbox */ }
   nameJoinBtn.disabled = true;
   nameJoinBtn.textContent = t('connecting');
@@ -637,18 +624,12 @@ if (sensitivityPreview) {
 
 bindTap(pauseBtn, function () {
   haptic('button');
-  // Mark the upcoming GAME_PAUSED as self-initiated so onGamePaused can skip
-  // the pause-overlay's anti-misclick gate. Timeout guards against a dropped
-  // PAUSE_GAME leaving the flag sticky for a later unrelated pause.
-  selfPausing = true;
-  clearTimeout(selfPausingTimer);
-  selfPausingTimer = setTimeout(function () { selfPausing = false; }, 2000);
-  sendToDisplay(MSG.PAUSE_GAME);
+  requestPause();
 });
 
 bindTap(pauseContinueBtn, function () {
   haptic('button');
-  sendToDisplay(MSG.RESUME_GAME);
+  requestResume();
 });
 
 bindTap(pauseNewGameBtn, function () {
@@ -778,13 +759,17 @@ bindTap(newGameBtn, function () {
 // Global Event Listeners
 // =====================================================================
 
-document.addEventListener('visibilitychange', function () {
+function onVisibilityChange() {
   if (document.visibilityState !== 'visible') {
+    asleep = true;
     if (touchInput) touchInput.cancel();
+    // A live link stays up, but no dial or retry goes on in the background.
+    if (!window.airconsole && party && !party.connected) party.close();
     return;
   }
-  if (gameCancelled) return;
-  if (currentScreen === 'name' && !party) return;
+  if (!asleep) return;
+  asleep = false;
+  if (gameCancelled || !wantsConnection) return;
 
   // If returning to an already-paused or results screen, drop the
   // anti-misclick gate — see the .pause-overlay--ready and
@@ -800,18 +785,21 @@ document.addEventListener('visibilitychange', function () {
   // If the WebSocket died while backgrounded, party.onClose will
   // trigger reconnection automatically.
   if (party && party.connected) {
-    if (peerIndex != null) startPing();
+    if (pingTimer) startPing();
   } else {
-    connect();
+    redial();
   }
-});
+}
+document.addEventListener('visibilitychange', onVisibilityChange);
+// Out of the bfcache. Whichever of the two comes first dials.
+window.addEventListener('pageshow', function (e) { if (e.persisted) onVisibilityChange(); });
 
 // The network came back (Wi-Fi rejoined, airplane mode off): redial a dropped
 // link now, rather than waiting out PartyConnection's backoff or, once it has
 // given up, for a tap on Reconnect. A dial already in flight is replaced: it
 // began on the old network. AirConsole's SDK owns its own link.
 window.addEventListener('online', function () {
-  if (window.airconsole || gameCancelled || !party || party.connected) return;
+  if (window.airconsole || asleep || gameCancelled || !party || party.connected) return;
   redial();
 });
 
@@ -831,10 +819,17 @@ window.addEventListener('popstate', function (e) {
 });
 
 // Best-effort: pagehide also fires on iOS bfcache freeze, where the WS close
-// may not complete before the page is frozen. If the page is restored from
-// bfcache the WebSocket is dead; the existing visibilitychange + reconnect
-// flow will surface the reconnect overlay.
+// may not complete before the page is frozen. The Paper Balloon launcher sends it
+// for a page that goes on running, so nothing here may dial until we are back.
 window.addEventListener('pagehide', function () {
+  asleep = true;
+  probeActive = false;   // the join will find out
+  latestLookup++;
+  inRoom = false;
+  if (touchInput) touchInput.cancel();
+  stopPing();
+  if (fastlane) fastlane.closeAll();
+  cancelFastlaneReopen();
   if (party) party.close();
 });
 
@@ -842,7 +837,7 @@ window.addEventListener('pagehide', function () {
 // Initialize
 // =====================================================================
 
-if (hadStoredId || rejoinToken || legacyRejoinId || skipNameScreen) {
+if (autoJoin || rejoinToken || legacyRejoinId || skipNameScreen) {
   var savedAutoName = getStoredAutoPlayerName();
   playerName = savedName || savedAutoName || null;
   playerNameIsAuto = !savedName;
