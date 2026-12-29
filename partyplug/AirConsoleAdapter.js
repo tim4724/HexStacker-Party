@@ -50,9 +50,9 @@ class AirConsoleAdapter {
 
     // Deliberately one-way for the screen: a controller gets peer_left(0) but never
     // a matching peer_joined(0) (onConnect returns early for SCREEN below). On the
-    // relay, peer_joined(0) re-arms the display-gone bail and reopens the fastlane;
-    // in AirConsole there is no fastlane, and a screen that leaves has ended the
-    // session, so the controller's bail timer running out IS the correct outcome.
+    // relay, peer_joined(0) resends the HELLO and reopens the fastlane; in
+    // AirConsole a screen that leaves has ended the session, so the controller's
+    // display-gone timer running out IS the end of it.
     ac.onDisconnect = function(device_id) {
       if (device_id === AirConsole.SCREEN) {
         if (self.role === 'controller') {

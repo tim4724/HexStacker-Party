@@ -49,16 +49,11 @@ class PartyConnection {
     this.onState = null;       // (data: any) => void, retained host snapshot
   }
 
-  // Random, opaque clientId. crypto.randomUUID where available (browsers,
-  // Node 16+); a Math.random/time fallback otherwise. Not security-grade, just
-  // unique enough to key a relay slot.
+  // Whoever knows the clientId owns the slot, so it must not be guessable. Not
+  // randomUUID(), which a page on plain http lacks.
   static _genClientId() {
-    try {
-      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return 'pc-' + crypto.randomUUID();
-      }
-    } catch (e) { /* fall through */ }
-    return 'pc-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36);
+    return 'pc-' + Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
   connect() {
@@ -230,7 +225,7 @@ class PartyConnection {
     this._discardOldWs();
     this.reconnectAttempt++;
     if (this.onClose) this.onClose(this.reconnectAttempt, this.maxReconnectAttempts);
-    if (this.reconnectAttempt <= this.maxReconnectAttempts) {
+    if (this._shouldReconnect && this.reconnectAttempt <= this.maxReconnectAttempts) {
       this._scheduleReconnect();
     }
   }

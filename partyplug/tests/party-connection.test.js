@@ -58,6 +58,16 @@ describe('PartyConnection', () => {
     MockWebSocket._instances = [];
   });
 
+  test('close() inside onClose stops the retry of a failed attempt', () => {
+    const conn = new PartyConnection('ws://test', { clientId: 'c1' });
+    conn.onClose = () => conn.close();
+    conn.connect();
+    conn.failAttempt();
+    const retries = conn._reconnectTimer !== null;   // printing a timer in a failed assert takes gigabytes
+    conn.close();
+    assert.equal(retries, false);
+  });
+
   test('connect creates a WebSocket', () => {
     const pc = new PartyConnection('wss://test.example.com', { clientId: 'abc' });
     pc.connect();
