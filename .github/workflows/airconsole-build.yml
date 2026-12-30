@@ -3,8 +3,9 @@ name: AirConsole Build
 on:
   push:
     tags:
-      # Bare semver, the repo's release tag convention (matching release.yml).
+      # The release tags of hetzner-deploy.yml.
       - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-web'
 
 permissions:
   contents: read

@@ -284,9 +284,13 @@ The local server (`npm run dev`, e2e):
 ## Release version
 
 Before tagging, update `package.json` and `package-lock.json` together.
-The web, AirConsole and TV publishing workflows check that the bare numeric
+The web, AirConsole and TV publishing workflows check that the version in the
 tag matches both manifests. Run `node scripts/check-release-version.js X.Y.Z`
 with the intended tag to check locally.
+
+`X.Y.Z` releases everything. `X.Y.Z-web` releases only the web app and the
+AirConsole ZIP, with `X.Y.Z` in both manifests. The TV apps then skip that
+version.
 
 ## Testing
 

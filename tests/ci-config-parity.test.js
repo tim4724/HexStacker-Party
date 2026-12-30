@@ -168,5 +168,13 @@ test('all publishers check the numeric tag against both manifests', () => {
   }
   const check = tag => spawnSync(process.execPath, ['scripts/check-release-version.js', tag], {cwd: ROOT});
   assert.equal(check(JSON.parse(read('package.json')).version).status, 0);
+  assert.equal(check(JSON.parse(read('package.json')).version + '-web').status, 0);
   assert.equal(check('wrong-tag').status, 1);
+});
+
+test('a -web tag publishes the web app and the AirConsole ZIP, never the TV apps', () => {
+  const takesWebTag = name => read('.github/workflows/' + name + '.yml').includes("'[0-9]+.[0-9]+.[0-9]+-web'");
+  assert.ok(takesWebTag('hetzner-deploy'));
+  assert.ok(takesWebTag('airconsole-build'));
+  assert.ok(!takesWebTag('release'));
 });

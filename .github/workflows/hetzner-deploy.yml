@@ -7,8 +7,9 @@ name: Hetzner Deploy
 on:
   push:
     branches: [main]
-    # Bare semver, the repo's release tag convention (matching release.yml).
-    tags: ['[0-9]+.[0-9]+.[0-9]+']
+    # A -web tag releases the web app and the AirConsole ZIP without the TV
+    # apps: release.yml ignores it.
+    tags: ['[0-9]+.[0-9]+.[0-9]+', '[0-9]+.[0-9]+.[0-9]+-web']
     # The upload is the web app only. (Tag pushes ignore path filters.)
     paths-ignore:
       - 'android/**'
