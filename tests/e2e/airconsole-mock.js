@@ -29,9 +29,9 @@
     this._nicknames = {};
     this._connectedDevices = new Set();
 
-    // Per-device persistent-data store (in-memory; per-tab — sufficient
-    // for the existing e2e suite which doesn't exercise reload persistence).
-    this._persistentData = {};
+    // Per-device persistent-data store (in-memory; per-tab). A test can seed it
+    // (window.__AC_PERSISTED) and delay its load (window.__AC_LOAD_MS).
+    this._persistentData = Object.assign({}, window.__AC_PERSISTED);
 
     // Per-device custom device state (the SDK's retained per-device blob).
     // Keyed by deviceId and replicated across pages over the channel so a
@@ -217,7 +217,7 @@
     }
     setTimeout(function() {
       if (self.onPersistentDataLoaded) self.onPersistentDataLoaded(data);
-    }, 0);
+    }, window.__AC_LOAD_MS || 0);
   };
 
   // High Score API, in memory on the calling page (only the screen calls it).

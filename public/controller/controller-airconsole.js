@@ -33,6 +33,17 @@ var _acStorage = AirConsoleStorage.install(airconsole, {
   ]
 });
 
+// The display drops the player's card in at HELLO, so HELLO waits for the
+// preferred color, which AirConsole takes 150 to 450 ms to load. The limit
+// stays under the display's own wait for a HELLO (LOBBY_HELLO_WAIT_MS, 750).
+var HELLO_COLOR_WAIT_MS = 500;
+var _colorLoaded = new Promise(function (resolve) { _acStorage.onLoad(resolve); });
+var _sendHello = sendHello;
+sendHello = function () {
+  var limit = new Promise(function (resolve) { setTimeout(resolve, HELLO_COLOR_WAIT_MS); });
+  Promise.race([_colorLoaded, limit]).then(_sendHello);
+};
+
 // Capture early onReady — the SDK may fire it before our adapter is wired up.
 var replayEarlyReady = AirConsoleAdapter.captureEarlyReady(airconsole);
 
@@ -88,12 +99,7 @@ connect = function() {
       playerNameIsAuto = false;
     }
     // getDeviceId() / getUID() are only valid after onReady — kick the
-    // persistent-data fetch now. We don't hold HELLO: on reconnect the
-    // SDK can fire onReady synchronously (cached state), at which point
-    // adapter.connect() already ran fireReady and our wrap can't
-    // intercept. Color reclaim is instead retried from the onLoad
-    // callback below, which fires reliably whether or not the snapshot
-    // already arrived.
+    // persistent-data fetch now.
     _adapterOnReady.call(airconsole, code);
     _acStorage.requestLoad();
   };
@@ -101,11 +107,8 @@ connect = function() {
   // wrap was installed, run wrapped now. No-op otherwise.
   replayEarlyReady();
   // Re-apply persisted Settings and re-attempt color reclaim once the
-  // shim's cache has hydrated. Either the first snapshot already landed
-  // (HELLO raced ahead) and reclaim was a no-op there because localStorage
-  // returned null — recapturing here and reclaiming again catches up. Or it
-  // hasn't landed yet, in which case onState's own reclaim call will see the
-  // hydrated value and fire SET_COLOR.
+  // shim's cache has hydrated. The reclaim matters only when HELLO stopped
+  // waiting and went without the color.
   _acStorage.onLoad(function() {
     ControllerSettings.reload();
     captureSessionColorIndex();

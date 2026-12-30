@@ -92,9 +92,8 @@ function sendHello() {
     // and reclaimPreferredColor's follow-up SET_COLOR round trip no-ops.
     // Omitted after an in-session swatch pick (the live pick outranks
     // the persisted one, mirroring reclaimPreferredColor's
-    // userPickedColor gate) and while the AC storage shim is unhydrated
-    // (readStoredColorIndex returns null; the onLoad reclaim in
-    // controller-airconsole.js covers that case).
+    // userPickedColor gate) and when the AC storage shim loads too late
+    // (see HELLO_COLOR_WAIT_MS in controller-airconsole.js).
     colorIndex: userPickedColor ? null : readStoredColorIndex(),
     rejoinId: legacyRejoinId,
     rejoinToken: rejoinToken,

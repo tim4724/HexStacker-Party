@@ -1078,6 +1078,43 @@ test.describe('AirConsole Integration', () => {
   });
 });
 
+test.describe('the preferred color of a joining player', () => {
+  test.skip(!USE_MOCK, 'the load time is the mock\'s');
+
+  // Every color the lobby shows the player in, in order.
+  async function colorsShown(page, context, loadMs) {
+    await setupMockPage(page);
+    await page.goto('/screen.html?nosurface=1');
+    await page.waitForSelector('#lobby-screen:not(.hidden)');
+    await page.evaluate(() => {
+      window.__colors = [];
+      const render = renderRoster;
+      renderRoster = (list) => {
+        if (list.length && list[0].color !== window.__colors.at(-1)) window.__colors.push(list[0].color);
+        render(list);
+      };
+    });
+    const phone = await context.newPage();
+    await setupMockPage(phone, { nickname: 'Blue', deviceId: 101 });
+    await phone.addInitScript((ms) => {
+      window.__AC_PERSISTED = { stacker_color_index: '5' };
+      window.__AC_LOAD_MS = ms;
+    }, loadMs);
+    await phone.goto('/controller.html');
+    await phone.waitForFunction(() => playerColorIndex === 5);
+    await page.waitForFunction(() => window.__colors.at(-1) === 5);
+    return page.evaluate(() => window.__colors);
+  }
+
+  test('is there from the start', async ({ page, context }) => {
+    expect(await colorsShown(page, context, 300)).toEqual([5]);
+  });
+
+  test('follows when AirConsole is slow to load it', async ({ page, context }) => {
+    expect(await colorsShown(page, context, 1500)).toEqual([0, 5]);
+  });
+});
+
 test('a late lobby response cannot become a result board', async ({page}) => {
   test.skip(!USE_MOCK, 'Uses controlled SDK replies');
   await setupMockPage(page);
