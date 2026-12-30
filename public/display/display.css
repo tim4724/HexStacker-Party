@@ -541,7 +541,7 @@ body.airconsole #lobby-main {
 body.airconsole #lobby-main {
   --card-w: min(41vh, 41vw);
   --card-gap: min(2.4vh, 1.5vw);
-  row-gap: 3.2vh;
+  row-gap: 6.6vh;
 }
 body.airconsole .full-roster #lobby-main { --card-w: min(40vh, 21vw); }
 /* Always room for two rows, so Start stays in place up to four players and
@@ -694,7 +694,7 @@ body.airconsole #player-list {
 body.airconsole #qr-container { display: none; }
 
 @media (orientation: landscape) {
-  body.airconsole #lobby-screen { padding-top: 13.2vh; }
+  body.airconsole #lobby-screen { padding-top: 7.8vh; }
   body.airconsole #start-btn { height: 10vh; min-width: min(60vw, 41vh); }
 }
 
@@ -723,7 +723,8 @@ body.airconsole #qr-container { display: none; }
     right: 3vw;
   }
   #lobby-screen .lobby-record { max-width: 94vw; }
-  body.airconsole #lobby-main { --card-w: min(34vh, 42vw); row-gap: 1vh; }
+  /* Closes up on short screens, where eight players fill the height. */
+  body.airconsole #lobby-main { --card-w: min(34vh, 42vw); row-gap: calc(6vh - 16px); }
   body.airconsole #lobby-screen.full-roster #lobby-main { --card-w: min(24vh, 42vw); }
   body.airconsole #lobby-screen { padding-bottom: max(105px, 16vh); }
   #lobby-screen.full-roster h1 { font-size: min(8vw, 4.5vh); }
