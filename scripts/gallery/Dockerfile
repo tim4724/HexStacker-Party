@@ -6,7 +6,7 @@
 # capture/assembly — the shots come from platform toolchains (Simulator,
 # Robolectric) that can't run at app-image build time, which is why this is
 # its own tiny image instead of riding the app image.
-FROM nginx/nginx-unprivileged:1.30-alpine@sha256:637c35e46af7bc0dd3d3bcf7162e004e13ab3b370fde7cd416e2ac410b5a985a
+FROM nginx/nginx-unprivileged:1.30-alpine@sha256:b9d79d7aac95e04034fa9db151ec63d82bf3f9dd5fdeca24407901e1e9ff8509
 # Clean-URL resolution (/gallery -> gallery.html), matching the app server.
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 # The static cross-platform comparison, under its /gallery-tv prefix.
